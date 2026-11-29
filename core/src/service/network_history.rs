@@ -114,15 +114,23 @@ impl WalletService {
 }
 impl WalletService {
     /// Whether `address` has any history on `chain`: the first page holds a
-    /// transfer, whatever it is, or the source cut the history there, which
-    /// it does only for an address with older transactions.
+    /// transfer, whatever it is. A Cosmos address has history once the
+    /// chain holds an account for it, which it does from the first transfer
+    /// the address received, whether or not any node keeps that transfer.
     pub(crate) async fn has_history(
         &self,
         chain: Chain,
         address: &str,
     ) -> Result<bool, SpectraBridgeError> {
+        if chain.is_cosmos() {
+            let client = crate::api::cosmos_rest::CosmosClient::new(
+                self.endpoints_for(chain, &[EndpointCapability::Balance])
+                    .await?,
+            );
+            return Ok(client.fetch_account(address).await?.is_some());
+        }
         let page = self.fetch_history_entries(chain, address, None).await?;
-        Ok(!page.items.is_empty() || page.truncated_before.is_some())
+        Ok(!page.items.is_empty())
     }
     pub(crate) async fn fetch_normalized_history_page(
         &self,
@@ -487,6 +495,13 @@ async fn fetch_history_page(
         .await?
         .filter_map(crate::api::trongrid_v1::TronTransfer::history_entry));
     }
+    if chain.is_cosmos() {
+        return Ok(crate::api::cosmos_rest::CosmosClient::new(
+            cosmos_history_nodes(service, chain, cursor, requirements).await?,
+        )
+        .fetch_history_page(chain, address, cursor)
+        .await?);
+    }
     let (api, endpoints) = service.fetch_endpoints(chain, requirements).await?;
     match api {
         Api::SolanaJsonRpc => Ok(SolanaClient::new(endpoints)
@@ -590,9 +605,6 @@ async fn fetch_history_page(
             .fetch_history_page(address, cursor)
             .await?
             .filter_map(crate::api::insight::DcrHistoryEntry::history_entry)),
-        Api::CosmosRest => Ok(crate::api::cosmos_rest::CosmosClient::new(endpoints)
-            .fetch_history_page(chain, address, cursor)
-            .await?),
         Api::KaspaRest => Ok(KaspaClient::new(endpoints)
             .fetch_history_page(address, cursor)
             .await?
@@ -618,6 +630,46 @@ async fn fetch_history_page(
             "unsupported history API: {c:?}"
         ))),
     }
+}
+
+/// The nodes a page of a Cosmos history is asked of. A read's first page
+/// weighs every node by the blocks it keeps, so it waits for each one's
+/// network check; a later page goes to the node its read is on once that
+/// node is admitted, and to every node, for a new read, when it is not.
+async fn cosmos_history_nodes(
+    service: &WalletService,
+    chain: Chain,
+    cursor: Option<&str>,
+    requirements: &[EndpointCapability],
+) -> Result<Arc<Vec<String>>, SpectraBridgeError> {
+    let configured = service
+        .configured_chain_endpoints(chain, requirements)
+        .await;
+    let continuing = crate::api::cosmos_rest::history_node(cursor)?.and_then(|node| {
+        configured
+            .iter()
+            .find(|endpoint| super::endpoint_directory::same_url(&endpoint.url, &node))
+            .cloned()
+    });
+    let continued = match continuing {
+        Some(node) => service
+            .network_checks
+            .admit(chain, vec![node])
+            .await
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let nodes = if continued.is_empty() {
+        service
+            .network_checks
+            .admit_every(chain, configured)
+            .await?
+    } else {
+        continued
+    };
+    Ok(Arc::new(
+        nodes.into_iter().map(|endpoint| endpoint.url).collect(),
+    ))
 }
 
 #[cfg(test)]

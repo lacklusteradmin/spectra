@@ -1,5 +1,74 @@
 # Changelog
 
+## Beta Commit 276
+
+- **A Cosmos history read goes to the node that keeps the most blocks, and
+  is cut at that node's first block** (`api::cosmos_rest`; before: each page
+  took the first node's answer, so BandChain's own node, which indexes
+  nothing before its lowest block, answered an address's history with
+  nothing and no cut)
+  - A read's first page asks every node for block 1, which a pruned node
+    refuses naming its lowest block. The node that keeps the most is read;
+    one that cannot say which blocks it keeps comes after every one that
+    can, and a node that fails the first page gives way to the next.
+  - A node synced from a snapshot is ranked by the block after the one it
+    names, which it holds no block for ("nil Block"); one that serves
+    neither is ranked as saying nothing (Polkachu's Cosmos Hub, dYdX and
+    Terra nodes name blocks 1.1 to 7.0 million below the first they serve).
+  - Every page of a read comes from its node, which the history cursor
+    names; a cursor naming a node the client is not given starts a new
+    read. Each read asks every node again.
+  - A Cosmos history cursor saved before this names no node and is refused
+    as invalid: loading more fails until a refresh starts a new read.
+  - The history is cut at the time of the node's first block unless that is
+    block 1 (before: only when a node refused a page for a transaction older
+    than its blocks), so the cut now clears only once a read reaches the
+    end on a node that keeps every block.
+  - A refusal naming the node's lowest block asks that node again from that
+    block (before: every node that refused so, lowest first, once no node
+    answered the page in full), and the cut's time is read from the next
+    block when the named one is missing.
+- **A Cosmos history read's first page waits for every node's network
+  check** (`NetworkChecks::admit_every`, new; `network_history`; before: it
+  read from the nodes admitted once the first check ended)
+  - A later page waits for the check of its read's node alone.
+  - `NetworkChecks::admit` answers endpoints in the order given.
+- **A Cosmos address counts as used while the chain holds an account for
+  it** (`WalletService::has_history`, which the funds scan and the send
+  destination check read; before: while its first history page held a
+  transfer or was cut, which a read from any pruned node now is)
+- **String tables** (`strings/`: "Some history before %@ isn't kept by the
+  network's nodes." replaced by "History before %@ isn't kept by the
+  network's nodes.", as the note now shows for a wallet whether or not it
+  had older transactions)
+- Measured: 2026-11-29, read-only, the CLI saving a sample address's history
+  from every built-in node: BandChain 0 stored from its own node (Beta
+  Commit 274's record) → 108 from Polkachu's, cut at 2026-11-10; Kava 278
+  from Kava Labs', not cut; Dymension 2060 from Crouton's, cut at 2026-05-11
+  ([record](audits/cosmos-history-retention-2026-11-29.md)).
+- Tests: 6 new, 2 removed
+  - Cosmos history 3: a read going to a node that keeps fewer blocks, or to
+    one that names a block it cannot serve; a node that keeps every block
+    marking a cut; a later page leaving its node or asking for blocks, or a
+    new read not asking again; a failed first page not falling back.
+  - network checks 1: a request that weighs every endpoint answered before
+    each check ends, or out of order.
+  - history refresh 2: a first page read before a slower node's check ends,
+    or a later page in a new process going to another node; a Cosmos
+    address's use read from anything but its account.
+  - Updated: the pruned-node refresh test also guards against a cut cleared
+    by a read that ends on a node keeping fewer than every block.
+  - Removed 2: `a_full_answer_wins_over_a_cut_one`, with the race between
+    nodes it tested; `an_address_with_only_cut_history_has_history`, with
+    the cut that counted as history.
+- Docs: `CHAIN-SUPPORT.md` ("History and confirmation": Cosmos history),
+  `ARCHITECTURE.md` (`service/endpoint_directory.rs`), `OPEN-ITEMS.md`
+  ("Tasks": the item and the section removed),
+  `audits/cosmos-history-retention-2026-11-29.md` (new).
+- Total: 9 .rs files changed (0 new), +672 −124 lines; data files:
+  `strings/` (3 tables); dependencies unchanged; `cargo test` 1715 → 1719
+  passing; `make test-cli` 62 → 62 passing; `make lint` passing.
+
 ## Beta Commit 275
 
 - **Every endpoint is asked its network once per process, before anything

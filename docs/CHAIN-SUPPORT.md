@@ -738,22 +738,36 @@ list; Tezos's TzKT's transactions, one row per operation group; Hedera's the
 mirror node's crypto transfers net of the fee and staking rewards. Each leaves
 fees aside; Tezos lists a failed send at the amount it asked for, the others
 no failed transfer.
-A Cosmos network's history is its nodes' transaction search, newest first,
+A Cosmos network's history is one node's transaction search, newest first,
 over the transactions the address signed and the transfers it received
 (Kava's SDK 0.47 node takes the search as `events=`, the others as `query=`),
 each shown as what its messages moved in the network's coin, the fee aside.
-Nodes keep only recent blocks: hours to days on Osmosis, BandChain and
-Injective, months to years elsewhere, and all of it at Kava Labs' and Numia's
-(Celestia). A node that still indexes transactions older than the blocks it
-keeps refuses a page holding one and names its lowest block; when no node
-answers the page in full, core asks those nodes again, lowest block first, for
-the page's transactions from that block on (`tx.height>=`; PublicNode's Saga
-gateway refuses any such range). That page ends the direction, and the wallet's
-history is marked cut at the time of the node's lowest block: the apps say
-history before that date is not kept. The mark holds until a read reaches the
-end of the history without one. A page past a node's last ends a direction. A
-node whose index starts at its lowest block, as BandChain's own did on
-2026-11-29, answers older history as nothing, which is not marked.
+Nodes keep only recent blocks: on 2026-11-29 the node that kept the most kept
+two to three weeks on Osmosis, BandChain and Injective, one to seven months
+elsewhere, and every block at Kava Labs' and Numia's (Celestia)
+([audit](audits/cosmos-history-retention-2026-11-29.md)). A read starts by
+asking every node, once each one's network check has ended, for block 1,
+which a pruned node refuses naming its lowest block; a node synced from a
+snapshot names a block it holds no block for, and keeps the next. The read
+goes to the node that keeps the most blocks; one that serves neither the
+block it names nor the next comes after every node that says which blocks it
+keeps, and a node that fails the first page gives way to the next. Every page
+of the read comes from that node, since each pages over its own index: a
+later page waits for that node's network check, and a read whose node is no
+longer configured starts again. Each read asks again, since a node that
+prunes as it goes moves its lowest block by about a block a block.
+
+Unless the read's node keeps the chain's first block, the wallet's history is
+marked cut at the time of the first block the node keeps: the apps say history
+before that date is not kept. A node that still indexes transactions older
+than the blocks it keeps refuses a page holding one and names its lowest
+block; it is asked again for the page's transactions from that block on
+(`tx.height>=`; PublicNode's Saga gateway refuses any such range), that page
+ends the direction, and the cut moves to that block. The mark holds until a
+read reaches the end of the history on a node that keeps every block. A page
+past a node's last ends a direction. A Cosmos address counts as used, for the
+funds scan and the send destination check, while the chain holds an account
+for it, which every node keeps however few blocks it does.
 
 BCH, DOGE, ZEC (transparent), DCR and DASH test networks have no
 verified built-in keyless provider; Zcash testnet's shielded funds read a

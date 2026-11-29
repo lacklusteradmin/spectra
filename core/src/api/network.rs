@@ -262,13 +262,34 @@ impl NetworkChecks {
         chain: Chain,
         endpoints: Vec<Endpoint>,
     ) -> Result<Vec<Endpoint>, ApiError> {
+        self.admit_waiting(chain, endpoints, false).await
+    }
+
+    /// The endpoints in `endpoints` on `chain`'s network, in their order,
+    /// once every one's check has ended: for a request that weighs the
+    /// endpoints against each other, which one admitted endpoint cannot
+    /// answer. `Err` as [`Self::admit`] when none is.
+    pub(crate) async fn admit_every(
+        self: &Arc<Self>,
+        chain: Chain,
+        endpoints: Vec<Endpoint>,
+    ) -> Result<Vec<Endpoint>, ApiError> {
+        self.admit_waiting(chain, endpoints, true).await
+    }
+
+    async fn admit_waiting(
+        self: &Arc<Self>,
+        chain: Chain,
+        endpoints: Vec<Endpoint>,
+        every: bool,
+    ) -> Result<Vec<Endpoint>, ApiError> {
         use futures::StreamExt;
         let mut admitted = Vec::new();
         let mut refusals = Vec::new();
         let mut asking = futures::stream::FuturesUnordered::new();
-        for endpoint in endpoints {
+        for (position, endpoint) in endpoints.into_iter().enumerate() {
             match self.standing(chain, &endpoint) {
-                Standing::Known(Ok(())) => admitted.push(endpoint),
+                Standing::Known(Ok(())) => admitted.push((position, endpoint)),
                 Standing::Known(Err(error)) => refusals.push(error),
                 Standing::Asking(mut outcome) => asking.push(async move {
                     let found = outcome
@@ -281,21 +302,22 @@ impl NetworkChecks {
                             "The endpoint's network check ended without an answer".into(),
                         ))
                     });
-                    (endpoint, outcome)
+                    (position, endpoint, outcome)
                 }),
             }
         }
-        while admitted.is_empty() {
-            let Some((endpoint, outcome)) = asking.next().await else {
+        while every || admitted.is_empty() {
+            let Some((position, endpoint, outcome)) = asking.next().await else {
                 break;
             };
             match outcome {
-                Ok(()) => admitted.push(endpoint),
+                Ok(()) => admitted.push((position, endpoint)),
                 Err(error) => refusals.push(error),
             }
         }
         if !admitted.is_empty() || refusals.is_empty() {
-            return Ok(admitted);
+            admitted.sort_by_key(|(position, _)| *position);
+            return Ok(admitted.into_iter().map(|(_, endpoint)| endpoint).collect());
         }
         refusals.sort_by_key(|error| matches!(error, ApiError::WrongNetwork(_)));
         Err(refusals.swap_remove(0))

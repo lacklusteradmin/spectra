@@ -27,7 +27,7 @@ pub(crate) use algorand::{
     MAX_TXN_LIFE as ALGORAND_MAX_TXN_LIFE, MIN_BALANCE as ALGORAND_MIN_BALANCE,
 };
 pub(crate) use cosmos::{
-    CosmosFeeMarket, CosmosKey, CosmosTxSearch, GasPrice,
+    CosmosFeeMarket, CosmosKey, CosmosNetwork, CosmosTxSearch, GasPrice,
     TRANSFER_GAS_ESTIMATE as COSMOS_TRANSFER_GAS_ESTIMATE,
 };
 pub(crate) use hedera::{
