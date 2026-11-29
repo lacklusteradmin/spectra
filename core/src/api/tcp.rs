@@ -76,12 +76,38 @@ pub(crate) async fn dial(host: &str, port: u16) -> Result<tokio::net::TcpStream,
             crate::api::http::KILL_SWITCH_MESSAGE.into(),
         ));
     };
-    match proxy {
-        Some(proxy) => socks5(&proxy, host, port).await,
-        None => tokio::net::TcpStream::connect((host, port))
-            .await
-            .map_err(|error| ApiError::Transport(format!("connect: {error}"))),
-    }
+    dial_within(
+        crate::api::http::CONNECT_TIMEOUT,
+        proxy.as_deref(),
+        host,
+        port,
+    )
+    .await
+}
+
+/// Dial `host:port`, through `proxy` if there is one, giving up after
+/// `limit`: a host that never completes the connection, or a proxy that
+/// accepts it and never answers its handshake, held the caller for good.
+async fn dial_within(
+    limit: std::time::Duration,
+    proxy: Option<&str>,
+    host: &str,
+    port: u16,
+) -> Result<tokio::net::TcpStream, ApiError> {
+    let dial = async {
+        match proxy {
+            Some(proxy) => socks5(proxy, host, port).await,
+            None => tokio::net::TcpStream::connect((host, port))
+                .await
+                .map_err(|error| ApiError::Transport(format!("connect: {error}"))),
+        }
+    };
+    tokio::time::timeout(limit, dial).await.map_err(|_| {
+        ApiError::Transport(format!(
+            "connect to {host}:{port}: no connection within {} s",
+            limit.as_secs_f32()
+        ))
+    })?
 }
 
 /// A SOCKS5 CONNECT to `host:port` through `proxy` (`socks5h://` or
@@ -195,5 +221,27 @@ mod tests {
         let name = proxy.await.unwrap();
         assert_eq!(&name[..9], b"zec.rocks");
         assert_eq!(name[9..], 443u16.to_be_bytes());
+    }
+
+    /// A proxy that accepts the connection and never answers gives the dial
+    /// up after its limit, rather than holding the caller for good.
+    #[tokio::test]
+    async fn a_proxy_that_never_answers_times_out() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (finish, finished) = tokio::sync::oneshot::channel::<()>();
+        let proxy = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.unwrap();
+            // Holds the connection open, answering nothing.
+            let _ = finished.await;
+        });
+        let limit = std::time::Duration::from_millis(200);
+        let started = std::time::Instant::now();
+        let proxy_url = format!("socks5h://127.0.0.1:{port}");
+        let result = dial_within(limit, Some(&proxy_url), "zec.rocks", 443).await;
+        assert!(matches!(result, Err(ApiError::Transport(_))));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        drop(finish);
+        proxy.await.unwrap();
     }
 }

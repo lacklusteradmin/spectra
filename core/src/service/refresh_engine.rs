@@ -163,8 +163,14 @@ impl RefreshEngine {
     /// interval. No-op if already running. Called from async exports, so a
     /// runtime is present for the spawn.
     fn start(&self, sweep_now: bool) {
+        let period = Duration::from_secs(super::refresh_policy::AUTOMATIC_REFRESH_SECONDS);
+        let first = tokio::time::Instant::now() + if sweep_now { Duration::ZERO } else { period };
+        self.start_sweep(first, period);
+    }
+
+    fn start_sweep(&self, first: tokio::time::Instant, period: Duration) {
         let mut stop_lock = self.inner.stop_tx.lock().unwrap();
-        if stop_lock.is_some() {
+        if stop_lock.as_ref().is_some_and(loop_is_running) {
             return;
         }
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
@@ -172,15 +178,15 @@ impl RefreshEngine {
         drop(stop_lock);
 
         let inner = Arc::clone(&self.inner);
-        let period = Duration::from_secs(super::refresh_policy::AUTOMATIC_REFRESH_SECONDS);
-        let first = tokio::time::Instant::now() + if sweep_now { Duration::ZERO } else { period };
         tokio::spawn(async move {
             let mut interval = tokio::time::interval_at(first, period);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
                     _ = interval.tick() => {
-                        Self::run_cycle(&inner).await;
+                        // A cycle catches a wallet's panic itself; this
+                        // catches one anywhere else, so the sweep goes on.
+                        let _ = unless_panicked(Self::run_cycle(&inner)).await;
                     }
                     _ = &mut rx => break,
                 }
@@ -280,7 +286,12 @@ impl RefreshEngine {
 
     #[cfg(test)]
     fn is_running(&self) -> bool {
-        self.inner.stop_tx.lock().unwrap().is_some()
+        self.inner
+            .stop_tx
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(loop_is_running)
     }
 
     /// Stop the periodic refresh loop. Safe to call even if not started.
@@ -329,7 +340,7 @@ impl RefreshEngine {
             }
             return;
         }
-        if stop_lock.is_some() {
+        if stop_lock.as_ref().is_some_and(loop_is_running) {
             return;
         }
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
@@ -353,19 +364,27 @@ impl RefreshEngine {
 
     /// One app refresh under the current conditions, handed to the observer.
     /// Answers the seconds core plans until the next tick, or `None` when there
-    /// were no conditions or the refresh failed outright.
+    /// were no conditions or the refresh failed outright, a panic included.
     async fn refresh_and_notify(inner: &Inner, intent: AppRefreshIntent) -> Option<u64> {
-        let conditions = inner.conditions.read().unwrap().clone()?;
-        let result = inner
-            .wallet_service
-            .refresh_app(intent, conditions)
-            .await
-            .ok()?;
-        let seconds = result.poll_seconds;
-        if let Some(observer) = inner.observer.read().unwrap().clone() {
-            observer.on_refresh_complete(result);
-        }
-        Some(seconds)
+        unless_panicked(async {
+            let conditions = inner.conditions.read().unwrap().clone()?;
+            let result = inner
+                .wallet_service
+                .refresh_app(intent, conditions)
+                .await
+                .ok()?;
+            let seconds = result.poll_seconds;
+            // Not under the lock: a callback that panics would poison it
+            // for every cycle after.
+            let observer = inner.observer.read().unwrap().clone();
+            if let Some(observer) = observer {
+                observer.on_refresh_complete(result);
+            }
+            Some(seconds)
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     async fn run_cycle(inner: &Inner) {
@@ -422,16 +441,24 @@ impl RefreshEngine {
                 .map(|entry| {
                     let ws = Arc::clone(&ws);
                     async move {
-                        let summary = ws.refresh_wallet_balances(entry.wallet_id.clone()).await;
-                        (entry.holding_chain_id, entry.wallet_id, summary)
+                        // One wallet's panic is its failure: the others
+                        // still land, and the sweep still judges alerts.
+                        let failure = match unless_panicked(
+                            ws.refresh_wallet_balances(entry.wallet_id.clone()),
+                        )
+                        .await
+                        {
+                            Ok(summary) => summary.err().map(|error| error.to_string()),
+                            Err(panic) => Some(panic),
+                        };
+                        (entry.holding_chain_id, entry.wallet_id, failure)
                     }
                 })
                 .buffer_unordered(8);
 
             let mut refreshed: u32 = 0;
             let mut errors: u32 = 0;
-            while let Some((chain_id, wallet_id, summary)) = results.next().await {
-                let failure = summary.err().map(|error| error.to_string());
+            while let Some((chain_id, wallet_id, failure)) = results.next().await {
                 match failure {
                     None => refreshed += 1,
                     Some(_) => errors += 1,
@@ -457,6 +484,34 @@ impl RefreshEngine {
             }
         }
     }
+}
+
+/// Whether the loop that holds this sender's receiver still runs: a task
+/// that ended, however, dropped it.
+fn loop_is_running(stop: &tokio::sync::oneshot::Sender<()>) -> bool {
+    !stop.is_closed()
+}
+
+/// Run `work`, answering a panic as its message. A node's answer can reach
+/// arithmetic that panics, since release builds check overflow; unwound
+/// through a loop's task, it ended the loop, and nothing refreshed again
+/// until the app next came to the foreground. Core's state changes only by
+/// committed writes, each whole, so a panic between them leaves it
+/// consistent.
+async fn unless_panicked<T>(work: impl std::future::Future<Output = T>) -> Result<T, String> {
+    use futures::FutureExt;
+    std::panic::AssertUnwindSafe(work)
+        .catch_unwind()
+        .await
+        .map_err(|payload| {
+            let message = payload
+                .downcast_ref::<&str>()
+                .map(|message| (*message).to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "refresh panicked".to_string());
+            tracing::error!(%message, "refresh panicked");
+            message
+        })
 }
 
 // ── Tests
@@ -562,6 +617,122 @@ mod tests {
 
         assert_eq!(work_count.load(Ordering::Relaxed), 3);
         assert!(!gate.load(Ordering::Relaxed));
+    }
+
+    /// A cycle that panics does not end the sweep: the next tick runs it
+    /// again. Before, the panic ended the loop's task while the engine still
+    /// counted it as running, so nothing refreshed until the app next came
+    /// to the foreground.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_panic_in_a_cycle_does_not_stop_the_sweep() {
+        use crate::service::WalletService;
+        use crate::service::app_refresh::AppRefreshResult;
+        use std::sync::atomic::AtomicU32;
+
+        struct PanicsOnce(AtomicU32);
+        impl RefreshObserver for PanicsOnce {
+            fn on_balance_refreshed(
+                &self,
+                _: crate::registry::Chain,
+                _: String,
+                _: Option<String>,
+            ) {
+                if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                    panic!("the first report panics");
+                }
+            }
+            fn on_refresh_cycle_complete(&self, _: u32, _: u32) {}
+            fn on_refresh_complete(&self, _: AppRefreshResult) {}
+            fn on_tor_status_changed(&self, _: crate::api::tor::TorStatus) {}
+        }
+        let engine = RefreshEngine::new(WalletService::new(vec![]).unwrap());
+        let observer = Arc::new(PanicsOnce(AtomicU32::new(0)));
+        engine.set_observer(observer.clone());
+        // A wallet the service does not hold fails at once, without a network.
+        *engine.inner.entries.write().unwrap() = vec![RefreshEntry {
+            holding_chain_id: crate::registry::Chain::Ethereum,
+            chain_id: crate::registry::Chain::Ethereum,
+            wallet_id: "absent".into(),
+            address: "0x1111111111111111111111111111111111111111".into(),
+        }];
+        engine.start_sweep(tokio::time::Instant::now(), Duration::from_millis(20));
+        for _ in 0..200 {
+            if observer.0.load(Ordering::SeqCst) >= 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            observer.0.load(Ordering::SeqCst) >= 3,
+            "the sweep went on after its first cycle panicked"
+        );
+        assert!(engine.is_running());
+        engine.stop();
+    }
+
+    /// A loop whose task ended, however, is not running, and starting it
+    /// again starts it: the balance sweep and the maintenance loop alike.
+    #[tokio::test]
+    async fn a_loop_whose_task_ended_starts_again() {
+        use crate::service::WalletService;
+        use crate::service::refresh_policy::DeviceConditions;
+
+        let engine = RefreshEngine::new(WalletService::new(vec![]).unwrap());
+        let ended = || {
+            let (stop, task) = tokio::sync::oneshot::channel::<()>();
+            drop(task);
+            Some(stop)
+        };
+        *engine.inner.stop_tx.lock().unwrap() = ended();
+        assert!(!engine.is_running());
+        let later = tokio::time::Instant::now() + Duration::from_secs(3600);
+        engine.start_sweep(later, Duration::from_secs(3600));
+        assert!(engine.is_running());
+        engine.stop();
+
+        // Offline: a maintenance tick answers without touching a network.
+        *engine.inner.conditions.write().unwrap() = Some(DeviceConditions {
+            app_is_active: true,
+            is_network_reachable: false,
+            is_constrained_network: false,
+            is_expensive_network: false,
+            is_low_power_mode: false,
+            battery_level: 1.0,
+            wants_price_refresh: true,
+        });
+        *engine.inner.entries.write().unwrap() = vec![RefreshEntry {
+            holding_chain_id: crate::registry::Chain::Ethereum,
+            chain_id: crate::registry::Chain::Ethereum,
+            wallet_id: "absent".into(),
+            address: "0x1111111111111111111111111111111111111111".into(),
+        }];
+        *engine.inner.maintenance_stop_tx.lock().unwrap() = ended();
+        engine.reconcile_maintenance();
+        assert!(
+            engine
+                .inner
+                .maintenance_stop_tx
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(loop_is_running)
+        );
+        *engine.inner.conditions.write().unwrap() = None;
+        engine.reconcile_maintenance();
+    }
+
+    /// A panic is answered as its message, whatever its payload's type.
+    #[tokio::test]
+    async fn a_panic_is_answered_as_its_message() {
+        assert_eq!(unless_panicked(async { 7 }).await, Ok(7));
+        assert_eq!(
+            unless_panicked::<()>(async { panic!("static") }).await,
+            Err("static".to_string())
+        );
+        assert_eq!(
+            unless_panicked::<()>(async { panic!("formatted {}", 1) }).await,
+            Err("formatted 1".to_string())
+        );
     }
 }
 

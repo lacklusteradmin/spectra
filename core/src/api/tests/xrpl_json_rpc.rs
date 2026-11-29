@@ -26,6 +26,82 @@ async fn account_sequence_refuses_overflow_instead_of_wrapping() {
     }
 }
 
+/// A signer weight outside the ledger's UInt16 is refused, so no list's
+/// total overflows when its quorum is checked.
+#[test]
+fn a_signer_weight_outside_the_ledgers_range_is_refused() {
+    const HOLDER: &str = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh";
+    let policy = |weight: u64| {
+        let entry =
+            |account: &str| json!({"SignerEntry": {"Account": account, "SignerWeight": weight}});
+        account_policy(
+            &json!({"result": {"account_data": {
+                "Account": HOLDER,
+                "signer_lists": [{"SignerQuorum": 1, "SignerEntries": [
+                    entry("rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq"),
+                    entry("rrrrrrrrrrrrrrrrrrrrrhoLvTp"),
+                ]}],
+            }}}),
+            HOLDER,
+            None,
+        )
+    };
+    assert!(policy(u64::from(u16::MAX)).is_ok());
+    assert!(matches!(policy(u64::MAX), Err(ApiError::Decode(_))));
+}
+
+/// An NFToken sequence outside the ledger's UInt32 is refused, so the
+/// deletion's ledger gap cannot overflow it.
+#[tokio::test]
+async fn an_nftoken_sequence_outside_the_ledgers_range_is_refused() {
+    use wiremock::{Request, matchers::any};
+    const SOURCE: &str = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh";
+    const DESTINATION: &str = "rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq";
+    for (minted, first, expected) in [
+        (5u64, 10u64, Some(15u64)),
+        (u64::MAX, 1, None),
+        (1, u64::from(u32::MAX) + 1, None),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(move |request: &Request| {
+                let body: Value = request.body_json().unwrap();
+                let result = match body["method"].as_str().unwrap() {
+                    "server_state" => json!({"state": {"validated_ledger": {
+                        "seq": 100_000, "reserve_base": 1_000_000, "reserve_inc": 200_000
+                    }}}),
+                    "account_info" if body["params"][0]["account"] == SOURCE => {
+                        json!({"account_data": {
+                            "Balance": "50000000", "Sequence": 5, "OwnerCount": 0, "Flags": 0,
+                            "MintedNFTokens": minted, "FirstNFTokenSequence": first,
+                        }})
+                    }
+                    "account_info" => json!({"account_data": {"Balance": "50000000", "Flags": 0}}),
+                    "account_objects" => json!({"account_objects": []}),
+                    other => panic!("unexpected XRPL call {other}"),
+                };
+                ResponseTemplate::new(200).set_body_json(json!({"result": result}))
+            })
+            .mount(&server)
+            .await;
+        let state = XrplClient::new(Arc::new(vec![server.uri()]))
+            .fetch_deletion_state(SOURCE, DESTINATION)
+            .await;
+        match expected {
+            Some(sequence) => {
+                assert_eq!(
+                    state.unwrap().source.unwrap().minted_nft_sequence,
+                    Some(sequence)
+                )
+            }
+            None => assert!(
+                matches!(state, Err(ApiError::Decode(_))),
+                "{minted} {first}"
+            ),
+        }
+    }
+}
+
 #[tokio::test]
 async fn submit_distinguishes_accepted_payments_from_refusal_and_malformed_responses() {
     for (result, expected) in [
@@ -316,5 +392,25 @@ mod history_tests {
             "FinalFields": {"Balance": balance(after), "LowLimit": {"issuer": low}, "HighLimit": {"issuer": high}},
             "PreviousFields": {"Balance": balance(before)}
         }})
+    }
+
+    /// Balances outside 64 bits of drops are not read as a balance change,
+    /// so no difference or total of them overflows.
+    #[test]
+    fn a_balance_outside_the_ledgers_range_is_not_a_change() {
+        let huge = "170141183460469231731687303715884105727";
+        let txs = [payment(
+            "huge",
+            THEM,
+            ME,
+            json!("1"),
+            "tesSUCCESS",
+            json!([
+                account_root(ME, &format!("-{huge}"), huge),
+                account_root(ME, "0", huge)
+            ]),
+        )];
+        let entries = xrp_history_from_transactions(&txs, ME).unwrap();
+        assert!(entries.is_empty());
     }
 }

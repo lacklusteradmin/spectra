@@ -340,21 +340,17 @@ fn bsv_history_from_details(
     let entries: Result<Vec<Option<UtxoHistoryEntry>>, ApiError> = details
         .into_iter()
         .map(|(item, tx)| {
-            let received: i64 = tx
+            let received = tx
                 .vout
                 .iter()
                 .filter(|v| pays_address(v))
-                .map(|v| sats(v.value))
-                .sum();
-            let spent: i64 = tx
-                .vin
-                .iter()
-                .filter_map(|vin| match &vin.resolved_output {
-                    Some(output) => pays_address(output).then(|| sats(output.value)),
-                    None => owned.get(&(vin.txid.clone(), vin.vout)).copied(),
-                })
-                .sum();
-            let net_sats = received - spent;
+                .map(|v| sats(v.value));
+            let spent = tx.vin.iter().filter_map(|vin| match &vin.resolved_output {
+                Some(output) => pays_address(output).then(|| sats(output.value)),
+                None => owned.get(&(vin.txid.clone(), vin.vout)).copied(),
+            });
+            let net_sats =
+                crate::api::history_page::net_change(received, spent, "WhatsOnChain history")?;
             let block_height = Some(tx.blockheight.unwrap_or(item.height))
                 .filter(|height| *height > 0)
                 .map(|height| height as u64);
@@ -458,5 +454,17 @@ mod history_tests {
                 ("sweep", -39_990_000, false)
             ]
         );
+    }
+
+    /// Outputs whose total overflows a satoshi count are refused rather than
+    /// panicking.
+    #[test]
+    fn amounts_that_overflow_are_refused() {
+        let details = vec![detail(
+            "fund",
+            serde_json::json!([{"txid": "x", "vout": 0}]),
+            serde_json::json!([out(0, 90_000_000_000.0, ME), out(1, 90_000_000_000.0, ME)]),
+        )];
+        assert!(bsv_history_from_details(details, ME).is_err());
     }
 }

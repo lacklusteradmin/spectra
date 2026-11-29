@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::error::ApiError;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
@@ -52,6 +53,11 @@ fn accounts() -> Accounts {
 }
 
 async fn horizon(accounts: Accounts) -> (MockServer, HorizonClient) {
+    horizon_reserving(accounts, 5_000_000).await
+}
+
+/// A node whose latest ledger's base reserve is `base_reserve`.
+async fn horizon_reserving(accounts: Accounts, base_reserve: u64) -> (MockServer, HorizonClient) {
     let server = MockServer::start().await;
     let accounts = Arc::new(Mutex::new(accounts));
     Mock::given(any())
@@ -63,7 +69,7 @@ async fn horizon(accounts: Accounts) -> (MockServer, HorizonClient) {
             }
             if path == "/ledgers" {
                 return ResponseTemplate::new(200).set_body_json(json!({"_embedded": {"records": [
-                    {"sequence": 1000, "base_reserve_in_stroops": 5_000_000}]}}));
+                    {"sequence": 1000, "base_reserve_in_stroops": base_reserve}]}}));
             }
             let id = path.strip_prefix("/accounts/").expect("an account read");
             match accounts.lock().unwrap().get(id) {
@@ -222,4 +228,70 @@ async fn trustlines_open_and_close_as_the_ledger_allows() {
             .to_string()
             .contains("Open offers")
     );
+}
+
+/// A reserve no ledger holds is refused as undecodable, and a fee beyond
+/// any balance as unaffordable, rather than panicking or wrapping past the
+/// balance check (before: the fee was cast `as i64`, so `u64::MAX` read as
+/// -1 and passed).
+#[tokio::test]
+async fn reserves_and_fees_out_of_range_are_refused() {
+    let asset = usdc();
+    let undecodable = |result: Result<PreparedStellarAssetPayment, SendError>| {
+        matches!(result, Err(SendError::Api(ApiError::Decode(_))))
+    };
+    let mut counts = accounts();
+    edit(&mut counts, HOLDER, |a| {
+        a["subentry_count"] = json!(u64::from(u32::MAX) + 1)
+    });
+    assert!(undecodable(pay(counts, RECIPIENT, 1).await));
+
+    let largest = u64::from(u32::MAX);
+    let (_server, client) = horizon_reserving(accounts(), largest + 1).await;
+    let plan = PreparedStellarAssetPayment::plan(&client, HOLDER, RECIPIENT, &asset, 1, 100);
+    assert!(undecodable(plan.await));
+
+    // Counts and reserve within the ledger's widths whose minimum balance
+    // is beyond an `i64` of stroops.
+    let mut beyond = accounts();
+    edit(&mut beyond, HOLDER, |a| {
+        a["subentry_count"] = json!(largest);
+        a["num_sponsoring"] = json!(largest);
+    });
+    let (_server, client) = horizon_reserving(beyond, largest).await;
+    let plan = PreparedStellarAssetPayment::plan(&client, HOLDER, RECIPIENT, &asset, 1, 100);
+    assert!(undecodable(plan.await));
+
+    let (_server, client) = horizon(accounts()).await;
+    let plan = PreparedStellarAssetPayment::plan(&client, HOLDER, RECIPIENT, &asset, 1, u64::MAX);
+    assert!(matches!(plan.await, Err(SendError::InsufficientFunds(_))));
+    let mut fresh = accounts();
+    edit(&mut fresh, HOLDER, |a| *a = account("9.0000000", 0, vec![]));
+    let (_server, client) = horizon(fresh).await;
+    let plan = PreparedStellarChangeTrust::plan(&client, HOLDER, &asset, false, u64::MAX);
+    assert!(matches!(plan.await, Err(SendError::InsufficientFunds(_))));
+}
+
+/// A negative liability, which no ledger holds, is refused as undecodable
+/// (before: the holder's negative selling liabilities, or the recipient's
+/// negative buying liabilities, added to what the checks allowed).
+#[tokio::test]
+async fn negative_liabilities_are_refused() {
+    let undecodable = |result: Result<PreparedStellarAssetPayment, SendError>| {
+        matches!(result, Err(SendError::Api(ApiError::Decode(_))))
+    };
+    // 1 XLM against a minimum of 1.5 would not pay the fee.
+    let mut selling = accounts();
+    edit(&mut selling, HOLDER, |a| {
+        a["balances"][1]["balance"] = json!("1.0000000");
+        a["balances"][1]["selling_liabilities"] = json!("-9.0000000");
+    });
+    assert!(undecodable(pay(selling, RECIPIENT, 1).await));
+    // A full line has no room for the payment.
+    let mut buying = accounts();
+    edit(&mut buying, RECIPIENT, |a| {
+        a["balances"][0]["balance"] = json!("1000.0000000");
+        a["balances"][0]["buying_liabilities"] = json!("-50.0000000");
+    });
+    assert!(undecodable(pay(buying, RECIPIENT, 1).await));
 }

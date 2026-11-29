@@ -145,7 +145,10 @@ impl WalletService {
             })
             .await?;
             let decimals = u32::from(chain.native_decimals());
-            let refundable = found.iter().map(|(_, deposit)| deposit).sum();
+            let refundable = found
+                .iter()
+                .try_fold(0u128, |total, (_, deposit)| total.checked_add(*deposit))
+                .ok_or_else(|| ApiError::decode("NEAR storage deposits overflow their total"))?;
             Ok(NearStorageDeposits {
                 deposits: found
                     .into_iter()

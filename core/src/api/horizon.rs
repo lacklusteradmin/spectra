@@ -152,11 +152,27 @@ impl StellarAccountState {
         self.trustlines.iter().find(|line| line.asset == *asset)
     }
 
-    /// The XLM the account must keep: two base reserves, and one for each
-    /// subentry and sponsorship it pays for.
-    pub fn minimum_balance(&self, base_reserve: u64) -> u64 {
-        (2 + self.subentries + self.sponsoring).saturating_sub(self.sponsored) * base_reserve
+    /// The XLM the account must keep, in stroops: two base reserves, one
+    /// more for each subentry and each entry it sponsors, one fewer for each
+    /// entry sponsored for it (CAP-33). A minimum beyond the `i64` a Stellar
+    /// amount is, which no ledger holds, is refused as undecodable.
+    pub fn minimum_balance(&self, base_reserve: u64) -> Result<i64, ApiError> {
+        // Each count fits in 64 bits, so their `u128` total cannot overflow.
+        (2 + u128::from(self.subentries) + u128::from(self.sponsoring))
+            .saturating_sub(u128::from(self.sponsored))
+            .checked_mul(u128::from(base_reserve))
+            .and_then(|stroops| i64::try_from(stroops).ok())
+            .or_decode("Stellar minimum balance out of range")
     }
+}
+
+/// A ledger's base reserve, in stroops: UInt32 in its header, so a larger one
+/// is not the ledger's.
+fn base_reserve_of(ledger: &serde_json::Value) -> Result<u64, ApiError> {
+    ledger["base_reserve_in_stroops"]
+        .as_u64()
+        .filter(|reserve| *reserve <= u64::from(u32::MAX))
+        .or_decode("ledgers: missing or out-of-range base_reserve_in_stroops")
 }
 
 /// What a credit-asset payment or trustline depends on, from one verified
@@ -176,11 +192,12 @@ pub(crate) struct StellarAssetState {
 struct HorizonAccountState {
     balances: Vec<HorizonBalance>,
     sequence: String,
-    subentry_count: u64,
+    // UInt32 on the ledger, as the reserve's counts are.
+    subentry_count: u32,
     #[serde(default)]
-    num_sponsoring: u64,
+    num_sponsoring: u32,
     #[serde(default)]
-    num_sponsored: u64,
+    num_sponsored: u32,
 }
 
 impl HorizonAccountState {
@@ -231,9 +248,9 @@ impl HorizonAccountState {
                 .sequence
                 .parse()
                 .map_err(|e| ApiError::Decode(format!("sequence parse: {e}")))?,
-            subentries: self.subentry_count,
-            sponsoring: self.num_sponsoring,
-            sponsored: self.num_sponsored,
+            subentries: u64::from(self.subentry_count),
+            sponsoring: u64::from(self.num_sponsoring),
+            sponsored: u64::from(self.num_sponsored),
             trustlines,
         })
     }
@@ -513,9 +530,7 @@ impl HorizonClient {
     /// of them: one for itself and one more, which is the network minimum.
     pub(crate) async fn fetch_base_reserve(&self) -> Result<u64, ApiError> {
         let page: serde_json::Value = self.get("/ledgers?order=desc&limit=1").await?;
-        page.pointer("/_embedded/records/0/base_reserve_in_stroops")
-            .and_then(serde_json::Value::as_u64)
-            .or_decode("ledgers: missing base_reserve_in_stroops")
+        base_reserve_of(&page["_embedded"]["records"][0])
     }
 
     /// An account's reserve as the latest ledger holds it, from one verified
@@ -528,11 +543,12 @@ impl HorizonClient {
         #[derive(Deserialize)]
         struct Account {
             balances: Vec<HorizonBalance>,
-            subentry_count: u64,
+            // UInt32 on the ledger, as the reserve's counts are.
+            subentry_count: u32,
             #[serde(default)]
-            num_sponsoring: u64,
+            num_sponsoring: u32,
             #[serde(default)]
-            num_sponsored: u64,
+            num_sponsored: u32,
         }
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
@@ -561,9 +577,9 @@ impl HorizonClient {
                             .balance,
                     )?)
                     .map_err(|_| ApiError::decode("negative native balance"))?,
-                    subentries: account.subentry_count,
-                    sponsoring: account.num_sponsoring,
-                    sponsored: account.num_sponsored,
+                    subentries: u64::from(account.subentry_count),
+                    sponsoring: u64::from(account.num_sponsoring),
+                    sponsored: u64::from(account.num_sponsored),
                     base_reserve,
                 },
             })
@@ -606,11 +622,12 @@ impl HorizonClient {
         struct Account {
             balances: Vec<HorizonBalance>,
             sequence: String,
-            subentry_count: u64,
+            // UInt32 on the ledger, as the reserve's counts are.
+            subentry_count: u32,
             #[serde(default)]
-            num_sponsoring: u64,
+            num_sponsoring: u32,
             #[serde(default)]
-            num_sponsored: u64,
+            num_sponsored: u32,
             flags: Flags,
             #[serde(default)]
             data: std::collections::HashMap<String, String>,
@@ -649,9 +666,9 @@ impl HorizonClient {
                         .sequence
                         .parse()
                         .map_err(|e| ApiError::Decode(format!("sequence parse: {e}")))?,
-                    subentries: account.subentry_count,
-                    sponsoring: account.num_sponsoring,
-                    sponsored: account.num_sponsored,
+                    subentries: u64::from(account.subentry_count),
+                    sponsoring: u64::from(account.num_sponsoring),
+                    sponsored: u64::from(account.num_sponsored),
                     auth_immutable: account.flags.auth_immutable,
                 }),
             };
@@ -663,7 +680,7 @@ impl HorizonClient {
                 destination_memo_required,
                 ledger: u32::try_from(latest("sequence")?)
                     .map_err(|_| ApiError::decode("ledgers: sequence out of range"))?,
-                base_reserve: latest("base_reserve_in_stroops")?,
+                base_reserve: base_reserve_of(&ledger["_embedded"]["records"][0])?,
             })
         })
         .await
@@ -830,17 +847,15 @@ fn stellar_history_from_payments(
     Ok(entries?.into_iter().flatten().collect())
 }
 
-/// Horizon's seven-place amount ("100.0000000") in stroops, exactly: a
-/// value with more places, outside an `i64`, or not a decimal is refused.
+/// Horizon's seven-place amount ("100.0000000") in stroops, exactly. Every
+/// amount read from it — a balance, a limit, liabilities, a payment, a
+/// starting balance — is never negative on the ledger, so a negative one is
+/// refused, as is a value with more places, outside an `i64`, or not a
+/// decimal.
 pub(crate) fn parse_stellar_amount(s: &str) -> Result<i64, ApiError> {
-    let invalid = || ApiError::Decode(format!("amount parse: {s:?}"));
-    let (negative, digits) = match s.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, s),
-    };
-    let stroops = crate::amount::decimal::to_units(digits, 7).ok_or_else(invalid)?;
-    let stroops = i64::try_from(stroops).map_err(|_| invalid())?;
-    Ok(if negative { -stroops } else { stroops })
+    crate::amount::decimal::to_units(s, 7)
+        .and_then(|stroops| i64::try_from(stroops).ok())
+        .ok_or_else(|| ApiError::Decode(format!("amount parse: {s:?}")))
 }
 
 impl HorizonClient {
@@ -891,7 +906,6 @@ mod history_tests {
     fn amounts_are_exact_stroops_or_refused() {
         assert_eq!(parse_stellar_amount("100.0000000").unwrap(), 1_000_000_000);
         assert_eq!(parse_stellar_amount("0.0000001").unwrap(), 1);
-        assert_eq!(parse_stellar_amount("-1.5").unwrap(), -15_000_000);
         assert_eq!(
             parse_stellar_amount("922337203685.4775807").unwrap(),
             i64::MAX
@@ -903,6 +917,8 @@ mod history_tests {
             "1e5",
             "abc",
             "--1",
+            "-1.5",
+            "-0.0000001",
         ] {
             assert!(parse_stellar_amount(bad).is_err(), "{bad}");
         }

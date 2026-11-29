@@ -146,13 +146,25 @@ impl WalletService {
             };
             // The trial pays at most what the wallet's SUI coins cover.
             let trial_budget = if native {
-                provisional.min(objects.iter().map(|coin| coin.balance).sum())
+                let held = objects
+                    .iter()
+                    .try_fold(0u64, |total, coin| total.checked_add(coin.balance))
+                    .ok_or_else(|| {
+                        crate::api::error::ApiError::decode(
+                            "Sui coin balances overflow their total",
+                        )
+                    })?;
+                provisional.min(held)
             } else {
                 provisional.min(client.fetch_balance(&owner).await?.coin_mist)
             };
             let trial = prepare(trial_budget, gas_for(trial_budget).await?)?;
             let (computation, storage, _rebate) = client.simulate(&trial.transaction.bytes).await?;
-            let budget = (computation + storage)
+            let budget = computation
+                .checked_add(storage)
+                .ok_or_else(|| {
+                    crate::api::error::ApiError::decode("Sui simulation: gas overflows")
+                })?
                 .saturating_mul(6)
                 .div_ceil(5)
                 .max(gas_price.saturating_mul(2_000));

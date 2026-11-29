@@ -314,7 +314,7 @@ impl BlockbookClient {
                 // The transaction's `value` is its total output — every
                 // party's, change included — so the address's own inputs and
                 // outputs are summed instead.
-                let own = |ios: &[BlockbookIo]| -> i64 {
+                let own = |ios: &[BlockbookIo]| -> Result<Vec<u64>, ApiError> {
                     ios.iter()
                         .filter(|io| {
                             io.addresses
@@ -323,10 +323,15 @@ impl BlockbookClient {
                                 .iter()
                                 .any(|a| a == &normalized || a == address)
                         })
-                        .filter_map(|io| io.value.as_deref()?.parse::<i64>().ok())
-                        .sum()
+                        .filter_map(|io| io.value.as_deref())
+                        .map(|value| value.parse().ok().or_decode("Blockbook history: amount"))
+                        .collect()
                 };
-                let net_sats = own(&tx.vout) - own(&tx.vin);
+                let net_sats = crate::api::history_page::net_change(
+                    own(&tx.vout)?,
+                    own(&tx.vin)?,
+                    "Blockbook history",
+                )?;
                 let block_height = tx.block_height.filter(|height| *height > 0);
                 let block_time = crate::api::time::history_time(
                     block_height.is_some(),

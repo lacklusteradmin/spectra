@@ -1391,6 +1391,7 @@
   "System": "跟随系统",
   "Tezos runs protocol %@, whose operations Spectra does not yet sign.": "Tezos 正在运行协议 %@，Spectra 尚不能为其操作签名。",
   "The checksum of %@ is not this network's: check the account.": "%@ 的校验和不属于这个网络：请检查账户。",
+  "The network reports this transaction as failed.": "网络报告此交易失败。",
   "The recipient must hold at least %@ %@ after this payment; it holds %@ %@.": "收款方在这笔付款后至少须持有 %@ %@；它目前持有 %@ %@。",
   "The scanned code asks for a message body Spectra cannot send.": "扫描的码要求附带 Spectra 无法发送的消息内容。",
   "TIP-191": "TIP-191",

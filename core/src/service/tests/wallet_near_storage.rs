@@ -236,6 +236,24 @@ mod service {
         );
     }
 
+    /// Deposits whose total overflows refuse the listing rather than
+    /// panicking.
+    #[tokio::test]
+    async fn deposits_whose_total_overflows_are_refused() {
+        let (state, service, _server, wallet, _account) = account().await;
+        state
+            .lock()
+            .unwrap()
+            .tokens
+            .get_mut("holding.near")
+            .unwrap()
+            .insert("storage_balance_of", registered(u128::MAX));
+        assert!(matches!(
+            service.wallet_token_storage(wallet).await,
+            Err(SpectraBridgeError::Decode { .. })
+        ));
+    }
+
     /// What is not a token contract, and any refund from a watched account,
     /// is refused before anything is built.
     #[tokio::test]

@@ -28,12 +28,16 @@ pub struct HttpClient {
     inner: RwLock<Client>,
 }
 
+/// How long a connection may take to open, a proxy's handshake included: an
+/// HTTP request's, and a TCP dial's (`api::tcp`).
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
 fn build_reqwest_client(proxy_url: Option<&str>) -> Client {
     // Note: `https_only` is intentionally *not* enforced at the client layer.
     // URLs come from a curated provider catalog that is already HTTPS-only;
     // enforcing at the transport layer also blocks wiremock / localhost tests.
     let mut builder = Client::builder()
-        .connect_timeout(Duration::from_secs(10))
+        .connect_timeout(CONNECT_TIMEOUT)
         .timeout(Duration::from_secs(30))
         .gzip(true)
         .user_agent(concat!("spectra-core/", env!("CARGO_PKG_VERSION")));
@@ -129,13 +133,33 @@ pub(crate) fn may_contact(url: &str) -> bool {
     LOOPBACK_JOURNAL.is_none() || reqwest::Url::parse(url).is_ok_and(|url| is_loopback(&url))
 }
 
+/// Set when a refusal could not be journaled, which the executable checks
+/// before it exits ([`loopback_refusal_unjournaled`]).
+static UNJOURNALED_REFUSAL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Whether loopback-only mode refused a destination it could not journal.
+/// A refusal nobody hears about is the silent pass the mode exists to
+/// prevent, so an executable that confines itself fails when this is true:
+/// the CLI exits 70. Core itself never exits the process.
+pub fn loopback_refusal_unjournaled() -> bool {
+    UNJOURNALED_REFUSAL.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// In loopback-only mode, journal `target` and return true: the caller must
 /// not reach it. Outside that mode, return false.
 pub(crate) fn refuse_non_loopback(target: &str) -> bool {
-    use std::io::Write;
     let Some(journal) = LOOPBACK_JOURNAL.as_ref() else {
         return false;
     };
+    journal_refusal(journal, target);
+    true
+}
+
+/// Append `target` to `journal` with the command that tried it, or mark the
+/// refusal unjournaled.
+fn journal_refusal(journal: &std::path::Path, target: &str) {
+    use std::io::Write;
     let command = std::env::args().collect::<Vec<_>>().join(" ");
     // One write per line: raced requests journal concurrently, and an
     // appended write is only whole when it is a single one.
@@ -146,12 +170,9 @@ pub(crate) fn refuse_non_loopback(target: &str) -> bool {
         .open(journal)
         .and_then(|mut file| file.write_all(line.as_bytes()));
     if written.is_err() {
-        // A refusal nobody hears about is the silent pass this mode exists
-        // to prevent.
         eprintln!("{LOOPBACK_ONLY_ENV}: refused {target} and could not journal it");
-        std::process::exit(70);
+        UNJOURNALED_REFUSAL.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    true
 }
 
 impl HttpClient {
@@ -599,6 +620,24 @@ mod tests {
         ] {
             assert!(!loopback(url), "{url}");
         }
+    }
+
+    /// A refusal that cannot be journaled is marked for the executable to
+    /// fail on, rather than ending the process from inside core.
+    #[test]
+    fn an_unjournaled_refusal_is_marked_not_exited() {
+        let journal = std::env::temp_dir().join(format!("loopback-{}", crate::store::new_id()));
+        journal_refusal(&journal, "https://written.invalid/");
+        assert!(
+            std::fs::read_to_string(&journal)
+                .unwrap()
+                .starts_with("https://written.invalid/\t")
+        );
+        assert!(!loopback_refusal_unjournaled());
+        std::fs::remove_file(&journal).unwrap();
+        // A directory is no file to append to.
+        journal_refusal(&std::env::temp_dir(), "https://unwritten.invalid/");
+        assert!(loopback_refusal_unjournaled());
     }
 
     #[tokio::test]

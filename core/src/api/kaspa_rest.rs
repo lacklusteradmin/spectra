@@ -278,7 +278,7 @@ impl KaspaClient {
         let entries: Result<Vec<Option<KasHistoryEntry>>, ApiError> = txs
             .into_iter()
             .map(|tx| {
-                let owned_in: i64 = tx
+                let owned_in = tx
                     .inputs
                     .iter()
                     .filter(|i| {
@@ -287,9 +287,8 @@ impl KaspaClient {
                             .map(|a| a == address)
                             .unwrap_or(false)
                     })
-                    .map(|i| i.previous_outpoint_amount.unwrap_or(0) as i64)
-                    .sum();
-                let owned_out: i64 = tx
+                    .map(|i| i.previous_outpoint_amount.unwrap_or(0));
+                let owned_out = tx
                     .outputs
                     .iter()
                     .filter(|o| {
@@ -298,9 +297,9 @@ impl KaspaClient {
                             .map(|a| a == address)
                             .unwrap_or(false)
                     })
-                    .map(|o| o.amount as i64)
-                    .sum();
-                let net = owned_out - owned_in;
+                    .map(|o| o.amount);
+                let net =
+                    crate::api::history_page::net_change(owned_out, owned_in, "Kaspa history")?;
                 let timestamp = crate::api::time::confirmed_history_time(
                     Some(tx.block_time),
                     &tx.transaction_id,
@@ -399,5 +398,28 @@ mod history_tests {
             tx.outputs[1].script_public_key_address.as_deref(),
             Some("kaspa:me")
         );
+    }
+
+    /// A page whose amounts overflow what they net to is refused, not a
+    /// panic that ended the refresh loop.
+    #[tokio::test]
+    async fn amounts_that_overflow_are_refused() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                    "transaction_id": "2de3", "block_time": 1_772_543_921_441u64,
+                    "inputs": [],
+                    "outputs": [
+                        {"amount": u64::MAX, "script_public_key_address": "kaspa:me"},
+                        {"amount": u64::MAX, "script_public_key_address": "kaspa:me"}
+                    ]
+                }])),
+            )
+            .mount(&server)
+            .await;
+        let client = KaspaClient::new(std::sync::Arc::new(vec![server.uri()]));
+        assert!(client.fetch_history_page("kaspa:me", None).await.is_err());
     }
 }

@@ -439,7 +439,11 @@ impl SolanaClient {
                             })
                             .or_decode("token account: invalid withheld amount")
                     })
-                    .sum::<Result<u128, ApiError>>()?;
+                    .try_fold(0u128, |total, amount| {
+                        total
+                            .checked_add(amount?)
+                            .or_decode("token account: withheld amount overflows")
+                    })?;
                 out.push(SolanaTokenAccount {
                     address: entry["pubkey"]
                         .as_str()
@@ -845,6 +849,33 @@ mod balance_read_tests {
         let unnamed = json!([{"account":{"data":{"parsed":{"info":{"tokenAmount":{"amount":"5","decimals":6}}}}}}]);
         let (_server, client) = answering(unnamed).await;
         assert!(client.fetch_all_spl_balances("owner").await.is_err());
+    }
+
+    /// Withheld transfer fees whose total overflows refuse the listing
+    /// rather than panicking.
+    #[tokio::test]
+    async fn withheld_fees_that_overflow_are_refused() {
+        let withheld = |amount: &str| json!({"extension": "transferFeeAmount", "state": {"withheldAmount": amount}});
+        let max = u128::MAX.to_string();
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(move |req: &Request| {
+                let body: Value = req.body_json().unwrap();
+                ResponseTemplate::new(200).set_body_json(
+                    json!({"jsonrpc":"2.0","id":body["id"],"result":{"value":[{
+                        "pubkey": "account",
+                        "account": {"lamports": 2_039_280, "data": {"parsed": {"info": {
+                            "mint": "mint", "owner": "owner",
+                            "tokenAmount": {"amount": "0", "decimals": 6},
+                            "extensions": [withheld(&max), withheld("1")]
+                        }}}}
+                    }]}}),
+                )
+            })
+            .mount(&server)
+            .await;
+        let client = SolanaClient::new(std::sync::Arc::new(vec![server.uri()]));
+        assert!(client.fetch_token_accounts("owner").await.is_err());
     }
 }
 

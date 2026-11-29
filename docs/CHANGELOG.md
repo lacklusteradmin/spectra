@@ -1,5 +1,100 @@
 # Changelog
 
+## Beta Commit 278
+
+- **A panic no longer ends automatic refresh** (`RefreshEngine`; before: a
+  panic in a balance sweep or a maintenance tick ended its loop's task while
+  the engine still counted the loop as running, so nothing refreshed until
+  the app next came to the foreground; release builds check overflow, so an
+  unchecked total of a node's amounts was such a panic)
+  - A wallet whose refresh panics is reported to the observer as failed,
+    and the sweep's other wallets and its alert judgement go on.
+  - A panic anywhere else in a sweep or a tick is caught, and the loop runs
+    its next one. A tick reports to the observer outside the observer's
+    lock, so a callback that panics leaves it unpoisoned.
+  - A loop whose task ended counts as stopped, so the next start starts it
+    again.
+- **A history page whose amounts overflow, or that lists a negative one, is
+  refused as undecodable** (`history_page::net_change`, for Esplora,
+  Blockbook, BlockCypher, Insight, WhatsOnChain, Kaspa and Koios; before:
+  their totals and differences were unchecked, a panic or a wrapped amount)
+  - Blockbook: an amount that is not a whole number of satoshis refuses the
+    page (before: it was left out of the total).
+  - Koios: a lovelace or native asset amount beyond 64 bits refuses the page
+    (before: read as `i128`, and a net beyond `i64` left the ADA row out).
+- **XRPL numbers are held to the ledger's field widths** (`xrpl_json_rpc`)
+  - `MintedNFTokens` or `FirstNFTokenSequence` beyond UInt32 refuses an
+    account's deletion state (before: their sum, and the deletion's ledger
+    gap added to it, were unchecked).
+  - A `SignerWeight` beyond UInt16 refuses the signer list (before: its
+    quorum check summed the weights unchecked).
+  - A history balance beyond 64 bits of drops is no balance change (before:
+    read as `i128`, so its differences and totals could overflow).
+- **Tron key weights whose total overflows refuse the permission**
+  (`TronPermission::check`; `weight_of` stops at `u64::MAX`)
+- **Solana withheld transfer fees whose total overflows refuse the token
+  account listing** (`SolanaClient::fetch_token_accounts`)
+- **A Stellar reserve and fee are compared with the balance without
+  overflowing or wrapping** (`StellarAccountState::minimum_balance`,
+  `PreparedStellarAssetPayment::plan`, `PreparedStellarChangeTrust::plan`;
+  before: the minimum balance was multiplied unchecked and cast `as i64`,
+  and the fee cast `as i64`, so a fee beyond `i64::MAX` read as negative and
+  passed the balance check)
+  - Horizon's subentry and sponsorship counts and a ledger's base reserve
+    are read at the ledger's UInt32 widths, and a larger one is refused as
+    undecodable; closing an account and the network account page read them
+    so too.
+  - A minimum balance beyond an `i64` of stroops is refused as undecodable;
+    a fee, or a trustline's reserve and fee, beyond one is more than the
+    account holds.
+- **A negative Stellar amount is refused as undecodable**
+  (`parse_stellar_amount`; before: a negative balance, limit or liability
+  from a node was read as given, so a negative liability added to what a
+  payment could spend or the room a recipient's trust line had, and a
+  negative balance was shown)
+- **NEAR storage deposits and Sui coin balances whose totals overflow are
+  refused as undecodable** (`wallet_token_storage`; `build_coin_merge`,
+  whose simulated computation and storage are totalled checked too)
+- **A TCP dial gives up after 10 s, a SOCKS5 handshake included**
+  (`api::tcp::dial`, `http::CONNECT_TIMEOUT`, the limit an HTTP request's
+  connection already had; before: a proxy that accepted the connection and
+  never answered, or a host that never completed it, held a Litecoin peer
+  connection, and so an MWEB scan or its network check, for good)
+- **Core no longer exits the process** (`http::loopback_refusal_unjournaled`,
+  `cli/src/main.rs`; before: under `SPECTRA_LOOPBACK_ONLY`, a refusal core
+  could not journal called `std::process::exit(70)` inside the library the
+  apps link). The refusal is marked, and the CLI exits 70 once the command
+  ends, whatever it answered.
+- **String tables** (`strings/`: "The network reports this transaction as
+  failed.", new, which both apps show)
+- Tests: 23 new
+  - history pages 9: a history's amounts netted with a panic or a wrapped
+    total rather than refused (`net_change`, Esplora, Blockbook,
+    BlockCypher, Insight, WhatsOnChain, Kaspa, Koios); an XRPL balance beyond
+    64 bits read as a change.
+  - XRPL 2: a signer weight beyond UInt16, or an NFToken sequence beyond
+    UInt32, accepted.
+  - Tron 1, Solana 1: weights or withheld fees totalled with a panic.
+  - Stellar 2: a reserve beyond the ledger's widths, or one beyond an
+    `i64`, accepted or totalled with a panic; a fee beyond any balance
+    wrapped past the balance check; a negative liability counted as more
+    to spend or more room.
+  - NEAR storage 1, Sui coins 1: deposits, coin balances or simulated costs
+    totalled with a panic.
+  - refresh engine 3: a sweep ended by a panicking cycle; a loop whose task
+    ended still counted as running; a panic not answered as its message.
+  - TCP 1: a proxy that never answers holding a dial for good.
+  - loopback guard 1: an unjournaled refusal ending the process rather
+    than being marked.
+  - CLI acceptance 1: a refusal that cannot be journaled not failing the
+    command with exit 70.
+- Docs: `ARCHITECTURE.md` ("Core module boundaries": `tcp`'s timeout;
+  "Refresh and diagnostics": panics), `tests/README.md` (exit 70).
+- Total: 24 .rs files changed (0 new), +968 −167 lines; data files:
+  `strings/` (3 tables), `tests/acceptance/__main__.py`; dependencies
+  unchanged; `cargo test` 1730 → 1752 passing; `make test-cli` 62 → 63
+  passing; `make lint` and `check-icons` passing.
+
 ## Beta Commit 277
 
 - **A spend whose signature commits no amount reads each output from its
