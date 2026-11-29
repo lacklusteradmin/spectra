@@ -798,6 +798,52 @@ mod gas_tests {
             assert_eq!(result.is_ok(), gas > 0);
         }
     }
+
+    /// opBNB's and BNB testnet's nodes answer a zero base fee and a zero
+    /// lowest tip when the last block held only transactions paying nothing.
+    /// A transfer there is priced at the network's documented floor, all of
+    /// it tip, rather than refused as a zero fee.
+    #[tokio::test]
+    async fn a_zero_fee_history_prices_a_transfer_at_the_networks_floor() {
+        let address = "0x3333333333333333333333333333333333333333";
+        for (chain_id, reward, floor) in [
+            (204, json!([["0x0", "0xf4240"]]), 1_001),
+            (204, json!([[]]), 1_001),
+            (97, json!([["0x0", "0x0"]]), 100_000_000),
+        ] {
+            let server = MockServer::start().await;
+            Mock::given(any())
+                .respond_with(move |req: &Request| {
+                    let body: serde_json::Value = req.body_json().unwrap();
+                    let result = match body["method"].as_str().unwrap() {
+                        "eth_feeHistory" => {
+                            json!({"baseFeePerGas": ["0x0", "0x0"], "reward": reward.clone()})
+                        }
+                        // opBNB's L1 data fee, from its Fjord oracle.
+                        "eth_call" => json!(format!("0x{:064x}", 0x1234)),
+                        method => panic!("unexpected {method}"),
+                    };
+                    ResponseTemplate::new(200)
+                        .set_body_json(json!({"jsonrpc":"2.0", "id":body["id"], "result":result}))
+                })
+                .mount(&server)
+                .await;
+            let client = EvmClient::new(Arc::new(vec![server.uri()]), chain_id);
+            let overrides = EvmSendOverrides {
+                nonce: Some(0),
+                gas_limit: Some(21_000),
+                ..Default::default()
+            };
+            let prepared = prepare_transfer(&client, address, address, 1, &[], &overrides)
+                .await
+                .unwrap();
+            assert_eq!(
+                (prepared.max_fee_per_gas, prepared.max_priority_fee_per_gas),
+                (floor, floor),
+                "{chain_id}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]

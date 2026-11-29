@@ -1,5 +1,34 @@
 # Changelog
 
+## Beta Commit 273
+
+- **opBNB and BNB testnet transfers are priced at the network's documented
+  tip floor** (`Chain::evm_min_priority_fee_wei`; before: a fee history with
+  a zero base fee and a zero lowest tip priced the transfer at zero, which
+  the send path refused as invalid EIP-1559 fees)
+  - opBNB's floor is 1,001 wei and BNB testnet's 0.1 gwei, BNB Chain's
+    documented minimum priority prices.
+  - A floor belongs to one concrete network, and a test network names its
+    own (before: a test network took its mainnet's; BNB testnet's documented
+    minimum is twice BNB Chain's).
+- Measured: 2026-11-29, read-only, BNB Chain's and PublicNode's RPCs: a zero
+  base fee on opBNB, BNB testnet and BNB Chain; a zero lowest tip in 18 of 30
+  opBNB blocks, 20 of 30 BNB testnet blocks and none of BNB Chain's; tipping
+  transactions included at as little as 1 wei on opBNB and 0.05 gwei on BNB
+  testnet ([record](audits/bnb-tip-floors-2026-11-29.md)).
+- Tests: 1 new
+  - EVM fees 1: a zero fee history on opBNB or BNB testnet refusing a
+    transfer, or pricing it below the network's documented floor.
+  - Updated: the per-network EVM rules test also guards against BNB testnet
+    taking BNB Chain's floor.
+- Docs: `CHAIN-SUPPORT.md` ("Wallets and transfers": EVM tip floors),
+  `OPEN-ITEMS.md` ("Tasks": the opBNB and BNB testnet zero-fee item removed),
+  `audits/bnb-tip-floors-2026-11-29.md` (new).
+- Total: 3 .rs files changed (0 new), +60 −6 lines; data and config files:
+  none; dependencies unchanged; `cargo test` 1702 → 1703 passing;
+  `make test-cli` 62 → 62 passing; `make lint` and `make check-icons`
+  passing.
+
 ## Beta Commit 272
 
 - **Zcash sends sign under NU7** (`core/Cargo.toml`: zcash_client_backend

@@ -586,9 +586,9 @@ fn rollup_fees_follow_deployed_oracle_methods() {
     assert_eq!(Chain::WorldChain.evm_gas_buffer_bps(), 2000);
 }
 
-/// Four networks' nodes decode no typed envelope; two need a tip the fee
-/// history's lowest sample does not show; five give their coin an ERC-20
-/// face over the same balance.
+/// Four networks' nodes decode no typed envelope; four need a tip the fee
+/// history's lowest sample does not show, BNB testnet's its own rather than
+/// BNB Chain's; five give their coin an ERC-20 face over the same balance.
 #[test]
 fn per_network_evm_transaction_rules() {
     let legacy: Vec<_> = Chain::all()
@@ -611,8 +611,10 @@ fn per_network_evm_transaction_rules() {
     assert_eq!(
         floors,
         [
+            (Chain::OpBnb, 1_001),
             (Chain::Chiliz, 1_000_000_000),
-            (Chain::ZeroG, 4_000_000_000)
+            (Chain::ZeroG, 4_000_000_000),
+            (Chain::BnbChainTestnet, 100_000_000)
         ]
     );
     for chain in Chain::all().filter(|c| c.evm_native_coin_contract().is_some()) {
