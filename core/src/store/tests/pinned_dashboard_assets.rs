@@ -42,9 +42,10 @@ async fn unpinning_every_asset_stays_empty_after_reopening_and_reset_restores_de
     assert!(state.settings.pinned_dashboard_assets().is_empty());
     assert!(
         reopened
-            .dashboard_pin_options()
+            .dashboard_pins()
             .await
-            .expect("options")
+            .expect("pins")
+            .options
             .iter()
             .all(|option| !option.is_pinned)
     );
@@ -101,7 +102,7 @@ async fn one_asset_is_pinned_against_the_set_the_dashboard_shows() {
             .find(|option| option.token_id == id)
             .map(|option| option.is_pinned)
     };
-    let options = service.dashboard_pin_options().await.expect("options");
+    let options = service.dashboard_pins().await.expect("pins").options;
     assert_eq!(is_pinned(&options, "bitcoin"), Some(true));
     assert_eq!(is_pinned(&options, "solana"), Some(false));
 
@@ -128,7 +129,7 @@ async fn one_asset_is_pinned_against_the_set_the_dashboard_shows() {
         stored_pins(&service).await,
         vec!["ethereum", "tether", "usd-coin", "solana"]
     );
-    let options = service.dashboard_pin_options().await.expect("options");
+    let options = service.dashboard_pins().await.expect("pins").options;
     assert_eq!(is_pinned(&options, "bitcoin"), Some(false));
     assert_eq!(is_pinned(&options, "solana"), Some(true));
 
@@ -141,13 +142,11 @@ async fn one_asset_is_pinned_against_the_set_the_dashboard_shows() {
     assert!(refused.is_err(), "an unknown asset is not pinned");
 }
 
-/// The pinned options come first, whatever their symbols, then the rest;
-/// each part is ordered by symbol, then token id.
-#[tokio::test]
-async fn pin_options_list_the_pinned_first_then_by_symbol_and_token_id() {
+const LOOKALIKE: &str = "0x1111111111111111111111111111111111111111";
+
+/// A custom token on two networks, both named `ETH` like Ethereum's coin.
+async fn add_lookalikes(service: &WalletService) {
     use crate::registry::Chain;
-    let service = WalletService::new(Vec::new()).expect("service");
-    // Two unpinned assets that share a symbol, so the token id decides.
     for chain in [Chain::Ethereum, Chain::Base] {
         service
             .apply_state_command(StateCommand::AddCustomToken {
@@ -155,7 +154,7 @@ async fn pin_options_list_the_pinned_first_then_by_symbol_and_token_id() {
                 chain_id: chain,
                 symbol: "ETH".into(),
                 name: "Lookalike".into(),
-                contract: "0x1111111111111111111111111111111111111111".into(),
+                contract: LOOKALIKE.into(),
                 coingecko_id: String::new(),
                 coinpaprika_id: String::new(),
                 decimals: Some(18),
@@ -163,48 +162,173 @@ async fn pin_options_list_the_pinned_first_then_by_symbol_and_token_id() {
             .await
             .expect("token");
     }
-    for token_id in ["bitcoin", "usd-coin"] {
-        service
-            .apply_state_command(StateCommand::SetDashboardAssetPinned {
-                token_id: token_id.into(),
-                is_pinned: false,
-            })
-            .await
-            .expect("unpin");
-    }
-    let options = service.dashboard_pin_options().await.expect("options");
-    let order: Vec<_> = options
+}
+
+fn token_ids(options: &[crate::store::wallet_domain::DashboardPinOption]) -> Vec<String> {
+    options
         .iter()
-        .map(|option| {
-            (
-                option.is_pinned,
-                option.symbol.as_str(),
-                option.token_id.as_str(),
-            )
-        })
-        .collect();
+        .map(|option| option.token_id.clone())
+        .collect()
+}
+
+/// The pins come in pin order; every option, pinned or not, by symbol then
+/// token id, so pinning moves no option.
+#[tokio::test]
+async fn pins_keep_pin_order_and_options_keep_symbol_order() {
+    let service = WalletService::new(Vec::new()).expect("service");
+    add_lookalikes(&service).await;
+    let before = service.dashboard_pins().await.expect("pins");
     assert_eq!(
-        &order[..2],
-        [(true, "ETH", "ethereum"), (true, "USDT", "tether")]
+        token_ids(&before.pinned),
+        ["bitcoin", "ethereum", "tether", "usd-coin"]
     );
-    let rest = &order[2..];
-    assert!(rest.iter().all(|(pinned, _, _)| !pinned));
-    // Unpinned, Bitcoin sorts before both pins by symbol and still follows them.
-    assert!(rest.contains(&(false, "BTC", "bitcoin")));
-    let mut sorted = rest.to_vec();
-    sorted.sort_by(|a, b| (a.1, a.2).cmp(&(b.1, b.2)));
-    assert_eq!(rest, sorted);
-    let lookalikes: Vec<_> = rest
+    let order: Vec<_> = before
+        .options
         .iter()
-        .filter(|(_, symbol, _)| *symbol == "ETH")
-        .map(|(_, _, token_id)| *token_id)
+        .map(|option| (option.symbol.as_str(), option.token_id.as_str()))
+        .collect();
+    let mut sorted = order.clone();
+    sorted.sort();
+    assert_eq!(order, sorted);
+    let eth: Vec<_> = order
+        .iter()
+        .filter(|(symbol, _)| *symbol == "ETH")
+        .map(|(_, token_id)| token_id.to_string())
         .collect();
     assert_eq!(
-        lookalikes,
+        eth,
         [
-            "custom:base:erc-20:0x1111111111111111111111111111111111111111",
-            "custom:ethereum:erc-20:0x1111111111111111111111111111111111111111"
+            format!("custom:base:erc-20:{LOOKALIKE}"),
+            format!("custom:ethereum:erc-20:{LOOKALIKE}"),
+            "ethereum".to_string(),
         ]
+    );
+
+    service
+        .apply_state_command(StateCommand::SetDashboardAssetPinned {
+            token_id: "solana".into(),
+            is_pinned: true,
+        })
+        .await
+        .expect("pin");
+    let after = service.dashboard_pins().await.expect("pins");
+    assert_eq!(
+        token_ids(&after.pinned),
+        ["bitcoin", "ethereum", "tether", "usd-coin", "solana"]
+    );
+    assert_eq!(token_ids(&after.options), token_ids(&before.options));
+}
+
+/// A catalog asset's pin covers every network it is on, so it names none; a
+/// custom token's names its network and contract.
+#[tokio::test]
+async fn only_a_custom_token_names_where_it_lives() {
+    let service = WalletService::new(Vec::new()).expect("service");
+    add_lookalikes(&service).await;
+    let options = service.dashboard_pins().await.expect("pins").options;
+    let subtitle = |id: &str| {
+        options
+            .iter()
+            .find(|option| option.token_id == id)
+            .map(|option| option.subtitle.clone())
+    };
+    assert_eq!(subtitle("usd-coin"), Some(None));
+    assert_eq!(
+        subtitle(&format!("custom:base:erc-20:{LOOKALIKE}")),
+        Some(Some(format!("Base · {LOOKALIKE}")))
+    );
+}
+
+fn move_pin(token_id: &str, before: Option<&str>) -> StateCommand {
+    StateCommand::MoveDashboardAssetPin {
+        token_id: token_id.into(),
+        before: before.map(Into::into),
+    }
+}
+
+/// A pin moves before another pin or to the end, and a move that changes
+/// nothing reports nothing.
+#[tokio::test]
+async fn a_pin_moves_before_another_or_to_the_end() {
+    let service = WalletService::new(Vec::new()).expect("service");
+    let moved = service
+        .apply_state_command(move_pin(" usd-coin ", Some("bitcoin")))
+        .await
+        .expect("move");
+    assert_eq!(moved.events.len(), 1);
+    assert_eq!(
+        moved.state.settings.pinned_dashboard_assets(),
+        ["usd-coin", "bitcoin", "ethereum", "tether"]
+    );
+    let moved = service
+        .apply_state_command(move_pin("bitcoin", None))
+        .await
+        .expect("move");
+    assert_eq!(
+        moved.state.settings.pinned_dashboard_assets(),
+        ["usd-coin", "ethereum", "tether", "bitcoin"]
+    );
+    for unchanged in [
+        move_pin("bitcoin", None),
+        move_pin("ethereum", Some("tether")),
+        move_pin("tether", Some("tether")),
+    ] {
+        let transition = service.apply_state_command(unchanged).await.expect("move");
+        assert!(transition.events.is_empty(), "{:?}", transition.events);
+    }
+}
+
+/// Only a pin moves, and only before a pin; a refusal leaves the order.
+#[tokio::test]
+async fn a_move_naming_an_unpinned_asset_is_refused() {
+    let service = WalletService::new(Vec::new()).expect("service");
+    let before = service.app_state().await.settings.pinned_dashboard_assets();
+    for refused in [
+        move_pin("solana", None),
+        move_pin("bitcoin", Some("solana")),
+    ] {
+        let error = service
+            .apply_state_command(refused)
+            .await
+            .expect_err("not pinned");
+        assert!(
+            matches!(error, crate::error::SpectraBridgeError::InvalidInput { .. }),
+            "{error:?}"
+        );
+        assert_eq!(error.to_string(), "not a pinned token ID: solana");
+    }
+    assert_eq!(
+        service.app_state().await.settings.pinned_dashboard_assets(),
+        before
+    );
+}
+
+/// A saved pin whose asset is gone is not listed, and a move before a listed
+/// pin still lands right before it.
+#[tokio::test]
+async fn a_pin_whose_asset_is_gone_is_not_listed() {
+    use crate::registry::Chain;
+    let service = WalletService::new(Vec::new()).expect("service");
+    add_lookalikes(&service).await;
+    let custom = format!("custom:base:erc-20:{LOOKALIKE}");
+    for command in [
+        StateCommand::SetDashboardAssetPinned {
+            token_id: custom.clone(),
+            is_pinned: true,
+        },
+        move_pin(&custom, Some("ethereum")),
+        StateCommand::RemoveCustomToken {
+            chain_id: Chain::Base,
+            contract: LOOKALIKE.into(),
+        },
+        move_pin("tether", Some("ethereum")),
+    ] {
+        service.apply_state_command(command).await.expect("apply");
+    }
+    let pins = service.dashboard_pins().await.expect("pins");
+    assert_eq!(
+        token_ids(&pins.pinned),
+        ["bitcoin", "tether", "ethereum", "usd-coin"]
     );
 }
 

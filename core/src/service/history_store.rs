@@ -92,6 +92,20 @@ impl HistoryPaginationStore {
             })
             .unwrap_or(false)
     }
+    /// Whether a page has been read and pages remain. A wallet with no page
+    /// read has nothing to load more of: its first page is a refresh's.
+    pub fn has_more(&self, chain: Chain, wallet: &str) -> bool {
+        self.inner
+            .read()
+            .ok()
+            .and_then(|state| {
+                state
+                    .entries
+                    .get(&(chain, wallet.to_string()))
+                    .map(|entry| !entry.exhausted)
+            })
+            .unwrap_or(false)
+    }
     fn update(
         &self,
         chain: Chain,

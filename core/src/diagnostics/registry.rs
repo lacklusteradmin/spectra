@@ -88,6 +88,21 @@ impl DiagnosticRuns {
         }
     }
 
+    /// Wallets whose last history read failed, on any chain, by id.
+    pub(crate) fn wallets_with_failed_history(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .chains
+            .lock()
+            .values()
+            .flat_map(|record| record.history.values())
+            .filter(|row| row.error.is_some())
+            .map(|row| row.wallet_id.clone())
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
     /// Drop every row a wallet left behind, on every chain: removing a
     /// wallet does it.
     pub(crate) fn forget_wallet(&self, wallet_id: &str) {

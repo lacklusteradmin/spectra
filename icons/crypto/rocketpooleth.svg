@@ -1,15 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="a" x1="174.44" x2="285.32" y1="-10427.81" y2="-10538.68" gradientTransform="matrix(-1 0 0 -1 309.88 -10403.25)" gradientUnits="userSpaceOnUse">
+    <linearGradient id="a" x1="174.44" x2="285.32" y1="-10427.81" y2="-10538.68" gradientTransform="translate(125.828 -4246.844)scale(-.40816)" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#f2681d"/>
       <stop offset="1" stop-color="#f89863"/>
     </linearGradient>
     <linearGradient xlink:href="#a" id="b" x1="-1445.25" x2="-1304.6" y1="183.65" y2="183.65" gradientTransform="rotate(-45 -772.58 -1624.427)"/>
   </defs>
-  <circle cx="32" cy="32" r="32" fill="#f89863"/>
-  <g transform="translate(-.653 -.653)scale(.40816)">
-    <circle cx="80" cy="80" r="78.4" fill="url(#a)"/>
-    <path fill="url(#b)" d="M80 9.67C41.16 9.67 9.67 41.15 9.67 80c0 35.42 26.19 64.73 60.28 69.6 1.32.2 2.66.35 4.02.46 1.33.12 2.67.19 4.02.23q1.005.03 2.01.03c1.005 0 1.34 0 2.01-.03 1.35-.03 2.69-.11 4.02-.23q2.025-.165 4.02-.45c34.08-4.87 60.28-34.18 60.28-69.61 0-38.85-31.49-70.33-70.33-70.33"/>
-  </g>
+  <circle cx="32" cy="32" r="32" fill="url(#a)"/>
+  <path fill="url(#b)" d="M80 9.67C41.16 9.67 9.67 41.15 9.67 80c0 35.42 26.19 64.73 60.28 69.6 1.32.2 2.66.35 4.02.46 1.33.12 2.67.19 4.02.23q1.005.03 2.01.03c1.005 0 1.34 0 2.01-.03 1.35-.03 2.69-.11 4.02-.23q2.025-.165 4.02-.45c34.08-4.87 60.28-34.18 60.28-69.61 0-38.85-31.49-70.33-70.33-70.33" transform="translate(-.653 -.653)scale(.40816)"/>
   <path fill="#fff" d="M44.543 32.35 32 11.58 19.457 32.35 32 39.74zm-25.086 2.707L32 52.727l12.543-17.67L32 42.48z"/>
 </svg>

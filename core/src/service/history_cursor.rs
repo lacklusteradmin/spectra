@@ -32,8 +32,9 @@ impl WalletService {
         }
     }
 
-    /// Wallets whose family's history feed still has pages to fetch, for the
-    /// transaction snapshot. A front end asks nothing per wallet.
+    /// Wallets whose family's history feed has had a page read and has
+    /// pages left, for the transaction snapshot. A front end asks nothing per
+    /// wallet.
     pub(crate) async fn wallets_with_more_history_now(&self) -> Vec<String> {
         self.wallet_state
             .read()
@@ -41,12 +42,20 @@ impl WalletService {
             .wallets
             .iter()
             .filter(|wallet| {
-                !self
-                    .history_pagination
-                    .is_exhausted(wallet.family(), &wallet.id)
+                self.history_pagination
+                    .has_more(wallet.family(), &wallet.id)
             })
             .map(|wallet| wallet.id.clone())
             .collect()
+    }
+
+    /// What the transaction snapshot says of history beyond its records:
+    /// which wallets have more of it, and which failed to read it last.
+    pub(crate) async fn history_status_now(&self) -> (Vec<String>, Vec<String>) {
+        (
+            self.wallets_with_more_history_now().await,
+            self.diagnostic_runs.wallets_with_failed_history(),
+        )
     }
 }
 
@@ -87,6 +96,84 @@ impl WalletService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::Chain;
+
+    /// A wallet has more history only once a page has been read and pages
+    /// remain; a failed read is reported until a read works.
+    #[tokio::test]
+    async fn more_history_needs_a_page_read_and_a_failed_read_is_reported() {
+        use crate::service::{HistoryRefreshOutcome, HistoryWalletDiagnostics};
+        let path = std::env::temp_dir()
+            .join(format!("history-status-{}.sqlite", crate::store::new_id()))
+            .to_string_lossy()
+            .into_owned();
+        let database = crate::wallet_db::WalletDatabase::new(&path);
+        for (id, chain, address) in [
+            ("btc", Chain::Bitcoin, "bc1qreceive"),
+            (
+                "eth",
+                Chain::Ethereum,
+                "0x1111111111111111111111111111111111111111",
+            ),
+        ] {
+            crate::wallet_db::wallet_upsert(
+                &database,
+                &crate::store::state::WalletState::single_address(
+                    id, id, chain, address, None, true,
+                ),
+            )
+            .unwrap();
+        }
+        drop(database);
+        let service = WalletService::new(vec![]).unwrap();
+        service.opened(path.clone()).await.unwrap();
+        let none: Vec<String> = Vec::new();
+        assert_eq!(
+            service.history_status_now().await,
+            (none.clone(), none.clone())
+        );
+
+        service
+            .advance_history_cursor(Chain::Bitcoin, "btc".into(), Some("next".into()))
+            .unwrap();
+        service
+            .set_history_page(Chain::Ethereum, "eth".into(), 1, true)
+            .unwrap();
+        assert_eq!(service.wallets_with_more_history_now().await, ["btc"]);
+
+        let run = |error: Option<&str>| HistoryRefreshOutcome {
+            wallets_refreshed: u32::from(error.is_none()),
+            wallets_failed: u32::from(error.is_some()),
+            added: 0,
+            updated: 0,
+            exhausted: false,
+            diagnostics: vec![HistoryWalletDiagnostics {
+                wallet_id: "eth".into(),
+                identifier: "0x1111111111111111111111111111111111111111".into(),
+                source_used: "none".into(),
+                transaction_count: 0,
+                next_cursor: None,
+                error: error.map(Into::into),
+            }],
+        };
+        let failed = || async {
+            service
+                .transaction_snapshot()
+                .await
+                .unwrap()
+                .wallets_with_failed_history
+        };
+        service
+            .record_history_run(Chain::Ethereum, &Ok(run(Some("timed out"))))
+            .await;
+        assert_eq!(failed().await, ["eth"]);
+        service
+            .record_history_run(Chain::Ethereum, &Ok(run(None)))
+            .await;
+        assert_eq!(failed().await, none);
+        let _ = std::fs::remove_file(path);
+    }
+
     #[test]
     fn pagination_updates_and_resets_do_not_cross_wallet_or_chain_boundaries() {
         let service = WalletService::new(vec![]).unwrap();

@@ -104,6 +104,12 @@ pub enum StateCommand {
         token_id: String,
         is_pinned: bool,
     },
+    /// Move one pinned asset before another pinned one, or to the end when
+    /// `before` is `None`. The dashboard leads with its pins in this order.
+    MoveDashboardAssetPin {
+        token_id: String,
+        before: Option<String>,
+    },
     /// Add a custom token under `standard`, one of the network's token
     /// protocols — the network's only one when `None`. Trim input, uppercase
     /// the symbol, validate the identifier by that protocol's rule, and
@@ -372,7 +378,8 @@ pub fn reduce_state_in_place(state: &mut ResidentState, command: StateCommand) -
         command @ (StateCommand::SetAppSetting { .. }
         | StateCommand::ResetAppSettings
         | StateCommand::ResetPinnedDashboardAssets
-        | StateCommand::SetDashboardAssetPinned { .. }) => {
+        | StateCommand::SetDashboardAssetPinned { .. }
+        | StateCommand::MoveDashboardAssetPin { .. }) => {
             super::settings::reduce(state, command, &mut events)
         }
         command @ (StateCommand::AddCustomToken { .. }

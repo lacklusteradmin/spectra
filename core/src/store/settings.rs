@@ -544,6 +544,27 @@ pub(super) fn reduce(
             }
             set_pinned_dashboard_assets(state, token_ids, events)
         }
+        StateCommand::MoveDashboardAssetPin { token_id, before } => {
+            let token_id = token_id.trim().to_string();
+            let before = before.map(|id| id.trim().to_string());
+            let mut token_ids = state.settings.pinned_dashboard_assets();
+            // Only a pin moves, and only before another pin: anything else
+            // leaves the order as it is.
+            let is_pinned = |id: &str| token_ids.iter().any(|pinned| pinned == id);
+            if !is_pinned(&token_id)
+                || before
+                    .as_deref()
+                    .is_some_and(|id| id == token_id || !is_pinned(id))
+            {
+                return;
+            }
+            token_ids.retain(|id| *id != token_id);
+            let at = before
+                .and_then(|before| token_ids.iter().position(|id| *id == before))
+                .unwrap_or(token_ids.len());
+            token_ids.insert(at, token_id);
+            set_pinned_dashboard_assets(state, token_ids, events)
+        }
         _ => unreachable!("routed by reduce_state_in_place"),
     }
 }

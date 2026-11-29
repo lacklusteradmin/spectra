@@ -12,7 +12,8 @@
 # Ranks order the picker, 1..=n without gaps.
 # `description`, `family`, `consensus` and `state_model` say what a chain is, for a
 # reader, and decide nothing; mainnets only, and a testnet shows its mainnet's.
-# `layer-1`, `evm` and `testnet` are derived from the registry and refused here.
+# `layer-1`, `evm`, `utxo`, `substrate`, `cosmos`, `staking` and `testnet` are
+# derived from the registry and refused here.
 # `faucet` is a test network's faucet page, checked live to name that exact
 # network (docs/audits/testnet-faucets-2026-10-07.json); testnets only.
 
@@ -28,7 +29,7 @@ derivation_path = [
 ]
 search_keywords = ["Bitcoin", "BTC"]
 popular_rank = 1
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "orange"
 address_prefix_hint = "bc1q…"
 description = "Final settlement, long-horizon self-custody, and simple native BTC transfers."
@@ -78,7 +79,7 @@ derivation_path = [
 ]
 search_keywords = ["Dogecoin", "DOGE"]
 popular_rank = 7
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "yellow"
 address_prefix_hint = "D…"
 description = "Low-friction payments, transfers, and broad exchange support."
@@ -114,7 +115,7 @@ derivation_path = [
 ]
 search_keywords = ["Litecoin", "LTC"]
 popular_rank = 12
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "blue"
 address_prefix_hint = "ltc1… / L… / M…"
 description = "Lower-fee payments and faster block cadence than Bitcoin."
@@ -132,7 +133,7 @@ derivation_path = [
 ]
 search_keywords = ["Bitcoin Cash", "BCH"]
 popular_rank = 10
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "orange"
 address_prefix_hint = "1… / bitcoincash:q…"
 description = "Peer-to-peer payments with a Bitcoin-derived UTXO model and distinct address/network rules."
@@ -198,7 +199,6 @@ token_standards = ["Asset Hub Asset"]
 derivation_path = []
 search_keywords = ["Polkadot", "DOT"]
 popular_rank = 18
-tags = ["substrate"]
 color = "pink"
 address_prefix_hint = "1…"
 description = "DOT balances and transfers use Polkadot Asset Hub, which the relay chain secures. A phrase's keys come from its sr25519 root and an optional Substrate path of `//hard` and `/soft` junctions, as polkadot.js reads them, not from a BIP-32 path."
@@ -394,7 +394,7 @@ derivation_path = [
 ]
 search_keywords = ["Bitcoin SV", "BSV"]
 popular_rank = 38
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "orange"
 address_prefix_hint = "1…"
 description = "Bitcoin-derived UTXO transfers on the BSV network with chain-specific address, policy, and provider behavior."
@@ -459,7 +459,7 @@ derivation_path = [
 ]
 search_keywords = ["Linea"]
 popular_rank = 41
-tags = ["layer-2"]
+tags = ["layer-2", "zk-rollup"]
 color = "blue"
 address_prefix_hint = "0x…"
 description = "ZK-secured EVM transfers and ERC-20 settlement on Linea."
@@ -476,7 +476,7 @@ derivation_path = [
 ]
 search_keywords = ["Scroll"]
 popular_rank = 35
-tags = ["layer-2"]
+tags = ["layer-2", "zk-rollup"]
 color = "orange"
 address_prefix_hint = "0x…"
 description = "ZK-secured EVM transfers and ERC-20 settlement on Scroll."
@@ -510,7 +510,7 @@ derivation_path = [
 ]
 search_keywords = ["Zcash", "ZEC"]
 popular_rank = 13
-tags = ["utxo", "pow", "privacy"]
+tags = ["pow", "privacy"]
 color = "yellow"
 address_prefix_hint = "t1…"
 description = "Optionally-shielded payments. A phrase wallet holds transparent (t1) funds and shielded funds, can shield its transparent ZEC, and pays unified, Sapling, transparent and TEX addresses."
@@ -527,7 +527,7 @@ derivation_path = [
 ]
 search_keywords = ["Bitcoin Gold", "BTG"]
 popular_rank = 45
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "yellow"
 address_prefix_hint = "G…"
 description = "Bitcoin-style payments with GPU-friendly Equihash mining."
@@ -544,7 +544,7 @@ derivation_path = [
 ]
 search_keywords = ["Decred", "DCR"]
 popular_rank = 43
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "indigo"
 address_prefix_hint = "Ds…"
 description = "Self-funded protocol with stakeholder-governed on-chain decisions."
@@ -561,7 +561,7 @@ derivation_path = [
 ]
 search_keywords = ["Kaspa", "KAS"]
 popular_rank = 30
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "teal"
 address_prefix_hint = "kaspa:q…"
 description = "Sub-second confirmation payments via parallel-block PoW."
@@ -644,7 +644,7 @@ derivation_path = [
 ]
 search_keywords = ["zkSync Era", "zkSync"]
 popular_rank = 40
-tags = ["layer-2"]
+tags = ["layer-2", "zk-rollup"]
 color = "gray"
 address_prefix_hint = "0x…"
 description = "Validity-proofed L2 with full EVM equivalence."
@@ -727,7 +727,7 @@ derivation_path = [
 ]
 search_keywords = ["Dash", "DASH"]
 popular_rank = 36
-tags = ["utxo", "pow", "privacy"]
+tags = ["pow", "privacy"]
 color = "blue"
 address_prefix_hint = "X…"
 description = "Fast-finality payments via InstantSend; masternode-secured ChainLocks resist 51% reorgs."
@@ -759,7 +759,6 @@ token_standards = []
 derivation_path = []
 search_keywords = ["Bittensor", "TAO", "subtensor"]
 popular_rank = 20
-tags = ["substrate"]
 color = "gray"
 address_prefix_hint = "5…"
 description = "Decentralized machine-learning marketplace where subnets stake TAO and earn emissions for serving AI inferences."
@@ -829,7 +828,7 @@ derivation_path = [
 ]
 search_keywords = ["Peercoin", "PPC", "PPcoin"]
 popular_rank = 49
-tags = ["utxo", "pow", "payments"]
+tags = ["pow", "payments"]
 color = "green"
 address_prefix_hint = "P… / p… / pc1q… / pc1p…"
 description = "Launched in 2012, Peercoin pioneered proof-of-stake security alongside proof-of-work. Spectra supports ordinary transfers; minting requires a separate participating wallet."
@@ -1011,7 +1010,7 @@ derivation_path = [
 ]
 search_keywords = ["Katana", "KAT", "ETH"]
 popular_rank = 60
-tags = ["layer-2"]
+tags = ["layer-2", "zk-rollup"]
 color = "yellow"
 address_prefix_hint = "0x…"
 description = "A DeFi-focused Ethereum layer 2 built on Agglayer's CDK OP Stack with ZK-proven settlement. ETH pays fees, an operator fee included; KAT is an ERC-20 token."
@@ -1045,7 +1044,7 @@ derivation_path = [
 ]
 search_keywords = ["Merlin Chain", "Merlin", "MERL", "BTC"]
 popular_rank = 62
-tags = ["layer-2"]
+tags = ["layer-2", "zk-rollup"]
 color = "purple"
 address_prefix_hint = "0x…"
 description = "A Bitcoin layer 2 ZK rollup built on Polygon CDK. Bridged BTC pays gas at 18 places, and its nodes take only legacy transactions; MERL is an ERC-20 token."
@@ -1316,7 +1315,6 @@ token_standards = []
 derivation_path = []
 search_keywords = ["Kusama", "KSM", "Kusama Asset Hub"]
 popular_rank = 79
-tags = ["substrate"]
 color = "gray"
 address_prefix_hint = "C… / D… / E… / F… / G… / H… / J…"
 description = "Polkadot's canary network, which runs new runtime features before Polkadot does. KSM balances and transfers use Kusama Asset Hub, which the relay chain secures. Keys come from the phrase's sr25519 root and an optional Substrate path, as polkadot.js reads them."
@@ -1331,7 +1329,6 @@ token_standards = []
 derivation_path = []
 search_keywords = ["Astar", "ASTR"]
 popular_rank = 80
-tags = ["substrate"]
 color = "blue"
 address_prefix_hint = "V… / W… / X… / Y… / Z… / a… / b…"
 description = "A Polkadot parachain with a Substrate side and an EVM side. Spectra holds its Substrate accounts, whose SS58 addresses keep ASTR apart from the EVM side's `0x` accounts. Keys come from the phrase's sr25519 root and an optional Substrate path, as polkadot.js reads them."
@@ -1366,7 +1363,6 @@ derivation_path = [
 ]
 search_keywords = ["Qtum", "QTUM"]
 popular_rank = 82
-tags = ["utxo"]
 color = "blue"
 address_prefix_hint = "Q… / M… / qc1q…"
 description = "Launched in 2017, Qtum runs Ethereum-style contracts on a Bitcoin-derived UTXO ledger. Spectra supports ordinary QTUM transfers; staking and contract calls require a separate wallet."
@@ -1386,7 +1382,7 @@ derivation_path = [
 ]
 search_keywords = ["Fractal Bitcoin", "FB", "Fractal"]
 popular_rank = 83
-tags = ["utxo", "pow"]
+tags = ["pow"]
 color = "gray"
 address_prefix_hint = "bc1q… / bc1p…"
 description = "A separate chain launched in 2024 on Bitcoin Core's code, with 30-second blocks. It shares Bitcoin's genesis block and address formats, so the same address holds FB here and BTC on Bitcoin."
@@ -1404,7 +1400,7 @@ derivation_path = [
 ]
 search_keywords = ["eCash", "XEC", "Bitcoin ABC", "BCHA"]
 popular_rank = 84
-tags = ["utxo", "pow", "payments"]
+tags = ["pow", "payments"]
 color = "blue"
 address_prefix_hint = "ecash:q…"
 description = "The chain Bitcoin ABC kept at the November 2020 split from Bitcoin Cash, renamed eCash in 2021. Avalanche voting finalizes its blocks and transactions."
@@ -1424,7 +1420,7 @@ derivation_path = [
 ]
 search_keywords = ["DigiByte", "DGB"]
 popular_rank = 85
-tags = ["utxo", "pow", "payments"]
+tags = ["pow", "payments"]
 color = "blue"
 address_prefix_hint = "dgb1q… / D… / S…"
 description = "Launched in 2014, DigiByte produces a block every 15 seconds, mined with five proof-of-work algorithms in turn."
@@ -1489,7 +1485,7 @@ derivation_path = [
 ]
 search_keywords = ["Starknet", "STRK", "Ready", "Argent"]
 popular_rank = 89
-tags = ["layer-2"]
+tags = ["layer-2", "zk-rollup"]
 color = "indigo"
 address_prefix_hint = "0x…"
 description = "A validity rollup on Ethereum whose programs are written in Cairo. Every account is a contract, so an address exists before its account is deployed; Spectra's accounts are Ready's, and the first send from one deploys it. STRK pays fees."
