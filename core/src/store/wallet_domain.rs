@@ -457,15 +457,28 @@ pub const DASHBOARD_SMALL_BALANCE_USD: f64 = 1.0;
 /// An asset the dashboard can pin. `deployment_id` is the place it is drawn
 /// from — the colour and artwork follow the deployment, never the ticker.
 #[derive(Debug, Clone, PartialEq, Serialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
 pub struct DashboardPinOption {
     pub token_id: String,
     pub deployment_id: String,
     pub symbol: String,
     pub name: String,
-    pub subtitle: String,
+    /// Where a custom token lives, `network · contract`. `None` for a
+    /// catalog asset: one pin covers it on every network it is on.
+    pub subtitle: Option<String>,
     pub artwork_name: Option<String>,
     /// Whether this asset is in the saved dashboard pin selection.
     pub is_pinned: bool,
+}
+
+/// The dashboard's pins, and every asset that can be pinned.
+#[derive(Debug, Clone, PartialEq, Serialize, uniffi::Record)]
+pub struct DashboardPins {
+    /// The saved pins, in the order the dashboard leads with them.
+    pub pinned: Vec<DashboardPinOption>,
+    /// Every pinnable asset, pinned or not, by symbol then token id: an
+    /// order pinning does not change.
+    pub options: Vec<DashboardPinOption>,
 }
 
 /// What a wallet signs with, recorded when its secret is stored.

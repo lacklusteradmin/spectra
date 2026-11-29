@@ -38,8 +38,9 @@ pub struct AppRefreshResult {
     pub price_alerts: Vec<crate::store::PriceAlertNotification>,
     /// A large portfolio movement this refresh revealed, to notify about.
     pub movement: Option<super::movement::LargeMovementEvaluation>,
-    /// Stored transactions changed: a status or receipt, or new history. A
-    /// front end re-reads its transaction projection only when this is set.
+    /// The transaction snapshot changed: a status or receipt, new history, or
+    /// which wallets have more history or failed to read it. A front end
+    /// re-reads its transaction projection only when this is set.
     pub transactions_changed: bool,
     /// The diagnostic state changed: a log line, or a chain's health. A front
     /// end re-reads diagnostics only when this is set.
@@ -282,6 +283,9 @@ impl WalletService {
                 (None, None) => HistoryRefreshScope::All,
             };
             let interval = if scheduled { 300.0 } else { 0.0 };
+            // A failed read, or a first page that turns out to be the last,
+            // changes the snapshot without a record.
+            let status = self.history_status_now().await;
             match self.refresh_history(scope, false, None, interval).await {
                 Ok(rows) => {
                     for row in rows {
@@ -301,6 +305,7 @@ impl WalletService {
                 }
                 Err(e) => result.failures.push(e.to_string()),
             }
+            result.transactions_changed |= self.history_status_now().await != status;
         }
         if !after_send && !deep_rescan {
             if !scheduled

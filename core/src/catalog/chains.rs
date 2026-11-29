@@ -14,9 +14,10 @@ static STAKING_TOML: &str = include_str!("../../data/staking.toml");
 /// it never decides a protocol capability.
 ///
 /// Declaration order is the order the picker shows the filters in.
-/// `Layer1`, `Evm` and `Testnet` are derived from the registry; the rest are
-/// written in `chains.toml`, and parsing them there means a misspelt tag
-/// fails when the file loads rather than dropping the chain from a filter.
+/// `Layer1`, `Evm`, `Utxo`, `Substrate`, `Cosmos`, `Staking` and `Testnet`
+/// are derived from the registry; the rest are written in `chains.toml`, and
+/// parsing them there means a misspelt tag fails when the file loads rather
+/// than dropping the chain from a filter.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, uniffi::Enum,
 )]
@@ -26,35 +27,57 @@ pub enum ChainTag {
     Layer1,
     #[serde(rename = "layer-2")]
     Layer2,
+    /// A layer 2 whose state is proven to its base layer with validity proofs.
+    ZkRollup,
     Evm,
+    /// A network whose wallet spends unspent outputs (`Chain::uses_account_utxo`).
     Utxo,
     Eutxo,
     Move,
+    /// A Substrate network with SS58 accounts (`Chain::is_substrate`); an EVM
+    /// parachain is `Evm`.
     Substrate,
+    /// A Cosmos SDK network with Cosmos accounts (`Chain::is_cosmos`); an EVM
+    /// network built on the SDK is `Evm`.
+    Cosmos,
     Pow,
     Privacy,
     Payments,
+    /// A network Spectra stakes on (`Chain::supports_staking`).
+    Staking,
     Testnet,
 }
 
 impl ChainTag {
-    pub const ALL: [ChainTag; 11] = [
+    pub const ALL: [ChainTag; 14] = [
         ChainTag::Layer1,
         ChainTag::Layer2,
+        ChainTag::ZkRollup,
         ChainTag::Evm,
         ChainTag::Utxo,
         ChainTag::Eutxo,
         ChainTag::Move,
         ChainTag::Substrate,
+        ChainTag::Cosmos,
         ChainTag::Pow,
         ChainTag::Privacy,
         ChainTag::Payments,
+        ChainTag::Staking,
         ChainTag::Testnet,
     ];
 
     /// Whether the catalog computes this tag rather than reading it.
     fn is_derived(self) -> bool {
-        matches!(self, ChainTag::Layer1 | ChainTag::Evm | ChainTag::Testnet)
+        matches!(
+            self,
+            ChainTag::Layer1
+                | ChainTag::Evm
+                | ChainTag::Utxo
+                | ChainTag::Substrate
+                | ChainTag::Cosmos
+                | ChainTag::Staking
+                | ChainTag::Testnet
+        )
     }
 
     /// The spelling `chains.toml` and the CLI use.
@@ -62,14 +85,17 @@ impl ChainTag {
         match self {
             ChainTag::Layer1 => "layer-1",
             ChainTag::Layer2 => "layer-2",
+            ChainTag::ZkRollup => "zk-rollup",
             ChainTag::Evm => "evm",
             ChainTag::Utxo => "utxo",
             ChainTag::Eutxo => "eutxo",
             ChainTag::Move => "move",
             ChainTag::Substrate => "substrate",
+            ChainTag::Cosmos => "cosmos",
             ChainTag::Pow => "pow",
             ChainTag::Privacy => "privacy",
             ChainTag::Payments => "payments",
+            ChainTag::Staking => "staking",
             ChainTag::Testnet => "testnet",
         }
     }
@@ -496,6 +522,18 @@ fn load_catalog(parsed: &TomlFile) -> Vec<ChainEntry> {
             if chain.is_evm() {
                 tags.push(ChainTag::Evm);
             }
+            if chain.uses_account_utxo() {
+                tags.push(ChainTag::Utxo);
+            }
+            if chain.is_substrate() {
+                tags.push(ChainTag::Substrate);
+            }
+            if chain.is_cosmos() {
+                tags.push(ChainTag::Cosmos);
+            }
+            if chain.supports_staking() {
+                tags.push(ChainTag::Staking);
+            }
             if is_testnet {
                 tags.push(ChainTag::Testnet);
             }
@@ -685,15 +723,11 @@ mod explicit_network_catalog {
         load_catalog(&parsed)
     }
 
-    /// `evm` is the registry's fact; the catalog cannot claim it.
+    /// `utxo` is the registry's fact; the catalog cannot claim it.
     #[test]
     #[should_panic(expected = "bitcoin writes a derived tag")]
     fn derived_tags_cannot_be_written() {
-        let claimed = CHAINS_TOML.replacen(
-            "tags = [\"utxo\", \"pow\"]",
-            "tags = [\"utxo\", \"pow\", \"evm\"]",
-            1,
-        );
+        let claimed = CHAINS_TOML.replacen("tags = [\"pow\"]", "tags = [\"pow\", \"utxo\"]", 1);
         load_catalog_text(&claimed);
     }
 
@@ -728,27 +762,23 @@ mod explicit_network_catalog {
         assert_eq!(sorted, ChainTag::ALL, "ALL is not in declaration order");
     }
 
-    /// The derived tags follow the registry, and the authored ones that the
-    /// registry also models agree with it.
+    /// The derived tags follow the registry, and the authored ones are
+    /// consistent with them.
     #[test]
     fn tags_agree_with_the_registry() {
-        use crate::registry::HistoryFamily as Merge;
         for chain in Chain::all() {
             let e = entry(chain.str_id());
             let has = |tag| e.tags.contains(&tag);
             assert_eq!(has(ChainTag::Evm), chain.is_evm(), "{}", e.id);
+            assert_eq!(has(ChainTag::Utxo), chain.uses_account_utxo(), "{}", e.id);
+            assert_eq!(has(ChainTag::Substrate), chain.is_substrate(), "{}", e.id);
+            assert_eq!(has(ChainTag::Cosmos), chain.is_cosmos(), "{}", e.id);
+            assert_eq!(has(ChainTag::Staking), chain.supports_staking(), "{}", e.id);
             assert_eq!(has(ChainTag::Testnet), chain.is_testnet(), "{}", e.id);
             assert_ne!(has(ChainTag::Layer1), has(ChainTag::Layer2), "{}", e.id);
-            assert_eq!(
-                has(ChainTag::Utxo),
-                matches!(chain.history_family(), Merge::Utxo),
-                "{} disagrees about being UTXO",
-                e.id
-            );
-            assert_eq!(
-                has(ChainTag::Substrate),
-                chain.is_substrate(),
-                "{} disagrees about being Substrate",
+            assert!(
+                !has(ChainTag::ZkRollup) || has(ChainTag::Layer2),
+                "{} is a ZK rollup but not a layer 2",
                 e.id
             );
             assert!(e.tags.windows(2).all(|w| w[0] < w[1]), "{}", e.id);

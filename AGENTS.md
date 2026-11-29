@@ -239,21 +239,43 @@ After adding or editing an icon, normalize it. This needs `svgo`
 scripts/normalize-icons.sh
 ```
 
-- In `icons/crypto/`, use a full-disc `<circle cx="32" cy="32" r="32" fill="…"/>`
-  as the first drawable (after any `<defs>`). `usd1` is the exception: its
-  rings form the disc.
-- In `icons/chain/`, the first drawable is the tile: copy the first path of
-  any file there. It is SwiftUI's continuous rounded square with a corner of
-  0.225 of the side, the app icon's corner. A mark that filled the disc runs
-  on to the tile's edge rather than sitting on the tile as a disc: Monero's
-  separator, Sei's waves and Sonic's rays do.
+- In `icons/crypto/`, an icon whose rim shows one colour or gradient all
+  round starts with a full disc in it, `<circle cx="32" cy="32" r="32"
+  fill="…"/>` (after any `<defs>`).
+- In `icons/chain/`, an icon whose edge shows one colour all round starts
+  with the tile: copy the first path of any file there. It is SwiftUI's
+  continuous rounded square with a corner of 0.225 of the side, the app
+  icon's corner. A mark that filled the disc runs on to the tile's edge
+  rather than sitting on the tile as a disc: Monero's separator, Sei's waves
+  and Sonic's rays do.
+- Draw each stretch of the edge once, by the shape whose colour shows there.
+  Two shapes that share an edge anti-alias it twice, so whatever lies under
+  the top one shows through it: a light ring on a dark background, a dark one
+  on a light background. Where the edge shows more than one colour (a mark
+  that runs out over it, bands along it), the shape at the bottom stops 1.5
+  inside the edge (r 30.5, or the tile scaled by 30.5/32) and reaches it only
+  where its own colour shows; each shape on top runs exactly along the edge
+  with arcs, and the background around a mark is its own outline rather than
+  a disc under the mark. Sei, Wormhole, Gnosis, GHO, Merlin, Sonic,
+  Decentraland, Astar and Monero are drawn so, and `usd1` forms its disc
+  from its rings. A layer of the disc's own colour on top stops short of the
+  rim too (eCash's at r 31). (2026-11-28: eleven icons drew a disc of
+  another colour under the artwork at their rim, and Sei and Wormhole showed
+  a light ring in VS Code.)
+- Give a stroked closed path with no corners `stroke-linejoin="round"`. Skia,
+  which draws spectra-android's icons through AndroidSVG and VS Code's
+  previews, reads path data in single precision, so a path of relative
+  commands closes a few millionths short of its start, and a mitre join draws
+  a spike there. (2026-11-28: Cosmos's orbits had spikes in VS Code and none
+  in CoreSVG.)
 - Formatting is owned by `scripts/svgo.config.mjs`; use
   `scripts/normalize-icons.sh --check` to detect drift. Non-square artwork needs
   manual layout; `userSpaceOnUse` gradients may retain transforms.
 - Draw nothing with `mix-blend-mode`, a filter or a `transform` on `<mask>`:
   CoreSVG, which renders spectra-apple's asset catalog, ignores all three, so
   the icon looks right in a browser and wrong in the app. Compare a new icon
-  in CoreSVG (`NSImage`) with the official artwork, not only in a browser.
+  with the official artwork in CoreSVG (`NSImage`) and in Chromium, whose
+  Skia also draws spectra-android's, not in one renderer alone.
   (2026-11-27: Astar's official symbol and the old `crv.svg` both drew
   differently on iOS.)
 

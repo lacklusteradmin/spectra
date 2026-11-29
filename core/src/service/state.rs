@@ -213,12 +213,22 @@ impl WalletService {
                 is_pinned: true,
             } = &command
             {
-                let options = this.dashboard_pin_options().await?;
+                let options = this.dashboard_pins().await?.options;
                 let id = token_id.trim();
                 if !options.iter().any(|option| option.token_id == id) {
                     return Err(SpectraBridgeError::InvalidInput {
                         reason: format!("unknown or unpinnable token ID: {id}").into(),
                     });
+                }
+            }
+            if let StateCommand::MoveDashboardAssetPin { token_id, before } = &command {
+                let pinned = this.app_state().await.settings.pinned_dashboard_assets();
+                for id in std::iter::once(token_id).chain(before).map(|id| id.trim()) {
+                    if !pinned.iter().any(|pin| pin == id) {
+                        return Err(SpectraBridgeError::InvalidInput {
+                            reason: format!("not a pinned token ID: {id}").into(),
+                        });
+                    }
                 }
             }
             this.mutate_persisted_state(move |state| reduce_state_in_place(state, command))
@@ -267,14 +277,14 @@ impl WalletService {
 impl WalletService {
     // ── Operational events ────────────────────────────────────────────────
 
-    /// Pin candidates, with pinned assets first and each group ordered by symbol.
-    pub async fn dashboard_pin_options(
+    /// The dashboard's pins in order, and every asset that can be pinned.
+    pub async fn dashboard_pins(
         &self,
-    ) -> Result<Vec<crate::store::wallet_domain::DashboardPinOption>, SpectraBridgeError> {
+    ) -> Result<crate::store::wallet_domain::DashboardPins, SpectraBridgeError> {
         let this = self.clone();
         crate::service::worker::run(async move {
             let this = &this;
-            dashboard_pin_options_from(&this.app_state().await)
+            dashboard_pins_from(&this.app_state().await)
         })
         .await
     }
@@ -858,10 +868,10 @@ fn derive_wallet_state(
     })
 }
 
-fn dashboard_pin_options_from(
+fn dashboard_pins_from(
     state: &ResidentState,
-) -> Result<Vec<crate::store::wallet_domain::DashboardPinOption>, SpectraBridgeError> {
-    use crate::store::wallet_domain::DashboardPinOption;
+) -> Result<crate::store::wallet_domain::DashboardPins, SpectraBridgeError> {
+    use crate::store::wallet_domain::{DashboardPinOption, DashboardPins};
     let pinned = state.settings.pinned_dashboard_assets();
     let catalog = crate::catalog::tokens::list_token_deployments(None);
     let coins = catalog
@@ -882,29 +892,27 @@ fn dashboard_pin_options_from(
                 deployment_id: coin.deployment_id(),
                 symbol: coin.symbol.clone(),
                 name: coin.name.clone(),
-                subtitle: if token_id.starts_with("custom:") {
+                subtitle: token_id.starts_with("custom:").then(|| {
                     format!(
                         "{} · {}",
                         coin.chain_id.chain_display_name(),
                         coin.contract_address.as_deref().unwrap_or("")
                     )
-                } else {
-                    coin.chain_id.chain_display_name().to_string()
-                },
+                }),
                 artwork_name: Some(crate::store::deployment_artwork_name(Some(
                     coin.deployment_id(),
                 ))),
                 is_pinned: pinned.contains(&token_id),
             });
     }
+    // A saved pin that names no asset any more has nothing to show.
+    let pinned = pinned
+        .iter()
+        .filter_map(|token_id| options.get(token_id).cloned())
+        .collect();
     let mut options: Vec<_> = options.into_values().collect();
-    options.sort_by(|a, b| {
-        b.is_pinned
-            .cmp(&a.is_pinned)
-            .then(a.symbol.cmp(&b.symbol))
-            .then(a.token_id.cmp(&b.token_id))
-    });
-    Ok(options)
+    options.sort_by(|a, b| a.symbol.cmp(&b.symbol).then(a.token_id.cmp(&b.token_id)));
+    Ok(DashboardPins { pinned, options })
 }
 
 fn dashboard_groups_from(
@@ -1136,7 +1144,7 @@ pub struct PortfolioSnapshot {
     pub wallets: Vec<crate::store::state::WalletState>,
     pub derived: WalletDerivedState,
     pub groups: Vec<crate::store::wallet_domain::DashboardAssetGroup>,
-    pub pin_options: Vec<crate::store::wallet_domain::DashboardPinOption>,
+    pub pins: crate::store::wallet_domain::DashboardPins,
     pub valuation: super::valuation::PortfolioValuation,
     pub asset_precision: crate::amount::presentation::AssetPrecisionCatalog,
 }
@@ -1161,7 +1169,7 @@ impl WalletService {
                     .load(std::sync::atomic::Ordering::SeqCst),
                 wallets: wallets_for_display(&state),
                 groups: dashboard_groups_from(&state, &derived)?,
-                pin_options: dashboard_pin_options_from(&state)?,
+                pins: dashboard_pins_from(&state)?,
                 valuation: valuation::portfolio_valuation(&state),
                 asset_precision: crate::amount::presentation::asset_precision_catalog(&state),
                 derived,

@@ -10,7 +10,7 @@ use spectra_core::amount::presentation::{AssetPrecisionCatalog, format_asset_amo
 use spectra_core::registry::Chain;
 use spectra_core::service::{PortfolioValuation, QuoteRefreshState};
 use spectra_core::store::state::{AppSettingUpdate, FiatCurrency, StateCommand};
-use spectra_core::store::wallet_domain::{DashboardAssetGroup, DashboardPinOption};
+use spectra_core::store::wallet_domain::{DashboardAssetGroup, DashboardPins};
 
 use super::resolve_chain;
 use crate::ctx::Ctx;
@@ -42,13 +42,15 @@ pub enum PortfolioCommand {
     /// Value the holdings from stored balances and quotes, without the
     /// network.
     Stored,
-    /// The assets the dashboard can pin, and which it does, without the
+    /// The dashboard's pins in order, and the assets it can pin, without the
     /// network.
     Pins,
     /// Pin these token ids on the dashboard, after the ones already pinned.
     Pin(TokenIdsArgs),
     /// Unpin these token ids from the dashboard.
     Unpin(TokenIdsArgs),
+    /// Move a pinned token id before another pinned one, or to the end.
+    MovePin(MovePinArgs),
     /// Back to the default pins.
     ResetPins,
 }
@@ -57,6 +59,14 @@ pub enum PortfolioCommand {
 pub struct TokenIdsArgs {
     #[arg(required = true)]
     token_ids: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct MovePinArgs {
+    token_id: String,
+    /// The pinned token id to move it before; the end without it.
+    #[arg(long)]
+    before: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -160,23 +170,24 @@ pub fn price(ctx: &Ctx, out: Out, command: PriceCommand) -> CliResult<()> {
 
 // ─── portfolio ──────────────────────────────────────────────────────────────
 
-/// The assets the dashboard can pin, and which it does.
-#[derive(Serialize)]
-struct PinOptionsReport {
-    options: Vec<DashboardPinOption>,
-}
-
-impl Report for PinOptionsReport {
+/// The dashboard's pins in order, then the assets it can pin.
+impl Report for DashboardPins {
     fn render(&self) {
         println!();
-        for option in &self.options {
+        for (position, option) in self.pinned.iter().enumerate() {
             println!(
                 "  {}  {:<8} {}  {}",
-                if option.is_pinned {
-                    out::accent("●").bold()
-                } else {
-                    out::hint("○")
-                },
+                out::accent(&format!("{:>2}", position + 1)).bold(),
+                option.symbol.bold(),
+                option.name,
+                out::hint(&option.token_id)
+            );
+        }
+        println!();
+        for option in self.options.iter().filter(|option| !option.is_pinned) {
+            println!(
+                "  {}  {:<8} {}  {}",
+                out::hint(" ○"),
                 option.symbol.bold(),
                 option.name,
                 out::hint(&option.token_id)
@@ -355,12 +366,17 @@ pub fn portfolio(ctx: &Ctx, out: Out, command: PortfolioCommand) -> CliResult<()
                 })?;
             }
         }
+        PortfolioCommand::MovePin(args) => {
+            ctx.apply(StateCommand::MoveDashboardAssetPin {
+                token_id: args.token_id,
+                before: args.before,
+            })?;
+        }
         PortfolioCommand::ResetPins => {
             ctx.apply(StateCommand::ResetPinnedDashboardAssets)?;
         }
     }
-    let options = ctx.rt.block_on(ctx.service()?.dashboard_pin_options())?;
-    out.report(&PinOptionsReport { options })
+    out.report(&ctx.rt.block_on(ctx.service()?.dashboard_pins())?)
 }
 
 fn live_portfolio(ctx: &Ctx, out: Out) -> CliResult<()> {

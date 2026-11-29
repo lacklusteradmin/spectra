@@ -1,19 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="a" x1="-29.354" x2="374.879" y1="-172.217" y2="512.75" gradientUnits="userSpaceOnUse">
+    <linearGradient id="b" x1="-29.354" x2="374.879" y1="-172.217" y2="512.75" gradientTransform="translate(0 -.094)scale(.125)" gradientUnits="userSpaceOnUse">
       <stop offset=".304" stop-color="#2e6c49"/>
       <stop offset="1" stop-color="#468949"/>
     </linearGradient>
-    <linearGradient id="b" x1="531.413" x2="6.081" y1="519.884" y2="-4.279" gradientUnits="userSpaceOnUse">
+    <linearGradient id="a" x1="531.413" x2="6.081" y1="519.884" y2="-4.279" gradientTransform="translate(0 -.094)scale(.125)" gradientUnits="userSpaceOnUse">
       <stop offset=".304" stop-color="#2e6c49"/>
       <stop offset="1" stop-color="#468949"/>
     </linearGradient>
   </defs>
-  <circle cx="32" cy="32" r="32" fill="#468949"/>
+  <circle cx="32" cy="32" r="32" fill="url(#a)"/>
   <g fill="none">
-    <path fill="url(#a)" d="M512 256.75c0 141.385-114.615 256-256 256S0 398.135 0 256.75 114.615.75 256 .75s256 114.615 256 256" transform="translate(0 -.094)scale(.125)"/>
-    <path fill="#52be68" fill-rule="evenodd" d="M32 62.546c16.87 0 30.545-13.676 30.545-30.546S48.87 1.455 32 1.455 1.455 15.13 1.455 32 15.13 62.545 32 62.545M32 64c17.673 0 32-14.327 32-32S49.673 0 32 0 0 14.327 0 32s14.327 32 32 32"/>
-    <path fill="url(#b)" fill-rule="evenodd" d="M256 501.114c134.959 0 244.364-109.405 244.364-244.364S390.959 12.386 256 12.386 11.636 121.791 11.636 256.75 121.041 501.114 256 501.114m0 11.636c141.385 0 256-114.615 256-256S397.385.75 256 .75 0 115.365 0 256.75s114.615 256 256 256" transform="translate(0 -.094)scale(.125)"/>
+    <circle cx="32" cy="32" r="30.546" fill="url(#b)"/>
     <path fill="#fff" fill-rule="evenodd" d="m29.606 34.904.238 1.706-3.472.765-.473-1.79zm-3.334.917.317 1.199 2.92-.643-.157-1.121z"/>
     <path fill="#fff" fill-rule="evenodd" d="m26.19 35.517.471 1.778-3.046 1.033-.71-1.847zm-2.888 1.16.49 1.274 2.508-.85-.32-1.21z"/>
     <path fill="#fff" fill-rule="evenodd" d="m29.434 33.258.21 1.941-3.676.675-.416-2.045zm-3.525.822.294 1.446 3.112-.572-.146-1.354z"/>

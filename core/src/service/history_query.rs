@@ -73,9 +73,12 @@ pub struct TransactionSnapshot {
     /// Transactions still pending, across every wallet: what a front end
     /// badges its history with.
     pub pending_count: u64,
-    /// Wallets whose chain history has pages not yet fetched. A front end
-    /// offers "load more" for these and asks nothing per wallet.
+    /// Wallets whose chain history has had a page read and has pages left.
+    /// A front end offers "load more" for these and asks nothing per wallet.
     pub wallets_with_more_history: Vec<String>,
+    /// Wallets whose last history read failed. A front end says their
+    /// history could not be read, rather than that there is none.
+    pub wallets_with_failed_history: Vec<String>,
 }
 
 /// One end of a stored transfer, whether it is the transacting wallet's own
@@ -279,7 +282,7 @@ impl WalletService {
         crate::service::worker::run(async move {
             let this = &this;
             let database = this.bound_database().await?;
-            let more = this.wallets_with_more_history_now().await;
+            let (more, failed) = this.history_status_now().await;
             let sequence = this.projection_sequence.clone();
             tokio::task::spawn_blocking(move || {
                 let mut snapshot = crate::wallet_db::history_snapshot(&database, &sequence)?;
@@ -291,6 +294,7 @@ impl WalletService {
             .map_err(SpectraBridgeError::from)
             .map(|mut snapshot| {
                 snapshot.wallets_with_more_history = more;
+                snapshot.wallets_with_failed_history = failed;
                 snapshot
             })
         })
