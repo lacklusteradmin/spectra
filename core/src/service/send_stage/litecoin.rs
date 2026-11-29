@@ -17,7 +17,7 @@ impl WalletService {
         wallet_id: &str,
     ) -> Result<Vec<UtxoPreparedInput>, SpectraBridgeError> {
         let sources = self.account_utxo_send_sources(wallet_id, chain).await?;
-        let client = self.utxo_client(chain, &[EndpointCapability::Utxo]).await;
+        let client = self.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
         let mut inputs = Vec::new();
         let mut outpoints = BTreeSet::new();
         for source in sources {
@@ -221,7 +221,7 @@ impl WalletService {
         for key in &signer.account_utxo_sources {
             by_address.insert(key.source.address.as_str(), key);
         }
-        let client = self.utxo_client(chain, &[EndpointCapability::Utxo]).await;
+        let client = self.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
         let mut current = BTreeMap::new();
         let mut keys = Vec::new();
         let mut outpoints = BTreeSet::new();

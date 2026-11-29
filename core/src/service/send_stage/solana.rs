@@ -25,7 +25,7 @@ impl WalletService {
                                 EndpointCapability::TokenBalance,
                             ],
                         )
-                        .await,
+                        .await?,
                     );
                     let owner = crate::derivation::solana::decode_b58_32(&stored.view.sender)?;
                     let recipient =
@@ -81,7 +81,7 @@ impl WalletService {
                                 &[EndpointCapability::Verification]
                             },
                         )
-                        .await,
+                        .await?,
                     ),
                     sender,
                     to,
@@ -109,7 +109,7 @@ impl WalletService {
             .ok_or_else(|| SpectraBridgeError::failure("Not a Solana transaction"))?;
         if !SolanaClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         )
         .blockhash_is_valid(&transaction.blockhash)
         .await?
@@ -138,7 +138,7 @@ impl WalletService {
         };
         Ok(!SolanaClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         )
         .blockhash_is_valid(&transaction.blockhash)
         .await?)

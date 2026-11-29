@@ -565,7 +565,7 @@ impl WalletService {
             .lock_sender(chain, &format!("zcash-shielded:{wallet_id}"))
             .await?;
         let mut session = LightwalletdClient::new(Arc::new(endpoints))
-            .session(chain)
+            .session()
             .await?;
         let tip = session.tip;
         if u64::from(tip) < restore_height {
@@ -1013,7 +1013,7 @@ impl WalletService {
             )
             .await?;
         let session = LightwalletdClient::new(Arc::new(endpoints))
-            .session(chain)
+            .session()
             .await?;
         let known = u32::from(BranchId::for_height(
             &network,

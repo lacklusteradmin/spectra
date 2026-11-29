@@ -51,7 +51,7 @@ impl TzktClient {
                     .as_str()
                     .or_decode("TzKT head: missing chainId")?;
                 if id != expected {
-                    return Err(ApiError::invalid(format!(
+                    return Err(ApiError::wrong_network(format!(
                         "Endpoint indexes {id}, not {expected}"
                     )));
                 }

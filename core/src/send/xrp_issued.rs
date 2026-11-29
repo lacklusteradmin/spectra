@@ -61,7 +61,6 @@ fn issued(asset: &str, value: &str) -> Result<IssuedAmount, SendError> {
 impl PreparedXrpIssuedPayment {
     pub(crate) async fn plan(
         client: &XrplClient,
-        chain: crate::registry::Chain,
         sender: &str,
         recipient: &str,
         asset: &str,
@@ -85,7 +84,7 @@ impl PreparedXrpIssuedPayment {
             return Err(refused("A token payment goes to another account"));
         }
         let state = client
-            .fetch_issue_state(chain, sender, &issue, Some(recipient))
+            .fetch_issue_state(sender, &issue, Some(recipient))
             .await?;
         let (xrp_drops, _) = state
             .holder
@@ -209,7 +208,6 @@ impl PreparedXrpTrustSet {
     /// or, with `remove`, a limit of zero on an empty line, which deletes it.
     pub(crate) async fn plan(
         client: &XrplClient,
-        chain: crate::registry::Chain,
         holder: &str,
         asset: &str,
         remove: bool,
@@ -219,9 +217,7 @@ impl PreparedXrpTrustSet {
         if holder == issue.issuer {
             return Err(refused("A trust line is to another account"));
         }
-        let state = client
-            .fetch_issue_state(chain, holder, &issue, None)
-            .await?;
+        let state = client.fetch_issue_state(holder, &issue, None).await?;
         let (xrp_drops, owner_count) = state
             .holder
             .ok_or_else(|| refused("This wallet's account does not exist on the network yet"))?;

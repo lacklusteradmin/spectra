@@ -434,7 +434,7 @@ impl EvmClient {
     /// Refuses a node whose EIP-155 chain id is not the one this client signs for.
     pub(crate) async fn verify_network(&self) -> Result<(), ApiError> {
         if self.fetch_chain_id().await? != self.chain_id {
-            return Err(ApiError::invalid("Endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network("Endpoint is on the wrong network"));
         }
         Ok(())
     }

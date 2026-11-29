@@ -305,13 +305,12 @@ librustzcash would have a shielded one expire, its branch's default delta
 past the next block (120 blocks under NU7), and before a later upgrade
 activates.
 
-A custom indexer on Bitcoin, Litecoin, Qtum, Fractal Bitcoin, eCash, DigiByte
-or Zcash broadcasts only once it names its network's identity block: its genesis, or a
-later block where networks share one (block 1 on Bitcoin and Fractal Bitcoin,
-block 896,800 on eCash). Fractal Bitcoin's addresses and keys are Bitcoin's,
-so a Fractal send checks every indexer it read its inputs from for that block
-before it builds and again before it signs. Multisig accounts are
-[their own section](#multisig-accounts).
+An indexer on Bitcoin, Litecoin, Qtum, Fractal Bitcoin, eCash, DigiByte or
+Zcash is sent nothing until it names its network's identity block: its
+genesis, or a later block where networks share one (block 1 on Bitcoin and
+Fractal Bitcoin, block 896,800 on eCash). Fractal Bitcoin's addresses and
+keys are Bitcoin's, so a Bitcoin indexer configured for it hands a Fractal
+send no inputs. Multisig accounts are [their own section](#multisig-accounts).
 
 Fees follow each network's rule for the transaction's size: Bitcoin's and
 Litecoin's sat/vB rate over the estimated virtual size, and Fractal
@@ -631,9 +630,9 @@ screen. A restored wallet recovers a payment it sent from the chain with its
 outgoing viewing key, which gives the receiver the payment reached, not the
 whole unified address it was sent to.
 
-A session reads one server that says it is on the wallet's network, with
+A session reads one server that has said it is on the wallet's network, with
 Sapling's activation where the network has it; a server on another network is
-refused. lightwalletd learns the restore height, which transactions the
+never read. lightwalletd learns the restore height, which transactions the
 wallet reads whole, and the transparent address it asks about. Every gRPC
 connection goes through the same Tor kill switch, SOCKS5 proxy and
 loopback-only guard as HTTP. [Dated read-only checks](audits/zcash-shielded-endpoints-2026-10-07.json)
@@ -764,14 +763,21 @@ archive answered no request on 2026-11-26. Failed providers are not retained as
 fallback entries. Mainnet Monero and stagenet defaults support local scanning;
 Avalanche defaults read ERC-20 balances.
 
-Every endpoint is asked its network through its API's own client, by the
-health probe and before a broadcast, wherever the API can say (an EVM chain
-id, a genesis or identity block, a Cosmos block's chain id, a network
-passphrase and the like). Blockscout and Routescan, TronGrid, NearBlocks,
+Every endpoint is asked its network through its API's own client wherever
+the API can say (an EVM chain id, a genesis or identity block, a Cosmos
+block's chain id, a network passphrase and the like), once per process and
+before anything else is sent to it: the first time a read, a send's build or
+a broadcast would go there. An endpoint that names another network takes part
+in nothing for the rest of the process, and a request with no other endpoint
+is refused as on the wrong network. One that does not answer the question is
+left out of that request and asked again by the next. A request waits for an
+endpoint's answer only until another endpoint has given one. The health probe
+asks afresh each time it runs. Blockscout and Routescan, TronGrid, NearBlocks,
 FastNEAR, Filfox, the IC replica, Insight, Kaspa's REST API, WhatsOnChain, the
 BCH REST API, and the indexers of Bitcoin Cash, Bitcoin Gold, Dash and Dogecoin
-cannot be asked; a broadcast goes through such an endpoint only when it is
-built in. [The 2026-11-26 audit](audits/endpoints-2026-11-26/README.md) records
+cannot be asked: they are read from unasked, as the health probe reports
+them, and a broadcast goes through such an endpoint only when it is built
+in. [The 2026-11-26 audit](audits/endpoints-2026-11-26/README.md) records
 every built-in endpoint's network and each capability it claims.
 
 ## Staking positions and execution

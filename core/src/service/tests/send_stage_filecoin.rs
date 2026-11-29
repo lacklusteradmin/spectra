@@ -254,6 +254,7 @@ async fn a_node_on_another_network_is_refused() {
         }),
     ] {
         let (wallet, _server) = wallet(node).await;
+        wallet.service.network_checks.forget();
         assert!(wallet.build(wallet.request(RECIPIENT, "1")).await.is_err());
         assert!(wallet.built_nothing().await);
     }

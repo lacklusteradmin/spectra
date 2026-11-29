@@ -18,7 +18,7 @@ impl WalletService {
             ));
         }
         let addresses = self.known_utxo_addresses(wallet_id.into(), chain).await?;
-        let reader = AccountBalanceReader::new(self, chain).await;
+        let reader = AccountBalanceReader::new(self, chain).await?;
         let total = stream::iter(addresses)
             .map(|address| {
                 let reader = &reader;
@@ -50,17 +50,17 @@ enum AccountBalanceReader {
 }
 
 impl AccountBalanceReader {
-    async fn new(service: &WalletService, chain: Chain) -> Self {
+    async fn new(service: &WalletService, chain: Chain) -> Result<Self, SpectraBridgeError> {
         let endpoints = || service.endpoints_for(chain, &[EndpointCapability::Balance]);
-        match chain.mainnet_counterpart() {
-            Chain::Decred => Self::Insight(InsightClient::new(endpoints().await)),
-            Chain::Kaspa => Self::Kaspa(KaspaClient::new(endpoints().await)),
+        Ok(match chain.mainnet_counterpart() {
+            Chain::Decred => Self::Insight(InsightClient::new(endpoints().await?)),
+            Chain::Kaspa => Self::Kaspa(KaspaClient::new(endpoints().await?)),
             _ => Self::Utxo(
                 service
                     .utxo_client(chain, &[EndpointCapability::Balance])
-                    .await,
+                    .await?,
             ),
-        }
+        })
     }
 
     async fn balance(&self, address: &str) -> Result<u64, crate::api::error::ApiError> {
@@ -138,7 +138,7 @@ pub(super) async fn fetch_native_balance_summary(
     let units = if chain.uses_utxo_client() {
         service
             .utxo_client(chain, &[EndpointCapability::Balance])
-            .await
+            .await?
             .fetch_balance(address)
             .await?
             .confirmed_sats

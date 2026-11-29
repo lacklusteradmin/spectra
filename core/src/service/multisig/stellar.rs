@@ -119,9 +119,9 @@ impl WalletService {
     ) -> Result<Option<StellarAccountSigners>, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(HorizonClient::new(endpoints)
-            .fetch_account_signers(chain, address)
+            .fetch_account_signers(address)
             .await?)
     }
 
@@ -239,7 +239,7 @@ impl WalletService {
             })?;
         let horizon = HorizonClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
         if horizon.fetch_account_state(to).await?.is_none() {
             return Err(SpectraBridgeError::refused(
@@ -248,7 +248,7 @@ impl WalletService {
             ));
         }
         let fee = horizon.fetch_base_fee().await?;
-        let reserve = horizon.fetch_reserve_state(chain, &address).await?;
+        let reserve = horizon.fetch_reserve_state(&address).await?;
         let held = (2 + u128::from(reserve.subentries) + u128::from(reserve.sponsoring))
             .saturating_sub(u128::from(reserve.sponsored))
             * u128::from(reserve.base_reserve);

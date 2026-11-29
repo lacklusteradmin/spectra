@@ -77,7 +77,7 @@ impl WalletService {
     ) -> Result<crate::api::utxo::FeeRate, SpectraBridgeError> {
         Ok(self
             .utxo_client(chain, &[EndpointCapability::Fee])
-            .await
+            .await?
             .fetch_fee_rate(6)
             .await?)
     }
@@ -91,7 +91,9 @@ impl WalletService {
         &self,
         chain: Chain,
     ) -> Result<NativeFeeEstimate, SpectraBridgeError> {
-        let endpoints = self.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+        let endpoints = self
+            .endpoints_for(chain, &[EndpointCapability::Fee])
+            .await?;
         let native = |units: u128, source: &'static str| NativeFeeEstimate {
             units,
             source,
@@ -101,7 +103,6 @@ impl WalletService {
             // Chains with live RPC fee fetches.
             Chain::Near => {
                 let client = NearClient::new(endpoints);
-                client.verify_network(chain).await?;
                 Ok(native(
                     client.transfer_fee_budget("", &"0".repeat(64)).await?,
                     "rpc",
@@ -170,7 +171,9 @@ impl WalletService {
         }
         .resolve(chain_id)?;
         let chain = super::network::evm_network(chain_id)?;
-        let eps = self.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+        let eps = self
+            .endpoints_for(chain, &[EndpointCapability::Fee])
+            .await?;
         let client = EvmClient::new(eps, chain.evm_chain_id()?);
 
         // An ERC-20 transfer is addressed to the token contract, so the
@@ -183,17 +186,17 @@ impl WalletService {
 
         let verification = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         let balances = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Balance])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         let tokens = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::TokenBalance])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         let (nonce_res, fee_res, bal_res, token_res) = tokio::join!(
@@ -283,7 +286,7 @@ impl WalletService {
                     &[EndpointCapability::TokenBalance]
                 },
             )
-            .await;
+            .await?;
         let client = TronHttpClient::new(eps);
 
         if !contract_address.is_empty()
@@ -293,7 +296,7 @@ impl WalletService {
             // The preview has no recipient. Reserve both activation fees and
             // all paid bandwidth; actual execution may use free or issuer bandwidth.
             let state = client
-                .fetch_trc10_transfer_state(chain, &contract_address, &address, None, 512)
+                .fetch_trc10_transfer_state(&contract_address, &address, None, 512)
                 .await?;
             if state.native_balance < state.fee_budget_sun {
                 return Err(SpectraBridgeError::failure(
@@ -386,7 +389,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
+            .await?;
         let (fee, _, bytes) = crate::api::http::race(&endpoints, |endpoint| async move {
             crate::send::polkadot::preview_asset_transfer(
                 &SubstrateClient::new(Arc::new(vec![endpoint])),
@@ -448,7 +451,7 @@ impl WalletService {
                             EndpointCapability::Verification,
                         ],
                     )
-                    .await;
+                    .await?;
                 let (fee, balance, bytes) = crate::api::http::race(&endpoints, |endpoint| {
                     let address = &address;
                     async move {
@@ -474,10 +477,12 @@ impl WalletService {
             }
             Chain::Cardano => {
                 let utxos = self.cardano_inputs(chain, &address).await?;
-                let params =
-                    KoiosClient::new(self.endpoints_for(chain, &[EndpointCapability::Fee]).await)
-                        .fetch_protocol_params()
-                        .await?;
+                let params = KoiosClient::new(
+                    self.endpoints_for(chain, &[EndpointCapability::Fee])
+                        .await?,
+                )
+                .fetch_protocol_params()
+                .await?;
                 let (fee, max) = crate::send::cardano::ada_preview(&utxos, &params, &address)?;
                 let total: u128 = utxos.iter().map(|utxo| u128::from(utxo.lovelace)).sum();
                 return Ok(SendPreview {
@@ -593,7 +598,7 @@ impl WalletService {
             fee_rate
         } else {
             self.utxo_client(chain, &[EndpointCapability::Fee])
-                .await
+                .await?
                 .fetch_fee_rate(3)
                 .await
                 .map(|rate| rate.sats_per_vbyte.ceil().max(1.0) as u64)

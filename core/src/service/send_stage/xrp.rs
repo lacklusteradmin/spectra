@@ -37,9 +37,8 @@ impl WalletService {
                                 EndpointCapability::TokenBalance,
                             ],
                         )
-                        .await,
+                        .await?,
                     ),
-                    chain,
                     &stored.view.sender,
                     &stored.view.recipient,
                     &prepared.asset,
@@ -57,9 +56,8 @@ impl WalletService {
                 let (fresh, _) = crate::send::xrp_issued::PreparedXrpTrustSet::plan(
                     &XrplClient::new(
                         self.endpoints_for(chain, &[EndpointCapability::Verification])
-                            .await,
+                            .await?,
                     ),
-                    chain,
                     &stored.view.sender,
                     &prepared.asset,
                     prepared.removes(),
@@ -90,10 +88,12 @@ impl WalletService {
             Chain::Xrp => {
                 self.validate_xrp_master_key(chain, sender).await?;
                 let client = XrplClient::new(eps);
-                let fee_drops =
-                    XrplClient::new(self.endpoints_for(chain, &[EndpointCapability::Fee]).await)
-                        .fetch_fee()
-                        .await?;
+                let fee_drops = XrplClient::new(
+                    self.endpoints_for(chain, &[EndpointCapability::Fee])
+                        .await?,
+                )
+                .fetch_fee()
+                .await?;
                 crate::send::xrp::validate_drops(u128::from(fee_drops))?;
                 match request.contract_address.as_deref() {
                     Some(asset) => PreparedPayload::XrpIssuedPayment(
@@ -106,9 +106,8 @@ impl WalletService {
                                         EndpointCapability::TokenBalance,
                                     ],
                                 )
-                                .await,
+                                .await?,
                             ),
-                            chain,
                             sender,
                             to,
                             asset,
@@ -161,7 +160,7 @@ impl WalletService {
         } else {
             XrplClient::new(
                 self.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
             )
             .fetch_sequence(&stored.view.sender)
             .await?

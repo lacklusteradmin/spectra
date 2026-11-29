@@ -504,14 +504,18 @@ impl WalletService {
             let this = &this;
             use crate::diagnostics::self_tests::{self_tests_run_chain, self_tests_run_evm_rpc};
             let mut results = self_tests_run_chain(chain);
+            // The configured endpoint itself, as the health probe asks it:
+            // its chain id is one of the checks.
             let rpc_endpoint = if chain.is_evm() {
-                let endpoints = this.endpoints_for(chain, &[]).await;
-                let rpc = endpoints
-                    .first()
+                let rpc = this
+                    .configured_chain_endpoints(chain, &[])
+                    .await
+                    .into_iter()
+                    .next()
                     .ok_or_else(|| {
                         SpectraBridgeError::failure("No RPC configured for this network")
                     })?
-                    .clone();
+                    .url;
                 results.extend(
                     self_tests_run_evm_rpc(chain.str_id().into(), rpc.clone(), rpc.clone()).await,
                 );

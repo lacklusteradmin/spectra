@@ -471,9 +471,9 @@ impl WalletService {
                 let issue = crate::registry::xrpl_amount::XrplIssue::parse(&token.contract)?;
                 let rate = XrplClient::new(
                     self.endpoints_for(chain, &[EndpointCapability::Verification])
-                        .await,
+                        .await?,
                 )
-                .fetch_issue_state(chain, &address, &issue, None)
+                .fetch_issue_state(&address, &issue, None)
                 .await?
                 .issuer
                 .map_or(1_000_000_000, |issuer| issuer.transfer_rate);
@@ -491,7 +491,8 @@ impl WalletService {
                     // The token's output carries the minimum ADA its size
                     // needs, which leaves the sender with it.
                     let params = KoiosClient::new(
-                        self.endpoints_for(chain, &[EndpointCapability::Fee]).await,
+                        self.endpoints_for(chain, &[EndpointCapability::Fee])
+                            .await?,
                     )
                     .fetch_protocol_params()
                     .await?;

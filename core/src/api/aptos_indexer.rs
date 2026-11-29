@@ -15,14 +15,12 @@ use std::{collections::BTreeMap, sync::Arc};
 pub struct AptosIndexerClient {
     endpoints: Arc<Vec<String>>,
     client: Arc<HttpClient>,
-    chain_id: u8,
 }
 impl AptosIndexerClient {
-    pub fn new(endpoints: Arc<Vec<String>>, chain_id: u8) -> Self {
+    pub fn new(endpoints: Arc<Vec<String>>) -> Self {
         Self {
             endpoints,
             client: HttpClient::shared(),
-            chain_id,
         }
     }
     async fn query(&self, query: &str, variables: Value) -> Result<Value, ApiError> {
@@ -43,27 +41,33 @@ impl AptosIndexerClient {
                         response["errors"]
                     )));
                 }
-                let data = response.get("data").or_decode("indexer: missing data")?;
-                let id = data["ledger_infos"]
-                    .as_array()
-                    .and_then(|rows| rows.first())
-                    .and_then(|row| row["chain_id"].as_u64())
-                    .or_decode("indexer: missing chain id")?;
-                if id != u64::from(self.chain_id) {
-                    return Err(ApiError::Rejected(format!(
-                        "Aptos indexer chain id {id}, expected {}",
-                        self.chain_id
-                    )));
-                }
-                Ok(data.clone())
+                Ok(response
+                    .get("data")
+                    .or_decode("indexer: missing data")?
+                    .clone())
             }
         })
         .await
     }
-    pub(crate) async fn verify_network(&self) -> Result<(), ApiError> {
-        self.query("query { ledger_infos { chain_id } }", json!({}))
-            .await
-            .map(|_| ())
+    pub(crate) async fn verify_network(
+        &self,
+        chain: crate::registry::Chain,
+    ) -> Result<(), ApiError> {
+        let expected = chain.aptos_chain_id()?;
+        let data = self
+            .query("query { ledger_infos { chain_id } }", json!({}))
+            .await?;
+        let id = data["ledger_infos"]
+            .as_array()
+            .and_then(|rows| rows.first())
+            .and_then(|row| row["chain_id"].as_u64())
+            .or_decode("indexer: missing chain id")?;
+        if id != u64::from(expected) {
+            return Err(ApiError::wrong_network(format!(
+                "Aptos indexer chain id {id}, expected {expected}"
+            )));
+        }
+        Ok(())
     }
 
     /// Every pool with nonzero delegator shares, including pools outside the
@@ -76,7 +80,7 @@ impl AptosIndexerClient {
         let mut after = String::new();
         let mut pools = Vec::new();
         for _ in 0..100 {
-            let data=self.query("query Stakes($owner:String!,$after:String!){ledger_infos{chain_id} current_delegator_balances(where:{delegator_address:{_eq:$owner},shares:{_gt:0},pool_address:{_gt:$after}},distinct_on:[pool_address],order_by:{pool_address:asc},limit:1000){pool_address}}",json!({"owner":owner,"after":after})).await?;
+            let data=self.query("query Stakes($owner:String!,$after:String!){current_delegator_balances(where:{delegator_address:{_eq:$owner},shares:{_gt:0},pool_address:{_gt:$after}},distinct_on:[pool_address],order_by:{pool_address:asc},limit:1000){pool_address}}",json!({"owner":owner,"after":after})).await?;
             let rows = data["current_delegator_balances"]
                 .as_array()
                 .or_decode("Aptos staking: missing indexed pool rows")?;
@@ -107,7 +111,7 @@ impl AptosIndexerClient {
         let mut after = String::new();
         let mut holdings = BTreeMap::<String, (u128, u8)>::new();
         for _ in 0..10 {
-            let data=self.query("query Holdings($owner:String!,$after:String!){ledger_infos{chain_id} current_fungible_asset_balances(where:{owner_address:{_eq:$owner},storage_id:{_gt:$after}},order_by:{storage_id:asc},limit:1000){storage_id asset_type amount metadata{decimals}}}",json!({"owner":address,"after":after})).await?;
+            let data=self.query("query Holdings($owner:String!,$after:String!){current_fungible_asset_balances(where:{owner_address:{_eq:$owner},storage_id:{_gt:$after}},order_by:{storage_id:asc},limit:1000){storage_id asset_type amount metadata{decimals}}}",json!({"owner":address,"after":after})).await?;
             let rows = data["current_fungible_asset_balances"]
                 .as_array()
                 .or_decode("indexer: missing holdings")?;
@@ -182,7 +186,7 @@ impl AptosIndexerClient {
             ""
         };
         let query = format!(
-            "query History($owner:String!{declaration}){{ledger_infos{{chain_id}} account_transactions(where:{{account_address:{{_eq:$owner}}{predicate}}},order_by:{{transaction_version:desc}},limit:50){{transaction_version fungible_asset_activities(where:{{owner_address:{{_eq:$owner}}}},limit:1001){{amount asset_type type is_gas_fee is_transaction_success metadata{{decimals}}}}}}}}"
+            "query History($owner:String!{declaration}){{account_transactions(where:{{account_address:{{_eq:$owner}}{predicate}}},order_by:{{transaction_version:desc}},limit:50){{transaction_version fungible_asset_activities(where:{{owner_address:{{_eq:$owner}}}},limit:1001){{amount asset_type type is_gas_fee is_transaction_success metadata{{decimals}}}}}}}}"
         );
         let data = self
             .query(
@@ -215,14 +219,6 @@ impl AptosIndexerClient {
             versions.push((version, activities.clone()));
         }
         let next_cursor = (rows.len() == 50).then(|| previous.to_string());
-        if !versions.is_empty() {
-            let (id, _) = node.fetch_ledger_info().await?;
-            if id != u64::from(self.chain_id) {
-                return Err(ApiError::Rejected(
-                    "Aptos fullnode and indexer networks differ".into(),
-                ));
-            }
-        }
         let batches: Vec<_> = stream::iter(versions)
             .map(|(version, activities)| {
                 let address = &address;
@@ -422,12 +418,12 @@ mod tests {
                         "metadata": {"decimals": decimals}})],
                     other => panic!("unexpected cursor {other}"),
                 };
-                ResponseTemplate::new(200).set_body_json(json!({"data": {
-                    "ledger_infos": [{"chain_id": 1}], "current_fungible_asset_balances": rows}}))
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"data": {"current_fungible_asset_balances": rows}}))
             })
             .mount(&server)
             .await;
-        AptosIndexerClient::new(Arc::new(vec![server.uri()]), 1)
+        AptosIndexerClient::new(Arc::new(vec![server.uri()]))
             .fetch_holdings(&format!("0x{}", "11".repeat(32)))
             .await
     }
@@ -492,21 +488,19 @@ mod paging_tests {
                         .map(|version| json!({"transaction_version": version.to_string(),
                             "fungible_asset_activities": if version == 50 { json!([deposit, gas]) } else { json!([]) }}))
                         .collect();
-                    json!({"data": {"ledger_infos": [{"chain_id": 1}], "account_transactions": rows}})
-                } else if let Some(version) = request.url.path().strip_prefix("/v1/transactions/by_version/") {
-                    let version: u64 = version.parse().unwrap();
+                    json!({"data": {"account_transactions": rows}})
+                } else {
+                    let version = request.url.path().strip_prefix("/v1/transactions/by_version/");
+                    let version: u64 = version.unwrap().parse().unwrap();
                     json!({"version": version.to_string(), "hash": format!("0x{version:064x}"),
                         "timestamp": "1700000000000000", "success": true, "sender": "0x99",
                         "replay_protection_nonce": "123"})
-                } else {
-                    json!({"chain_id": 1, "ledger_version": "101"})
                 };
                 ResponseTemplate::new(200).set_body_json(body)
             })
             .mount(&server)
             .await;
-        let indexer =
-            AptosIndexerClient::new(Arc::new(vec![format!("{}/graphql", server.uri())]), 1);
+        let indexer = AptosIndexerClient::new(Arc::new(vec![format!("{}/graphql", server.uri())]));
         let node = AptosClient::new(Arc::new(vec![format!("{}/v1", server.uri())]));
 
         let first = indexer

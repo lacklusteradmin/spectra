@@ -5,7 +5,9 @@
 /// The variant says what a caller can do about it: `Transport` and `Status`
 /// may succeed on another endpoint or later, `Decode` means the service is not
 /// speaking the contract this adapter implements, `Rejected` is the service's
-/// considered answer, and `InvalidInput` never left the device.
+/// considered answer, `WrongNetwork` is an endpoint that named another
+/// network than the one it is configured for, and `InvalidInput` never left
+/// the device.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApiError {
     /// No answer: connection, TLS, proxy, timeout, the kill switch, or every
@@ -22,6 +24,9 @@ pub enum ApiError {
     /// object, a rejected broadcast, an unknown account.
     #[error("{0}")]
     Rejected(String),
+    /// The endpoint answered its network check as another network.
+    #[error("{0}")]
+    WrongNetwork(String),
     /// Nothing to ask: no endpoint serves this request.
     #[error("no endpoints configured")]
     NoEndpoint,
@@ -41,6 +46,10 @@ impl ApiError {
 
     pub(crate) fn invalid(message: impl std::fmt::Display) -> Self {
         Self::InvalidInput(message.to_string())
+    }
+
+    pub(crate) fn wrong_network(message: impl std::fmt::Display) -> Self {
+        Self::WrongNetwork(message.to_string())
     }
 
     /// Whether another endpoint, or the same one later, might answer.
@@ -83,7 +92,7 @@ impl From<ApiError> for crate::error::SpectraBridgeError {
             ApiError::Transport(_) | ApiError::NoEndpoint => Self::Network { reason: message },
             ApiError::Status { .. } if error.is_transient() => Self::Network { reason: message },
             ApiError::Decode(_) => Self::Decode { reason: message },
-            ApiError::InvalidInput(_) => Self::InvalidInput {
+            ApiError::InvalidInput(_) | ApiError::WrongNetwork(_) => Self::InvalidInput {
                 reason: message.into(),
             },
             ApiError::Status { .. } | ApiError::Rejected(_) => Self::Failure {

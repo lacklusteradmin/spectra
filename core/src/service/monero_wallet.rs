@@ -166,7 +166,7 @@ impl WalletService {
             let endpoint = this
                 .monero_endpoint(chain, &[EndpointCapability::Verification])
                 .await?;
-            let rpc = crate::api::monero_daemon_rpc::daemon(&endpoint, chain).await?;
+            let rpc = crate::api::monero_daemon_rpc::daemon(&endpoint).await?;
             let handed_out = this.monero_handed_out(&wallet_id, chain).await?;
             monero_local::scan(&mut cached, &rpc, &keys, handed_out, 500).await?;
             this.save_monero(revision, &cached, &key).await?;
@@ -311,7 +311,7 @@ impl WalletService {
         required: &[EndpointCapability],
     ) -> Result<String, SpectraBridgeError> {
         self.endpoints_for(chain, required)
-            .await
+            .await?
             .first()
             .cloned()
             .ok_or_else(|| {
@@ -439,7 +439,6 @@ impl WalletService {
                     &[EndpointCapability::Verification, EndpointCapability::Fee],
                 )
                 .await?,
-            chain,
         )
         .await?;
         Ok(monero_local::prepare(&wallet, &rpc, pair, &request.to_address, amount, &key).await?)
@@ -457,7 +456,6 @@ impl WalletService {
             &self
                 .monero_endpoint(chain, &[EndpointCapability::Verification])
                 .await?,
-            chain,
         )
         .await?;
         let keys = monero_local::ScanKeys::signing(chain, private)?;

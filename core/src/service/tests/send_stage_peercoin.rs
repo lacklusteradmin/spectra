@@ -361,6 +361,7 @@ async fn peercoin_custom_broadcast_endpoint_proves_network_before_submission() {
                 endpoints: vec![server.uri()],
             }])
             .unwrap();
+            wallet.network_checks.forget();
             assert_eq!(
                 wallet
                     .validate_broadcast_endpoint(chain, &server.uri())

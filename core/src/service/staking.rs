@@ -446,7 +446,7 @@ impl WalletService {
                 .default_api()
                 .ok_or_else(|| SpectraBridgeError::invalid("Missing staking API"))?;
             self.chain_endpoints(chain, &[EndpointCapability::Staking])
-                .await
+                .await?
                 .into_iter()
                 .filter(|endpoint| endpoint.api == api)
                 .map(|endpoint| endpoint.url)
@@ -545,9 +545,12 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 service
-                    .staking_endpoints(crate::registry::Chain::Solana)
-                    .await
-                    .unwrap()[0],
+                    .configured_chain_endpoints(
+                        crate::registry::Chain::Solana,
+                        &[EndpointCapability::Staking],
+                    )
+                    .await[0]
+                    .url,
                 url
             );
         }
@@ -568,9 +571,14 @@ mod tests {
             .unwrap();
         assert_eq!(
             explicit
-                .staking_endpoints(crate::registry::Chain::Solana)
+                .configured_chain_endpoints(
+                    crate::registry::Chain::Solana,
+                    &[EndpointCapability::Staking],
+                )
                 .await
-                .unwrap(),
+                .into_iter()
+                .map(|endpoint| endpoint.url)
+                .collect::<Vec<_>>(),
             vec!["http://127.0.0.1:13003"]
         );
         let _ = std::fs::remove_file(path);
@@ -592,6 +600,10 @@ mod tests {
             (
                 "getStakeMinimumDelegation",
                 serde_json::json!({"context":{"slot":100},"value":1_500_000_000u64}),
+            ),
+            (
+                "getGenesisHash",
+                serde_json::json!(Chain::Solana.solana_genesis_hash().unwrap()),
             ),
         ] {
             Mock::given(method("POST"))
@@ -617,6 +629,15 @@ mod tests {
                     chain_id: Chain::Solana,
                     api: crate::api::endpoint::EndpointApi::SolanaJsonRpc,
                     endpoint: server.uri(),
+                },
+            })
+            .await
+            .unwrap();
+        service
+            .apply_state_command(StateCommand::SetAppSetting {
+                update: crate::store::state::AppSettingUpdate::CustomEndpointsOnly {
+                    chain_id: Chain::Solana,
+                    value: true,
                 },
             })
             .await

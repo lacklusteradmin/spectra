@@ -169,9 +169,9 @@ impl WalletService {
     ) -> Result<TronAccountPolicy, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(TronHttpClient::new(endpoints)
-            .fetch_permissions(chain, address, multi_sign)
+            .fetch_permissions(address, multi_sign)
             .await?)
     }
 
@@ -298,9 +298,9 @@ impl WalletService {
         }
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let reference = TronHttpClient::new(endpoints)
-            .transfer_reference_for(chain)
+            .transfer_reference_for()
             .await?;
         let prepared = crate::send::tron::prepare_transfer_under(
             &address,

@@ -194,7 +194,10 @@ async fn an_account_the_chain_does_not_have_or_another_network_is_refused() {
     });
     let server = mock(state).await;
     let wallet = Wallet::import(Chain::CosmosHub, &server.uri(), Secret::Phrase(PHRASE)).await;
-    assert!(wallet.build(wallet.request(RECIPIENT, "1")).await.is_err());
+    wallet.service.network_checks.forget();
+    assert!(
+        refusal(wallet.build(wallet.request(RECIPIENT, "1")).await).contains("theta-testnet-001")
+    );
     assert!(wallet.built_nothing().await);
 }
 

@@ -15,7 +15,7 @@ impl WalletService {
         // end: one acceptance does not cut another short.
         let endpoints = self
             .chain_endpoints(chain, &[EndpointCapability::Broadcast])
-            .await;
+            .await?;
         let payload = &payload;
         let results = futures::future::join_all(endpoints.into_iter().map(|endpoint| async move {
             self.validate_broadcast_endpoint(chain, &endpoint.url)
@@ -66,7 +66,7 @@ impl WalletService {
                 let network = chain.zcash_network()?;
                 let txid = super::zcash_shielded::zcash_txid(&network, &raw)?;
                 crate::api::lightwalletd::LightwalletdClient::new(eps)
-                    .session(chain)
+                    .session()
                     .await?
                     .submit(raw)
                     .await?;
@@ -130,7 +130,7 @@ impl WalletService {
                 let endpoint = eps.first().ok_or_else(|| {
                     SpectraBridgeError::failure("Missing Monero broadcast endpoint")
                 })?;
-                let daemon = crate::api::monero_daemon_rpc::daemon(endpoint, chain).await?;
+                let daemon = crate::api::monero_daemon_rpc::daemon(endpoint).await?;
                 daemon
                     .publish_transaction(&tx)
                     .await

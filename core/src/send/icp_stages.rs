@@ -207,7 +207,6 @@ pub(crate) async fn prepare_transfer(
 ) -> Result<PreparedIcpTransaction, SendError> {
     validate_account(sender)?;
     validate_account(recipient)?;
-    client.verify_network().await?;
     let fee = u64::try_from(
         Chain::Icp
             .static_fee_units()

@@ -93,7 +93,7 @@ impl CosmosClient {
                     .as_str()
                     .or_decode("Cosmos block: missing chain id")?;
                 if network != expected {
-                    return Err(ApiError::invalid(format!(
+                    return Err(ApiError::wrong_network(format!(
                         "Endpoint is on {network}, not {expected}"
                     )));
                 }

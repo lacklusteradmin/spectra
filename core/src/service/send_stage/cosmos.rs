@@ -84,8 +84,12 @@ async fn price_transfer(
 }
 
 impl WalletService {
-    async fn cosmos_client(&self, chain: Chain, needs: &[EndpointCapability]) -> CosmosClient {
-        CosmosClient::new(self.endpoints_for(chain, needs).await)
+    async fn cosmos_client(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<CosmosClient, SpectraBridgeError> {
+        Ok(CosmosClient::new(self.endpoints_for(chain, needs).await?))
     }
 
     pub(super) async fn prepare_cosmos(
@@ -101,7 +105,6 @@ impl WalletService {
             ));
         }
         let client = CosmosClient::new(Arc::clone(&staged.eps));
-        client.verify_network(chain).await?;
         let account = existing_account(&client, chain, sender).await?;
         let height = client.fetch_latest_height().await?;
         let timeout_blocks = chain.cosmos_timeout_blocks()?;
@@ -119,7 +122,9 @@ impl WalletService {
         };
         let unpriced =
             crate::send::cosmos::prepare_transfer(chain, terms(UNSIMULATED_TRANSFER_GAS, 0))?;
-        let fees = self.cosmos_client(chain, &[EndpointCapability::Fee]).await;
+        let fees = self
+            .cosmos_client(chain, &[EndpointCapability::Fee])
+            .await?;
         let (gas_limit, mut fee) = price_transfer(&fees, chain, &unpriced).await?;
         // A reviewed fee that is higher than the network asks for is kept:
         // it is what the person agreed to pay.
@@ -169,8 +174,7 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         if prepared.chain_id != chain.cosmos_network()?.chain_id {
             return Err(SpectraBridgeError::failure(
                 "Cosmos transaction was prepared for another network",
@@ -233,8 +237,7 @@ impl WalletService {
         };
         let client = self
             .cosmos_client(chain, &[EndpointCapability::Verification])
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         Ok(client.fetch_latest_height().await? >= prepared.timeout_height)
     }
 
@@ -255,8 +258,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         let decimals = u32::from(chain.native_decimals());
         let units = |amount: u128| crate::amount::decimal::from_units(amount, decimals);
         let (fee, spendable) = match client.fetch_account(address).await? {

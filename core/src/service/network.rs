@@ -92,7 +92,7 @@ impl WalletService {
                 crate::registry::Chain::Ethereum,
                 &[EndpointCapability::Verification],
             )
-            .await;
+            .await?;
         let client = EvmClient::new(eps, 1);
         let address = client.resolve_ens(&name).await?;
         Ok(address.filter(|a| !a.is_empty()))
@@ -110,7 +110,7 @@ impl WalletService {
         if chain.uses_utxo_client() {
             return Ok(self
                 .utxo_client(chain, &[EndpointCapability::Verification])
-                .await
+                .await?
                 .fetch_tx_status(&txid)
                 .await?);
         }
@@ -155,7 +155,7 @@ impl WalletService {
         let chain = evm_network(chain_id)?;
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let client = EvmClient::new(eps, chain.evm_chain_id()?);
         let receipt = client
             .fetch_receipt(&tx_hash)
@@ -202,7 +202,7 @@ impl WalletService {
         let chain = evm_network(chain_id)?;
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let client = EvmClient::new(eps, chain.evm_chain_id()?);
         client.fetch_tx_nonce(&tx_hash).await.map_err(Into::into)
     }
@@ -217,7 +217,7 @@ impl WalletService {
         let chain = evm_network(chain_id)?;
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let client = EvmClient::new(eps, chain.evm_chain_id()?);
         let code = client.fetch_code(&address).await?;
         Ok(crate::send::flow::evm_has_contract_code(code))

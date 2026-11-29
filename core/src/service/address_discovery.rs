@@ -362,18 +362,18 @@ impl WalletService {
         let endpoints = || self.endpoints_for(chain, &[EndpointCapability::History]);
         Ok(match chain.mainnet_counterpart() {
             Chain::Decred => {
-                crate::api::insight::InsightClient::new(endpoints().await)
+                crate::api::insight::InsightClient::new(endpoints().await?)
                     .has_activity(address)
                     .await?
             }
             Chain::Kaspa => {
-                crate::api::kaspa_rest::KaspaClient::new(endpoints().await)
+                crate::api::kaspa_rest::KaspaClient::new(endpoints().await?)
                     .has_activity(address)
                     .await?
             }
             _ if chain.uses_utxo_client() => {
                 self.utxo_client(chain, &[EndpointCapability::History])
-                    .await
+                    .await?
                     .has_activity(address)
                     .await?
             }

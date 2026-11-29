@@ -43,35 +43,22 @@ enum OutputReader {
 }
 
 impl OutputReader {
-    async fn new(service: &WalletService, chain: Chain) -> Self {
+    async fn new(service: &WalletService, chain: Chain) -> Result<Self, SpectraBridgeError> {
         let endpoints = || service.endpoints_for(chain, &[EndpointCapability::Utxo]);
-        match chain.mainnet_counterpart() {
-            Chain::Decred => Self::Insight(InsightClient::new(endpoints().await)),
-            Chain::Kaspa => Self::Kaspa(KaspaClient::new(endpoints().await)),
+        Ok(match chain.mainnet_counterpart() {
+            Chain::Decred => Self::Insight(InsightClient::new(endpoints().await?)),
+            Chain::Kaspa => Self::Kaspa(KaspaClient::new(endpoints().await?)),
             _ if chain.verifies_spent_outputs() => Self::Verified(
                 service
                     .utxo_client(chain, &[EndpointCapability::Utxo])
-                    .await,
+                    .await?,
             ),
             _ => Self::Utxo(
                 service
                     .utxo_client(chain, &[EndpointCapability::Utxo])
-                    .await,
+                    .await?,
             ),
-        }
-    }
-
-    /// Before signing, that every indexer outputs are read from names the
-    /// network's identity block, where the network asks for it.
-    async fn verify_network(&self, chain: Chain) -> Result<(), SpectraBridgeError> {
-        match self {
-            Self::Utxo(client) | Self::Verified(client)
-                if chain.verifies_indexer_before_signing() =>
-            {
-                Ok(client.verify_every_endpoint().await?)
-            }
-            _ => Ok(()),
-        }
+        })
     }
 
     /// The confirmed outputs paying `source`. An unconfirmed output is not
@@ -360,8 +347,7 @@ impl WalletService {
         chain: Chain,
         sources: Vec<UtxoSendSource>,
     ) -> Result<Vec<UtxoPreparedInput>, SpectraBridgeError> {
-        let reader = OutputReader::new(self, chain).await;
-        reader.verify_network(chain).await?;
+        let reader = OutputReader::new(self, chain).await?;
         let mut inputs = Vec::new();
         let mut outpoints = BTreeSet::new();
         for source in sources {
@@ -428,7 +414,7 @@ impl WalletService {
         if chain.mainnet_counterpart() != Chain::Zcash {
             return Ok(AccountProtocol::for_chain(chain)?);
         }
-        let (height, branch) = self.zcash_blockbook(chain).await.zcash_context().await?;
+        let (height, branch) = self.zcash_blockbook(chain).await?.zcash_context().await?;
         Ok(AccountProtocol::Zcash {
             expiry_height: chain.zcash_expiry_height(height)?,
             upgrade: crate::send::zcash::ZcashNetworkUpgrade {
@@ -438,15 +424,15 @@ impl WalletService {
         })
     }
 
-    async fn zcash_blockbook(&self, chain: Chain) -> BlockbookClient {
-        BlockbookClient::new(
+    async fn zcash_blockbook(&self, chain: Chain) -> Result<BlockbookClient, SpectraBridgeError> {
+        Ok(BlockbookClient::new(
             self.endpoints_for(
                 chain,
                 &[EndpointCapability::Verification, EndpointCapability::Utxo],
             )
-            .await,
+            .await?,
             chain,
-        )
+        ))
     }
 
     /// Build a transfer of `amount` to the request's recipient from the
@@ -534,7 +520,7 @@ impl WalletService {
             upgrade,
         } = prepared.protocol
         {
-            let (height, branch) = self.zcash_blockbook(chain).await.zcash_context().await?;
+            let (height, branch) = self.zcash_blockbook(chain).await?.zcash_context().await?;
             if height >= expiry_height || branch != upgrade.consensus_branch_id {
                 return Err(SpectraBridgeError::failure(
                     "Zcash transaction expired or consensus changed; build and review again",
@@ -546,8 +532,7 @@ impl WalletService {
             .iter()
             .map(|key| (key.source.address.as_str(), key))
             .collect();
-        let reader = OutputReader::new(self, chain).await;
-        reader.verify_network(chain).await?;
+        let reader = OutputReader::new(self, chain).await?;
         let mut current: BTreeMap<String, Vec<AddressOutput>> = BTreeMap::new();
         let mut keys = Vec::with_capacity(prepared.inputs.len());
         for input in &prepared.inputs {

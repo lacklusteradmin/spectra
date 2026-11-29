@@ -14,7 +14,7 @@ impl WalletService {
         };
         let client = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         let nonce = if stored

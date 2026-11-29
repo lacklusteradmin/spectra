@@ -418,7 +418,7 @@ impl WalletService {
         }
         let endpoints = if chain.endpoint_apis().contains(&api) {
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await
+                .await?
         } else {
             Arc::new(
                 self.api_endpoints(chain, api, &[EndpointCapability::Verification])
@@ -473,7 +473,7 @@ impl WalletService {
                     .transpose()?,
             };
             return Ok(crate::api::toncenter_v3::ToncenterV3Client::new(endpoints)
-                .fetch_transaction_status(chain, &hash, &expected)
+                .fetch_transaction_status(&hash, &expected)
                 .await?);
         }
         let sender = record.source_address.clone().unwrap_or_default();
@@ -485,17 +485,14 @@ impl WalletService {
                 match api {
                     Api::SolanaJsonRpc => {
                         let client = crate::api::solana_json_rpc::SolanaClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::AptosRest => {
                         let client = crate::api::aptos_rest::AptosClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::StarknetJsonRpc => {
                         let client = crate::api::starknet_json_rpc::StarknetClient::new(eps);
-                        client.verify_network(chain).await?;
                         let hash =
                             crate::derivation::starknet::parse_felt(&hash).ok_or_else(|| {
                                 crate::api::error::ApiError::invalid("Invalid transaction hash")
@@ -504,7 +501,6 @@ impl WalletService {
                     }
                     Api::SuiGraphql => {
                         let client = crate::api::sui_graphql::SuiClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::NearJsonRpc => {
@@ -514,64 +510,51 @@ impl WalletService {
                             ));
                         }
                         let client = crate::api::near_json_rpc::NearClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash, &sender).await
                     }
                     Api::XrplJsonRpc => {
                         let client = crate::api::xrpl_json_rpc::XrplClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::Horizon => {
                         let client = crate::api::horizon::HorizonClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::TronHttp => {
                         let client = crate::api::tron_http::TronHttpClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::Koios => {
                         let client = crate::api::koios::KoiosClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::CosmosRest => {
                         let client = crate::api::cosmos_rest::CosmosClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::ThorRest => {
                         let client = crate::api::thor_rest::ThorClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::LotusJsonRpc => {
                         let client = crate::api::lotus_json_rpc::LotusClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::IcpRosetta => {
                         let client = crate::api::icp_rosetta::IcpClient::new(eps);
-                        client.verify_network().await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::Tzkt => {
                         let client = crate::api::tzkt::TzktClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::HederaMirror => {
                         let client = crate::api::hedera_mirror::HederaMirrorClient::new(eps);
-                        client.verify_network(chain).await?;
                         client.fetch_transaction_status(&hash).await
                     }
                     Api::MoneroDaemonRpc => {
-                        crate::api::monero_daemon_rpc::fetch_transaction_status(
-                            &endpoint, chain, &hash,
-                        )
-                        .await
+                        crate::api::monero_daemon_rpc::fetch_transaction_status(&endpoint, &hash)
+                            .await
                     }
                     _ => Err(crate::api::error::ApiError::decode(
                         "Registry transaction status API is unsupported",
@@ -613,7 +596,7 @@ impl WalletService {
         }
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let (outcome, through) = crate::api::http::race(&endpoints, |endpoint| async move {
             crate::api::substrate_json_rpc::SubstrateClient::new(std::sync::Arc::new(vec![
                 endpoint,
@@ -943,7 +926,6 @@ mod tests {
             .respond_with(|request: &Request| {
                 let body: serde_json::Value = request.body_json().unwrap();
                 let result = match body["method"].as_str().unwrap() {
-                    "getGenesisHash" => json!(Chain::Solana.solana_genesis_hash().unwrap()),
                     "getSignatureStatuses" => json!({"value":[{
                         "confirmationStatus":"finalized", "err":null,
                         "slot":if body["params"][0][0] == "1".repeat(64) {
@@ -957,7 +939,7 @@ mod tests {
                 ResponseTemplate::new(200)
                     .set_body_json(json!({"jsonrpc":"2.0", "id":body["id"], "result":result}))
             })
-            .expect(4)
+            .expect(2)
             .mount(&server)
             .await;
         let service = WalletService::serving(vec![crate::service::ChainEndpoints {

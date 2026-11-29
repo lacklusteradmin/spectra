@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The CLI's own endpoint views and routing, offline: the listing's source
 filter, the health verdict it aggregates from core's probes, a network known
-only by an endpoint added here, a probe that asks an endpoint's network, and
-`--endpoint` naming a network's endpoint for one process: reads go there
-alone, and a broadcast to a node on another network submits nothing."""
+only by an endpoint added here, a probe that asks an endpoint's network, a
+custom endpoint on another network that answers no read, and `--endpoint`
+naming a network's endpoint for one process: reads go there alone, and a
+broadcast to a node on another network submits nothing."""
 from harness import LEGAL, Handler, JsonRpc, Spectra, scratch, serve
 
 
@@ -106,6 +107,28 @@ if __name__ == '__main__':
             assert health["ok"] and health["endpoints"][0]["detail"] == "network verified", health
             assert set(node.state["asked"]) == {"eth_chainId"}, node.state["asked"]
         print("A probe asks each endpoint its network")
+
+    # A custom endpoint on another network answers no read. Alone, it leaves
+    # the balance refused as on the wrong network; beside the network's own
+    # endpoint, the balance is read from that one, and the other is asked
+    # nothing but its chain id.
+    with scratch("endpoint-network") as directory, evm("0xaa36a7") as sepolia, evm("0x1") as mainnet:
+        spectra = Spectra(directory, SPECTRA_PASSWORD="network-fixture-password", SPECTRA_SEED=LEGAL)
+        spectra.run("wallet", "import", "--chain", "ethereum", "--name", "Checked")
+        spectra.run("endpoints", "add", "--chain", "ethereum", "--api", "evm-json-rpc", "--capabilities",
+                    "balance,fee,broadcast,verification", sepolia.url)
+        spectra.run("endpoints", "custom-only", "--chain", "ethereum", "true")
+        failed = spectra.fail("balance", "Checked")
+        assert "wrong network" in str(failed), failed
+        assert sepolia.state["asked"] == ["eth_chainId"], sepolia.state["asked"]
+        spectra.run("endpoints", "add", "--chain", "ethereum", "--api", "evm-json-rpc", "--capabilities",
+                    "balance,fee,broadcast,verification", mainnet.url)
+        for _ in range(2):
+            balance = spectra.run("balance", "Checked")
+            assert balance["smallestUnit"] == str(10**19), balance
+        assert set(sepolia.state["asked"]) == {"eth_chainId"}, sepolia.state["asked"]
+        assert "eth_getBalance" in mainnet.state["asked"], mainnet.state["asked"]
+        print("A custom endpoint on another network answers no read")
 
     with scratch("endpoint-override") as directory, evm("0x1") as saved, evm("0x1") as named, \
             evm("0x89") as other:

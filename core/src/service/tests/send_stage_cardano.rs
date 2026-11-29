@@ -124,11 +124,15 @@ async fn a_signed_cardano_transaction_is_broadcast_only_to_a_node_on_its_network
             .map(|request| hex::encode(request.body))
             .collect::<Vec<_>>()
     };
+    // Each broadcast as a process of its own, which asks the node its
+    // network before it submits.
     live.lock().unwrap().magic = "1";
+    wallet.service.network_checks.forget();
     let error = refusal(wallet.broadcast(&signed).await);
     assert!(error.contains("wrong network"), "{error}");
     assert!(submissions().await.is_empty());
     live.lock().unwrap().magic = MAINNET;
+    wallet.service.network_checks.forget();
     wallet.broadcast(&signed).await.unwrap();
     assert_eq!(
         submissions().await,

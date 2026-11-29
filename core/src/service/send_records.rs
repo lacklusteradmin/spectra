@@ -228,7 +228,7 @@ impl WalletService {
     ) -> Result<u64, SpectraBridgeError> {
         let client = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         let mut next = client.fetch_nonce(source).await?;

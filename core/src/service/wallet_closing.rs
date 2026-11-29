@@ -267,11 +267,11 @@ impl WalletService {
     ) -> Result<(PreparedPayload, u64, u64, u128, u64), SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(match chain.mainnet_counterpart() {
             Chain::Xrp => {
                 let state = XrplClient::new(endpoints)
-                    .fetch_deletion_state(chain, sender, destination)
+                    .fetch_deletion_state(sender, destination)
                     .await?;
                 let (balance, sequence, objects, reserve, fee_drops) =
                     xrp_deletion(&state, destination, with_memo)?;
@@ -289,13 +289,15 @@ impl WalletService {
             }
             Chain::Stellar => {
                 let state = HorizonClient::new(endpoints.clone())
-                    .fetch_merge_state(chain, sender, destination)
+                    .fetch_merge_state(sender, destination)
                     .await?;
                 let (balance, sequence, reserve) = stellar_merge(&state, destination, with_memo)?;
-                let fee_stroops =
-                    HorizonClient::new(self.endpoints_for(chain, &[EndpointCapability::Fee]).await)
-                        .fetch_base_fee()
-                        .await?;
+                let fee_stroops = HorizonClient::new(
+                    self.endpoints_for(chain, &[EndpointCapability::Fee])
+                        .await?,
+                )
+                .fetch_base_fee()
+                .await?;
                 if balance <= fee_stroops {
                     return Err(SpectraBridgeError::invalid(
                         "The account's balance does not cover the fee to close it.",

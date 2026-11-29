@@ -544,14 +544,15 @@ impl WalletService {
     ) -> Result<LitecoinMwebStatus, SpectraBridgeError> {
         let wallet = self.mweb_wallet(wallet_id).await?;
         let chain = wallet.chain_id;
-        let nodes = self
-            .api_endpoints(
+        if self
+            .configured_api_endpoints(
                 chain,
                 EndpointApi::LitecoinP2p,
                 &[EndpointCapability::History],
             )
-            .await?;
-        if nodes.is_empty() {
+            .await
+            .is_empty()
+        {
             return Err(SpectraBridgeError::refused(
                 "%@ needs a Litecoin node to scan MWEB funds. Add one for it.",
                 [chain.chain_display_name()],
@@ -574,9 +575,16 @@ impl WalletService {
             }
         };
 
+        let nodes = self
+            .api_endpoints(
+                chain,
+                EndpointApi::LitecoinP2p,
+                &[EndpointCapability::History],
+            )
+            .await?;
         let indexer = self
             .utxo_client(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         // A node that drops the light client mid-batch, or answers what does
         // not prove, leaves the batch to the next one.
         let client = LitecoinP2pClient::new(Arc::new(nodes));

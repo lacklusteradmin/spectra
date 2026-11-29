@@ -307,7 +307,7 @@ impl StarknetClient {
             .and_then(parse_felt)
             .or_decode("Starknet chain id: not a felt")?;
         if network != Felt::from_bytes_be_slice(expected.as_bytes()) {
-            return Err(ApiError::invalid(format!(
+            return Err(ApiError::wrong_network(format!(
                 "Endpoint is on chain {}, not {expected}",
                 rpc_felt(&network)
             )));

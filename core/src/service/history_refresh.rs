@@ -526,7 +526,7 @@ impl WalletService {
                         truncated_before: None,
                     });
                 }
-                let reader = AccountHistoryReader::new(self, target.network).await;
+                let reader = AccountHistoryReader::new(self, target.network).await?;
                 Ok::<_, SpectraBridgeError>(
                     crate::service::bitcoin_history::page(
                         target.network,
@@ -619,21 +619,21 @@ enum AccountHistoryReader {
 }
 
 impl AccountHistoryReader {
-    async fn new(service: &WalletService, chain: Chain) -> Self {
+    async fn new(service: &WalletService, chain: Chain) -> Result<Self, SpectraBridgeError> {
         let endpoints = || service.endpoints_for(chain, &[EndpointCapability::History]);
-        match chain.mainnet_counterpart() {
+        Ok(match chain.mainnet_counterpart() {
             Chain::Decred => {
-                Self::Insight(crate::api::insight::InsightClient::new(endpoints().await))
+                Self::Insight(crate::api::insight::InsightClient::new(endpoints().await?))
             }
             Chain::Kaspa => {
-                Self::Kaspa(crate::api::kaspa_rest::KaspaClient::new(endpoints().await))
+                Self::Kaspa(crate::api::kaspa_rest::KaspaClient::new(endpoints().await?))
             }
             _ => Self::Utxo(
                 service
                     .utxo_client(chain, &[EndpointCapability::History])
-                    .await,
+                    .await?,
             ),
-        }
+        })
     }
 
     async fn page(

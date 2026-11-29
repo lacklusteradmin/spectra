@@ -91,7 +91,7 @@ impl WalletService {
                 };
                 let client = TronHttpClient::new(eps);
                 let reference = if trc10 {
-                    client.transfer_reference_for(chain).await?
+                    client.transfer_reference_for().await?
                 } else {
                     client.transfer_reference().await?
                 };
@@ -209,10 +209,9 @@ impl WalletService {
                     EndpointCapability::Fee,
                 ],
             )
-            .await,
+            .await?,
         )
         .fetch_trc10_transfer_state(
-            chain,
             id,
             sender,
             Some(&request.to_address),

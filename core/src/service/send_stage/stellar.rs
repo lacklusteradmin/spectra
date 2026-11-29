@@ -61,9 +61,8 @@ impl WalletService {
                                 EndpointCapability::TokenBalance,
                             ],
                         )
-                        .await,
+                        .await?,
                     ),
-                    chain,
                     &stored.view.sender,
                     &stored.view.recipient,
                     &prepared.asset,
@@ -81,9 +80,8 @@ impl WalletService {
                 let (fresh, _) = crate::send::stellar_issued::PreparedStellarChangeTrust::plan(
                     &HorizonClient::new(
                         self.endpoints_for(chain, &[EndpointCapability::Verification])
-                            .await,
+                            .await?,
                     ),
-                    chain,
                     &stored.view.sender,
                     &prepared.asset,
                     prepared.removes(),
@@ -128,16 +126,16 @@ impl WalletService {
                                     EndpointCapability::TokenBalance,
                                 ],
                             )
-                            .await,
+                            .await?,
                         ),
-                        chain,
                         sender,
                         to,
                         request.contract_address.as_deref().unwrap_or_default(),
                         i64::try_from(amount)
                             .map_err(|_| SpectraBridgeError::failure("Amount too large"))?,
                         HorizonClient::new(
-                            self.endpoints_for(chain, &[EndpointCapability::Fee]).await,
+                            self.endpoints_for(chain, &[EndpointCapability::Fee])
+                                .await?,
                         )
                         .fetch_base_fee()
                         .await?,
@@ -160,7 +158,8 @@ impl WalletService {
                         .checked_add(1)
                         .ok_or_else(|| SpectraBridgeError::failure("Sequence exhausted"))?,
                     fee_stroops: HorizonClient::new(
-                        self.endpoints_for(chain, &[EndpointCapability::Fee]).await,
+                        self.endpoints_for(chain, &[EndpointCapability::Fee])
+                            .await?,
                     )
                     .fetch_base_fee()
                     .await?,
@@ -204,7 +203,7 @@ impl WalletService {
         } else {
             HorizonClient::new(
                 self.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
             )
             .fetch_sequence(&stored.view.sender)
             .await?

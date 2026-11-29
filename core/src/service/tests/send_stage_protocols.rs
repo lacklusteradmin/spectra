@@ -642,7 +642,7 @@ async fn an_xrp_destination_that_requires_a_tag_refuses_an_untagged_payment_havi
     let (wallet, server, _, destination) = xrp_wallet(REQUIRE_DEST_TAG).await;
     let error = refusal(wallet.build(wallet.request(&destination, "1")).await);
     assert!(error.contains("requires a destination tag"), "{error}");
-    assert_eq!(methods(&server).await, ["server_info", "account_info"]);
+    assert_eq!(methods(&server).await, ["account_info"]);
     assert!(wallet.built_nothing().await);
 }
 
@@ -665,10 +665,7 @@ async fn a_stellar_destination_that_requires_a_memo_refuses_a_bare_payment_havin
     let (wallet, server, _, destination) = stellar_wallet(true).await;
     let error = refusal(wallet.build(wallet.request(&destination, "1.5")).await);
     assert!(error.contains("requires a memo"), "{error}");
-    assert_eq!(
-        paths(&server).await,
-        ["/".to_string(), format!("/accounts/{destination}")]
-    );
+    assert_eq!(paths(&server).await, [format!("/accounts/{destination}")]);
     assert!(wallet.built_nothing().await);
 }
 

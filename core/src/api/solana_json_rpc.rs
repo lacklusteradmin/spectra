@@ -369,7 +369,9 @@ impl SolanaClient {
     ) -> Result<(), ApiError> {
         let result = self.call("getGenesisHash", json!([])).await?;
         if result.as_str() != Some(chain.solana_genesis_hash()?) {
-            return Err(ApiError::decode("Solana endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "Solana endpoint is on the wrong network",
+            ));
         }
         Ok(())
     }

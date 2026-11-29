@@ -31,9 +31,8 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await,
+            .await?,
         );
-        client.verify_network(chain).await?;
         if u64::from(*valid_until) <= now
             || client.fetch_seqno(&stored.view.sender).await? != *seqno
         {
@@ -96,7 +95,6 @@ impl WalletService {
                     ));
                 }
                 let client = ToncenterV2Client::new(eps);
-                client.verify_network(chain).await?;
                 let jetton = if let Some(master) = &request.contract_address {
                     let source_wallet = self
                         .ton_transfer_wallet(chain, sender, master, amount)
@@ -250,7 +248,7 @@ impl WalletService {
             )
             .await?,
         ));
-        let wallet = client.fetch_transfer_wallet(chain, &owner, &master).await?;
+        let wallet = client.fetch_transfer_wallet(&owner, &master).await?;
         if canonical(&wallet.owner)? != owner || canonical(&wallet.jetton)? != master {
             return Err(SpectraBridgeError::invalid(
                 "Jetton source wallet owner or master mismatch",

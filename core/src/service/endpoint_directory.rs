@@ -236,13 +236,14 @@ impl WalletService {
         Ok(())
     }
 
-    /// Each network's own endpoints as requests use them.
+    /// Each network's own endpoints as requests use them, before their
+    /// networks are checked.
     pub async fn configured_endpoints(&self) -> Vec<(Chain, Vec<String>)> {
         let mut rows = Vec::new();
         for chain in Chain::all().filter(|chain| !chain.endpoint_apis().is_empty()) {
             rows.push((
                 chain,
-                self.chain_endpoints(chain, &[])
+                self.configured_chain_endpoints(chain, &[])
                     .await
                     .into_iter()
                     .map(|endpoint| endpoint.url)
@@ -253,9 +254,9 @@ impl WalletService {
     }
 
     /// Every endpoint of the chain's own APIs that declares each capability
-    /// in `required`, with the API it speaks. The list has no order:
-    /// requests go to all of them at once.
-    pub(crate) async fn chain_endpoints(
+    /// in `required`, with the API it speaks, whether or not it is on the
+    /// network.
+    pub(crate) async fn configured_chain_endpoints(
         &self,
         chain: Chain,
         required: &[EndpointCapability],
@@ -275,20 +276,32 @@ impl WalletService {
             .collect()
     }
 
+    /// `configured_chain_endpoints` that are on `chain`'s network
+    /// ([`crate::api::network::NetworkChecks::admit`]). The list has no order:
+    /// requests go to all of them at once.
+    pub(crate) async fn chain_endpoints(
+        &self,
+        chain: Chain,
+        required: &[EndpointCapability],
+    ) -> Result<Vec<Endpoint>, SpectraBridgeError> {
+        let configured = self.configured_chain_endpoints(chain, required).await;
+        Ok(self.network_checks.admit(chain, configured).await?)
+    }
+
     /// The URLs of `chain_endpoints`, for a client that speaks the chain's
     /// only API. The UTXO family has several and uses `utxo_client`.
     pub(crate) async fn endpoints_for(
         &self,
         chain: Chain,
         required: &[EndpointCapability],
-    ) -> Arc<Vec<String>> {
-        Arc::new(
+    ) -> Result<Arc<Vec<String>>, SpectraBridgeError> {
+        Ok(Arc::new(
             self.chain_endpoints(chain, required)
-                .await
+                .await?
                 .into_iter()
                 .map(|endpoint| endpoint.url)
                 .collect(),
-        )
+        ))
     }
 
     /// The UTXO family's client over every URL of every API it speaks.
@@ -296,14 +309,17 @@ impl WalletService {
         &self,
         chain: Chain,
         required: &[EndpointCapability],
-    ) -> crate::api::utxo::UtxoClient {
-        crate::api::utxo::UtxoClient::new(chain, self.chain_endpoints(chain, required).await)
+    ) -> Result<crate::api::utxo::UtxoClient, SpectraBridgeError> {
+        Ok(crate::api::utxo::UtxoClient::new(
+            chain,
+            self.chain_endpoints(chain, required).await?,
+        ))
     }
 
     /// The API a configured URL speaks on `chain`, when it is one of the
     /// chain's own.
     pub(crate) async fn endpoint_api(&self, chain: Chain, url: &str) -> Option<EndpointApi> {
-        self.chain_endpoints(chain, &[])
+        self.configured_chain_endpoints(chain, &[])
             .await
             .into_iter()
             .find(|endpoint| same_url(&endpoint.url, url))
@@ -311,16 +327,14 @@ impl WalletService {
     }
 
     /// The URLs for one API on `chain` that declare every capability in
-    /// `required`. How indexers and secondary services are found; the
-    /// chain's own list is `chain_endpoints`.
-    pub(crate) async fn api_endpoints(
+    /// `required`, whether or not they are on its network.
+    pub(crate) async fn configured_api_endpoints(
         &self,
         chain: Chain,
         api: EndpointApi,
         required: &[EndpointCapability],
-    ) -> Result<Vec<String>, SpectraBridgeError> {
-        Ok(self
-            .endpoint_records(chain)
+    ) -> Vec<String> {
+        self.endpoint_records(chain)
             .await
             .into_iter()
             .filter(|record| {
@@ -329,6 +343,30 @@ impl WalletService {
                     && crate::api::http::may_contact(&record.endpoint)
             })
             .map(|record| record.endpoint)
+            .collect()
+    }
+
+    /// `configured_api_endpoints` that are on `chain`'s network. How
+    /// indexers and secondary services are found; the chain's own list is
+    /// `chain_endpoints`.
+    pub(crate) async fn api_endpoints(
+        &self,
+        chain: Chain,
+        api: EndpointApi,
+        required: &[EndpointCapability],
+    ) -> Result<Vec<String>, SpectraBridgeError> {
+        let configured = self
+            .configured_api_endpoints(chain, api, required)
+            .await
+            .into_iter()
+            .map(|url| Endpoint { api, url })
+            .collect();
+        Ok(self
+            .network_checks
+            .admit(chain, configured)
+            .await?
+            .into_iter()
+            .map(|endpoint| endpoint.url)
             .collect())
     }
 }
@@ -368,7 +406,7 @@ impl WalletService {
                 chain.str_id()
             )));
         };
-        Ok((*api, self.endpoints_for(chain, required).await))
+        Ok((*api, self.endpoints_for(chain, required).await?))
     }
 }
 
@@ -413,9 +451,34 @@ impl WalletService {
     /// A service built in with `endpoints` alone.
     pub(crate) fn serving(endpoints: Vec<ChainEndpoints>) -> Result<Arc<Self>, SpectraBridgeError> {
         let service = Self::new(vec![])?;
-        *service.built_in_endpoints.write() =
-            Arc::new(endpoints.iter().flat_map(ChainEndpoints::records).collect());
+        let records: Vec<EndpointRecord> =
+            endpoints.iter().flat_map(ChainEndpoints::records).collect();
+        service.assume_on_network(&records);
+        *service.built_in_endpoints.write() = Arc::new(records);
         Ok(service)
+    }
+
+    /// The URLs of `configured_chain_endpoints` for every capability.
+    pub(crate) async fn configured_urls(&self, chain: Chain) -> Vec<String> {
+        self.configured_chain_endpoints(chain, &[])
+            .await
+            .into_iter()
+            .map(|endpoint| endpoint.url)
+            .collect()
+    }
+
+    /// A test's served endpoints are its networks' by construction: their
+    /// networks are not asked.
+    fn assume_on_network(&self, records: &[EndpointRecord]) {
+        for record in records {
+            self.network_checks.assume(
+                record.chain_id,
+                &Endpoint {
+                    api: record.api,
+                    url: record.endpoint.clone(),
+                },
+            );
+        }
     }
 
     /// Replace the built-in endpoints of each network `endpoints` names.
@@ -429,7 +492,10 @@ impl WalletService {
             .filter(|record| !endpoints.iter().any(|e| e.chain_id == record.chain_id))
             .cloned()
             .collect();
-        records.extend(endpoints.iter().flat_map(ChainEndpoints::records));
+        let served: Vec<EndpointRecord> =
+            endpoints.iter().flat_map(ChainEndpoints::records).collect();
+        self.assume_on_network(&served);
+        records.extend(served);
         *built_in = Arc::new(records);
         Ok(())
     }
@@ -554,6 +620,17 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
+        Mock::given(method("POST"))
+            .and(path("/solana"))
+            .and(body_partial_json(
+                serde_json::json!({"method":"getGenesisHash"}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"jsonrpc":"2.0","id":1,"result":"5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"}),
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
         Mock::given(method("GET"))
             .and(path("/bsv/address/test/balance"))
             .respond_with(
@@ -577,6 +654,7 @@ mod tests {
         ] {
             let result = add(&service, chain, api, &format!("{}/{suffix}", server.uri())).await;
             assert_eq!(result.events, vec![StateEvent::AppSettingChanged]);
+            custom_only(&service, chain).await;
         }
         let reopened = WalletService::new_catalog().unwrap();
         reopened.opened(db.clone()).await.unwrap();
@@ -608,11 +686,83 @@ mod tests {
         );
         assert!(
             !reopened
-                .endpoints_for(crate::registry::Chain::SolanaDevnet, &[])
+                .configured_urls(crate::registry::Chain::SolanaDevnet)
                 .await
                 .iter()
                 .any(|url| url.contains(&server.uri()))
         );
+    }
+
+    /// Read and send on `chain` through its custom endpoints alone.
+    async fn custom_only(service: &WalletService, chain: Chain) {
+        service
+            .apply_state_command(StateCommand::SetAppSetting {
+                update: AppSettingUpdate::CustomEndpointsOnly {
+                    chain_id: chain,
+                    value: true,
+                },
+            })
+            .await
+            .unwrap();
+    }
+
+    /// An EVM node answering `method` with `result`, asked `times` times.
+    async fn answers(server: &MockServer, method_name: &str, result: &str, times: u64) {
+        Mock::given(method("POST"))
+            .and(body_partial_json(
+                serde_json::json!({"method": method_name}),
+            ))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": result}),
+                ),
+            )
+            .expect(times)
+            .mount(server)
+            .await;
+    }
+
+    /// A custom endpoint on another network answers no read: it is asked
+    /// its network once and left out, and the reads go to the endpoint that
+    /// is the network's. With no other endpoint, the read is refused as on
+    /// the wrong network rather than as unconfigured.
+    #[tokio::test]
+    async fn a_custom_endpoint_on_another_network_answers_no_read() {
+        const HOLDER: &str = "0x00000000219ab540356cbb839cbe05303d7705fa";
+        let service = WalletService::serving(vec![]).unwrap();
+        let sepolia = MockServer::start().await;
+        answers(&sepolia, "eth_chainId", "0xaa36a7", 1).await;
+        answers(&sepolia, "eth_getBalance", "0x5", 0).await;
+        add(
+            &service,
+            Chain::Ethereum,
+            EndpointApi::EvmJsonRpc,
+            &sepolia.uri(),
+        )
+        .await;
+        let refused = service
+            .fetch_native_balance_summary(Chain::Ethereum, HOLDER.into())
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains("wrong network"), "{refused}");
+
+        let mainnet = MockServer::start().await;
+        answers(&mainnet, "eth_chainId", "0x1", 1).await;
+        answers(&mainnet, "eth_getBalance", "0x2a", 2).await;
+        add(
+            &service,
+            Chain::Ethereum,
+            EndpointApi::EvmJsonRpc,
+            &mainnet.uri(),
+        )
+        .await;
+        for _ in 0..2 {
+            let balance = service
+                .fetch_native_balance_summary(Chain::Ethereum, HOLDER.into())
+                .await
+                .unwrap();
+            assert_eq!(balance.smallest_unit, "42");
+        }
     }
 
     #[tokio::test]
@@ -688,14 +838,14 @@ mod tests {
         );
         assert!(
             !service
-                .endpoints_for(crate::registry::Chain::Ethereum, &[])
+                .configured_urls(crate::registry::Chain::Ethereum)
                 .await
                 .iter()
                 .any(|url| url.contains(&server.uri()))
         );
         assert!(
             !service
-                .endpoints_for(crate::registry::Chain::Tron, &[])
+                .configured_urls(crate::registry::Chain::Tron)
                 .await
                 .iter()
                 .any(|url| url.contains(&server.uri()))
@@ -778,10 +928,14 @@ mod tests {
             .events,
             vec![StateEvent::AppSettingChanged]
         );
+        let configured: Vec<String> = service
+            .configured_chain_endpoints(crate::registry::Chain::Bitcoin, &[])
+            .await
+            .into_iter()
+            .map(|endpoint| endpoint.url)
+            .collect();
         assert_eq!(
-            &service
-                .endpoints_for(crate::registry::Chain::Bitcoin, &[])
-                .await[..2],
+            &configured[..2],
             &["https://other.example/api", "https://node.example/api"]
         );
     }
@@ -809,6 +963,8 @@ mod tests {
                 .unwrap();
             assert_eq!(result.events, vec![StateEvent::AppSettingChanged]);
         }
+        custom_only(&service, Chain::Ethereum).await;
+        answers(&balance, "eth_chainId", "0x1", 1).await;
         Mock::given(method("POST"))
             .and(body_partial_json(
                 serde_json::json!({"method":"eth_getBalance"}),
@@ -879,7 +1035,7 @@ mod tests {
                 .unwrap()
                 .contains(&broadcast.uri())
         );
-        assert_eq!(balance.received_requests().await.unwrap().len(), 1);
+        assert_eq!(balance.received_requests().await.unwrap().len(), 2);
         assert_eq!(broadcast.received_requests().await.unwrap().len(), 1);
         // Naming a saved endpoint alone cannot widen its declaration.
         reopened
@@ -956,6 +1112,7 @@ mod tests {
                 })
                 .await
                 .unwrap();
+            answers(server, "eth_chainId", "0x1", 1).await;
             Mock::given(method("POST"))
                 .respond_with(move |request: &wiremock::Request| {
                     let body: serde_json::Value = request.body_json().unwrap();
@@ -979,6 +1136,7 @@ mod tests {
                 .mount(server)
                 .await;
         }
+        custom_only(&service, Chain::Ethereum).await;
         service
             .fetch_evm_send_preview(
                 crate::registry::Chain::Ethereum,
@@ -993,9 +1151,9 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(balance.received_requests().await.unwrap().len(), 1);
-        assert_eq!(fees.received_requests().await.unwrap().len(), 2);
-        assert_eq!(context.received_requests().await.unwrap().len(), 1);
+        assert_eq!(balance.received_requests().await.unwrap().len(), 2);
+        assert_eq!(fees.received_requests().await.unwrap().len(), 3);
+        assert_eq!(context.received_requests().await.unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -1025,6 +1183,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(503))
             .mount(&failing_balance)
             .await;
+        answers(&balance, "eth_chainId", "0x1", 1).await;
         Mock::given(method("POST"))
             .and(body_partial_json(json!({"method":"eth_getBalance"})))
             .respond_with(
@@ -1082,7 +1241,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        assert_eq!(balance.received_requests().await.unwrap().len(), 1);
+        assert_eq!(balance.received_requests().await.unwrap().len(), 2);
         assert_eq!(broadcast.received_requests().await.unwrap().len(), 2);
         service
             .use_only_endpoints(crate::registry::Chain::Ethereum, vec![balance.uri()])
@@ -1097,7 +1256,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        assert_eq!(balance.received_requests().await.unwrap().len(), 1);
+        assert_eq!(balance.received_requests().await.unwrap().len(), 2);
     }
     #[tokio::test]
     async fn whatsonchain_broadcast_uses_adapter_base_not_operation_path() {
@@ -1123,7 +1282,7 @@ mod a_chain_reads_through_its_own_apis {
     async fn a_chain_uses_every_api_it_speaks_and_no_other() {
         let service = WalletService::new_catalog().unwrap();
         let litecoin = service
-            .chain_endpoints(crate::registry::Chain::Litecoin, &[])
+            .configured_chain_endpoints(crate::registry::Chain::Litecoin, &[])
             .await;
         for url in [
             "https://litecoinspace.org/api",
@@ -1132,7 +1291,7 @@ mod a_chain_reads_through_its_own_apis {
             assert!(litecoin.iter().any(|endpoint| endpoint.url == url), "{url}");
         }
         for chain in crate::registry::Chain::all() {
-            for endpoint in service.chain_endpoints(chain, &[]).await {
+            for endpoint in service.configured_chain_endpoints(chain, &[]).await {
                 assert!(chain.endpoint_apis().contains(&endpoint.api), "{chain}");
             }
         }
@@ -1154,7 +1313,7 @@ mod a_chain_reads_through_its_own_apis {
             .use_only_endpoints(chain, vec!["http://127.0.0.1:1/rpc".into()])
             .await
             .unwrap();
-        let own = service.chain_endpoints(chain, &[]).await;
+        let own = service.configured_chain_endpoints(chain, &[]).await;
         assert_eq!(own.len(), 1);
         assert_eq!(
             (own[0].api, own[0].url.as_str()),
@@ -1177,6 +1336,6 @@ mod a_chain_reads_through_its_own_apis {
             .use_only_endpoints(chain, vec![indexers[0].clone()])
             .await
             .unwrap();
-        assert_eq!(service.chain_endpoints(chain, &[]).await, own);
+        assert_eq!(service.configured_chain_endpoints(chain, &[]).await, own);
     }
 }

@@ -48,8 +48,12 @@ fn insufficient(chain: Chain, required: u128) -> SpectraBridgeError {
 }
 
 impl WalletService {
-    async fn lotus_client(&self, chain: Chain, needs: &[EndpointCapability]) -> LotusClient {
-        LotusClient::new(self.endpoints_for(chain, needs).await)
+    async fn lotus_client(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<LotusClient, SpectraBridgeError> {
+        Ok(LotusClient::new(self.endpoints_for(chain, needs).await?))
     }
 
     pub(super) async fn prepare_filecoin(
@@ -63,7 +67,6 @@ impl WalletService {
             return Err(SpectraBridgeError::failure("Filecoin sends carry FIL only"));
         }
         let client = LotusClient::new(Arc::clone(&staged.eps));
-        client.verify_network(chain).await?;
         let method = recipient_method(&client, chain, &request.to_address).await?;
         // A node estimates gas by running the message, which fails without
         // the value to send.
@@ -121,8 +124,7 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         if recipient_method(&client, chain, &prepared.recipient).await? != prepared.method {
             return Err(SpectraBridgeError::failure(
                 "Filecoin recipient changed; build and review again",
@@ -173,8 +175,7 @@ impl WalletService {
         };
         let client = self
             .lotus_client(chain, &[EndpointCapability::Verification])
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         Ok(client
             .fetch_actor(&prepared.sender)
             .await?
@@ -199,8 +200,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         let balance = client.fetch_balance(address).await?;
         let actor = match balance {
             0 => None,

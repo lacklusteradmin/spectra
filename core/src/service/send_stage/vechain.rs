@@ -58,8 +58,12 @@ fn call_of(clause: &(String, u128, Vec<u8>)) -> ThorCall<'_> {
 }
 
 impl WalletService {
-    async fn thor_client(&self, chain: Chain, needs: &[EndpointCapability]) -> ThorClient {
-        ThorClient::new(self.endpoints_for(chain, needs).await)
+    async fn thor_client(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<ThorClient, SpectraBridgeError> {
+        Ok(ThorClient::new(self.endpoints_for(chain, needs).await?))
     }
 
     /// Refuse a transfer the sender's balances cannot pay: the amount from
@@ -127,7 +131,6 @@ impl WalletService {
             ));
         }
         let client = ThorClient::new(Arc::clone(&staged.eps));
-        client.verify_network(chain).await?;
         let block = client.fetch_best_block().await?;
         let tip = client.fetch_priority_fee().await?;
         let base_fee = block
@@ -185,8 +188,7 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         if prepared.chain_tag != chain.thor_network()?.chain_tag() {
             return Err(SpectraBridgeError::failure(
                 "VeChainThor transaction was prepared for another network",
@@ -236,8 +238,7 @@ impl WalletService {
         };
         let client = self
             .thor_client(chain, &[EndpointCapability::Verification])
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         Ok(u64::from(client.fetch_best_block().await?.number) >= prepared.last_block())
     }
 
@@ -264,8 +265,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         let block = client.fetch_best_block().await?;
         let tip = client.fetch_priority_fee().await?;
         let account = client.fetch_account(address).await?;

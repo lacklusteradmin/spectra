@@ -558,7 +558,6 @@
   "Endpoint capabilities": "端點能力",
   "Endpoint checks completed.": "端點檢查已完成。",
   "Endpoint does not support broadcasts on the selected network": "該端點不支援在所選網路上廣播",
-  "Endpoint is not one of this network's": "該端點不屬於此網路",
   "Endpoint is on the wrong network": "該端點屬於其他網路",
   "Endpoint network and broadcast capability cannot be verified": "無法驗證該端點的網路和廣播能力",
   "Endpoints": "端點",

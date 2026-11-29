@@ -258,7 +258,9 @@ impl AptosClient {
     ) -> Result<(), ApiError> {
         let expected = chain.aptos_chain_id()?;
         if self.fetch_ledger_info().await?.0 != u64::from(expected) {
-            return Err(ApiError::invalid("Aptos endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "Aptos endpoint is on the wrong network",
+            ));
         }
         Ok(())
     }

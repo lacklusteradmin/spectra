@@ -125,7 +125,7 @@ impl WalletService {
                 if chain.is_evm() {
                     let client = EvmClient::new(
                         this.endpoints_for(chain, &[EndpointCapability::Verification])
-                            .await,
+                            .await?,
                         chain.evm_chain_id()?,
                     );
                     if client.fetch_nonce(&address).await? > 0 {
@@ -137,9 +137,8 @@ impl WalletService {
                 if chain.is_starknet() {
                     let client = crate::api::starknet_json_rpc::StarknetClient::new(
                         this.endpoints_for(chain, &[EndpointCapability::Verification])
-                            .await,
+                            .await?,
                     );
-                    client.verify_network(chain).await?;
                     return Ok(client
                         .fetch_class_hash(&crate::derivation::starknet::decode_address(
                             chain, &address,

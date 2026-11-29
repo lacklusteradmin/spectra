@@ -166,9 +166,8 @@ impl WalletService {
     async fn aptos_verified_client(&self, chain: Chain) -> Result<AptosClient, SpectraBridgeError> {
         let client = AptosClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
-        client.verify_network(chain).await?;
         Ok(client)
     }
 

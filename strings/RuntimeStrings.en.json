@@ -558,7 +558,6 @@
   "Endpoint capabilities": "Endpoint capabilities",
   "Endpoint checks completed.": "Endpoint checks completed.",
   "Endpoint does not support broadcasts on the selected network": "Endpoint does not support broadcasts on the selected network",
-  "Endpoint is not one of this network's": "Endpoint is not one of this network's",
   "Endpoint is on the wrong network": "Endpoint is on the wrong network",
   "Endpoint network and broadcast capability cannot be verified": "Endpoint network and broadcast capability cannot be verified",
   "Endpoints": "Endpoints",

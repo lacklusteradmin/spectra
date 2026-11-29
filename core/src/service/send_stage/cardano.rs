@@ -55,7 +55,7 @@ impl WalletService {
     ) -> Result<(SignedPayload, Option<String>), SpectraBridgeError> {
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(match &stored.prepared {
             PreparedPayload::Cardano(prepared) => {
                 let client = KoiosClient::new(eps);
@@ -109,7 +109,7 @@ impl WalletService {
     ) -> Result<bool, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(match &stored.prepared {
             PreparedPayload::Cardano(prepared) => {
                 KoiosClient::new(endpoints).fetch_latest_slot().await? >= prepared.ttl
@@ -126,28 +126,31 @@ impl WalletService {
         chain: Chain,
         address: &str,
     ) -> Result<Vec<crate::send::cardano::CardanoInput>, SpectraBridgeError> {
-        KoiosClient::new(self.endpoints_for(chain, &[EndpointCapability::Utxo]).await)
-            .fetch_utxos(address)
-            .await?
-            .into_iter()
-            .map(|utxo| {
-                Ok(crate::send::cardano::CardanoInput {
-                    assets: utxo
-                        .assets
-                        .iter()
-                        .map(|asset| {
-                            Ok(crate::send::cardano::CardanoAssetAmount {
-                                asset: asset.id()?.identifier(),
-                                quantity: asset.amount()?,
-                            })
+        KoiosClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Utxo])
+                .await?,
+        )
+        .fetch_utxos(address)
+        .await?
+        .into_iter()
+        .map(|utxo| {
+            Ok(crate::send::cardano::CardanoInput {
+                assets: utxo
+                    .assets
+                    .iter()
+                    .map(|asset| {
+                        Ok(crate::send::cardano::CardanoAssetAmount {
+                            asset: asset.id()?.identifier(),
+                            quantity: asset.amount()?,
                         })
-                        .collect::<Result<_, ApiError>>()?,
-                    tx_hash: utxo.tx_hash,
-                    tx_index: utxo.tx_index,
-                    lovelace: utxo.lovelace,
-                })
+                    })
+                    .collect::<Result<_, ApiError>>()?,
+                tx_hash: utxo.tx_hash,
+                tx_index: utxo.tx_index,
+                lovelace: utxo.lovelace,
             })
-            .collect()
+        })
+        .collect()
     }
 }
 

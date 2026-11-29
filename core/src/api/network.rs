@@ -1,7 +1,8 @@
 //! Proving that an endpoint serves the network it is configured for, through
-//! the client of the API it speaks: what the health probe reports and what
-//! core requires before it submits through an endpoint.
+//! the client of the API it speaks: what the health probe reports, and what
+//! [`NetworkChecks`] requires of an endpoint before any request is sent to it.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::api::endpoint::{Endpoint, EndpointApi};
@@ -61,7 +62,7 @@ pub(crate) async fn verify_network(
         }
         Api::SubstrateJsonRpc => {
             substrate_json_rpc::SubstrateClient::new(urls)
-                .polkadot_context(chain)
+                .verify_substrate_genesis(chain)
                 .await?;
         }
         // The address book's own mirror node.
@@ -127,8 +128,8 @@ pub(crate) async fn verify_network(
                 .await?
         }
         Api::AptosIndexer => {
-            aptos_indexer::AptosIndexerClient::new(urls, chain.aptos_chain_id()?)
-                .verify_network()
+            aptos_indexer::AptosIndexerClient::new(urls)
+                .verify_network(chain)
                 .await?
         }
         Api::StarknetJsonRpc => {
@@ -151,7 +152,7 @@ pub(crate) async fn verify_network(
                     url: url.to_string(),
                 }],
             )
-            .verify_every_endpoint()
+            .verify_network()
             .await?
         }
         Api::IcpRosetta => icp_rosetta::IcpClient::new(urls).verify_network().await?,
@@ -172,14 +173,12 @@ pub(crate) async fn verify_network(
                 .await?
         }
         Api::Tzkt => tzkt::TzktClient::new(urls).verify_network(chain).await?,
-        Api::MoneroDaemonRpc => {
-            monero_daemon_rpc::daemon(url, chain).await?;
-        }
-        // The server's chain name and consensus branch.
+        Api::MoneroDaemonRpc => monero_daemon_rpc::verify_network(url, chain).await?,
+        // The server's chain name and Sapling activation height.
         Api::Lightwalletd => {
             lightwalletd::LightwalletdClient::new(urls)
-                .session(chain)
-                .await?;
+                .verify_network(chain)
+                .await?
         }
         // The node's headers, checked back to the network's checkpoint.
         Api::LitecoinP2p => {
@@ -200,3 +199,170 @@ pub(crate) async fn verify_network(
     }
     Ok(true)
 }
+
+/// An endpoint as [`NetworkChecks`] keys it: the network it is configured
+/// for, the API it is asked through and its URL.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Key {
+    chain: Chain,
+    api: EndpointApi,
+    url: String,
+}
+
+/// What an endpoint's network check came to: `Ok` when it named the network
+/// it is configured for, [`ApiError::WrongNetwork`] when it named another,
+/// and any other error when it gave no answer that names a network.
+type Outcome = Result<(), ApiError>;
+
+/// Whether `outcome` is the endpoint's answer, which stands for the process,
+/// rather than a check that got none.
+fn answered(outcome: &Outcome) -> bool {
+    matches!(outcome, Ok(()) | Err(ApiError::WrongNetwork(_)))
+}
+
+enum Slot {
+    /// The endpoint answered, as its network or as another.
+    Answered(Outcome),
+    /// A check in flight, whose outcome is sent once it ends.
+    Asking(tokio::sync::watch::Receiver<Option<Outcome>>),
+}
+
+/// Where an endpoint's check stands when a request would go to it.
+enum Standing {
+    Known(Outcome),
+    Asking(tokio::sync::watch::Receiver<Option<Outcome>>),
+}
+
+/// Each endpoint's network, asked once per process before any request is
+/// sent to it.
+///
+/// The first time an endpoint would be asked anything, it is asked its
+/// network through [`verify_network`], in a task of its own; every later
+/// request waits for that check or reads its outcome. An answer, as the
+/// network or as another, stands for the process. A check that got no answer
+/// that names a network (the endpoint was unreachable, refused the question
+/// or answered something else) is asked again the next time. An endpoint of
+/// an API that cannot name its network ([`asks_network`]) is admitted
+/// unasked, as the health probe reports it.
+#[derive(Default)]
+pub(crate) struct NetworkChecks {
+    slots: parking_lot::Mutex<HashMap<Key, Slot>>,
+}
+
+impl NetworkChecks {
+    /// The endpoints in `endpoints` known to be on `chain`'s network.
+    ///
+    /// Starts a check for each endpoint not yet asked. When none is known to
+    /// be on the network yet, waits until a check admits one and answers with
+    /// it, while the other checks run on. `Err` when no endpoint is: the error
+    /// of a check that got no answer, which a later one may get, before that
+    /// of an endpoint on another network.
+    pub(crate) async fn admit(
+        self: &Arc<Self>,
+        chain: Chain,
+        endpoints: Vec<Endpoint>,
+    ) -> Result<Vec<Endpoint>, ApiError> {
+        use futures::StreamExt;
+        let mut admitted = Vec::new();
+        let mut refusals = Vec::new();
+        let mut asking = futures::stream::FuturesUnordered::new();
+        for endpoint in endpoints {
+            match self.standing(chain, &endpoint) {
+                Standing::Known(Ok(())) => admitted.push(endpoint),
+                Standing::Known(Err(error)) => refusals.push(error),
+                Standing::Asking(mut outcome) => asking.push(async move {
+                    let found = outcome
+                        .wait_for(Option::is_some)
+                        .await
+                        .ok()
+                        .and_then(|found| found.clone());
+                    let outcome = found.unwrap_or_else(|| {
+                        Err(ApiError::Transport(
+                            "The endpoint's network check ended without an answer".into(),
+                        ))
+                    });
+                    (endpoint, outcome)
+                }),
+            }
+        }
+        while admitted.is_empty() {
+            let Some((endpoint, outcome)) = asking.next().await else {
+                break;
+            };
+            match outcome {
+                Ok(()) => admitted.push(endpoint),
+                Err(error) => refusals.push(error),
+            }
+        }
+        if !admitted.is_empty() || refusals.is_empty() {
+            return Ok(admitted);
+        }
+        refusals.sort_by_key(|error| matches!(error, ApiError::WrongNetwork(_)));
+        Err(refusals.swap_remove(0))
+    }
+
+    /// `endpoint`'s check, started now if it has not been asked or its last
+    /// check got no answer.
+    fn standing(self: &Arc<Self>, chain: Chain, endpoint: &Endpoint) -> Standing {
+        if !asks_network(chain, endpoint.api) {
+            return Standing::Known(Ok(()));
+        }
+        let key = Key {
+            chain,
+            api: endpoint.api,
+            url: endpoint.url.clone(),
+        };
+        let mut slots = self.slots.lock();
+        match slots.get(&key) {
+            Some(Slot::Answered(outcome)) => return Standing::Known(outcome.clone()),
+            // A check whose task ended without sending an outcome, as when
+            // its runtime shut down, is asked again.
+            Some(Slot::Asking(outcome)) if outcome.has_changed().is_ok() => {
+                return Standing::Asking(outcome.clone());
+            }
+            _ => {}
+        }
+        let (sender, outcome) = tokio::sync::watch::channel(None);
+        slots.insert(key.clone(), Slot::Asking(outcome.clone()));
+        drop(slots);
+        let checks = Arc::clone(self);
+        tokio::spawn(async move {
+            let found = verify_network(key.chain, key.api, &key.url).await.map(drop);
+            {
+                let mut slots = checks.slots.lock();
+                if answered(&found) {
+                    slots.insert(key, Slot::Answered(found.clone()));
+                } else {
+                    slots.remove(&key);
+                }
+            }
+            sender.send_replace(Some(found));
+        });
+        Standing::Asking(outcome)
+    }
+
+    /// Forget every answer, as a new process would: each endpoint is asked
+    /// again.
+    #[cfg(test)]
+    pub(crate) fn forget(&self) {
+        self.slots.lock().clear();
+    }
+
+    /// Take `endpoint` to be on `chain`'s network without asking it: a
+    /// test's own endpoints are, by construction.
+    #[cfg(test)]
+    pub(crate) fn assume(&self, chain: Chain, endpoint: &Endpoint) {
+        self.slots.lock().insert(
+            Key {
+                chain,
+                api: endpoint.api,
+                url: endpoint.url.clone(),
+            },
+            Slot::Answered(Ok(())),
+        );
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/network.rs"]
+mod tests;

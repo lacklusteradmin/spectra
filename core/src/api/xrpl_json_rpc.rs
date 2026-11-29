@@ -374,7 +374,9 @@ impl XrplClient {
             .or_decode("Missing XRP network identity")?;
         let result = self.call("server_info", json!({})).await?;
         if result.pointer("/info/network_id").and_then(Value::as_u64) != Some(expected) {
-            return Err(ApiError::invalid("XRP endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "XRP endpoint is on the wrong network",
+            ));
         }
         Ok(())
     }
@@ -447,13 +449,11 @@ impl XrplClient {
     /// objects it owns, and the base and per-object reserves, in drops.
     pub(crate) async fn fetch_reserve_state(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
     ) -> Result<XrpReserveState, ApiError> {
         use crate::api::http::race;
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint.clone()]));
-            node.verify_network(chain).await?;
             let state = node.call("server_state", json!({})).await?;
             let reserve = |field: &str| {
                 state
@@ -482,13 +482,11 @@ impl XrplClient {
     /// would block the deletion, the ledger index and the reserves.
     pub(crate) async fn fetch_deletion_state(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
         destination: &str,
     ) -> Result<XrpDeletionState, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint.clone()]));
-            node.verify_network(chain).await?;
             let state = node.call("server_state", json!({})).await?;
             let validated = |field: &str| {
                 state
@@ -548,14 +546,9 @@ impl XrplClient {
     /// Whether payments to `address` must carry a destination tag
     /// (`lsfRequireDestTag`), from a node verified to be on `chain`. An
     /// account the ledger does not hold asks for none.
-    pub(crate) async fn requires_destination_tag(
-        &self,
-        chain: crate::registry::Chain,
-        address: &str,
-    ) -> Result<bool, ApiError> {
+    pub(crate) async fn requires_destination_tag(&self, address: &str) -> Result<bool, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint.clone()]));
-            node.verify_network(chain).await?;
             Ok(match node.account_root(&endpoint, address).await? {
                 Some(root) => flags_of(&root)? & LSF_REQUIRE_DEST_TAG != 0,
                 None => false,
@@ -571,14 +564,12 @@ impl XrplClient {
     /// ledger is its master key alone.
     pub(crate) async fn fetch_account_policy(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
         fee: bool,
     ) -> Result<XrpAccountPolicy, ApiError> {
         use crate::api::http::{RetryProfile, race};
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint.clone()]));
-            node.verify_network(chain).await?;
             let body = json!({"method": "account_info", "params": [{
                 "account": address, "ledger_index": "current", "signer_lists": true}]});
             let response: Value = self
@@ -687,14 +678,12 @@ impl XrplClient {
     /// from one verified node's validated ledger.
     pub(crate) async fn fetch_issue_state(
         &self,
-        chain: crate::registry::Chain,
         holder: &str,
         issue: &crate::registry::xrpl_amount::XrplIssue,
         destination: Option<&str>,
     ) -> Result<XrplIssueState, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint.clone()]));
-            node.verify_network(chain).await?;
             let state = node.call("server_state", json!({})).await?;
             let reserve = |field: &str| {
                 state

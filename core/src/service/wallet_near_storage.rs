@@ -124,7 +124,6 @@ impl WalletService {
                 let (contracts, account) = (contracts.clone(), account.clone());
                 async move {
                     let node = Arc::new(NearClient::new(Arc::new(vec![endpoint])));
-                    node.verify_network(chain).await?;
                     // Owned per read: a borrowed stream item makes the
                     // future's `Send` depend on every lifetime.
                     let reads: Vec<Option<(String, u128)>> = futures::stream::iter(contracts)
@@ -198,7 +197,6 @@ impl WalletService {
                 let (contract, account) = (&contract, &account);
                 async move {
                     let node = NearClient::new(Arc::new(vec![endpoint]));
-                    node.verify_network(chain).await?;
                     let deposit = refund_preconditions(&node, contract, account).await?;
                     let fee = node
                         .function_call_fee_budget(
@@ -354,7 +352,6 @@ impl WalletService {
         let endpoints = self.near_nodes(chain).await?;
         crate::api::http::race(&endpoints, |endpoint| async move {
             let node = NearClient::new(Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let deposit = refund_preconditions(&node, contract, account).await?;
             if crate::amount::decimal::from_units(deposit, u32::from(chain.native_decimals()))
                 != *refund

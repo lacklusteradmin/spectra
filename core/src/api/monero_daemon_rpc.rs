@@ -38,22 +38,41 @@ impl HttpTransport for DaemonTransport {
     }
 }
 pub(crate) type Daemon = MoneroDaemon<DaemonTransport>;
-pub(crate) async fn daemon(endpoint: &str, chain: Chain) -> Result<Daemon, ApiError> {
-    let transport = DaemonTransport {
-        endpoint: endpoint.into(),
-    };
-    let info: serde_json::Value = serde_json::from_slice(
+
+/// The daemon's `get_info`.
+async fn info(transport: &DaemonTransport) -> Result<serde_json::Value, ApiError> {
+    Ok(serde_json::from_slice(
         &transport
             .post("get_info", b"{}".to_vec(), Some(1024 * 1024))
             .await
             .map_err(ApiError::decode)?,
-    )?;
-    if info["nettype"].as_str() != Some(chain.monero_network_name()?)
-        || info["synchronized"].as_bool() != Some(true)
-    {
-        return Err(ApiError::Decode(
-            "Monero daemon is on the wrong network or is not synchronized".into(),
-        ));
+    )?)
+}
+
+/// Refuse a daemon whose network type is not `chain`'s.
+pub(crate) async fn verify_network(endpoint: &str, chain: Chain) -> Result<(), ApiError> {
+    let info = info(&DaemonTransport {
+        endpoint: endpoint.into(),
+    })
+    .await?;
+    let expected = chain.monero_network_name()?;
+    match info["nettype"].as_str() {
+        Some(network) if network == expected => Ok(()),
+        Some(network) => Err(ApiError::wrong_network(format!(
+            "Monero daemon is on the wrong network: {network}, not {expected}"
+        ))),
+        None => Err(ApiError::decode("Monero daemon info: missing nettype")),
+    }
+}
+
+/// A daemon to send through: synchronized, and on the hard fork core signs
+/// for.
+pub(crate) async fn daemon(endpoint: &str) -> Result<Daemon, ApiError> {
+    let transport = DaemonTransport {
+        endpoint: endpoint.into(),
+    };
+    if info(&transport).await?["synchronized"].as_bool() != Some(true) {
+        return Err(ApiError::Decode("Monero daemon is not synchronized".into()));
     }
     let fork: serde_json::Value = serde_json::from_slice(
         &transport
@@ -75,11 +94,9 @@ pub(crate) async fn daemon(endpoint: &str, chain: Chain) -> Result<Daemon, ApiEr
 
 pub(crate) async fn fetch_transaction_status(
     endpoint: &str,
-    chain: Chain,
     hash: &str,
 ) -> Result<crate::api::transaction_status::TransactionStatus, ApiError> {
     crate::api::transaction_status::validate_hex_hash(hash)?;
-    daemon(endpoint, chain).await?;
     let transport = DaemonTransport {
         endpoint: endpoint.into(),
     };

@@ -86,18 +86,18 @@ impl WalletService {
         }
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let refusal = match chain.mainnet_counterpart() {
             Chain::Xrp
                 if XrplClient::new(endpoints.clone())
-                    .requires_destination_tag(chain, destination)
+                    .requires_destination_tag(destination)
                     .await? =>
             {
                 "%@ requires a destination tag. Add the one the recipient gave you."
             }
             Chain::Stellar
                 if HorizonClient::new(endpoints)
-                    .fetch_memo_required(chain, destination)
+                    .fetch_memo_required(destination)
                     .await? =>
             {
                 "%@ requires a memo. Add the one the recipient gave you."
@@ -115,7 +115,7 @@ impl WalletService {
     ) -> Result<PreparedPayload, SpectraBridgeError> {
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let decimals = if let Some(contract) = &request.contract_address {
             let decimals = u32::from(
                 self.token_decimals(chain, contract, MetadataRead::Fresh)
@@ -298,47 +298,38 @@ impl WalletService {
 }
 
 impl WalletService {
+    /// Refuse a broadcast through `endpoint` unless it is one of `chain`'s
+    /// broadcast endpoints and on its network. An endpoint whose API cannot
+    /// name its network ([`crate::api::network::asks_network`]) takes a
+    /// broadcast only when it is built in: its network was checked when it
+    /// was added to the catalog.
     pub(in crate::service) async fn validate_broadcast_endpoint(
         &self,
         chain: Chain,
         endpoint: &str,
     ) -> Result<(), SpectraBridgeError> {
-        let allowed = self
-            .endpoints_for(chain, &[EndpointCapability::Broadcast])
-            .await;
-        if !allowed
-            .iter()
-            .any(|url| url.trim_end_matches('/') == endpoint.trim_end_matches('/'))
-        {
+        let Some(record) = self.endpoint_records(chain).await.into_iter().find(|r| {
+            chain.endpoint_apis().contains(&r.api)
+                && r.capabilities.contains(&EndpointCapability::Broadcast)
+                && r.endpoint.trim_end_matches('/') == endpoint.trim_end_matches('/')
+        }) else {
             return Err(SpectraBridgeError::failure(
                 "Endpoint does not support broadcasts on the selected network",
             ));
-        }
-        Ok(self.validate_endpoint_network(chain, endpoint).await?)
-    }
-
-    /// Refuse an endpoint that is not on `chain`'s network, asking the node
-    /// itself where the protocol lets it say.
-    pub(in crate::service) async fn validate_endpoint_network(
-        &self,
-        chain: Chain,
-        endpoint: &str,
-    ) -> Result<(), ApiError> {
-        let Some(record) = self.endpoint_records(chain).await.into_iter().find(|r| {
-            chain.endpoint_apis().contains(&r.api)
-                && r.endpoint.trim_end_matches('/') == endpoint.trim_end_matches('/')
-        }) else {
-            return Err(ApiError::invalid("Endpoint is not one of this network's"));
         };
-        if crate::api::network::verify_network(chain, record.api, endpoint).await? {
+        if crate::api::network::asks_network(chain, record.api) {
+            let endpoint = crate::api::endpoint::Endpoint {
+                api: record.api,
+                url: record.endpoint,
+            };
+            self.network_checks.admit(chain, vec![endpoint]).await?;
             return Ok(());
         }
-        // A network core cannot ask who it is: only a built-in endpoint, whose
-        // network was checked when it was added, is trusted to be it.
         if !self.built_in_endpoints().iter().any(|r| r.id == record.id) {
             return Err(ApiError::invalid(
                 "Endpoint network and broadcast capability cannot be verified",
-            ));
+            )
+            .into());
         }
         Ok(())
     }
@@ -354,7 +345,7 @@ impl WalletService {
     ) -> Result<(), SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let expired = match &stored.prepared {
             PreparedPayload::Ton { .. } => self.ton_signature_expired(stored).await?,
             PreparedPayload::Tron(_) => self.tron_signature_expired(stored).await?,
@@ -410,7 +401,7 @@ impl WalletService {
                     )
                     .await?;
                 let tip = crate::api::lightwalletd::LightwalletdClient::new(Arc::new(lightwalletd))
-                    .session(chain)
+                    .session()
                     .await?
                     .tip;
                 expiry != 0 && tip >= expiry

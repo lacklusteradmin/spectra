@@ -130,12 +130,11 @@ impl WalletService {
     ) -> Result<SafeState, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let safe = safe::address_text(safe);
         crate::api::http::race(&endpoints, |endpoint| {
             let safe = &safe;
             async move {
-                self.validate_endpoint_network(chain, &endpoint).await?;
                 Ok::<_, SpectraBridgeError>(
                     EvmClient::new(Arc::new(vec![endpoint]), chain.evm_chain_id()?)
                         .fetch_safe(safe)
@@ -446,7 +445,9 @@ impl WalletService {
             nonce: Some(self.next_send_nonce(chain, &executor).await?),
             ..Default::default()
         };
-        let endpoints = self.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+        let endpoints = self
+            .endpoints_for(chain, &[EndpointCapability::Fee])
+            .await?;
         let safe_text = safe::address_text(&safe);
         let prepared = crate::api::http::race(&endpoints, |endpoint| {
             let executor = &executor;
@@ -454,7 +455,6 @@ impl WalletService {
             let calldata = &calldata;
             let overrides = &overrides;
             async move {
-                self.validate_endpoint_network(chain, &endpoint).await?;
                 Ok::<_, SpectraBridgeError>(
                     crate::send::evm::prepare_transfer(
                         &EvmClient::new(Arc::new(vec![endpoint]), chain_id),

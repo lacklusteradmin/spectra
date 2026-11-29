@@ -165,8 +165,7 @@ impl Chain {
 
     /// The block whose hash tells this network apart from every other an
     /// indexer of its API could serve, as `(height, hash)`: what a UTXO
-    /// indexer is checked against before core broadcasts through it, and
-    /// before a send on a network that shares another's addresses signs.
+    /// indexer is checked against before core sends it anything else.
     ///
     /// Usually the genesis block. Fractal Bitcoin and eCash start from
     /// Bitcoin's genesis block, so theirs is a later one: Fractal's block 1
@@ -190,15 +189,6 @@ impl Chain {
             ),
             _ => (0, self.genesis_block_hash()?),
         })
-    }
-
-    /// Whether a send on this network checks, before it signs, that the
-    /// indexers it read its inputs from name the network's
-    /// [`Chain::identity_block`]: Fractal Bitcoin's addresses are Bitcoin's
-    /// and its keys the same, so a Bitcoin indexer configured for it would
-    /// hand over Bitcoin outputs the wallet's keys also spend.
-    pub(crate) fn verifies_indexer_before_signing(self) -> bool {
-        self.mainnet_counterpart() == Self::FractalBitcoin
     }
 
     /// The lowest fee rate, in sat/vB, a send on the network pays, whatever

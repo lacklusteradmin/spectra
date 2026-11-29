@@ -345,7 +345,7 @@ impl WalletService {
             let this = &this;
             Ok(this
                 .endpoints_for(chain, &[EndpointCapability::Broadcast])
-                .await
+                .await?
                 .as_ref()
                 .clone())
         })
@@ -446,12 +446,31 @@ impl WalletService {
         // A shielded transaction goes to the lightwalletd servers the wallet
         // scans with.
         let shielded = matches!(&stored.prepared, PreparedPayload::ZcashShielded(_));
-        let configured = if stored.view.staking.is_some() {
-            self.staking_broadcast_endpoints(chain).await?
+        // The endpoints configured to take it, whether or not their networks
+        // are checked yet: each one chosen is checked below.
+        let (api, required) = if stored.view.staking.is_some()
+            && chain.staking_model() == Some(crate::registry::StakingModel::Neuron)
+        {
+            (
+                Some(EndpointApi::IcpReplica),
+                &[EndpointCapability::Staking, EndpointCapability::Broadcast][..],
+            )
         } else if shielded {
-            self.zcash_shielded_broadcast_endpoints(chain).await?
+            (
+                Some(EndpointApi::Lightwalletd),
+                &[EndpointCapability::Broadcast][..],
+            )
         } else {
-            self.send_endpoints(chain).await?
+            (None, &[EndpointCapability::Broadcast][..])
+        };
+        let configured: Vec<String> = match api {
+            Some(api) => self.configured_api_endpoints(chain, api, required).await,
+            None => self
+                .configured_chain_endpoints(chain, required)
+                .await
+                .into_iter()
+                .map(|endpoint| endpoint.url)
+                .collect(),
         };
         let mut unique = std::collections::HashSet::new();
         // Validate every destination before submitting to any of them.
@@ -462,9 +481,11 @@ impl WalletService {
                 ));
             }
             if shielded {
-                crate::api::lightwalletd::LightwalletdClient::new(Arc::new(vec![endpoint.clone()]))
-                    .session(chain)
-                    .await?;
+                let server = crate::api::endpoint::Endpoint {
+                    api: EndpointApi::Lightwalletd,
+                    url: endpoint.clone(),
+                };
+                self.network_checks.admit(chain, vec![server]).await?;
             } else if !icp_staking {
                 self.validate_broadcast_endpoint(chain, endpoint).await?;
             }
@@ -877,7 +898,9 @@ impl WalletService {
             ));
         }
         let prepared = if chain.is_evm() {
-            let endpoints = self.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+            let endpoints = self
+                .endpoints_for(chain, &[EndpointCapability::Fee])
+                .await?;
             let mut overrides = request
                 .evm_overrides
                 .clone()
@@ -916,7 +939,6 @@ impl WalletService {
                     let data = &data;
                     let overrides = &overrides;
                     async move {
-                        self.validate_endpoint_network(chain, &endpoint).await?;
                         crate::send::evm::prepare_transfer(
                             &EvmClient::new(Arc::new(vec![endpoint]), chain.evm_chain_id()?),
                             sender,
@@ -999,7 +1021,8 @@ impl WalletService {
         transaction: &crate::send::evm::PreparedEvmTransaction,
     ) -> Result<(), SpectraBridgeError> {
         let fees = EvmClient::new(
-            self.endpoints_for(chain, &[EndpointCapability::Fee]).await,
+            self.endpoints_for(chain, &[EndpointCapability::Fee])
+                .await?,
             chain.evm_chain_id()?,
         );
         let fresh_extra = fees
@@ -1023,7 +1046,7 @@ impl WalletService {
         use crate::send::error::SendError;
         let client = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Balance])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         let balance: u128 = client
@@ -1057,7 +1080,7 @@ impl WalletService {
                 u128::from_be_bytes(transaction.data[52..68].try_into().expect("ERC-20 amount"));
             let client = EvmClient::new(
                 self.endpoints_for(chain, &[EndpointCapability::TokenBalance])
-                    .await,
+                    .await?,
                 chain.evm_chain_id()?,
             );
             if client

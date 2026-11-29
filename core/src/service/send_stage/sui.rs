@@ -53,9 +53,8 @@ impl WalletService {
                             EndpointCapability::Fee,
                         ],
                     )
-                    .await,
+                    .await?,
                 );
-                client.verify_network(chain).await?;
                 PreparedPayload::Sui(if let Some(coin_type) = &request.contract_address {
                     crate::send::sui::prepare_token_transfer(
                         &client, sender, to, amount_u64, gas, coin_type,

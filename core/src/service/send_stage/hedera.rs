@@ -110,7 +110,11 @@ fn valid_start(network: crate::api::hedera_mirror::HederaTimestamp) -> (i64, i32
 
 impl WalletService {
     /// Mirror nodes on `chain` with `needs`.
-    async fn hedera_mirrors(&self, chain: Chain, needs: &[EndpointCapability]) -> Arc<Vec<String>> {
+    async fn hedera_mirrors(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<Arc<Vec<String>>, SpectraBridgeError> {
         self.endpoints_for(chain, needs).await
     }
 
@@ -134,7 +138,7 @@ impl WalletService {
             .transpose()?;
         let books = self
             .endpoints_for(chain, &[EndpointCapability::Broadcast])
-            .await;
+            .await?;
         let nodes = crate::api::hedera_hapi::HederaHapiClient::new(books)
             .fetch_nodes()
             .await?;
@@ -144,7 +148,6 @@ impl WalletService {
         let (key, max_fee) = crate::api::http::race(&staged.eps, |endpoint| {
             async move {
                 let client = HederaMirrorClient::new(Arc::new(vec![endpoint]));
-                client.verify_network(chain).await?;
                 let key = single_key(chain, payer, client.fetch_account(payer).await?)?;
                 check_recipient(&client, chain, recipient).await?;
                 // A reviewed bound higher than the network asks for is kept:
@@ -209,10 +212,9 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
+            .await?;
         crate::api::http::race(&eps, |endpoint| async move {
             let client = HederaMirrorClient::new(Arc::new(vec![endpoint]));
-            client.verify_network(chain).await?;
             let key = single_key(chain, payer, client.fetch_account(payer).await?)?;
             if key.der_hex() != prepared.public_key {
                 return Err(SpectraBridgeError::failure(
@@ -250,10 +252,9 @@ impl WalletService {
         let key = crate::derivation::hedera::stored_key(&signer.private_key_hex)?;
         let eps = self
             .hedera_mirrors(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let now = crate::api::http::race(&eps, |endpoint| async move {
             let client = HederaMirrorClient::new(Arc::new(vec![endpoint]));
-            client.verify_network(chain).await?;
             client.fetch_network_time().await
         })
         .await?;
@@ -285,10 +286,9 @@ impl WalletService {
             .ok_or_else(|| SpectraBridgeError::failure("Invalid Hedera transaction id"))?;
         let eps = self
             .hedera_mirrors(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let now = crate::api::http::race(&eps, |endpoint| async move {
             let client = HederaMirrorClient::new(Arc::new(vec![endpoint]));
-            client.verify_network(chain).await?;
             client.fetch_network_time().await
         })
         .await?;
@@ -313,10 +313,9 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
+            .await?;
         let (fee, balance) = crate::api::http::race(&eps, |endpoint| async move {
             let client = HederaMirrorClient::new(Arc::new(vec![endpoint]));
-            client.verify_network(chain).await?;
             Ok::<_, SpectraBridgeError>((
                 fee_bound(&client).await?,
                 client.fetch_balance(account).await?,

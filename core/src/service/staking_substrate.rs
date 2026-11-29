@@ -45,7 +45,7 @@ impl WalletService {
     ) -> Result<PreparedPayload, SpectraBridgeError> {
         let eps = self
             .endpoints_for(Chain::Polkadot, &[EndpointCapability::Staking])
-            .await;
+            .await?;
         crate::api::http::race(&eps, |endpoint| async move {
             prepare_pool_call(
                 SubstrateClient::new(Arc::new(vec![endpoint])),
@@ -62,7 +62,7 @@ impl WalletService {
     ) -> Result<Vec<StakingPosition>, SpectraBridgeError> {
         let eps = self
             .endpoints_for(Chain::Polkadot, &[EndpointCapability::Staking])
-            .await;
+            .await?;
         crate::api::http::race(&eps, |endpoint| async move {
             let client = SubstrateClient::new(Arc::new(vec![endpoint]));
             let account = crate::derivation::polkadot::decode_ss58(Chain::Polkadot, owner)

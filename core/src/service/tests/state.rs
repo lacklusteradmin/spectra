@@ -639,14 +639,13 @@ async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_ove
     let path = database();
     service.opened(path.clone()).await.unwrap();
     let original = service
-        .endpoints_for(crate::registry::Chain::Ethereum, &[])
+        .configured_urls(crate::registry::Chain::Ethereum)
         .await;
     assert!(!original.is_empty());
     assert!(
         !service
-            .api_endpoints(crate::registry::Chain::Ton, EndpointApi::ToncenterV3, &[])
+            .configured_api_endpoints(crate::registry::Chain::Ton, EndpointApi::ToncenterV3, &[])
             .await
-            .unwrap()
             .is_empty()
     );
     service
@@ -665,7 +664,7 @@ async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_ove
         .unwrap();
     assert_eq!(
         service
-            .endpoints_for(crate::registry::Chain::Ethereum, &[])
+            .configured_urls(crate::registry::Chain::Ethereum)
             .await[0],
         "http://127.0.0.1:8545"
     );
@@ -673,7 +672,7 @@ async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_ove
     reopened.opened(path.clone()).await.unwrap();
     assert_eq!(
         reopened
-            .endpoints_for(crate::registry::Chain::Ethereum, &[])
+            .configured_urls(crate::registry::Chain::Ethereum)
             .await[0],
         "http://127.0.0.1:8545"
     );
@@ -685,10 +684,10 @@ async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_ove
         .await
         .unwrap();
     assert_eq!(
-        &*reopened
-            .endpoints_for(crate::registry::Chain::Ethereum, &[])
+        reopened
+            .configured_urls(crate::registry::Chain::Ethereum)
             .await,
-        &["http://127.0.0.1:9545"]
+        ["http://127.0.0.1:9545"]
     );
     service
         .reset_data(vec![crate::store::state::ResetScope::SettingsAndEndpoints])
@@ -696,7 +695,7 @@ async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_ove
         .unwrap();
     assert_eq!(
         service
-            .endpoints_for(crate::registry::Chain::Ethereum, &[])
+            .configured_urls(crate::registry::Chain::Ethereum)
             .await,
         original
     );

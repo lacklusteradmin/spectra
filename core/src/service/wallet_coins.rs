@@ -100,7 +100,7 @@ impl WalletService {
                 places.entry(address.to_string()).or_insert(place);
             }
             let addresses = this.known_utxo_addresses(wallet_id.clone(), chain).await?;
-            let client = this.utxo_client(chain, &[EndpointCapability::Utxo]).await;
+            let client = this.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
             let tip_height = client.fetch_tip_height().await?;
             let decimals = u32::from(chain.native_decimals());
             let verified = chain.verifies_spent_outputs();

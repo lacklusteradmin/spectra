@@ -105,6 +105,7 @@ async fn only_a_scanning_wallet_takes_a_restore_height() {
 async fn a_sync_refused_sends_no_key_and_changes_nothing() {
     let daemon = stagenet_daemon().await;
     let service = service(&daemon).await;
+    service.network_checks.forget();
     let wallet = service
         .import_wallets(phrase(3_000_000))
         .await

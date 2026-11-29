@@ -50,7 +50,6 @@ impl WalletService {
             .await?;
         crate::api::http::race(&endpoints, |endpoint| async move {
             let client = NearClient::new(Arc::new(vec![endpoint]));
-            client.verify_network(chain).await?;
             let destination = if destination.is_empty() {
                 "0000000000000000000000000000000000000000000000000000000000000000"
             } else {
@@ -190,9 +189,8 @@ impl WalletService {
         }
         let client = NearClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
-        client.verify_network(chain).await?;
         if client
             .fetch_full_access_key_nonce(
                 &stored.view.sender,
@@ -265,7 +263,6 @@ impl WalletService {
         Ok(match chain.mainnet_counterpart() {
             Chain::Near => {
                 let client = NearClient::new(eps);
-                client.verify_network(chain).await?;
                 let quote = self
                     .near_send_quote(
                         chain,
@@ -343,12 +340,12 @@ impl WalletService {
     ) -> Result<(SignedPayload, Option<String>), SpectraBridgeError> {
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let seed = || crate::send::keys::Ed25519Seed::from_hex(&signer.private_key_hex);
         Ok(match &stored.prepared {
             PreparedPayload::NearDeleteKey(p) => {
                 if !NearClient::new(eps)
-                    .transaction_block_is_valid(chain, &p.block_hash)
+                    .transaction_block_is_valid(&p.block_hash)
                     .await?
                 {
                     return Err(SpectraBridgeError::invalid(
@@ -360,7 +357,7 @@ impl WalletService {
             }
             PreparedPayload::NearFunctionCall(p) => {
                 if !NearClient::new(eps)
-                    .transaction_block_is_valid(chain, &p.block_hash)
+                    .transaction_block_is_valid(&p.block_hash)
                     .await?
                 {
                     return Err(SpectraBridgeError::invalid(
@@ -389,7 +386,7 @@ impl WalletService {
                         .await?
                         .checked_add(1)
                         != Some(*nonce)
-                    || !client.transaction_block_is_valid(chain, block_hash).await?
+                    || !client.transaction_block_is_valid(block_hash).await?
                 {
                     return Err(crate::error::SpectraBridgeError::failure(
                         "NEAR signer, nonce or block reference is stale; build and review again",
@@ -443,12 +440,12 @@ impl WalletService {
     ) -> Result<bool, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let Some(block_hash) = near_block_hash(&stored.prepared) else {
             return Ok(false);
         };
         Ok(!NearClient::new(endpoints)
-            .transaction_block_is_valid(chain, block_hash)
+            .transaction_block_is_valid(block_hash)
             .await?)
     }
 }

@@ -446,7 +446,7 @@ impl HorizonClient {
                     .map_err(ApiError::invalid)?,
             )
         {
-            return Err(ApiError::invalid(
+            return Err(ApiError::wrong_network(
                 "Horizon endpoint is on the wrong network",
             ));
         }
@@ -523,7 +523,6 @@ impl HorizonClient {
     /// sponsorships its minimum balance counts, and the base reserve.
     pub(crate) async fn fetch_reserve_state(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
     ) -> Result<StellarReserveState, ApiError> {
         #[derive(Deserialize)]
@@ -537,7 +536,6 @@ impl HorizonClient {
         }
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let base_reserve = node.fetch_base_reserve().await?;
             let account = match node.get::<Account>(&format!("/accounts/{address}")).await {
                 Err(ApiError::Status { status: 404, .. }) => None,
@@ -579,12 +577,10 @@ impl HorizonClient {
     /// alone, every threshold zero.
     pub(crate) async fn fetch_account_signers(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
     ) -> Result<Option<StellarAccountSigners>, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let account: serde_json::Value = match node.get(&format!("/accounts/{address}")).await {
                 Err(ApiError::Status { status: 404, .. }) => return Ok(None),
                 read => read?,
@@ -598,7 +594,6 @@ impl HorizonClient {
     /// verified node: both accounts, the latest ledger and its base reserve.
     pub(crate) async fn fetch_merge_state(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
         destination: &str,
     ) -> Result<StellarMergeState, ApiError> {
@@ -622,7 +617,6 @@ impl HorizonClient {
         }
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let account = |address: String| {
                 let node = &node;
                 async move {
@@ -678,11 +672,7 @@ impl HorizonClient {
     /// Whether payments to `address` must carry a memo (SEP-29), from a
     /// node verified to be on `chain`. An account that does not exist asks
     /// for none.
-    pub(crate) async fn fetch_memo_required(
-        &self,
-        chain: crate::registry::Chain,
-        address: &str,
-    ) -> Result<bool, ApiError> {
+    pub(crate) async fn fetch_memo_required(&self, address: &str) -> Result<bool, ApiError> {
         #[derive(Deserialize)]
         struct Account {
             #[serde(default)]
@@ -690,7 +680,6 @@ impl HorizonClient {
         }
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             match node.get::<Account>(&format!("/accounts/{address}")).await {
                 Err(ApiError::Status { status: 404, .. }) => Ok(false),
                 read => Ok(memo_required(&read?.data)),
@@ -719,14 +708,12 @@ impl HorizonClient {
     /// reserve, all from one verified node.
     pub(crate) async fn fetch_asset_state(
         &self,
-        chain: crate::registry::Chain,
         holder: &str,
         asset: &crate::registry::stellar_asset::StellarAsset,
         destination: Option<&str>,
     ) -> Result<StellarAssetState, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let base_reserve = node.fetch_base_reserve().await?;
             let destination = match destination {
                 None => None,

@@ -1,5 +1,91 @@
 # Changelog
 
+## Beta Commit 275
+
+- **Every endpoint is asked its network once per process, before anything
+  is sent to it** (`api::network::NetworkChecks`, held by `WalletService`;
+  `chain_endpoints`, `endpoints_for`, `utxo_client`, `api_endpoints`;
+  before: most XRP Ledger, Tron and Stellar reads and a few Cardano, NEAR
+  and TON ones asked a node before each read, sends asked before they built
+  and broadcast, and every other read went to any configured endpoint, so a
+  custom endpoint on another network answered balances and history)
+  - An endpoint that names another network takes part in nothing for the
+    rest of the process. A request left with no endpoint is refused with
+    that endpoint's error, `ApiError::WrongNetwork` (new), rather than
+    "no endpoints configured".
+  - A check that gets no answer naming a network (unreachable, refused or
+    unreadable) is not kept: that request goes without the endpoint, the
+    next one asks again, and its error comes before a wrong network's.
+  - A request waits for checks only until one endpoint is admitted; the
+    others run on in tasks of their own and join later requests.
+  - An endpoint of an API that cannot name its network is admitted unasked.
+  - `endpoints_for`, `chain_endpoints` and `utxo_client` return a `Result`;
+    `send_endpoints`, `staking_endpoints` and
+    `zcash_shielded_broadcast_endpoints` leave out an endpoint on another
+    network.
+- **Every client's wrong-network answer is `ApiError::WrongNetwork`**
+  (before: `InvalidInput`, or `Decode` from Solana, NEAR, ICP Rosetta and
+  lightwalletd, and `Rejected` from the Aptos indexer); it reaches a front
+  end as invalid input.
+- **The network checks before each read and send are gone** (`xrpl_json_rpc`,
+  `tron_http`, `horizon`, `koios`, `near_json_rpc`, `toncenter_v2`,
+  `toncenter_v3`, `service/pending_status.rs`, `send_stage/`, `multisig/`,
+  `wallet_*`, `setup_summary::account_reserve`, `send::icp_stages`)
+  - Reads that checked each node they raced still read each node whole; the
+    `chain` argument only the check used is gone from their signatures.
+  - Staking, NFT, approval and Safe preparation no longer check each
+    endpoint before reading it (`validate_endpoint_network` removed).
+  - The Aptos indexer's queries no longer carry `ledger_infos { chain_id }`
+    and its history asks the fullnode no chain id per page;
+    `AptosIndexerClient::new` takes no chain id.
+  - A Fractal Bitcoin send no longer reads its indexers' identity block
+    again before it builds and signs (`Chain::verifies_indexer_before_signing`
+    removed).
+  - A lightwalletd session no longer checks the server's chain name
+    (`LightwalletdClient::verify_network`, new, does).
+  - `monero_daemon_rpc::daemon` checks that the daemon is synchronized and
+    on the hard fork core signs for; its network type is
+    `monero_daemon_rpc::verify_network`'s (new, "Monero daemon is on the
+    wrong network: …"), and a transaction status read opens no daemon.
+- **A Substrate node's check reads its genesis hash alone**
+  (`api::network::verify_network`; before: the whole runtime metadata,
+  through `polkadot_context`)
+- **A broadcast's chosen endpoints are checked through the same checks**
+  (`broadcast_send`, `validate_broadcast_endpoint`)
+  - Each is matched against the endpoints configured for the broadcast,
+    checked or not, and then waits for its own check: one on another
+    network is refused as on the wrong network rather than as unconfigured.
+  - A shielded Zcash broadcast's lightwalletd servers are checked once
+    rather than each opening a session first.
+- **The configured self-tests read the network's first configured RPC**
+  (`run_configured_self_tests`), unchecked, as the health probe does.
+- **String tables** (`strings/`: "Endpoint is not one of this network's"
+  removed)
+- Tests: 8 new, 2 removed
+  - network checks 6: an endpoint on another network admitted or asked more
+    than once; concurrent requests each asking; a request waiting on a slow
+    check once another endpoint is admitted, or that check never ending; a
+    check without an answer kept, or reported as a wrong network; an API
+    that cannot name its network asked or refused; one URL's answer for one
+    network taken for another.
+  - endpoint directory 1: a read answered by a custom endpoint on another
+    network, or refused as unconfigured when it is the only one.
+  - CLI acceptance 1 (`endpoints.py`): a balance read from a custom
+    endpoint on another network, alone or beside the network's own.
+  - Removed 2: TON's jetton and Tron's TRC-10 refusals of a node on another
+    network before any read
+    (`wrong_network_refuses_all_funds_reads_before_requesting_jettons`,
+    `trc10_wrong_network_refuses_before_any_funds_or_metadata_read`), with
+    the per-read checks they tested.
+- Docs: `CHAIN-SUPPORT.md` (account UTXO sends: indexer identity blocks;
+  Zcash shielded sessions; the endpoint network paragraph), `ARCHITECTURE.md`
+  (`api/network.rs`, `service/endpoint_directory.rs`), `OPEN-ITEMS.md`
+  ("Tasks": the item removed), `tests/README.md` (`endpoints.py`).
+- Total: 118 .rs files changed (1 new), +1238 −873 lines; data files:
+  `strings/` (3 tables), `tests/acceptance/endpoints.py`; dependencies
+  unchanged; `cargo test` 1710 → 1715 passing; `make test-cli` 62 → 62
+  passing; `make lint` and `make check-icons` passing.
+
 ## Beta Commit 274
 
 - **A pruned Cosmos node's history is read from its lowest kept block**

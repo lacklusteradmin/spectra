@@ -452,7 +452,7 @@ fn verify_genesis(block: &Value, expected: &str) -> Result<(), ApiError> {
         .as_str()
         .or_decode("VeChainThor block 0: missing id")?;
     if block["number"].as_u64() != Some(0) || !id.eq_ignore_ascii_case(expected) {
-        return Err(ApiError::invalid(format!(
+        return Err(ApiError::wrong_network(format!(
             "Endpoint's genesis is {id}, not VeChainThor's {expected}"
         )));
     }

@@ -185,9 +185,9 @@ impl TrongridClient {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::hash_map::Entry::Vacant(entry) => {
                     let asset = if uses_name {
-                        node.fetch_legacy_trc10_metadata(*chain, &token).await
+                        node.fetch_legacy_trc10_metadata(&token).await
                     } else {
-                        node.fetch_trc10_metadata(*chain, &token).await
+                        node.fetch_trc10_metadata(&token).await
                     }
                     .map_err(|error| {
                         ApiError::decode(format!(
@@ -407,14 +407,6 @@ mod history_tests {
                     }}}]},
                 })
             };
-            Mock::given(method("POST"))
-                .and(path("/wallet/getblockbynum"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(
-                    serde_json::json!({"blockID":chain.tron_genesis_block_id().unwrap()}),
-                ))
-                .expect(3)
-                .mount(&server)
-                .await;
             for (name, id) in [("Legacy", "1000002"), ("1009999", "1000001")] {
                 let asset = serde_json::json!({"id":id,"name":hex::encode(name)});
                 Mock::given(method("POST"))
@@ -489,9 +481,6 @@ mod history_tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data":[]})))
             .mount(&server)
             .await;
-        Mock::given(method("POST")).and(path("/wallet/getblockbynum"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"blockID":crate::registry::Chain::Tron.tron_genesis_block_id().unwrap()})))
-            .expect(1).mount(&server).await;
         Mock::given(method("POST"))
             .and(path("/wallet/getassetissuebyid"))
             .respond_with(ResponseTemplate::new(200).set_body_json(
