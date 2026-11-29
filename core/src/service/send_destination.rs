@@ -15,6 +15,46 @@ impl WalletService {
         })
         .await
     }
+
+    /// The user's other wallets on `chain`, in the wallet list's order, each
+    /// with the address a send from `wallet_id` to it goes to: the one its
+    /// receive screen shows, reserved as that screen reserves it, so an
+    /// account hands out one address whichever screen asked. A wallet on
+    /// another network is left out though it shares the address, as
+    /// `address_holder` leaves it out, and so is one whose receive address
+    /// cannot be read; its own receive screen says why.
+    pub async fn own_wallet_recipients(
+        &self,
+        wallet_id: String,
+        chain: crate::registry::Chain,
+    ) -> Result<Vec<OwnWalletRecipient>, SpectraBridgeError> {
+        let this = self.clone();
+        crate::service::worker::run(async move {
+            let others: Vec<(String, String)> = this
+                .wallet_state
+                .read()
+                .await
+                .wallets
+                .iter()
+                .filter(|wallet| wallet.id != wallet_id && wallet.chain_id == chain)
+                .map(|wallet| (wallet.id.clone(), wallet.name.clone()))
+                .collect();
+            let mut recipients = Vec::with_capacity(others.len());
+            for (wallet_id, name) in others {
+                if let Ok(Some(address)) =
+                    this.receive_address(wallet_id.clone(), chain, true).await
+                {
+                    recipients.push(OwnWalletRecipient {
+                        wallet_id,
+                        name,
+                        address,
+                    });
+                }
+            }
+            Ok(recipients)
+        })
+        .await
+    }
 }
 
 impl WalletService {
@@ -327,4 +367,13 @@ pub struct SendDestinationResolution {
     pub address: String,
     /// A name lookup, rather than the user, produced `address`.
     pub used_ens: bool,
+}
+
+/// One of the user's wallets a send can go to, and the address it takes.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnWalletRecipient {
+    pub wallet_id: String,
+    pub name: String,
+    pub address: String,
 }

@@ -1934,6 +1934,7 @@
   "Your portfolio rose by %@ (%@) since the last sync.": "自上次同步以来，您的资产组合上涨了 %@（%@）。",
   "Your token account is frozen by the token's issuer": "你的代币账户已被该代币的发行方冻结",
   "Your wallet": "你的钱包",
+  "Your wallets": "你的钱包",
   "ZK Rollup": "ZK Rollup",
   "Zcash consensus upgrade is unsupported or inconsistent; update before sending": "Zcash 共识升级不受支持或不一致；请先更新再发送",
   "Zcash sender must be P2PKH": "Zcash 发送地址必须是 P2PKH",

@@ -14,7 +14,7 @@
 //! | [`send_preview`] | fee estimates and send previews |
 //! | [`send_stage`] | prepared/signed artifacts and explicit submission, with one child per protocol |
 //! | [`send_broadcast`] | rebroadcast of signed payloads |
-//! | [`send_destination`] | resolution and review verification |
+//! | [`send_destination`] | resolution, the user's own wallets as recipients, and review verification |
 //!
 //! Rust permits many `impl` blocks per type and UniFFI exports them as one, so
 //! a method's module says who owns it and nothing else.
@@ -169,7 +169,7 @@ pub use network_balance::NativeBalanceSummary;
 pub(crate) use network_tokens::MetadataRead;
 pub use network_tokens::{TokenBalanceResult, TokenDescriptor};
 pub use send_destination::{
-    SendDestinationActivity, SendDestinationResolution, SendDestinationRisk,
+    OwnWalletRecipient, SendDestinationActivity, SendDestinationResolution, SendDestinationRisk,
 };
 #[cfg(test)]
 use send_destination::{resolve_destination, verify_reviewed_destination};

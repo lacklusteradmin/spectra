@@ -116,6 +116,9 @@ pub enum SendCommand {
     Probe(recipient::ProbeArgs),
     /// Resolve what was typed into the address a send would go to.
     Destination(recipient::DestinationArgs),
+    /// The user's other wallets on the holding's network, each at the address
+    /// its receive screen shows, reserving it as that screen does.
+    OwnWallets(recipient::OwnWalletsArgs),
     /// Read the address, amount and memo a scanned QR payload asks for, offline.
     Scan(offline::ScanArgs),
     /// The payment code a receiving address shows to ask for an amount, offline.
@@ -155,6 +158,7 @@ pub fn run(ctx: &Ctx, out: Out, command: SendCommand) -> CliResult<()> {
         SendCommand::SelfCheck(args) => recipient::self_check(ctx, out, args),
         SendCommand::Probe(args) => recipient::probe(ctx, out, args),
         SendCommand::Destination(args) => recipient::destination(ctx, out, args),
+        SendCommand::OwnWallets(args) => recipient::own_wallets(ctx, out, args),
         SendCommand::Scan(args) => offline::scan(out, args),
         SendCommand::Request(args) => offline::request(out, args),
         SendCommand::Fees(args) => offline::fees(out, args),

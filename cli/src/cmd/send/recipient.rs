@@ -2,9 +2,12 @@
 //! the network says about it.
 
 use clap::Args;
+use colored::Colorize as _;
 use serde::Serialize;
 use spectra_core::registry::Chain;
-use spectra_core::service::{SendDestinationActivity, WalletService};
+use spectra_core::service::{OwnWalletRecipient, SendDestinationActivity, WalletService};
+use spectra_core::store::state::WalletState;
+use spectra_core::store::wallet_domain::AssetHolding;
 
 use crate::cmd::resolve_chain;
 use crate::ctx::{Ctx, WalletArg};
@@ -32,6 +35,17 @@ pub struct ProbeArgs {
     /// Recipient, as the user would type it.
     #[arg(long)]
     to: String,
+}
+
+#[derive(Args)]
+pub struct OwnWalletsArgs {
+    /// The wallet the send would come from: id, name or address.
+    wallet: String,
+    /// The holding being sent, by deployment id, as `wallet show` lists it;
+    /// its network is the one asked about. Defaults to the wallet chain's own
+    /// coin.
+    #[arg(long)]
+    holding: Option<String>,
 }
 
 /// What the composer does with the destination field, on the command line.
@@ -117,7 +131,28 @@ impl Report for ProbeReport {
 /// the CLI supplies the wording.
 pub fn probe(ctx: &Ctx, out: Out, args: ProbeArgs) -> CliResult<()> {
     let wallet = ctx.find_wallet(&args.wallet)?;
-    let holding = match args.holding.as_deref().map(str::trim) {
+    let holding = sent_holding(&wallet, args.holding.as_deref())?;
+
+    let risk = ctx.rt.block_on(ctx.service()?.send_destination_risk(
+        wallet.id.clone(),
+        holding.deployment_id(),
+        args.to.clone(),
+    ))?;
+    out.report(&ProbeReport {
+        wallet: wallet.id.clone(),
+        chain: holding.chain_id,
+        destination: args.to,
+        asset: holding.symbol.clone(),
+        activity: risk.activity,
+        balance_is_zero: risk.balance_is_zero,
+        has_history: risk.has_history,
+    })
+}
+
+/// The holding a send from `wallet` moves: the one `key` names, by deployment
+/// id, or the wallet chain's own coin.
+fn sent_holding<'a>(wallet: &'a WalletState, key: Option<&str>) -> CliResult<&'a AssetHolding> {
+    match key.map(str::trim) {
         Some(key) => wallet.holdings.iter().find(|h| h.deployment_id() == key),
         None => wallet
             .holdings
@@ -128,24 +163,44 @@ pub fn probe(ctx: &Ctx, out: Out, args: ProbeArgs) -> CliResult<()> {
         CliError::rejected(format!(
             "\"{}\" holds no {}",
             wallet.name,
-            args.holding.as_deref().unwrap_or("coin of its own chain")
+            key.unwrap_or("coin of its own chain")
         ))
-    })?;
-
-    let risk = ctx.rt.block_on(ctx.service()?.send_destination_risk(
-        wallet.id.clone(),
-        holding.deployment_id(),
-        args.to.clone(),
-    ))?;
-    out.report(&ProbeReport {
-        wallet: wallet.id,
-        chain: holding.chain_id,
-        destination: args.to,
-        asset: holding.symbol.clone(),
-        activity: risk.activity,
-        balance_is_zero: risk.balance_is_zero,
-        has_history: risk.has_history,
     })
+}
+
+/// The user's other wallets a send of the holding can go to, each at the
+/// address its receive screen shows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnWalletsReport {
+    chain: Chain,
+    wallets: Vec<OwnWalletRecipient>,
+}
+
+impl Report for OwnWalletsReport {
+    fn render(&self) {
+        if self.wallets.is_empty() {
+            println!("  {}", out::hint("no other wallet on this network"));
+            return;
+        }
+        for wallet in &self.wallets {
+            println!(
+                "  {} {}",
+                out::tint("●", self.chain).bold(),
+                wallet.name.bold()
+            );
+            println!("     {}", out::info(&wallet.address));
+        }
+    }
+}
+
+pub fn own_wallets(ctx: &Ctx, out: Out, args: OwnWalletsArgs) -> CliResult<()> {
+    let wallet = ctx.find_wallet(&args.wallet)?;
+    let chain = sent_holding(&wallet, args.holding.as_deref())?.chain_id;
+    let wallets = ctx
+        .rt
+        .block_on(ctx.service()?.own_wallet_recipients(wallet.id, chain))?;
+    out.report(&OwnWalletsReport { chain, wallets })
 }
 
 #[derive(Serialize)]

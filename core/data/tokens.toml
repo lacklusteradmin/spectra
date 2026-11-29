@@ -3401,7 +3401,8 @@ name = "SPX6900"
 coingecko_id = "spx6900"
 coinpaprika_id = "spx-spx6900"
 color = "pink"
-artwork_name = "spx6900"
+# The official mark, a gold coin, has no vector: the apps draw the letter mark.
+artwork_name = ""
 tags = ["meme"]
 description = "A memecoin named as a parody of the S&P 500 index, with no stated utility."
 
