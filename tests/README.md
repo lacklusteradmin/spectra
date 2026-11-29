@@ -152,6 +152,7 @@ source.
 | `generate-account-closing-vectors.cjs` | XRP AccountDelete and Stellar AccountMerge, built and signed by the official XRPL packages and the Stellar SDK. |
 | `generate-derivation-profile-vectors.cjs` | Addresses for every registry derivation profile at accounts 0 and 1, from independent libraries. |
 | `generate-evm-legacy-vectors.cjs` | Legacy EIP-155 transactions on Kava EVM, Merlin, Metis and Ethereum Classic (native transfers, an ERC-20 transfer, a gas price past 2^32 wei): signing payload, signed bytes and hash, from ethers.js. |
+| `generate-ens-vectors.cjs` | ENS names as ENSIP-15 normalizes them and EIP-137 hashes them (every printable ASCII character, hyphens, underscores, capitals, other scripts and emoji), from viem 2.56.9 checked against ethers.js 6.17.0. |
 | `generate-account-key-vectors.cjs` | Account extended public keys in each UTXO network's encoding, from bip39, bip32 and tiny-secp256k1. |
 | `generate-account-utxo-vectors.cjs` | Signed transactions spending several account addresses with separate input keys, from bitcoinjs-lib and kaspa-wasm. |
 | `generate-substrate-path-vectors.cjs` | Substrate hard/soft derivation paths and passphrases, with sr25519 keys and SS58 addresses, from polkadot.js. |

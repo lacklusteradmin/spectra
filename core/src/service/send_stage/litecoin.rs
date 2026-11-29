@@ -1,57 +1,22 @@
 //! Litecoin spends every known source in the wallet's selected account,
 //! to a transparent address or, by a peg-in, to an MWEB one.
 use super::*;
-use crate::api::utxo::{Txid, UtxoInput};
 use crate::send::litecoin_mweb::prepared::{CanonicalRecipient, PreparedPegIn};
 use crate::send::payload::{PreparedSubmission, SignedPayload};
 use crate::send::stages::{
     PreparedAccountUtxoTransaction, PreparedPayload, StoredSend, UtxoPreparedInput,
 };
-use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 impl WalletService {
+    /// Every confirmed output of the wallet's account, as any account
+    /// network's ([`Self::account_inputs`]), within Litecoin's money range.
     pub(in crate::service) async fn collect_litecoin_inputs(
         &self,
         chain: Chain,
         wallet_id: &str,
     ) -> Result<Vec<UtxoPreparedInput>, SpectraBridgeError> {
-        let sources = self.account_utxo_send_sources(wallet_id, chain).await?;
-        let client = self.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
-        let mut inputs = Vec::new();
-        let mut outpoints = BTreeSet::new();
-        for source in sources {
-            for utxo in client.fetch_utxos(&source.address).await? {
-                let txid: Txid = utxo
-                    .txid
-                    .parse()
-                    .map_err(crate::send::error::SendError::invalid)?;
-                let outpoint = bitcoin::OutPoint {
-                    txid: txid.into(),
-                    vout: utxo.vout,
-                };
-                if outpoint.is_null() {
-                    return Err(SpectraBridgeError::invalid(
-                        "Invalid Litecoin input outpoint",
-                    ));
-                }
-                if !outpoints.insert(outpoint) {
-                    return Err(SpectraBridgeError::invalid("Duplicate Litecoin outpoint"));
-                }
-                if !utxo.status.confirmed {
-                    continue;
-                }
-                inputs.push(UtxoPreparedInput {
-                    source: source.clone(),
-                    utxo: UtxoInput {
-                        txid,
-                        vout: utxo.vout,
-                        value: utxo.value,
-                        script_pubkey: source.script_pubkey.clone(),
-                    },
-                });
-            }
-        }
+        let inputs = self.account_inputs(chain, wallet_id).await?;
         crate::send::litecoin::validate_ltc_values(
             chain,
             inputs.iter().map(|input| input.utxo.value),
@@ -155,7 +120,7 @@ impl WalletService {
             return Err(SpectraBridgeError::invalid("Expected Litecoin transaction"));
         };
         let keys = self
-            .litecoin_input_keys(chain, &prepared.inputs, signer)
+            .unspent_input_keys(chain, &prepared.inputs, signer)
             .await?;
         let raw = sign_inputs(
             chain,
@@ -187,7 +152,7 @@ impl WalletService {
             return Err(SpectraBridgeError::invalid("Expected a Litecoin peg-in"));
         };
         let keys = self
-            .litecoin_input_keys(chain, &prepared.inputs, signer)
+            .unspent_input_keys(chain, &prepared.inputs, signer)
             .await?;
         let signed =
             crate::send::litecoin_mweb::prepared::sign_pegin(chain, prepared, |script, value| {
@@ -207,68 +172,6 @@ impl WalletService {
             transaction_hash: Some(signed.txid),
             nonce: None,
         })
-    }
-
-    /// The key of each prepared input, after checking it is still the
-    /// wallet's and unspent.
-    async fn litecoin_input_keys(
-        &self,
-        chain: Chain,
-        inputs: &[UtxoPreparedInput],
-        signer: &crate::service::send_identity::ResolvedSendIdentity,
-    ) -> Result<Vec<Zeroizing<Vec<u8>>>, SpectraBridgeError> {
-        let mut by_address = BTreeMap::new();
-        for key in &signer.account_utxo_sources {
-            by_address.insert(key.source.address.as_str(), key);
-        }
-        let client = self.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
-        let mut current = BTreeMap::new();
-        let mut keys = Vec::new();
-        let mut outpoints = BTreeSet::new();
-        for input in inputs {
-            let key = by_address
-                .get(input.source.address.as_str())
-                .filter(|key| key.source == input.source)
-                .ok_or_else(|| {
-                    SpectraBridgeError::invalid("Litecoin source changed; build and review again")
-                })?;
-            if input.utxo.script_pubkey != input.source.script_pubkey
-                || !outpoints.insert((input.utxo.txid, input.utxo.vout))
-            {
-                return Err(SpectraBridgeError::invalid(
-                    "Invalid prepared Litecoin input",
-                ));
-            }
-            if let std::collections::btree_map::Entry::Vacant(entry) =
-                current.entry(input.source.address.clone())
-            {
-                let mut seen = BTreeSet::new();
-                let mut utxos = Vec::new();
-                for utxo in client.fetch_utxos(&input.source.address).await? {
-                    let txid: Txid = utxo
-                        .txid
-                        .parse()
-                        .map_err(crate::send::error::SendError::invalid)?;
-                    if !seen.insert((txid, utxo.vout)) {
-                        return Err(SpectraBridgeError::invalid("Duplicate Litecoin outpoint"));
-                    }
-                    utxos.push((txid, utxo));
-                }
-                entry.insert(utxos);
-            }
-            if !current[&input.source.address].iter().any(|(txid, utxo)| {
-                *txid == input.utxo.txid
-                    && utxo.vout == input.utxo.vout
-                    && utxo.value == input.utxo.value
-                    && utxo.status.confirmed
-            }) {
-                return Err(SpectraBridgeError::failure(
-                    "Litecoin input changed or was spent; build and review again",
-                ));
-            }
-            keys.push(Zeroizing::new(hex::decode(key.private_key_hex.as_str())?));
-        }
-        Ok(keys)
     }
 }
 

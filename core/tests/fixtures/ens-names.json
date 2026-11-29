@@ -1,0 +1,1715 @@
+{
+  "source": "viem 2.56.9 normalize/namehash, checked against ethers 6.17.0 ensNormalize/namehash",
+  "names": [
+    {
+      "input": "vitalik.eth",
+      "normalized": "vitalik.eth",
+      "namehash": "0xee6c4522aab0003e8d14cd40a6af439055fd2577951148c14b6cea9a53475835"
+    },
+    {
+      "input": "nick.eth",
+      "normalized": "nick.eth",
+      "namehash": "0x05a67c0ee82964c4f7394cdd47fee7f4d9503a23c09c38341779ea012afe6e00"
+    },
+    {
+      "input": "ens.eth",
+      "normalized": "ens.eth",
+      "namehash": "0x4e34d3a81dc3a20f71bbdf2160492ddaa17ee7e5523757d47153379c13cb46df"
+    },
+    {
+      "input": "wallet.ens.eth",
+      "normalized": "wallet.ens.eth",
+      "namehash": "0x386c4080a0fcb407661630ab709b8544cbf7986a6f1ee0f399f4b35af2ba5911"
+    },
+    {
+      "input": "a.b.c.d.eth",
+      "normalized": "a.b.c.d.eth",
+      "namehash": "0xecdb2833e7fbd2b812d701e2ac4ac8af8d4dcdf8a57e8ff1679faa48a59dd794"
+    },
+    {
+      "input": "0.eth",
+      "normalized": "0.eth",
+      "namehash": "0x7818cfb93bd114ec69cf798b5c867f747b3fc5fc24bee7d78621fd04d45a789d"
+    },
+    {
+      "input": "123.eth",
+      "normalized": "123.eth",
+      "namehash": "0xcb907df90e71a21a967fbf92d0654366c57d595a21c7d65b3ca7931abdf57ff8"
+    },
+    {
+      "input": "eth",
+      "normalized": "eth",
+      "namehash": "0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae"
+    },
+    {
+      "input": "Vitalik.eth",
+      "normalized": "vitalik.eth",
+      "namehash": "0xee6c4522aab0003e8d14cd40a6af439055fd2577951148c14b6cea9a53475835"
+    },
+    {
+      "input": "VITALIK.ETH",
+      "normalized": "vitalik.eth",
+      "namehash": "0xee6c4522aab0003e8d14cd40a6af439055fd2577951148c14b6cea9a53475835"
+    },
+    {
+      "input": "vItAlIk.EtH",
+      "normalized": "vitalik.eth",
+      "namehash": "0xee6c4522aab0003e8d14cd40a6af439055fd2577951148c14b6cea9a53475835"
+    },
+    {
+      "input": "Nick.Eth",
+      "normalized": "nick.eth",
+      "namehash": "0x05a67c0ee82964c4f7394cdd47fee7f4d9503a23c09c38341779ea012afe6e00"
+    },
+    {
+      "input": "-a.eth",
+      "normalized": "-a.eth",
+      "namehash": "0xf0389bd184f966896adc1d16b383db262b9be30e4a74c14513da967de276c726"
+    },
+    {
+      "input": "a-.eth",
+      "normalized": "a-.eth",
+      "namehash": "0x6260422b12ec8113ec98868ab73dc3eda7b2ef1c17bef453d43ead5a67f7e7d6"
+    },
+    {
+      "input": "-.eth",
+      "normalized": "-.eth",
+      "namehash": "0xb3b01ba94db3b88045252f5cb6bef89e9ea6ce79dae6ab239b763a9695266ae6"
+    },
+    {
+      "input": "a-b.eth",
+      "normalized": "a-b.eth",
+      "namehash": "0x3a68f6839c326add93b6f6201fc6b391629a37525ec25d3e1ddbd65a0ef83a8c"
+    },
+    {
+      "input": "a--b.eth",
+      "normalized": "a--b.eth",
+      "namehash": "0x8cc2f0155f75915bc02fde0a4cb40138bc1fcc60fe8c36566752a73678c9e213"
+    },
+    {
+      "input": "ab--c.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "xn--abc.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "xn--ls8h.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "abc--.eth",
+      "normalized": "abc--.eth",
+      "namehash": "0xc63397f21070e0be3036bbd6d03789c7d9a3bcf80ae16d9a10c3e45f67a39d62"
+    },
+    {
+      "input": "---.eth",
+      "normalized": "---.eth",
+      "namehash": "0x2afabc6f86c832f2a8b0da960429ae18988cfb506346c59a65e71663e1416be1"
+    },
+    {
+      "input": "--ab.eth",
+      "normalized": "--ab.eth",
+      "namehash": "0xd4c39537240bba8abd6f0c2062186a2c63b09a4cb9c6bf707b7a78d40a5ae1a6"
+    },
+    {
+      "input": "_a.eth",
+      "normalized": "_a.eth",
+      "namehash": "0x2e0a186612db6d68bc45fcb982ad9cbfc1a39c76ee77046a449892214608779f"
+    },
+    {
+      "input": "__a.eth",
+      "normalized": "__a.eth",
+      "namehash": "0x549c6a782e068fb9123e79d789e9e2d6836f77b8157b9c00ef58e5ba71cd5255"
+    },
+    {
+      "input": "a_b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a_.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "_.eth",
+      "normalized": "_.eth",
+      "namehash": "0x0829f833d63d3e77c720b506ca125d711532439fa0ce4f798ce69483e2f587ac"
+    },
+    {
+      "input": "_a_.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ".",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ".eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a..eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "eth.",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a.eth.",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": " vitalik.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "vitalik.eth ",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "vita lik.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "café.eth",
+      "normalized": "café.eth",
+      "namehash": "0xa7369e1df22e06ec6d91162508e400d7af475860638f927e6d1085bb0134a74a"
+    },
+    {
+      "input": "café.eth",
+      "normalized": "café.eth",
+      "namehash": "0xa7369e1df22e06ec6d91162508e400d7af475860638f927e6d1085bb0134a74a"
+    },
+    {
+      "input": "CAFÉ.eth",
+      "normalized": "café.eth",
+      "namehash": "0xa7369e1df22e06ec6d91162508e400d7af475860638f927e6d1085bb0134a74a"
+    },
+    {
+      "input": "ä.eth",
+      "normalized": "ä.eth",
+      "namehash": "0xd57caa2e31ea46c228e293a11c1326f5d6e114ee4334a491bd34aa6fc779c6c6"
+    },
+    {
+      "input": "straße.eth",
+      "normalized": "straße.eth",
+      "namehash": "0xfd55a77d433b04957c6fefe7ab85972708f8e0133843dbe7c708a0ab42b6e722"
+    },
+    {
+      "input": "ſ.eth",
+      "normalized": "s.eth",
+      "namehash": "0xd207027b2d1e45a6b8a0f8ee1770f9ef4a13dc7de33943418f5db61ce1505a06"
+    },
+    {
+      "input": "ı.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "ǅ.eth",
+      "normalized": "dž.eth",
+      "namehash": "0xfdac826a0f62e5e95e63004f48e367d81a13da3daabe024fa18ea8840e43fe2f"
+    },
+    {
+      "input": "аpple.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "ｖitalik.eth",
+      "normalized": "vitalik.eth",
+      "namehash": "0xee6c4522aab0003e8d14cd40a6af439055fd2577951148c14b6cea9a53475835"
+    },
+    {
+      "input": "vitalik‍.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "vit­alik.eth",
+      "normalized": "vitalik.eth",
+      "namehash": "0xee6c4522aab0003e8d14cd40a6af439055fd2577951148c14b6cea9a53475835"
+    },
+    {
+      "input": "​.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "vitalik。eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "🦊.eth",
+      "normalized": "🦊.eth",
+      "namehash": "0x44639fcabf2f26d9e3160578dbda00cbd963f15cfed2add60b0f870ca8aa0da2"
+    },
+    {
+      "input": "💩💩💩.eth",
+      "normalized": "💩💩💩.eth",
+      "namehash": "0xa74feb0e5fa5606d3e650275e3bb3873b006a10d558389d3ce2abbe681fcfc8e"
+    },
+    {
+      "input": "1️⃣.eth",
+      "normalized": "1⃣.eth",
+      "namehash": "0x8308a4e426be0c645715970d5919876b46277afa2cc45ce77ec190f87a571e1a"
+    },
+    {
+      "input": "👨‍👩‍👧.eth",
+      "normalized": "👨‍👩‍👧.eth",
+      "namehash": "0x50b7fd97ace114bb9b2b4831255fbd0c898b817e2850364f80fdba1b6c1ca64d"
+    },
+    {
+      "input": "ħ.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "Ⅻ.eth",
+      "normalized": "xii.eth",
+      "namehash": "0x7b0059e7ec260a407661dcaff5ac191e60b8fc8648d212eac28afea4df2ef180"
+    },
+    {
+      "input": "ⓐ.eth",
+      "normalized": "a.eth",
+      "namehash": "0xfcec0ff58c10be0e399a3a51186968513cc3a4c572a51d688ff338b3fbf6a7f9"
+    },
+    {
+      "input": "¼.eth",
+      "normalized": "1⁄4.eth",
+      "namehash": "0x012ac26660cd78085b7f525d61685d82c6f7d5265984143047c2611544954dd0"
+    },
+    {
+      "input": "٠١٢.eth",
+      "normalized": "٠١٢.eth",
+      "namehash": "0x6e6fb286de10eade3fa996992b54c7d9c65178990fc64a3606dee0c54c78475a"
+    },
+    {
+      "input": "中文.eth",
+      "normalized": "中文.eth",
+      "namehash": "0xafd158e49eb6735bd7d690036f337479ad45c1d624026c46edce71ddb649f728"
+    },
+    {
+      "input": "ελληνικά.eth",
+      "normalized": "ελληνικά.eth",
+      "namehash": "0x280a7be8fabcabbd2e988819294f27415c0d365a03a5b1a99854c9d0a9c2e18e"
+    },
+    {
+      "input": "русский.eth",
+      "normalized": "русский.eth",
+      "namehash": "0x32fed4dee6b817a8299d33c3daa3fdbed0ef0a4ec48e9adf00f5ae8dc43e8f7c"
+    },
+    {
+      "input": "'.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a’b.eth",
+      "normalized": "a’b.eth",
+      "namehash": "0xd7abe9552cceccb790ee41b7b1867ee54cf2a490e82c03bba961993892a104cf"
+    },
+    {
+      "input": "a b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": " a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a .eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a!b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "!a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a!.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a\"b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "\"a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a\".eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a#b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "#a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a#.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a$b.eth",
+      "normalized": "a$b.eth",
+      "namehash": "0x703f69413469fb7eebf4bc4c2d5fe623679034d317a483ff9898b39dc8130dfe"
+    },
+    {
+      "input": "$a.eth",
+      "normalized": "$a.eth",
+      "namehash": "0x27484f2f5a73af2ae74bbc4c41bae72c420a292f67b16981ebaf5addac27c4ab"
+    },
+    {
+      "input": "a$.eth",
+      "normalized": "a$.eth",
+      "namehash": "0x1fe32008d7d20ef8c9f967dbf90130634d39ec8fb87668267a418c6b4bef1a6c"
+    },
+    {
+      "input": "a%b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "%a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a%.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a&b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "&a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a&.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a'b.eth",
+      "normalized": "a’b.eth",
+      "namehash": "0xd7abe9552cceccb790ee41b7b1867ee54cf2a490e82c03bba961993892a104cf"
+    },
+    {
+      "input": "'a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a'.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a(b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "(a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a(.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a)b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ")a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a).eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a*b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "*a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a*.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a+b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "+a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a+.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a,b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ",a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a,.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a.b.eth",
+      "normalized": "a.b.eth",
+      "namehash": "0xebc915e66aa50750038115f9be3353f7023247e4ab549b4ba1271481b81890a5"
+    },
+    {
+      "input": ".a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a/b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "/a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a/.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a0b.eth",
+      "normalized": "a0b.eth",
+      "namehash": "0x1773a8c7c671dbb5d9d0b28309c91bbd30f68deb672cd5654acfffb5bd1a4447"
+    },
+    {
+      "input": "0a.eth",
+      "normalized": "0a.eth",
+      "namehash": "0x6aab5dde3c7135fbc2bc79fee28bd664f44a4b4d51aea37925ba4b336f11b923"
+    },
+    {
+      "input": "a0.eth",
+      "normalized": "a0.eth",
+      "namehash": "0x87948a5ddcd1fbe66249df1157d97ddf58b0b9c256f4f3fef513f3d1f1767be8"
+    },
+    {
+      "input": "a1b.eth",
+      "normalized": "a1b.eth",
+      "namehash": "0x4ad7a5ccd99ef88086de5ce6c1b0fb71714078110b131b16e168de17cfd43ba7"
+    },
+    {
+      "input": "1a.eth",
+      "normalized": "1a.eth",
+      "namehash": "0x5015e9dcfb107aad023f713251afbca5d025816f54811c3413eb613019a2c31f"
+    },
+    {
+      "input": "a1.eth",
+      "normalized": "a1.eth",
+      "namehash": "0xf628fb404e0944a742340b4410be47e13de4bbee7718cb0f132747ab4536ef9c"
+    },
+    {
+      "input": "a2b.eth",
+      "normalized": "a2b.eth",
+      "namehash": "0xa705cf3829929d1703ba5ae3baaea93839eeaf94f1f77d01e69d0d5be5d87c53"
+    },
+    {
+      "input": "2a.eth",
+      "normalized": "2a.eth",
+      "namehash": "0x5196692be2b240b99f5fb82be2cae2fb9a606ad45dab754375054e6b12fdba78"
+    },
+    {
+      "input": "a2.eth",
+      "normalized": "a2.eth",
+      "namehash": "0xf5afed13236027efa3af2746f5e55798d91f4b1356d0e02dc842b55fec63564c"
+    },
+    {
+      "input": "a3b.eth",
+      "normalized": "a3b.eth",
+      "namehash": "0xfc56e6a24dc1c030f019c3e4bcc8b7a1969d444229f798a71ec6665aa530bce1"
+    },
+    {
+      "input": "3a.eth",
+      "normalized": "3a.eth",
+      "namehash": "0x71bc4c78e149e4dc9004147a5891bf8ff8bc91a92000115f282fe5a7f5e98785"
+    },
+    {
+      "input": "a3.eth",
+      "normalized": "a3.eth",
+      "namehash": "0x24588079094c7b864bf07169a6b59a1eff5d481547409b6b055fe6cc4445e148"
+    },
+    {
+      "input": "a4b.eth",
+      "normalized": "a4b.eth",
+      "namehash": "0x34ce0260162dfe212401d20483c1945a686b6a4781427c22a0ec766b8146b187"
+    },
+    {
+      "input": "4a.eth",
+      "normalized": "4a.eth",
+      "namehash": "0x4e9d940cdecd44a3087158af3e0758aa9ad8e3baeb6fd98a71fa778551e72825"
+    },
+    {
+      "input": "a4.eth",
+      "normalized": "a4.eth",
+      "namehash": "0x9b744c3cd6133d03d3463f3fdbec63c808162bedfcb9ecdfb8d9cc89604452ac"
+    },
+    {
+      "input": "a5b.eth",
+      "normalized": "a5b.eth",
+      "namehash": "0x05c91cdd78431a5d53dfaec0e5aea680e814cc8f46646ce6b5fc0392a4ba427e"
+    },
+    {
+      "input": "5a.eth",
+      "normalized": "5a.eth",
+      "namehash": "0xdb06bc4cafc1cefbb03fe391a765c21a26785ed799200e65dcc5a37ff378e12a"
+    },
+    {
+      "input": "a5.eth",
+      "normalized": "a5.eth",
+      "namehash": "0x0094b8cc8536fd79021cd0bde9e12642115bcfab2cfe646f7100738b331ae090"
+    },
+    {
+      "input": "a6b.eth",
+      "normalized": "a6b.eth",
+      "namehash": "0x26275291bf8daf1923dfca8913ff049666cc82062819d54f07e2187c67cdbb69"
+    },
+    {
+      "input": "6a.eth",
+      "normalized": "6a.eth",
+      "namehash": "0x57205ba3f44e1b9dffc1848cdb1e4cd0715b9347b680ebacbd0d7f271cbb70d0"
+    },
+    {
+      "input": "a6.eth",
+      "normalized": "a6.eth",
+      "namehash": "0xeac2a7a18459313a3e53a7b03de8e7381dc46df5264ba0c4c40c8d076f442a4c"
+    },
+    {
+      "input": "a7b.eth",
+      "normalized": "a7b.eth",
+      "namehash": "0xf9c710d8c86d1b5c3f185164d78adef54b670e1e77e6df62b51f9eeb19e3856a"
+    },
+    {
+      "input": "7a.eth",
+      "normalized": "7a.eth",
+      "namehash": "0x279fc0106f0b371d26653b26fe6e0bce159421e312337514c1aa3b275b0b1537"
+    },
+    {
+      "input": "a7.eth",
+      "normalized": "a7.eth",
+      "namehash": "0xf2ddbb0e745ec4a3a8b92233c9db38c99eb101fe40cd71b2ea3d54ab2058e4be"
+    },
+    {
+      "input": "a8b.eth",
+      "normalized": "a8b.eth",
+      "namehash": "0x9b77ee3590fb6ec52ed7460986a4472431fbd22b8e2a4bd88bc2d7cbd6ae2813"
+    },
+    {
+      "input": "8a.eth",
+      "normalized": "8a.eth",
+      "namehash": "0x711ad1ba75bb219a99a2b517ece5dcfc38ed9a7c51ea2d03fa1c779a0a74bdae"
+    },
+    {
+      "input": "a8.eth",
+      "normalized": "a8.eth",
+      "namehash": "0x7b34182476943b8476be0ea9e9803b1317dfed2efb5162f8bd10988f313b47d5"
+    },
+    {
+      "input": "a9b.eth",
+      "normalized": "a9b.eth",
+      "namehash": "0x224affa6ff93129b142e7f8d7bada7cc8625e929539ae4d00af3f6dde8323aee"
+    },
+    {
+      "input": "9a.eth",
+      "normalized": "9a.eth",
+      "namehash": "0x14fd707cb5f0bb046c2c40989d0263543a54d83341759ce804a958ee9cf7261f"
+    },
+    {
+      "input": "a9.eth",
+      "normalized": "a9.eth",
+      "namehash": "0xb6ad80c450f52ec724e552c4b268d48440899f3975a07869867e1bc3ff1c4e90"
+    },
+    {
+      "input": "a:b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ":a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a:.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a;b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ";a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a;.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a<b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "<a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a<.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a=b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "=a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a=.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a>b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": ">a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a>.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a?b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "?a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a?.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a@b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "@a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a@.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "aAb.eth",
+      "normalized": "aab.eth",
+      "namehash": "0x84fc8a28f2141ad69c918fc7d82f9b22f89330899032140f6d444456e64eb60d"
+    },
+    {
+      "input": "Aa.eth",
+      "normalized": "aa.eth",
+      "namehash": "0xa9d44d856cfd222be6dd1913a083791bf5add9aad0daa845326c7bbd217aa33c"
+    },
+    {
+      "input": "aA.eth",
+      "normalized": "aa.eth",
+      "namehash": "0xa9d44d856cfd222be6dd1913a083791bf5add9aad0daa845326c7bbd217aa33c"
+    },
+    {
+      "input": "aBb.eth",
+      "normalized": "abb.eth",
+      "namehash": "0x62810df25eaf962b793a9737fa76ab22e34cfa740fba35704cec36293c7293ec"
+    },
+    {
+      "input": "Ba.eth",
+      "normalized": "ba.eth",
+      "namehash": "0x9445f276ddcafd358c7c793f86333a4df891d80f7b5efbfd239540f30d17b680"
+    },
+    {
+      "input": "aB.eth",
+      "normalized": "ab.eth",
+      "namehash": "0xa3d09106a3a6447cba70bd18ebd1ac5b8aa97866a47b0d6f0af507794a79d35f"
+    },
+    {
+      "input": "aCb.eth",
+      "normalized": "acb.eth",
+      "namehash": "0xbb0ab08c0847695356756def7d0c8f5c48f147c91ac393159d3b009bca75041c"
+    },
+    {
+      "input": "Ca.eth",
+      "normalized": "ca.eth",
+      "namehash": "0xe62daa6b7e66ee19430443606f034ea9762f0e54e5af336ee5711a5aad3ecd49"
+    },
+    {
+      "input": "aC.eth",
+      "normalized": "ac.eth",
+      "namehash": "0xc6ab108e11fb6c75d8273259cc92c06ef8f15c81db94c0557a243d9f2e149224"
+    },
+    {
+      "input": "aDb.eth",
+      "normalized": "adb.eth",
+      "namehash": "0x9fe2aafd4dc2e83c42e840dd01d14e034f9731b0a108480cc65691568400bf90"
+    },
+    {
+      "input": "Da.eth",
+      "normalized": "da.eth",
+      "namehash": "0x0f3bae2382644649b8ce09e99a0d852cbf349e0b8b2ccfd20ec43a1f10a99de2"
+    },
+    {
+      "input": "aD.eth",
+      "normalized": "ad.eth",
+      "namehash": "0x860a64ea2d2f2c260218aa4b3e7fdc5b925262edbb411e26929c4cb8df1eaf63"
+    },
+    {
+      "input": "aEb.eth",
+      "normalized": "aeb.eth",
+      "namehash": "0x8893241061998551960080fe8d8bd804cd90bbfc61a32b080c351a67fb2ee730"
+    },
+    {
+      "input": "Ea.eth",
+      "normalized": "ea.eth",
+      "namehash": "0xfe98391b850ea24e2c795494c58dcc0a3f5930f68058e24c689a2a9425b3177e"
+    },
+    {
+      "input": "aE.eth",
+      "normalized": "ae.eth",
+      "namehash": "0x5075e10768f45e3d66a6fcb9dfe1374c89f47392efb747d4bc857b73c962e81b"
+    },
+    {
+      "input": "aFb.eth",
+      "normalized": "afb.eth",
+      "namehash": "0xf8ed980f48046c5b34cd632527a1da477e0bfffaba8ade7d080f1cc1cec93234"
+    },
+    {
+      "input": "Fa.eth",
+      "normalized": "fa.eth",
+      "namehash": "0x881c86e11da529a753e8926ad572efbb3a4350c5db1bdc2c65ee13498922cf44"
+    },
+    {
+      "input": "aF.eth",
+      "normalized": "af.eth",
+      "namehash": "0xd041a55dcde5250933dd43299a38a9837e727584017d2d2defd4a53f34028406"
+    },
+    {
+      "input": "aGb.eth",
+      "normalized": "agb.eth",
+      "namehash": "0x8f85311275e250380446f706c291b83ed708b803cf554b7798474f5c92e8c8d7"
+    },
+    {
+      "input": "Ga.eth",
+      "normalized": "ga.eth",
+      "namehash": "0xa2fdb920738dd24c322e440fbd582d02dc8c48da9e927562e08f8d9d6cc3d054"
+    },
+    {
+      "input": "aG.eth",
+      "normalized": "ag.eth",
+      "namehash": "0x50598fb0499ebdcc915d539b463b07efa8df4e88c2ed51402d6f708d8342672e"
+    },
+    {
+      "input": "aHb.eth",
+      "normalized": "ahb.eth",
+      "namehash": "0x1f05a2881fe7be98d2be4fb033e37b20e7a5f5dded2a177a53b954e42af73180"
+    },
+    {
+      "input": "Ha.eth",
+      "normalized": "ha.eth",
+      "namehash": "0x3b3b6e8a3b7bd354f6a6b368582aafe27601ca4dd52743952abdf357cea6aa39"
+    },
+    {
+      "input": "aH.eth",
+      "normalized": "ah.eth",
+      "namehash": "0x6ba02bbf303baa6344c33f617ef43413eb1124e9b70c356e24ceeea1131c5557"
+    },
+    {
+      "input": "aIb.eth",
+      "normalized": "aib.eth",
+      "namehash": "0x2dfbac1d97892f8fa2e85a226cce16a131ed9b2bf46ad25ba400a10c72e375d7"
+    },
+    {
+      "input": "Ia.eth",
+      "normalized": "ia.eth",
+      "namehash": "0x64c6838b2c557f585c7e0971268e8408a5066fbc0091570498af7dc2f5557184"
+    },
+    {
+      "input": "aI.eth",
+      "normalized": "ai.eth",
+      "namehash": "0x3e15e5b203a586b99ec8e90afc8c0ddde10998cf2c61041c7c22624853ead700"
+    },
+    {
+      "input": "aJb.eth",
+      "normalized": "ajb.eth",
+      "namehash": "0x8e58c92e8edc5b1cf7c4a64bc9b4edb82ae2bccf7f7f9b9846706badbcb0e4c4"
+    },
+    {
+      "input": "Ja.eth",
+      "normalized": "ja.eth",
+      "namehash": "0xf7f8f281841ebf93015d1d9a5a523d0c63787ad393098207802fee8ad3ec4c0a"
+    },
+    {
+      "input": "aJ.eth",
+      "normalized": "aj.eth",
+      "namehash": "0xa0b066ec783367087a993632bd2137de57940b09284908bfbd83efad573eab97"
+    },
+    {
+      "input": "aKb.eth",
+      "normalized": "akb.eth",
+      "namehash": "0x7f8268a973014517dfd1f5f77af173ed3f2b85476f816d95af6fb6494310ad34"
+    },
+    {
+      "input": "Ka.eth",
+      "normalized": "ka.eth",
+      "namehash": "0xce1135a77f5343d675c33e2264da7089a0f54ae4be2424882e7dd2068ddef45b"
+    },
+    {
+      "input": "aK.eth",
+      "normalized": "ak.eth",
+      "namehash": "0x972fab8a4ec1283e0c5946e8db97653c6178dd2ac23ef40e594836550d44b928"
+    },
+    {
+      "input": "aLb.eth",
+      "normalized": "alb.eth",
+      "namehash": "0x292446811cdeeabe297f3934eedd5aef76987dd0387d6a5f53974f528b879c32"
+    },
+    {
+      "input": "La.eth",
+      "normalized": "la.eth",
+      "namehash": "0xcf6059420536f5c0667b3913e91a0f4bdd811b7faf125fcb99254807da39bb07"
+    },
+    {
+      "input": "aL.eth",
+      "normalized": "al.eth",
+      "namehash": "0x07fd2796fffa4d82d832e6ee6e7fb4f5ed8dd14bf55696cb8ce78d98c34ee95a"
+    },
+    {
+      "input": "aMb.eth",
+      "normalized": "amb.eth",
+      "namehash": "0x1f641e6dc04b9f2be92b9d7f3829d0d38321967ddaea7cd0788a469fdac35a89"
+    },
+    {
+      "input": "Ma.eth",
+      "normalized": "ma.eth",
+      "namehash": "0xe0ee5be750f36b03cb74c62b01a0716f493901a4b3634f7d495d18b160ee85b2"
+    },
+    {
+      "input": "aM.eth",
+      "normalized": "am.eth",
+      "namehash": "0x8c1c2129fe9144ab9aa643100addf6583551bd35c38dac77ee7ffbe8d683b87a"
+    },
+    {
+      "input": "aNb.eth",
+      "normalized": "anb.eth",
+      "namehash": "0xddccf1cd5bf6375676e3a5681ca184f65865f497bd98aa7e64f6e06d862bee05"
+    },
+    {
+      "input": "Na.eth",
+      "normalized": "na.eth",
+      "namehash": "0xa0f479e7ab83ce067998b8afc5b1df7dda8a81ef8900d5fe67582e21fbfbe695"
+    },
+    {
+      "input": "aN.eth",
+      "normalized": "an.eth",
+      "namehash": "0xada2b51fc21233d0ede2c6b14769e2889fb2795b409744f1428b65ad5252c69e"
+    },
+    {
+      "input": "aOb.eth",
+      "normalized": "aob.eth",
+      "namehash": "0x1ba4dce244efae2d28ada9e444d344a918e2b2ff2f23c58f9349b4ffecfed28e"
+    },
+    {
+      "input": "Oa.eth",
+      "normalized": "oa.eth",
+      "namehash": "0xd1ca6a6dda27e7dfcde599b593d10770ed331f3d81da27c0b8da7e216a77e5ec"
+    },
+    {
+      "input": "aO.eth",
+      "normalized": "ao.eth",
+      "namehash": "0xcd16d568fed5e7672e737a55a1e490e84fbb572ee8a96ba9fd994e39f7ce6b6f"
+    },
+    {
+      "input": "aPb.eth",
+      "normalized": "apb.eth",
+      "namehash": "0x0857e6b407b1e0c8d5d1a839a0a0417f79453542d56f4dcd648a7fc03f8e4517"
+    },
+    {
+      "input": "Pa.eth",
+      "normalized": "pa.eth",
+      "namehash": "0xd329adef6a723427c60456db20e2e0b226994f1d946bbd14642a23d7a43eb5f8"
+    },
+    {
+      "input": "aP.eth",
+      "normalized": "ap.eth",
+      "namehash": "0x645252e3179d464c4734c291995da2fde86065b4ccfaff78d09f0c98a64163d5"
+    },
+    {
+      "input": "aQb.eth",
+      "normalized": "aqb.eth",
+      "namehash": "0xe9994dc2db71fe7ea73efc159a3bbc158892af3eb9df88f14abbcf5900487237"
+    },
+    {
+      "input": "Qa.eth",
+      "normalized": "qa.eth",
+      "namehash": "0xa70c562186d7b92e17b0b63221e3525596e2aaf54de3cdec5b5c89bd718329f6"
+    },
+    {
+      "input": "aQ.eth",
+      "normalized": "aq.eth",
+      "namehash": "0x07f4bca18244e748a91be1dcdb65d9c7e594a2866606918189afc87916b5666e"
+    },
+    {
+      "input": "aRb.eth",
+      "normalized": "arb.eth",
+      "namehash": "0x13e1f5eeee009a5eb3160b9f925f64fbee9377430827ce61d601b1868805520d"
+    },
+    {
+      "input": "Ra.eth",
+      "normalized": "ra.eth",
+      "namehash": "0xa7cc2b9b2e9b81ba70a4057f70bf3b22e8d23e9d7983448603cc0b0141ac9582"
+    },
+    {
+      "input": "aR.eth",
+      "normalized": "ar.eth",
+      "namehash": "0xc336fa29c2eb62dbca3a109b2331764d5b36c60f240654d6420235b67d0eb672"
+    },
+    {
+      "input": "aSb.eth",
+      "normalized": "asb.eth",
+      "namehash": "0x8fd5b0cff467e88942b242aed47488c6ff026508202eda21c2055197d3b777e0"
+    },
+    {
+      "input": "Sa.eth",
+      "normalized": "sa.eth",
+      "namehash": "0xb8df1ced94ac5d82875181eebdf14483c596694da415d5c309ea5dc9d31a7653"
+    },
+    {
+      "input": "aS.eth",
+      "normalized": "as.eth",
+      "namehash": "0x2d748f2d0abe11d4c4f6171ef1ffd8408ce369c89b6afb7a331eb19fefc3dc73"
+    },
+    {
+      "input": "aTb.eth",
+      "normalized": "atb.eth",
+      "namehash": "0x4e5d1022fd7eaae236631ff7c8c80680dafc81caf49a296d18d88c24537e0152"
+    },
+    {
+      "input": "Ta.eth",
+      "normalized": "ta.eth",
+      "namehash": "0x8a21b42afce948d38ae6d86ef02fbce28089163e4551cdd0b61725380bbc8281"
+    },
+    {
+      "input": "aT.eth",
+      "normalized": "at.eth",
+      "namehash": "0x2a7a16478cea7e6f13f0fcef27e512f8499c916727b68d63c9ab44b1e2355f54"
+    },
+    {
+      "input": "aUb.eth",
+      "normalized": "aub.eth",
+      "namehash": "0x70abc5ab77b1e373a5e25eb9dbfd2bce182d4048b9d3be28f5334f3c14653f0c"
+    },
+    {
+      "input": "Ua.eth",
+      "normalized": "ua.eth",
+      "namehash": "0xe7b7ccc99336863beabc96ceb47fc2c5f275f765dc0191c4e079b3c139da3c1a"
+    },
+    {
+      "input": "aU.eth",
+      "normalized": "au.eth",
+      "namehash": "0x3b9ddaf1fffc7e11830e28db009ee67c224622f8876bba351de7e7ad51c15b64"
+    },
+    {
+      "input": "aVb.eth",
+      "normalized": "avb.eth",
+      "namehash": "0x6d9b08c5f372bd4ad0507fcb425f52acb4568f6ce1c2d3d145e374aefe47badf"
+    },
+    {
+      "input": "Va.eth",
+      "normalized": "va.eth",
+      "namehash": "0xd36898a20fb4c81e15d306880854bf262da3f05c4f1989aa0c6c3ade51a743d0"
+    },
+    {
+      "input": "aV.eth",
+      "normalized": "av.eth",
+      "namehash": "0x746dc1ef2ff707b957642de8199db59a8210546b4be1335640ea2d125e8c12ed"
+    },
+    {
+      "input": "aWb.eth",
+      "normalized": "awb.eth",
+      "namehash": "0xf8ad6293cdead0365bd0d2fa6ccad44c08310f7029727c7e84e2a6c62b5b1012"
+    },
+    {
+      "input": "Wa.eth",
+      "normalized": "wa.eth",
+      "namehash": "0xcf64ec3107360b7b9dc26b70240ef9cd44ebaa7905c3e08248ee7f77addedd26"
+    },
+    {
+      "input": "aW.eth",
+      "normalized": "aw.eth",
+      "namehash": "0xf218b982762e9e640594ee9de0bace9a1c64f0304cac6a0b5c6f8bb08e522531"
+    },
+    {
+      "input": "aXb.eth",
+      "normalized": "axb.eth",
+      "namehash": "0x48f6f153a6e68b3808328a5f66089ab82e3f6bcfaee07e6c3bd30c8202045347"
+    },
+    {
+      "input": "Xa.eth",
+      "normalized": "xa.eth",
+      "namehash": "0x382df7966ecdeff15ea2f87f71238503f0143126bf2a20252659f57900c0af1a"
+    },
+    {
+      "input": "aX.eth",
+      "normalized": "ax.eth",
+      "namehash": "0x065bc414a995ef517f04d16755bdc6e4ead69eb458f2fd2d78300a92ae3fa7e2"
+    },
+    {
+      "input": "aYb.eth",
+      "normalized": "ayb.eth",
+      "namehash": "0x3b05b0350dc9950ed12dbe8bbc63a135fef6810a129894a25de7516c91390f0f"
+    },
+    {
+      "input": "Ya.eth",
+      "normalized": "ya.eth",
+      "namehash": "0x66a8a7411f4f429272117ffc110d4293452ea7e20c99760f811845765c4499b0"
+    },
+    {
+      "input": "aY.eth",
+      "normalized": "ay.eth",
+      "namehash": "0x99e471790af26b439661cb44600259b1fc74396967d700030278b3584c4312f0"
+    },
+    {
+      "input": "aZb.eth",
+      "normalized": "azb.eth",
+      "namehash": "0xc27820440e3bcaf151a4a12c5e7ca934ff600ea8cadad1340d5acfa1a2292786"
+    },
+    {
+      "input": "Za.eth",
+      "normalized": "za.eth",
+      "namehash": "0x4b501262690481143f852659a46feccb5fab32b400ca2a2184f547c95c4d643c"
+    },
+    {
+      "input": "aZ.eth",
+      "normalized": "az.eth",
+      "namehash": "0x6ec1f54b853650a8860421a7cc43b27772b8c9a5730d5c16caa3d7ee4ea3bf10"
+    },
+    {
+      "input": "a[b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "[a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a[.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a\\b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "\\a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a\\.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a]b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "]a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a].eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a^b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "^a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a^.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a`b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "`a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a`.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "aab.eth",
+      "normalized": "aab.eth",
+      "namehash": "0x84fc8a28f2141ad69c918fc7d82f9b22f89330899032140f6d444456e64eb60d"
+    },
+    {
+      "input": "aa.eth",
+      "normalized": "aa.eth",
+      "namehash": "0xa9d44d856cfd222be6dd1913a083791bf5add9aad0daa845326c7bbd217aa33c"
+    },
+    {
+      "input": "abb.eth",
+      "normalized": "abb.eth",
+      "namehash": "0x62810df25eaf962b793a9737fa76ab22e34cfa740fba35704cec36293c7293ec"
+    },
+    {
+      "input": "ba.eth",
+      "normalized": "ba.eth",
+      "namehash": "0x9445f276ddcafd358c7c793f86333a4df891d80f7b5efbfd239540f30d17b680"
+    },
+    {
+      "input": "ab.eth",
+      "normalized": "ab.eth",
+      "namehash": "0xa3d09106a3a6447cba70bd18ebd1ac5b8aa97866a47b0d6f0af507794a79d35f"
+    },
+    {
+      "input": "acb.eth",
+      "normalized": "acb.eth",
+      "namehash": "0xbb0ab08c0847695356756def7d0c8f5c48f147c91ac393159d3b009bca75041c"
+    },
+    {
+      "input": "ca.eth",
+      "normalized": "ca.eth",
+      "namehash": "0xe62daa6b7e66ee19430443606f034ea9762f0e54e5af336ee5711a5aad3ecd49"
+    },
+    {
+      "input": "ac.eth",
+      "normalized": "ac.eth",
+      "namehash": "0xc6ab108e11fb6c75d8273259cc92c06ef8f15c81db94c0557a243d9f2e149224"
+    },
+    {
+      "input": "adb.eth",
+      "normalized": "adb.eth",
+      "namehash": "0x9fe2aafd4dc2e83c42e840dd01d14e034f9731b0a108480cc65691568400bf90"
+    },
+    {
+      "input": "da.eth",
+      "normalized": "da.eth",
+      "namehash": "0x0f3bae2382644649b8ce09e99a0d852cbf349e0b8b2ccfd20ec43a1f10a99de2"
+    },
+    {
+      "input": "ad.eth",
+      "normalized": "ad.eth",
+      "namehash": "0x860a64ea2d2f2c260218aa4b3e7fdc5b925262edbb411e26929c4cb8df1eaf63"
+    },
+    {
+      "input": "aeb.eth",
+      "normalized": "aeb.eth",
+      "namehash": "0x8893241061998551960080fe8d8bd804cd90bbfc61a32b080c351a67fb2ee730"
+    },
+    {
+      "input": "ea.eth",
+      "normalized": "ea.eth",
+      "namehash": "0xfe98391b850ea24e2c795494c58dcc0a3f5930f68058e24c689a2a9425b3177e"
+    },
+    {
+      "input": "ae.eth",
+      "normalized": "ae.eth",
+      "namehash": "0x5075e10768f45e3d66a6fcb9dfe1374c89f47392efb747d4bc857b73c962e81b"
+    },
+    {
+      "input": "afb.eth",
+      "normalized": "afb.eth",
+      "namehash": "0xf8ed980f48046c5b34cd632527a1da477e0bfffaba8ade7d080f1cc1cec93234"
+    },
+    {
+      "input": "fa.eth",
+      "normalized": "fa.eth",
+      "namehash": "0x881c86e11da529a753e8926ad572efbb3a4350c5db1bdc2c65ee13498922cf44"
+    },
+    {
+      "input": "af.eth",
+      "normalized": "af.eth",
+      "namehash": "0xd041a55dcde5250933dd43299a38a9837e727584017d2d2defd4a53f34028406"
+    },
+    {
+      "input": "agb.eth",
+      "normalized": "agb.eth",
+      "namehash": "0x8f85311275e250380446f706c291b83ed708b803cf554b7798474f5c92e8c8d7"
+    },
+    {
+      "input": "ga.eth",
+      "normalized": "ga.eth",
+      "namehash": "0xa2fdb920738dd24c322e440fbd582d02dc8c48da9e927562e08f8d9d6cc3d054"
+    },
+    {
+      "input": "ag.eth",
+      "normalized": "ag.eth",
+      "namehash": "0x50598fb0499ebdcc915d539b463b07efa8df4e88c2ed51402d6f708d8342672e"
+    },
+    {
+      "input": "ahb.eth",
+      "normalized": "ahb.eth",
+      "namehash": "0x1f05a2881fe7be98d2be4fb033e37b20e7a5f5dded2a177a53b954e42af73180"
+    },
+    {
+      "input": "ha.eth",
+      "normalized": "ha.eth",
+      "namehash": "0x3b3b6e8a3b7bd354f6a6b368582aafe27601ca4dd52743952abdf357cea6aa39"
+    },
+    {
+      "input": "ah.eth",
+      "normalized": "ah.eth",
+      "namehash": "0x6ba02bbf303baa6344c33f617ef43413eb1124e9b70c356e24ceeea1131c5557"
+    },
+    {
+      "input": "aib.eth",
+      "normalized": "aib.eth",
+      "namehash": "0x2dfbac1d97892f8fa2e85a226cce16a131ed9b2bf46ad25ba400a10c72e375d7"
+    },
+    {
+      "input": "ia.eth",
+      "normalized": "ia.eth",
+      "namehash": "0x64c6838b2c557f585c7e0971268e8408a5066fbc0091570498af7dc2f5557184"
+    },
+    {
+      "input": "ai.eth",
+      "normalized": "ai.eth",
+      "namehash": "0x3e15e5b203a586b99ec8e90afc8c0ddde10998cf2c61041c7c22624853ead700"
+    },
+    {
+      "input": "ajb.eth",
+      "normalized": "ajb.eth",
+      "namehash": "0x8e58c92e8edc5b1cf7c4a64bc9b4edb82ae2bccf7f7f9b9846706badbcb0e4c4"
+    },
+    {
+      "input": "ja.eth",
+      "normalized": "ja.eth",
+      "namehash": "0xf7f8f281841ebf93015d1d9a5a523d0c63787ad393098207802fee8ad3ec4c0a"
+    },
+    {
+      "input": "aj.eth",
+      "normalized": "aj.eth",
+      "namehash": "0xa0b066ec783367087a993632bd2137de57940b09284908bfbd83efad573eab97"
+    },
+    {
+      "input": "akb.eth",
+      "normalized": "akb.eth",
+      "namehash": "0x7f8268a973014517dfd1f5f77af173ed3f2b85476f816d95af6fb6494310ad34"
+    },
+    {
+      "input": "ka.eth",
+      "normalized": "ka.eth",
+      "namehash": "0xce1135a77f5343d675c33e2264da7089a0f54ae4be2424882e7dd2068ddef45b"
+    },
+    {
+      "input": "ak.eth",
+      "normalized": "ak.eth",
+      "namehash": "0x972fab8a4ec1283e0c5946e8db97653c6178dd2ac23ef40e594836550d44b928"
+    },
+    {
+      "input": "alb.eth",
+      "normalized": "alb.eth",
+      "namehash": "0x292446811cdeeabe297f3934eedd5aef76987dd0387d6a5f53974f528b879c32"
+    },
+    {
+      "input": "la.eth",
+      "normalized": "la.eth",
+      "namehash": "0xcf6059420536f5c0667b3913e91a0f4bdd811b7faf125fcb99254807da39bb07"
+    },
+    {
+      "input": "al.eth",
+      "normalized": "al.eth",
+      "namehash": "0x07fd2796fffa4d82d832e6ee6e7fb4f5ed8dd14bf55696cb8ce78d98c34ee95a"
+    },
+    {
+      "input": "amb.eth",
+      "normalized": "amb.eth",
+      "namehash": "0x1f641e6dc04b9f2be92b9d7f3829d0d38321967ddaea7cd0788a469fdac35a89"
+    },
+    {
+      "input": "ma.eth",
+      "normalized": "ma.eth",
+      "namehash": "0xe0ee5be750f36b03cb74c62b01a0716f493901a4b3634f7d495d18b160ee85b2"
+    },
+    {
+      "input": "am.eth",
+      "normalized": "am.eth",
+      "namehash": "0x8c1c2129fe9144ab9aa643100addf6583551bd35c38dac77ee7ffbe8d683b87a"
+    },
+    {
+      "input": "anb.eth",
+      "normalized": "anb.eth",
+      "namehash": "0xddccf1cd5bf6375676e3a5681ca184f65865f497bd98aa7e64f6e06d862bee05"
+    },
+    {
+      "input": "na.eth",
+      "normalized": "na.eth",
+      "namehash": "0xa0f479e7ab83ce067998b8afc5b1df7dda8a81ef8900d5fe67582e21fbfbe695"
+    },
+    {
+      "input": "an.eth",
+      "normalized": "an.eth",
+      "namehash": "0xada2b51fc21233d0ede2c6b14769e2889fb2795b409744f1428b65ad5252c69e"
+    },
+    {
+      "input": "aob.eth",
+      "normalized": "aob.eth",
+      "namehash": "0x1ba4dce244efae2d28ada9e444d344a918e2b2ff2f23c58f9349b4ffecfed28e"
+    },
+    {
+      "input": "oa.eth",
+      "normalized": "oa.eth",
+      "namehash": "0xd1ca6a6dda27e7dfcde599b593d10770ed331f3d81da27c0b8da7e216a77e5ec"
+    },
+    {
+      "input": "ao.eth",
+      "normalized": "ao.eth",
+      "namehash": "0xcd16d568fed5e7672e737a55a1e490e84fbb572ee8a96ba9fd994e39f7ce6b6f"
+    },
+    {
+      "input": "apb.eth",
+      "normalized": "apb.eth",
+      "namehash": "0x0857e6b407b1e0c8d5d1a839a0a0417f79453542d56f4dcd648a7fc03f8e4517"
+    },
+    {
+      "input": "pa.eth",
+      "normalized": "pa.eth",
+      "namehash": "0xd329adef6a723427c60456db20e2e0b226994f1d946bbd14642a23d7a43eb5f8"
+    },
+    {
+      "input": "ap.eth",
+      "normalized": "ap.eth",
+      "namehash": "0x645252e3179d464c4734c291995da2fde86065b4ccfaff78d09f0c98a64163d5"
+    },
+    {
+      "input": "aqb.eth",
+      "normalized": "aqb.eth",
+      "namehash": "0xe9994dc2db71fe7ea73efc159a3bbc158892af3eb9df88f14abbcf5900487237"
+    },
+    {
+      "input": "qa.eth",
+      "normalized": "qa.eth",
+      "namehash": "0xa70c562186d7b92e17b0b63221e3525596e2aaf54de3cdec5b5c89bd718329f6"
+    },
+    {
+      "input": "aq.eth",
+      "normalized": "aq.eth",
+      "namehash": "0x07f4bca18244e748a91be1dcdb65d9c7e594a2866606918189afc87916b5666e"
+    },
+    {
+      "input": "arb.eth",
+      "normalized": "arb.eth",
+      "namehash": "0x13e1f5eeee009a5eb3160b9f925f64fbee9377430827ce61d601b1868805520d"
+    },
+    {
+      "input": "ra.eth",
+      "normalized": "ra.eth",
+      "namehash": "0xa7cc2b9b2e9b81ba70a4057f70bf3b22e8d23e9d7983448603cc0b0141ac9582"
+    },
+    {
+      "input": "ar.eth",
+      "normalized": "ar.eth",
+      "namehash": "0xc336fa29c2eb62dbca3a109b2331764d5b36c60f240654d6420235b67d0eb672"
+    },
+    {
+      "input": "asb.eth",
+      "normalized": "asb.eth",
+      "namehash": "0x8fd5b0cff467e88942b242aed47488c6ff026508202eda21c2055197d3b777e0"
+    },
+    {
+      "input": "sa.eth",
+      "normalized": "sa.eth",
+      "namehash": "0xb8df1ced94ac5d82875181eebdf14483c596694da415d5c309ea5dc9d31a7653"
+    },
+    {
+      "input": "as.eth",
+      "normalized": "as.eth",
+      "namehash": "0x2d748f2d0abe11d4c4f6171ef1ffd8408ce369c89b6afb7a331eb19fefc3dc73"
+    },
+    {
+      "input": "atb.eth",
+      "normalized": "atb.eth",
+      "namehash": "0x4e5d1022fd7eaae236631ff7c8c80680dafc81caf49a296d18d88c24537e0152"
+    },
+    {
+      "input": "ta.eth",
+      "normalized": "ta.eth",
+      "namehash": "0x8a21b42afce948d38ae6d86ef02fbce28089163e4551cdd0b61725380bbc8281"
+    },
+    {
+      "input": "at.eth",
+      "normalized": "at.eth",
+      "namehash": "0x2a7a16478cea7e6f13f0fcef27e512f8499c916727b68d63c9ab44b1e2355f54"
+    },
+    {
+      "input": "aub.eth",
+      "normalized": "aub.eth",
+      "namehash": "0x70abc5ab77b1e373a5e25eb9dbfd2bce182d4048b9d3be28f5334f3c14653f0c"
+    },
+    {
+      "input": "ua.eth",
+      "normalized": "ua.eth",
+      "namehash": "0xe7b7ccc99336863beabc96ceb47fc2c5f275f765dc0191c4e079b3c139da3c1a"
+    },
+    {
+      "input": "au.eth",
+      "normalized": "au.eth",
+      "namehash": "0x3b9ddaf1fffc7e11830e28db009ee67c224622f8876bba351de7e7ad51c15b64"
+    },
+    {
+      "input": "avb.eth",
+      "normalized": "avb.eth",
+      "namehash": "0x6d9b08c5f372bd4ad0507fcb425f52acb4568f6ce1c2d3d145e374aefe47badf"
+    },
+    {
+      "input": "va.eth",
+      "normalized": "va.eth",
+      "namehash": "0xd36898a20fb4c81e15d306880854bf262da3f05c4f1989aa0c6c3ade51a743d0"
+    },
+    {
+      "input": "av.eth",
+      "normalized": "av.eth",
+      "namehash": "0x746dc1ef2ff707b957642de8199db59a8210546b4be1335640ea2d125e8c12ed"
+    },
+    {
+      "input": "awb.eth",
+      "normalized": "awb.eth",
+      "namehash": "0xf8ad6293cdead0365bd0d2fa6ccad44c08310f7029727c7e84e2a6c62b5b1012"
+    },
+    {
+      "input": "wa.eth",
+      "normalized": "wa.eth",
+      "namehash": "0xcf64ec3107360b7b9dc26b70240ef9cd44ebaa7905c3e08248ee7f77addedd26"
+    },
+    {
+      "input": "aw.eth",
+      "normalized": "aw.eth",
+      "namehash": "0xf218b982762e9e640594ee9de0bace9a1c64f0304cac6a0b5c6f8bb08e522531"
+    },
+    {
+      "input": "axb.eth",
+      "normalized": "axb.eth",
+      "namehash": "0x48f6f153a6e68b3808328a5f66089ab82e3f6bcfaee07e6c3bd30c8202045347"
+    },
+    {
+      "input": "xa.eth",
+      "normalized": "xa.eth",
+      "namehash": "0x382df7966ecdeff15ea2f87f71238503f0143126bf2a20252659f57900c0af1a"
+    },
+    {
+      "input": "ax.eth",
+      "normalized": "ax.eth",
+      "namehash": "0x065bc414a995ef517f04d16755bdc6e4ead69eb458f2fd2d78300a92ae3fa7e2"
+    },
+    {
+      "input": "ayb.eth",
+      "normalized": "ayb.eth",
+      "namehash": "0x3b05b0350dc9950ed12dbe8bbc63a135fef6810a129894a25de7516c91390f0f"
+    },
+    {
+      "input": "ya.eth",
+      "normalized": "ya.eth",
+      "namehash": "0x66a8a7411f4f429272117ffc110d4293452ea7e20c99760f811845765c4499b0"
+    },
+    {
+      "input": "ay.eth",
+      "normalized": "ay.eth",
+      "namehash": "0x99e471790af26b439661cb44600259b1fc74396967d700030278b3584c4312f0"
+    },
+    {
+      "input": "azb.eth",
+      "normalized": "azb.eth",
+      "namehash": "0xc27820440e3bcaf151a4a12c5e7ca934ff600ea8cadad1340d5acfa1a2292786"
+    },
+    {
+      "input": "za.eth",
+      "normalized": "za.eth",
+      "namehash": "0x4b501262690481143f852659a46feccb5fab32b400ca2a2184f547c95c4d643c"
+    },
+    {
+      "input": "az.eth",
+      "normalized": "az.eth",
+      "namehash": "0x6ec1f54b853650a8860421a7cc43b27772b8c9a5730d5c16caa3d7ee4ea3bf10"
+    },
+    {
+      "input": "a{b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "{a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a{.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a|b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "|a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a|.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a}b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "}a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a}.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a~b.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "~a.eth",
+      "normalized": null,
+      "namehash": null
+    },
+    {
+      "input": "a~.eth",
+      "normalized": null,
+      "namehash": null
+    }
+  ]
+}

@@ -164,6 +164,21 @@ pub struct FeeRate {
     pub sats_per_vbyte: f64,
 }
 
+/// An unspent output read from its transaction, whose bytes hash to the
+/// outpoint's txid: its amount and script are the transaction's, whatever
+/// the indexer listed.
+#[derive(Debug, Clone)]
+pub(crate) struct VerifiedOutput {
+    pub input: UtxoInput,
+    /// Whether the output is in a block; the indexer's word.
+    pub confirmed: bool,
+    /// The block it is in, where the indexer says.
+    pub block_height: Option<u64>,
+    /// Whether a minting or coinstake reward is old enough to spend; any
+    /// other output always is.
+    pub mature: bool,
+}
+
 /// A transaction's confirmation status.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UtxoTxStatus {
@@ -266,18 +281,8 @@ impl UtxoClient {
 
     /// The height of the chain's tip, which an output's confirmations count to.
     pub async fn fetch_tip_height(&self) -> Result<u64, ApiError> {
-        self.race(|adapter| async move {
-            match adapter {
-                Adapter::Esplora(c) => c.fetch_tip_height().await,
-                Adapter::Blockbook(c) => c.fetch_tip_height().await,
-                Adapter::Blockcypher(c) => c.fetch_tip_height().await,
-                Adapter::Whatsonchain(c) => c.fetch_tip_height().await,
-                Adapter::BchRest(c) => c.fetch_tip_height().await,
-                Adapter::Chronik(c) => c.fetch_tip_height().await,
-                Adapter::Unisat(c) => c.fetch_tip_height().await,
-            }
-        })
-        .await
+        self.race(|adapter| async move { adapter.fetch_tip_height().await })
+            .await
     }
 
     /// The hash of the block at `height`, in lowercase hex as explorers
@@ -326,51 +331,23 @@ impl UtxoClient {
     }
 
     pub async fn fetch_utxos(&self, address: &str) -> Result<Vec<Utxo>, ApiError> {
-        self.race(|adapter| async move {
-            match adapter {
-                Adapter::Esplora(c) => c.fetch_utxos(address).await,
-                Adapter::Blockbook(c) => c.fetch_utxos(address).await,
-                Adapter::Blockcypher(c) => c.fetch_utxos(address).await,
-                Adapter::Whatsonchain(c) => c.fetch_utxos(address).await,
-                Adapter::BchRest(c) => c.fetch_utxos(address).await,
-                Adapter::Chronik(c) => c.fetch_utxos(address).await,
-                Adapter::Unisat(c) => c.fetch_utxos(address).await,
-            }
-        })
-        .await
+        self.race(|adapter| async move { adapter.fetch_utxos(address).await })
+            .await
     }
 
-    /// An address's outputs on a proof-of-stake network, each read from its
-    /// hash-verified transaction: its script, and whether a reward has
-    /// matured. Only Blockbook serves the transactions.
+    /// An address's unspent outputs, each read from its transaction, whose
+    /// bytes must hash to the outpoint's txid: an output the indexer lists
+    /// with another amount than its transaction pays is refused, and its
+    /// script is the transaction's. A minting or coinstake reward is mature
+    /// once it has the network's [`Chain::generated_output_maturity`]
+    /// confirmations. One endpoint answers the list and its transactions.
     pub(crate) async fn fetch_verified_outputs(
         &self,
         address: &str,
-    ) -> Result<Vec<super::blockbook::VerifiedOutput>, ApiError> {
-        self.race(|adapter| async move {
-            match adapter {
-                Adapter::Blockbook(client) => client.fetch_verified_outputs(address).await,
-                _ => Err(ApiError::InvalidInput(
-                    "Verified outputs require a Blockbook indexer".into(),
-                )),
-            }
-        })
-        .await
-    }
-
-    pub(crate) async fn fetch_peercoin_inputs(
-        &self,
-        address: &str,
-    ) -> Result<Vec<UtxoInput>, ApiError> {
-        self.race(|adapter| async move {
-            match adapter {
-                Adapter::Blockbook(client) => client.fetch_peercoin_inputs(address).await,
-                _ => Err(ApiError::InvalidInput(
-                    "Peercoin spends require a Blockbook indexer".into(),
-                )),
-            }
-        })
-        .await
+    ) -> Result<Vec<VerifiedOutput>, ApiError> {
+        let chain = self.chain;
+        self.race(|adapter| async move { adapter.verified_outputs(chain, address).await })
+            .await
     }
 
     pub async fn fetch_history_page(
@@ -521,126 +498,240 @@ impl UtxoClient {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    /// A txid is 32 bytes of hex in either case, spelled back in lowercase;
-    /// anything else is refused rather than read as some other outpoint.
-    #[test]
-    fn a_txid_has_one_spelling_and_refuses_anything_else() {
-        let lower = format!("{}01", "ab".repeat(31));
-        let upper: Txid = lower.to_ascii_uppercase().parse().unwrap();
-        assert_eq!(upper, lower.parse::<Txid>().unwrap());
-        assert_eq!(upper.to_string(), lower);
-        assert_eq!(
-            serde_json::to_string(&upper).unwrap(),
-            format!("\"{lower}\"")
-        );
-        assert_eq!(upper.wire_bytes()[0], 0x01);
-        assert_eq!(upper.display_bytes()[31], 0x01);
-        for bad in [
-            String::new(),
-            "not hex".into(),
-            "0102".into(),
-            "00".repeat(31),
-            "00".repeat(33),
-            format!(" {}", "00".repeat(32)),
-        ] {
-            assert!(bad.parse::<Txid>().is_err(), "{bad:?}");
-            assert!(serde_json::from_value::<Txid>(serde_json::json!(bad)).is_err());
+impl Adapter {
+    async fn fetch_utxos(&self, address: &str) -> Result<Vec<Utxo>, ApiError> {
+        match self {
+            Adapter::Esplora(c) => c.fetch_utxos(address).await,
+            Adapter::Blockbook(c) => c.fetch_utxos(address).await,
+            Adapter::Blockcypher(c) => c.fetch_utxos(address).await,
+            Adapter::Whatsonchain(c) => c.fetch_utxos(address).await,
+            Adapter::BchRest(c) => c.fetch_utxos(address).await,
+            Adapter::Chronik(c) => c.fetch_utxos(address).await,
+            Adapter::Unisat(c) => c.fetch_utxos(address).await,
         }
     }
 
-    fn endpoint(api: EndpointApi, server: &MockServer) -> Endpoint {
-        Endpoint {
-            api,
-            url: server.uri(),
+    async fn fetch_tip_height(&self) -> Result<u64, ApiError> {
+        match self {
+            Adapter::Esplora(c) => c.fetch_tip_height().await,
+            Adapter::Blockbook(c) => c.fetch_tip_height().await,
+            Adapter::Blockcypher(c) => c.fetch_tip_height().await,
+            Adapter::Whatsonchain(c) => c.fetch_tip_height().await,
+            Adapter::BchRest(c) => c.fetch_tip_height().await,
+            Adapter::Chronik(c) => c.fetch_tip_height().await,
+            Adapter::Unisat(c) => c.fetch_tip_height().await,
         }
     }
 
-    /// Litecoin speaks Esplora and BlockCypher. One dead endpoint of either
-    /// API costs nothing while the other answers, and both answer alike.
-    #[tokio::test]
-    async fn every_api_answers_a_chain_in_the_same_terms() {
-        let esplora = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/address/ltc1holder"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "address": "ltc1holder",
-                "chain_stats": {"funded_txo_sum": 900, "spent_txo_sum": 100, "tx_count": 2},
-                "mempool_stats": {"funded_txo_sum": 0, "spent_txo_sum": 50, "tx_count": 1}
-            })))
-            .mount(&esplora)
-            .await;
-        let blockcypher = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/addrs/ltc1holder/balance"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "balance": 800, "unconfirmed_balance": -50, "n_tx": 2, "unconfirmed_n_tx": 1
-            })))
-            .mount(&blockcypher)
-            .await;
-        let dead = MockServer::start().await;
-        Mock::given(method("GET"))
-            .respond_with(ResponseTemplate::new(503))
-            .mount(&dead)
-            .await;
-
-        for (label, live) in [
-            ("esplora", endpoint(EndpointApi::Esplora, &esplora)),
-            (
-                "blockcypher",
-                endpoint(EndpointApi::Blockcypher, &blockcypher),
+    /// A transaction's bytes, as the indexer serves them. WhatsOnChain, BCH
+    /// REST and Chronik index only fork-id networks, whose signatures commit
+    /// every amount they spend, and are not asked.
+    async fn fetch_raw_transaction(&self, txid: Txid) -> Result<Vec<u8>, ApiError> {
+        match self {
+            Adapter::Esplora(c) => c.fetch_raw_transaction(txid).await,
+            Adapter::Blockbook(c) => c.fetch_raw_transaction(txid).await,
+            Adapter::Blockcypher(c) => c.fetch_raw_transaction(txid).await,
+            Adapter::Unisat(c) => c.fetch_raw_transaction(txid).await,
+            Adapter::Whatsonchain(_) | Adapter::BchRest(_) | Adapter::Chronik(_) => Err(
+                ApiError::invalid("This indexer does not serve raw transactions"),
             ),
-        ] {
-            for dead_api in [EndpointApi::Esplora, EndpointApi::Blockcypher] {
-                let client = UtxoClient::new(
-                    Chain::Litecoin,
-                    vec![endpoint(dead_api, &dead), live.clone()],
-                );
-                let balance = client.fetch_balance("ltc1holder").await.expect(label);
-                assert_eq!(
-                    (balance.confirmed_sats, balance.unconfirmed_sats),
-                    (800, -50),
-                    "{label} behind a dead {}",
-                    dead_api.as_str()
-                );
-            }
         }
     }
 
-    /// A broadcast reaches every endpoint, even after one has accepted it.
-    #[tokio::test]
-    async fn a_broadcast_is_submitted_everywhere() {
-        let txid = "ab".repeat(32);
-        let esplora = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/tx"))
-            .respond_with(ResponseTemplate::new(200).set_body_string(txid.clone()))
-            .expect(1)
-            .mount(&esplora)
-            .await;
-        let blockcypher = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/txs/push"))
-            .respond_with(
-                ResponseTemplate::new(201)
-                    .set_body_json(serde_json::json!({"tx": {"hash": txid}}))
-                    .set_delay(std::time::Duration::from_millis(200)),
-            )
-            .expect(1)
-            .mount(&blockcypher)
-            .await;
-        let client = UtxoClient::new(
-            Chain::Bitcoin,
-            vec![
-                endpoint(EndpointApi::Esplora, &esplora),
-                endpoint(EndpointApi::Blockcypher, &blockcypher),
-            ],
-        );
-        assert_eq!(client.broadcast("00").await.unwrap(), txid);
+    /// [`UtxoClient::fetch_verified_outputs`] from this endpoint alone.
+    async fn verified_outputs(
+        &self,
+        chain: Chain,
+        address: &str,
+    ) -> Result<Vec<VerifiedOutput>, ApiError> {
+        use futures::{StreamExt, TryStreamExt};
+        let mut listed = Vec::new();
+        let mut outpoints = std::collections::BTreeSet::new();
+        for utxo in self.fetch_utxos(address).await? {
+            let txid: Txid = utxo
+                .txid
+                .parse()
+                .map_err(|_| ApiError::decode("an invalid outpoint"))?;
+            if !outpoints.insert((txid, utxo.vout)) {
+                return Err(ApiError::decode("a duplicate unspent output"));
+            }
+            listed.push((txid, utxo));
+        }
+        let ids: std::collections::BTreeSet<Txid> = listed.iter().map(|(txid, _)| *txid).collect();
+        let transactions: std::collections::BTreeMap<Txid, bitcoin::Transaction> =
+            futures::stream::iter(ids)
+                .map(|txid| async move {
+                    let raw = self.fetch_raw_transaction(txid).await?;
+                    Ok::<_, ApiError>((txid, decode_transaction(chain, &raw, txid)?))
+                })
+                .buffer_unordered(8)
+                .try_collect()
+                .await?;
+        let maturity = chain.generated_output_maturity().ok().map(u64::from);
+        let tip = match maturity {
+            Some(_) if transactions.values().any(is_generated) => {
+                Some(self.fetch_tip_height().await?)
+            }
+            _ => None,
+        };
+        let mut outputs = Vec::new();
+        for (txid, utxo) in listed {
+            let tx = &transactions[&txid];
+            let txout = usize::try_from(utxo.vout)
+                .ok()
+                .and_then(|index| tx.output.get(index))
+                .ok_or_else(|| ApiError::decode("an output index past its transaction"))?;
+            if txout.value.to_sat() != utxo.value {
+                return Err(ApiError::decode(
+                    "an output amount its transaction does not pay",
+                ));
+            }
+            // Historical Peercoin blocks hold zero-valued outputs that
+            // indexers still list as unspent. They fund nothing.
+            if utxo.value == 0 {
+                continue;
+            }
+            let block_height = utxo.status.block_height.filter(|_| utxo.status.confirmed);
+            let mature = match (maturity, is_generated(tx)) {
+                (Some(maturity), true) => matches!(
+                    (tip, block_height),
+                    (Some(tip), Some(height)) if height <= tip && tip - height + 1 >= maturity
+                ),
+                _ => true,
+            };
+            outputs.push(VerifiedOutput {
+                input: UtxoInput {
+                    txid,
+                    vout: utxo.vout,
+                    value: utxo.value,
+                    script_pubkey: txout.script_pubkey.to_bytes(),
+                },
+                confirmed: utxo.status.confirmed,
+                block_height,
+                mature,
+            });
+        }
+        Ok(outputs)
     }
 }
+
+/// A coinbase, or a proof-of-stake coinstake: one whose first output is
+/// empty.
+fn is_generated(tx: &bitcoin::Transaction) -> bool {
+    tx.is_coinbase()
+        || (tx.output.len() >= 2
+            && tx.output[0].value.to_sat() == 0
+            && tx.output[0].script_pubkey.is_empty())
+}
+
+/// A transaction on `chain`, read from its bytes and refused unless they
+/// hash to `txid`. Peercoin's versions 1 and 2 carry a timestamp after the
+/// version, Litecoin's MWEB flag an extension, and Dash's special
+/// transactions a payload after the lock time; each is in the hash.
+pub(crate) fn decode_transaction(
+    chain: Chain,
+    raw: &[u8],
+    txid: Txid,
+) -> Result<bitcoin::Transaction, ApiError> {
+    use bitcoin::hashes::Hash as _;
+    let (tx, id) = match chain.mainnet_counterpart() {
+        Chain::Peercoin => decode_peercoin_transaction(raw)?,
+        Chain::Litecoin if raw.get(4) == Some(&0) && raw.get(5).is_some_and(|f| f & 0x08 != 0) => {
+            let mut reader = crate::api::litecoin_p2p::wire::wire_reader(raw);
+            let tx = crate::api::litecoin_p2p::wire::ExtendedTransaction::decode(&mut reader)?;
+            reader.finished()?;
+            let id = tx.canonical.compute_txid();
+            (tx.canonical, id)
+        }
+        Chain::Dash => {
+            use bitcoin::consensus::Decodable;
+            let mut rest = raw;
+            let tx = bitcoin::Transaction::consensus_decode(&mut rest)
+                .map_err(|e| ApiError::decode(format!("an invalid transaction: {e}")))?;
+            // DIP-2: a version of 3 or more with a type in its high half.
+            let version = tx.version.0 as u32;
+            if version >> 16 != 0 && version & 0xffff >= 3 {
+                let mut payload = crate::derivation::primitives::ByteReader::new(rest, |what| {
+                    ApiError::decode(format!("a Dash payload: {what}"))
+                });
+                let length = usize::try_from(payload.compact_size()?)
+                    .map_err(|_| ApiError::decode("a Dash payload: too long"))?;
+                payload.take(length)?;
+                payload.finished()?;
+            } else if !rest.is_empty() {
+                return Err(ApiError::decode("bytes after a transaction"));
+            }
+            if tx.input.iter().any(|input| !input.witness.is_empty()) {
+                return Err(ApiError::decode("a Dash transaction with a witness"));
+            }
+            let id = bitcoin::Txid::from_raw_hash(bitcoin::hashes::sha256d::Hash::hash(raw));
+            (tx, id)
+        }
+        _ => {
+            let tx: bitcoin::Transaction = bitcoin::consensus::deserialize(raw)
+                .map_err(|e| ApiError::decode(format!("an invalid transaction: {e}")))?;
+            let id = tx.compute_txid();
+            (tx, id)
+        }
+    };
+    if id != bitcoin::Txid::from(txid) {
+        return Err(ApiError::decode(
+            "a transaction whose bytes hash to another txid",
+        ));
+    }
+    Ok(tx)
+}
+
+/// A Peercoin transaction and its id. Versions 1 and 2 serialize a
+/// timestamp after the version, which the id covers; version 3 is
+/// Bitcoin's layout. The timestamp is set aside to decode and restored for
+/// the id, which, as Bitcoin's, leaves the witnesses out.
+fn decode_peercoin_transaction(
+    raw: &[u8],
+) -> Result<(bitcoin::Transaction, bitcoin::Txid), ApiError> {
+    use bitcoin::hashes::Hash;
+    let version = raw
+        .get(..4)
+        .ok_or_else(|| ApiError::decode("a truncated Peercoin transaction"))?;
+    let version = i32::from_le_bytes(version.try_into().expect("four bytes"));
+    let timestamp = if version < 3 {
+        Some(
+            raw.get(4..8)
+                .ok_or_else(|| ApiError::decode("a truncated Peercoin timestamp"))?,
+        )
+    } else {
+        None
+    };
+    if let Some(timestamp) = timestamp {
+        let timestamp = u32::from_le_bytes(timestamp.try_into().expect("four bytes"));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| ApiError::InvalidInput(e.to_string()))?
+            .as_secs();
+        if u64::from(timestamp) > now {
+            return Err(ApiError::InvalidInput(
+                "Peercoin input transaction is dated in the future".into(),
+            ));
+        }
+    }
+    let mut normalized = raw.to_vec();
+    if timestamp.is_some() {
+        normalized.drain(4..8);
+    }
+    let tx: bitcoin::Transaction = bitcoin::consensus::deserialize(&normalized)
+        .map_err(|e| ApiError::decode(format!("an invalid Peercoin transaction: {e}")))?;
+    let mut stripped = tx.clone();
+    for input in &mut stripped.input {
+        input.witness = bitcoin::Witness::new();
+    }
+    let mut hash_bytes = bitcoin::consensus::serialize(&stripped);
+    if let Some(timestamp) = timestamp {
+        hash_bytes.splice(4..4, timestamp.iter().copied());
+    }
+    let id = bitcoin::Txid::from_raw_hash(bitcoin::hashes::sha256d::Hash::hash(&hash_bytes));
+    Ok((tx, id))
+}
+
+#[cfg(test)]
+#[path = "tests/utxo.rs"]
+mod tests;

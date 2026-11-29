@@ -238,7 +238,8 @@ async fn a_peercoin_reward_still_maturing_is_held_and_not_spendable() {
                         .map(|(tx, confirmations)| json!({
                             "txid": tx.compute_txid().to_string(), "vout": tx.output.len() - 1,
                             "value": tx.output.last().unwrap().value.to_sat().to_string(),
-                            "confirmations": confirmations, "height": 1,
+                            "confirmations": confirmations,
+                            "height": 900_001 - confirmations,
                         }))
                         .collect::<Vec<_>>()
                 )

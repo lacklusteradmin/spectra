@@ -112,7 +112,7 @@ fn the_bitcoin_derived_networks_carry_their_nodes_parameters() {
     assert_eq!(Chain::Ecash.static_fee_units(), Some(1_000));
     assert_eq!(Chain::Qtum.generated_output_maturity().unwrap(), 2_000);
     assert_eq!(Chain::Ecash.generated_output_maturity().unwrap(), 100);
-    assert!(Chain::Qtum.verifies_spent_outputs() && !Chain::Ecash.verifies_spent_outputs());
+    assert!(Chain::Qtum.matures_staking_rewards() && !Chain::Ecash.matures_staking_rewards());
     assert!(!Chain::Qtum.reads_indexer_fee_rate());
     // Taproot: spent on Fractal and DigiByte, not on Qtum.
     assert!(Chain::FractalBitcoin.account_spends_witness(1));
@@ -1111,4 +1111,54 @@ mod zcash_schedule {
         assert!(Chain::Zcash.zcash_expiry_height(499_999_878).is_ok());
         assert!(Chain::Bitcoin.zcash_expiry_height(3_500_000).is_err());
     }
+}
+
+/// A send reads an output from its transaction wherever the signature
+/// spending it would not commit to its amount: on every network a legacy
+/// signature hash spends a P2PKH or P2SH output, and Decred's every output;
+/// never under a fork id, ZIP-244 or Kaspa's hash; and a native witness
+/// program's only where staking rewards mature.
+#[test]
+fn outputs_whose_spends_commit_no_amount_are_read_from_their_transactions() {
+    use crate::send::account_utxo::AccountProtocol;
+    let p2pkh = [[0x76, 0xa9, 0x14].as_slice(), &[1; 20], &[0x88, 0xac]].concat();
+    let p2sh = [[0xa9, 0x14].as_slice(), &[1; 20], &[0x87]].concat();
+    let witness = [
+        [[0x00, 0x14].as_slice(), &[1; 20]].concat(),
+        [[0x51, 0x20].as_slice(), &[1; 32]].concat(),
+    ];
+    let mut seen = 0;
+    for chain in Chain::all().filter(|chain| chain.uses_account_utxo()) {
+        let reads = |script: &[u8]| chain.reads_outputs_from_transactions(script);
+        let legacy = reads(&p2pkh) && reads(&p2sh);
+        let witness_read = witness.iter().all(|script| reads(script));
+        let witness_trusted = witness.iter().all(|script| !reads(script));
+        match chain.mainnet_counterpart() {
+            Chain::Litecoin => assert!(legacy && witness_trusted, "{chain}"),
+            Chain::Peercoin => assert!(legacy && witness_read, "{chain}"),
+            // ZIP-244, under the upgrade a transfer is built in.
+            Chain::Zcash => assert!(!reads(&p2pkh) && !reads(&p2sh), "{chain}"),
+            _ => match AccountProtocol::for_chain(chain).unwrap() {
+                AccountProtocol::Bitcoin => assert!(
+                    legacy
+                        && if chain.matures_staking_rewards() {
+                            witness_read
+                        } else {
+                            witness_trusted
+                        },
+                    "{chain}"
+                ),
+                AccountProtocol::LegacyP2pkh { fork_id: None } | AccountProtocol::Decred => {
+                    assert!(legacy, "{chain}")
+                }
+                AccountProtocol::LegacyP2pkh { fork_id: Some(_) }
+                | AccountProtocol::Zcash { .. }
+                | AccountProtocol::Kaspa => {
+                    assert!(!reads(&p2pkh) && !reads(&p2sh), "{chain}")
+                }
+            },
+        }
+        seen += 1;
+    }
+    assert!(seen > 20, "{seen}");
 }

@@ -2219,5 +2219,8 @@
   "A token not in Known Tokens is shown by its contract: anyone can send a token that calls itself anything. Add one you recognize to see its balance in the wallet.": "不在已知代幣中的代幣只顯示其合約：任何人都能發送一個自稱任何名稱的代幣。加入你認得的代幣，即可在錢包中看到其餘額。",
   "Every token this wallet's address holds, and adding to Known Tokens the ones it lacks.": "此錢包地址持有的所有代幣，以及把已知代幣中缺少的代幣加入。",
   "No service lists the tokens an address holds on this network.": "此網路上沒有服務能列出地址持有的代幣。",
-  "%@ needs an address indexer to list the tokens an address holds. Add an endpoint that lists them.": "%@ 需要地址索引器才能列出地址持有的代幣。請新增能列出代幣的端點。"
+  "%@ needs an address indexer to list the tokens an address holds. Add an endpoint that lists them.": "%@ 需要地址索引器才能列出地址持有的代幣。請新增能列出代幣的端點。",
+  "Authenticate to turn off a security setting": "驗證身分以關閉安全設定",
+  "Your portfolio rose by %@ since the last sync.": "自上次同步以來，您的資產組合上漲了 %@。",
+  "Your portfolio fell by %@ since the last sync.": "自上次同步以來，您的資產組合下跌了 %@。"
 }

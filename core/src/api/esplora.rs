@@ -7,7 +7,10 @@ use std::sync::Arc;
 use serde::Deserialize;
 
 use crate::api::http::HttpClient;
-use crate::api::utxo::{FeeRate, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoTxStatus};
+use crate::api::utxo::{FeeRate, Txid, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoTxStatus};
+
+/// The most hex a raw transaction is read as: a whole block's 4 MB.
+const RAW_TRANSACTION_HEX_LIMIT: usize = 8_000_000;
 
 // ── Esplora API types
 
@@ -284,6 +287,21 @@ impl EsploraClient {
             .unwrap_or(10.0);
 
         Ok(FeeRate { sats_per_vbyte })
+    }
+
+    /// A transaction's bytes: `GET /tx/{txid}/hex`, as text.
+    pub(crate) async fn fetch_raw_transaction(&self, txid: Txid) -> Result<Vec<u8>, ApiError> {
+        let http = self.http.clone();
+        race(&self.endpoints, |base| {
+            let http = http.clone();
+            async move {
+                let text = http
+                    .get_bytes(&format!("{base}/tx/{txid}/hex"), RAW_TRANSACTION_HEX_LIMIT)
+                    .await?;
+                Ok(hex::decode(text.trim_ascii())?)
+            }
+        })
+        .await
     }
 
     /// Fetch the confirmation status for a single txid.

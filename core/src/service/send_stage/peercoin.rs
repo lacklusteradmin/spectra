@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 impl WalletService {
+    /// Every confirmed, mature output of the wallet's account, read from its
+    /// transaction: what a build, its preview and the check before signing
+    /// spend. An unconfirmed output is not spent, as on every account network.
     pub(super) async fn collect_peercoin_inputs(
         &self,
         chain: Chain,
@@ -18,7 +21,13 @@ impl WalletService {
         let mut inputs = Vec::new();
         let mut seen = BTreeSet::new();
         for source in sources {
-            for utxo in client.fetch_peercoin_inputs(&source.address).await? {
+            for utxo in client
+                .fetch_verified_outputs(&source.address)
+                .await?
+                .into_iter()
+                .filter(|output| output.confirmed && output.mature)
+                .map(|output| output.input)
+            {
                 if !seen.insert((utxo.txid, utxo.vout)) {
                     return Err(SpectraBridgeError::invalid("Duplicate Peercoin outpoint"));
                 }

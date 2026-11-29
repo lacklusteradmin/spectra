@@ -127,11 +127,31 @@ impl Chain {
         }
     }
 
-    /// Whether a send reads each output from its hash-verified transaction:
-    /// on Peercoin and Qtum, whose staking rewards mature and may pay a key
-    /// rather than an address.
-    pub(crate) fn verifies_spent_outputs(self) -> bool {
+    /// Whether the network's staking rewards mature and may pay a key
+    /// rather than an address (Peercoin, Qtum), so that an output's script
+    /// and maturity are read from its transaction.
+    pub(crate) fn matures_staking_rewards(self) -> bool {
         matches!(self.mainnet_counterpart(), Self::Peercoin | Self::Qtum)
+    }
+
+    /// Whether a send reads an output paying `script_pubkey` from its
+    /// hash-verified transaction rather than take the indexer's word for its
+    /// amount: wherever a signature spending it would not commit to the
+    /// amount, so that one the indexer understated would go to the fee, and
+    /// on a network whose staking rewards mature. Bitcoin's legacy signature
+    /// hash, which P2PKH and P2SH spend under on the Bitcoin-format networks
+    /// and every spend on Dogecoin, Dash and Peercoin, commits no amount, and
+    /// nor does Decred's; BIP143's and BIP341's commit a native witness
+    /// program's, and BIP143 with a fork id (Bitcoin Cash, Bitcoin SV,
+    /// Bitcoin Gold, eCash), ZIP-244 (Zcash) and Kaspa's every input's.
+    pub(crate) fn reads_outputs_from_transactions(self, script_pubkey: &[u8]) -> bool {
+        match self.mainnet_counterpart() {
+            Self::Peercoin | Self::Qtum | Self::Dogecoin | Self::Dash | Self::Decred => true,
+            Self::Bitcoin | Self::Litecoin | Self::FractalBitcoin | Self::Digibyte => {
+                !bitcoin::Script::from_bytes(script_pubkey).is_witness_program()
+            }
+            _ => false,
+        }
     }
 
     /// The hash of the network's genesis block, as an indexer names the

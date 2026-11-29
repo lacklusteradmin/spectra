@@ -81,6 +81,10 @@ async fn handle(mut stream: TcpStream, chain: Arc<Mutex<Chain>>) -> std::io::Res
             ("GET", ["address", address, "txs"]) => ok(chain.history_json(address)),
             ("GET", ["address", _, "txs", "chain", _]) => ok(json!([])),
             ("GET", ["fee-estimates"]) => ok(json!({"1": 1.0, "3": 1.0, "6": 1.0, "144": 1.0})),
+            ("GET", ["tx", txid, "hex"]) => match chain.raw_hex(txid) {
+                Some(raw) => (200, "text/plain", raw),
+                None => (404, "text/plain", "Transaction not found".into()),
+            },
             ("GET", ["tx", txid, "status"]) => match chain.status_json(txid) {
                 Some(status) => ok(status),
                 None => (404, "text/plain", "Transaction not found".into()),

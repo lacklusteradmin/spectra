@@ -12,10 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 /// One confirmed output at a wallet address, as its indexer reports it.
-struct AddressOutput {
-    txid: Txid,
-    vout: u32,
-    value: u64,
+pub(super) struct AddressOutput {
+    pub(super) txid: Txid,
+    pub(super) vout: u32,
+    pub(super) value: u64,
 }
 
 impl AddressOutput {
@@ -32,27 +32,21 @@ impl AddressOutput {
 }
 
 /// The indexer an account UTXO network's outputs are read from.
-enum OutputReader {
+pub(super) enum OutputReader {
     Utxo(crate::api::utxo::UtxoClient),
-    /// Each output read from its hash-verified transaction, on a
-    /// proof-of-stake network whose staking rewards mature and may pay a key
-    /// rather than an address (Qtum).
-    Verified(crate::api::utxo::UtxoClient),
     Insight(InsightClient),
     Kaspa(KaspaClient),
 }
 
 impl OutputReader {
-    async fn new(service: &WalletService, chain: Chain) -> Result<Self, SpectraBridgeError> {
+    pub(super) async fn new(
+        service: &WalletService,
+        chain: Chain,
+    ) -> Result<Self, SpectraBridgeError> {
         let endpoints = || service.endpoints_for(chain, &[EndpointCapability::Utxo]);
         Ok(match chain.mainnet_counterpart() {
             Chain::Decred => Self::Insight(InsightClient::new(endpoints().await?)),
             Chain::Kaspa => Self::Kaspa(KaspaClient::new(endpoints().await?)),
-            _ if chain.verifies_spent_outputs() => Self::Verified(
-                service
-                    .utxo_client(chain, &[EndpointCapability::Utxo])
-                    .await?,
-            ),
             _ => Self::Utxo(
                 service
                     .utxo_client(chain, &[EndpointCapability::Utxo])
@@ -61,30 +55,27 @@ impl OutputReader {
         })
     }
 
-    /// The confirmed outputs paying `source`. An unconfirmed output is not
-    /// spent; nor is a coinbase or coinstake output short of its maturity,
-    /// nor a Kaspa coinbase output, whose maturity the indexer does not say.
-    /// An output the indexer reports with another script than the address
-    /// pays is refused rather than signed for, but for a Qtum staking output
-    /// paying the address's key, which is passed over.
-    async fn confirmed(
+    /// The confirmed outputs paying `source` on `chain`. An unconfirmed
+    /// output is not spent; nor is a coinbase or coinstake output short of
+    /// its maturity, nor a Kaspa coinbase output, whose maturity the indexer
+    /// does not say. Where a spend's signature would not commit to an
+    /// output's amount, or staking rewards mature
+    /// ([`Chain::reads_outputs_from_transactions`]), each output is read from
+    /// its hash-verified transaction: an amount the indexer misstates is
+    /// refused, and an output whose transaction pays another script than the
+    /// address's (a reward paying its key) is passed over. A Kaspa output
+    /// the indexer reports with another script is refused rather than signed
+    /// for.
+    pub(super) async fn confirmed(
         &self,
+        chain: Chain,
         source: &UtxoSendSource,
     ) -> Result<Vec<AddressOutput>, SpectraBridgeError> {
-        Ok(match self {
-            Self::Utxo(client) => client
-                .fetch_utxos(&source.address)
-                .await?
-                .into_iter()
-                .filter(|utxo| utxo.status.confirmed)
-                .map(|utxo| AddressOutput::read(&utxo.txid, utxo.vout, utxo.value))
-                .collect::<Result<_, _>>()?,
-            Self::Verified(client) => client
-                .fetch_verified_outputs(&source.address)
-                .await?
+        let verified = |outputs: Vec<crate::api::utxo::VerifiedOutput>| {
+            outputs
                 .into_iter()
                 .filter(|output| {
-                    output.confirmations > 0
+                    output.confirmed
                         && output.mature
                         && output.input.script_pubkey == source.script_pubkey
                 })
@@ -93,14 +84,22 @@ impl OutputReader {
                     vout: output.input.vout,
                     value: output.input.value,
                 })
-                .collect(),
-            Self::Insight(client) => client
+                .collect()
+        };
+        Ok(match self {
+            Self::Utxo(client) if chain.reads_outputs_from_transactions(&source.script_pubkey) => {
+                verified(client.fetch_verified_outputs(&source.address).await?)
+            }
+            Self::Utxo(client) => client
                 .fetch_utxos(&source.address)
                 .await?
                 .into_iter()
-                .filter(|utxo| utxo.confirmations > 0)
-                .map(|utxo| AddressOutput::read(&utxo.txid, utxo.vout, utxo.value_atoms))
+                .filter(|utxo| utxo.status.confirmed)
+                .map(|utxo| AddressOutput::read(&utxo.txid, utxo.vout, utxo.value))
                 .collect::<Result<_, _>>()?,
+            Self::Insight(client) => {
+                verified(client.fetch_verified_outputs(&source.address).await?)
+            }
             Self::Kaspa(client) => {
                 let mut outputs = Vec::new();
                 for utxo in client.fetch_utxos(&source.address).await? {
@@ -351,8 +350,9 @@ impl WalletService {
         let mut inputs = Vec::new();
         let mut outpoints = BTreeSet::new();
         for source in sources {
-            for output in reader.confirmed(&source).await? {
-                if output.value == 0 || !outpoints.insert((output.txid, output.vout)) {
+            for output in reader.confirmed(chain, &source).await? {
+                let null = output.txid.display_bytes() == [0; 32] && output.vout == u32::MAX;
+                if output.value == 0 || null || !outpoints.insert((output.txid, output.vout)) {
                     return Err(SpectraBridgeError::invalid("Invalid or duplicate input"));
                 }
                 inputs.push(UtxoPreparedInput {
@@ -527,6 +527,25 @@ impl WalletService {
                 ));
             }
         }
+        let keys = self
+            .unspent_input_keys(chain, &prepared.inputs, signer)
+            .await?;
+        let signed = prepared.sign(&keys)?;
+        Ok(PreparedSubmission {
+            payload: signed.payload,
+            transaction_hash: signed.transaction_hash,
+            nonce: None,
+        })
+    }
+
+    /// The key of each reviewed input, after reading again that it is still
+    /// the wallet's, unspent and of the reviewed amount.
+    pub(super) async fn unspent_input_keys(
+        &self,
+        chain: Chain,
+        inputs: &[UtxoPreparedInput],
+        signer: &crate::service::send_identity::ResolvedSendIdentity,
+    ) -> Result<Vec<Zeroizing<Vec<u8>>>, SpectraBridgeError> {
         let by_address: BTreeMap<&str, _> = signer
             .account_utxo_sources
             .iter()
@@ -534,16 +553,22 @@ impl WalletService {
             .collect();
         let reader = OutputReader::new(self, chain).await?;
         let mut current: BTreeMap<String, Vec<AddressOutput>> = BTreeMap::new();
-        let mut keys = Vec::with_capacity(prepared.inputs.len());
-        for input in &prepared.inputs {
+        let mut outpoints = BTreeSet::new();
+        let mut keys = Vec::with_capacity(inputs.len());
+        for input in inputs {
             let key = by_address
                 .get(input.source.address.as_str())
                 .filter(|key| key.source == input.source)
                 .ok_or_else(|| {
                     SpectraBridgeError::invalid("Input source changed; build and review again")
                 })?;
+            if input.utxo.script_pubkey != input.source.script_pubkey
+                || !outpoints.insert((input.utxo.txid, input.utxo.vout))
+            {
+                return Err(SpectraBridgeError::invalid("Invalid or duplicate input"));
+            }
             if !current.contains_key(&input.source.address) {
-                let outputs = reader.confirmed(&input.source).await?;
+                let outputs = reader.confirmed(chain, &input.source).await?;
                 current.insert(input.source.address.clone(), outputs);
             }
             if !current[&input.source.address].iter().any(|output| {
@@ -557,12 +582,7 @@ impl WalletService {
             }
             keys.push(Zeroizing::new(hex::decode(key.private_key_hex.as_str())?));
         }
-        let signed = prepared.sign(&keys)?;
-        Ok(PreparedSubmission {
-            payload: signed.payload,
-            transaction_hash: signed.transaction_hash,
-            nonce: None,
-        })
+        Ok(keys)
     }
 
     /// What a send of `amount` from the wallet's account would spend and

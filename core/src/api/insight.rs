@@ -6,6 +6,7 @@ use crate::api::error::ApiError;
 use serde::{Deserialize, Serialize};
 
 use crate::api::http::{HttpClient, RetryProfile, race};
+use crate::api::utxo::{Txid, UtxoInput, VerifiedOutput};
 
 #[derive(Debug, Deserialize)]
 struct InsightAddress {
@@ -189,6 +190,63 @@ impl InsightClient {
             .collect())
     }
 
+    /// An address's unspent outputs, each read from its transaction
+    /// (`GET /rawtx/{txid}`), whose prefix must hash to the outpoint's txid:
+    /// Decred's signature hash commits no input's amount, and its mempool
+    /// takes a spent output's own amount whatever a spend states, so an
+    /// amount the indexer misstated would go to the fee. An output listed
+    /// with another amount than its transaction pays is refused, and one
+    /// whose script is not of version 0 is passed over.
+    pub(crate) async fn fetch_verified_outputs(
+        &self,
+        address: &str,
+    ) -> Result<Vec<VerifiedOutput>, ApiError> {
+        #[derive(Deserialize)]
+        struct RawTx {
+            rawtx: String,
+        }
+        let mut transactions = std::collections::BTreeMap::new();
+        let mut outpoints = std::collections::BTreeSet::new();
+        let mut outputs = Vec::new();
+        for utxo in self.fetch_utxos(address).await? {
+            let txid: Txid = utxo
+                .txid
+                .parse()
+                .map_err(|_| ApiError::decode("an invalid outpoint"))?;
+            if !outpoints.insert((txid, utxo.vout)) {
+                return Err(ApiError::decode("a duplicate unspent output"));
+            }
+            if let std::collections::btree_map::Entry::Vacant(entry) = transactions.entry(txid) {
+                let raw: RawTx = self.get(&format!("/rawtx/{txid}")).await?;
+                entry.insert(decred_transaction_outputs(&hex::decode(raw.rawtx)?, txid)?);
+            }
+            let (value, version, script) = usize::try_from(utxo.vout)
+                .ok()
+                .and_then(|index| transactions[&txid].get(index))
+                .ok_or_else(|| ApiError::decode("an output index past its transaction"))?;
+            if *value != utxo.value_atoms {
+                return Err(ApiError::decode(
+                    "an output amount its transaction does not pay",
+                ));
+            }
+            if *version != 0 || *value == 0 {
+                continue;
+            }
+            outputs.push(VerifiedOutput {
+                input: UtxoInput {
+                    txid,
+                    vout: utxo.vout,
+                    value: *value,
+                    script_pubkey: script.clone(),
+                },
+                confirmed: utxo.confirmations > 0,
+                block_height: None,
+                mature: true,
+            });
+        }
+        Ok(outputs)
+    }
+
     pub async fn fetch_history_page(
         &self,
         address: &str,
@@ -302,8 +360,69 @@ impl InsightClient {
     }
 }
 
+/// A Decred transaction's outputs as (amount, script version, script),
+/// read from its full serialization and refused unless its prefix hashes
+/// to `txid`: dcrd's `TxHash`, BLAKE-256 of the prefix under serialization
+/// type 1.
+fn decred_transaction_outputs(
+    raw: &[u8],
+    txid: Txid,
+) -> Result<Vec<(u64, u16, Vec<u8>)>, ApiError> {
+    let mut reader = crate::derivation::primitives::ByteReader::new(raw, |what| {
+        ApiError::decode(format!("a Decred transaction: {what}"))
+    });
+    let header = reader.u32_le()?;
+    if header >> 16 != 0 {
+        return Err(ApiError::decode(
+            "a Decred transaction not in its full serialization",
+        ));
+    }
+    let length = |reader: &mut crate::derivation::primitives::ByteReader<'_, ApiError>| {
+        usize::try_from(reader.compact_size()?)
+            .ok()
+            .filter(|n| *n <= reader.rest().len())
+            .ok_or_else(|| ApiError::decode("a Decred transaction: a length past the data"))
+    };
+    let inputs = length(&mut reader)?;
+    for _ in 0..inputs {
+        // Outpoint hash, index and tree; sequence.
+        reader.take(32 + 4 + 1 + 4)?;
+    }
+    let count = length(&mut reader)?;
+    let mut outputs = Vec::with_capacity(count);
+    for _ in 0..count {
+        let value = reader.u64_le()?;
+        let version = u16::from_le_bytes(reader.array()?);
+        let script_length = length(&mut reader)?;
+        outputs.push((value, version, reader.take(script_length)?.to_vec()));
+    }
+    // Lock time and expiry.
+    reader.take(8)?;
+    let prefix_end = raw.len() - reader.rest().len();
+    if length(&mut reader)? != inputs {
+        return Err(ApiError::decode(
+            "a Decred transaction whose witnesses do not match its inputs",
+        ));
+    }
+    for _ in 0..inputs {
+        // Amount, block height and block index; signature script.
+        reader.take(8 + 4 + 4)?;
+        let script_length = length(&mut reader)?;
+        reader.take(script_length)?;
+    }
+    reader.finished()?;
+    let mut prefix = ((1u32 << 16) | (header & 0xffff)).to_le_bytes().to_vec();
+    prefix.extend_from_slice(&raw[4..prefix_end]);
+    if crate::derivation::decred::blake256(&prefix) != txid.wire_bytes() {
+        return Err(ApiError::decode(
+            "a transaction whose bytes hash to another txid",
+        ));
+    }
+    Ok(outputs)
+}
+
 #[cfg(test)]
-mod history_tests {
+mod tests {
     use super::*;
     use serde_json::json;
     use wiremock::matchers::{method, path};
@@ -339,5 +458,77 @@ mod history_tests {
         assert_eq!(page.items[0].amount_atoms, 356_398);
         assert!(page.items[0].is_incoming);
         assert_eq!(page.next_cursor, None);
+    }
+
+    /// Mainnet block 100,000's second transaction, as dcrdata's Insight API
+    /// served it on 2026-11-29: its id is the network's, not one core
+    /// derived.
+    const DECRED_TXID: &str = "12d2f0a8c4e4335884762f2df572dee613ec41fa1b64d3be813c25dd9ddd85a5";
+    const DECRED_RAW: &str = "0100000001813b7429b5967482ca59e5d1558f22b7175d4c5cdb53ca8c2f5c51fbd81883a50200000000ffffffff02dc2ff7580000000000001976a914c8b000ccb87590076a4f4f45502f0f2c8ab92e8d88ac687a71060000000000001976a914da4f9741bdb6a0a284183070eac5a8752e1cc6f388ac0000000000000000018c866c5f000000009e850100000000006a47304402203fbae42e4eaec43dc9b7a16cdad8798282f0b192d2884fa7f7dc6bdb177a2d6c022067ad9560815f8f1157063981967528b9e0642f25079eaf521bb1380cb58650c3012103da2b1c13507c9b96b399520c3233f6c81eb4beed2d30be8077ad3a04854e4fec";
+
+    /// A Decred transaction's outputs are read from its full serialization,
+    /// and only when its prefix hashes to the txid it is named by.
+    #[test]
+    fn a_decred_transaction_is_read_only_under_its_own_id() {
+        let raw = hex::decode(DECRED_RAW).unwrap();
+        let outputs = decred_transaction_outputs(&raw, DECRED_TXID.parse().unwrap()).unwrap();
+        let p2pkh = |hash: &str| hex::decode(format!("76a914{hash}88ac")).unwrap();
+        assert_eq!(
+            outputs,
+            [
+                (
+                    1_492_594_652,
+                    0,
+                    p2pkh("c8b000ccb87590076a4f4f45502f0f2c8ab92e8d")
+                ),
+                (
+                    108_100_200,
+                    0,
+                    p2pkh("da4f9741bdb6a0a284183070eac5a8752e1cc6f3")
+                ),
+            ]
+        );
+        let other: Txid = "ff".repeat(32).parse().unwrap();
+        assert!(decred_transaction_outputs(&raw, other).is_err());
+        let mut trailing = raw.clone();
+        trailing.push(0);
+        assert!(decred_transaction_outputs(&trailing, DECRED_TXID.parse().unwrap()).is_err());
+        // The prefix alone (serialization type 1) is not a full transaction.
+        let mut prefix_only = raw.clone();
+        prefix_only[2] = 1;
+        assert!(decred_transaction_outputs(&prefix_only, DECRED_TXID.parse().unwrap()).is_err());
+    }
+
+    /// An output's amount and script are its transaction's: an amount the
+    /// indexer understates is refused, as Decred's signatures would not
+    /// commit to it.
+    #[tokio::test]
+    async fn an_understated_decred_amount_is_refused() {
+        for (listed, accepted) in [(1_492_594_652u64, true), (1_000_000, false)] {
+            let server = MockServer::start().await;
+            Mock::given(method("GET"))
+                .and(path("/addr/DsHolder/utxo"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+                    "txid": DECRED_TXID, "vout": 0, "satoshis": listed, "confirmations": 6,
+                }])))
+                .mount(&server)
+                .await;
+            Mock::given(method("GET"))
+                .and(path(format!("/rawtx/{DECRED_TXID}")))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(json!({"rawtx": DECRED_RAW})),
+                )
+                .mount(&server)
+                .await;
+            let read = InsightClient::new(std::sync::Arc::new(vec![server.uri()]))
+                .fetch_verified_outputs("DsHolder")
+                .await;
+            assert_eq!(read.is_ok(), accepted, "{listed}");
+            if let Ok(outputs) = read {
+                assert_eq!(outputs.len(), 1);
+                assert_eq!(outputs[0].input.value, listed);
+                assert!(outputs[0].confirmed);
+            }
+        }
     }
 }

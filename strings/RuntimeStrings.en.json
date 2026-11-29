@@ -2219,5 +2219,8 @@
   "A token not in Known Tokens is shown by its contract: anyone can send a token that calls itself anything. Add one you recognize to see its balance in the wallet.": "A token not in Known Tokens is shown by its contract: anyone can send a token that calls itself anything. Add one you recognize to see its balance in the wallet.",
   "Every token this wallet's address holds, and adding to Known Tokens the ones it lacks.": "Every token this wallet's address holds, and adding to Known Tokens the ones it lacks.",
   "No service lists the tokens an address holds on this network.": "No service lists the tokens an address holds on this network.",
-  "%@ needs an address indexer to list the tokens an address holds. Add an endpoint that lists them.": "%@ needs an address indexer to list the tokens an address holds. Add an endpoint that lists them."
+  "%@ needs an address indexer to list the tokens an address holds. Add an endpoint that lists them.": "%@ needs an address indexer to list the tokens an address holds. Add an endpoint that lists them.",
+  "Authenticate to turn off a security setting": "Authenticate to turn off a security setting",
+  "Your portfolio rose by %@ since the last sync.": "Your portfolio rose by %@ since the last sync.",
+  "Your portfolio fell by %@ since the last sync.": "Your portfolio fell by %@ since the last sync."
 }

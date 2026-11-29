@@ -75,8 +75,9 @@ impl WalletService {
 impl WalletService {
     // ── ENS resolution
 
-    /// Resolve an ENS name to an Ethereum address via the ENS Ideas public API.
-    /// Returns the resolved address, or `None` if the name has no registered
+    /// Resolve an ENS name to an Ethereum address, on chain through the
+    /// network-checked Ethereum nodes ([`EvmClient::resolve_ens`]). Returns
+    /// the resolved address, or `None` if the name has no registered
     /// address.
     ///
     /// Not exported: `WalletService::resolve_send_destination` is the entry

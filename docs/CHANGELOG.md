@@ -1,5 +1,98 @@
 # Changelog
 
+## Beta Commit 277
+
+- **A spend whose signature commits no amount reads each output from its
+  transaction** (`Chain::reads_outputs_from_transactions`,
+  `UtxoClient::fetch_verified_outputs`, `InsightClient::fetch_verified_outputs`,
+  `send_stage::utxo::OutputReader`; before: only Peercoin's and Qtum's were,
+  and every other legacy-hash spend took the amount the first indexer to
+  answer listed, so an understated amount went to the fee unseen)
+  - P2PKH and P2SH outputs on Bitcoin, Litecoin, Fractal Bitcoin and
+    DigiByte, every output on Dogecoin, Dash and Decred, and Qtum's are read
+    from a transaction whose bytes must hash to its txid; an amount it does
+    not pay is refused at build and again at signing, multisig PSBT spends
+    included. Native witness outputs and fork-id, Zcash and Kaspa spends
+    still take the listing.
+  - Esplora (`/tx/{txid}/hex`), BlockCypher (`includeHex`), UniSat
+    (`/rawtx/{txid}`) and Insight (`/rawtx/{txid}`) serve the transaction, as
+    Blockbook did; WhatsOnChain, BCH REST and Chronik, which index only
+    fork-id networks, are not asked.
+  - A Dash special transaction is hashed with its payload, a Litecoin one in
+    MWEB's extended format by its canonical part, and a Decred one by its
+    prefix under BLAKE-256.
+  - An output whose transaction pays another script than its address's is
+    passed over wherever outputs are so read (before: on Qtum and Peercoin).
+  - A staking reward's confirmations count from the block the listing names
+    to the tip (before: Blockbook's transaction answer gave them).
+  - Litecoin reads and checks its inputs again as every account network
+    does (`collect_litecoin_inputs`, `unspent_input_keys`): a duplicate,
+    zero-valued or null outpoint is refused as "Invalid or duplicate input"
+    (before: in messages of Litecoin's own).
+  - `BlockbookClient::fetch_verified_outputs`, `fetch_peercoin_inputs` and
+    `UtxoClient::fetch_peercoin_inputs` are removed, and
+    `Chain::verifies_spent_outputs` is `matures_staking_rewards`.
+  - The Litecoin MWEB fixture serves `/tx/{txid}/hex`
+    (`tools/litecoin-mweb-fixture`), which a peg-in from a legacy address
+    now reads.
+- **ENS names resolve on chain through the network-checked Ethereum nodes**
+  (`EvmClient::resolve_ens`; before: `api.ensideas.com` answered, the name
+  only lowercased)
+  - The ENS registry's resolver for the name, then its `addr(bytes32)`; no
+    resolver, an empty answer or the zero address is no address, and an
+    answer that is not an address word is refused.
+  - Only ENSIP-15's ASCII form resolves (`ens_normalized`): capitals
+    lowered; labels of lowercase letters, digits, hyphens and `$` after any
+    leading underscores, without `--` as their third and fourth characters.
+    Any other name is refused before a node is asked.
+  - A name served through a parent's wildcard resolver (ENSIP-10), or by a
+    resolver that answers off-chain (CCIP-read), does not resolve.
+  - A wallet's primary name is shown under the same form rule (before:
+    lowercase letters, digits and hyphens).
+- **A Peercoin transfer spends confirmed outputs only**
+  (`collect_peercoin_inputs`, which its build, preview and check before
+  signing read; before: an ordinary output still in the mempool was spent,
+  where every other account network spends confirmed outputs)
+- **A Tron TRX balance is zero only for an account not yet on the network**
+  (`tron_http::account_balance`, `fetch_balance`, `fetch_permissions`;
+  before: an answer without a numeric balance, an error or another owner's
+  among them, read as 0 TRX)
+- **String tables** (`strings/`: "Authenticate to turn off a security
+  setting", "Your portfolio rose by %@ since the last sync." and "Your
+  portfolio fell by %@ since the last sync.", new, which both apps show)
+- Measured: 2026-11-29, read-only: blockstream.info's `/tx/{txid}/hex`,
+  BlockCypher's Dogecoin `includeHex`, UniSat's Fractal `/rawtx/{txid}` and
+  dcrdata's Insight `/rawtx/{txid}` each answered a transaction's raw bytes.
+- Tests: 11 new
+  - UTXO client 2: an understated amount or a substituted transaction spent
+    through Esplora, BlockCypher, Blockbook or UniSat; a Dash special or
+    Litecoin MWEB-format transaction hashed without its payload, or with
+    bytes after it.
+  - Insight 2: a Decred transaction read under another id than its prefix
+    hash (a mainnet transaction); an understated Decred amount.
+  - registry 1: an output whose spend commits no amount on an account
+    network trusted to its listing, or one whose spend commits it read.
+  - account sends 1: an understated input built on Dogecoin, Dash, Decred
+    or Qtum.
+  - Peercoin sends 1: an unconfirmed output built on, or signed for once it
+    left its block.
+  - Tron 1: a TRX balance read as 0 from an error, another owner or a
+    malformed balance.
+  - ENS 3: a name normalized or hashed otherwise than viem and ethers.js
+    (`ens-names.json`, new); a resolution not through the registry and the
+    name's own resolver, or one through an off-chain resolver; a name
+    outside the ASCII form sent to a node.
+  - Moved: the Peercoin verified-output tests, from Blockbook's client to
+    the UTXO client's (`api/tests/utxo.rs`, new, with `api/utxo.rs`'s own).
+- Docs: `CHAIN-SUPPORT.md` ("Wallets and transfers": UTXO outputs read from
+  their transactions, ENS, Peercoin's confirmed inputs), `tests/README.md`
+  (`generate-ens-vectors.cjs`).
+- Total: 24 .rs files changed (1 new), +1884 −838 lines; data files:
+  `core/tests/fixtures/ens-names.json` (new),
+  `tests/vectors/generate-ens-vectors.cjs` (new), `strings/` (3 tables);
+  dependencies unchanged; `cargo test` 1719 → 1730 passing; `make test-cli`
+  62 → 62 passing; `make lint` and `check-icons` passing.
+
 ## Beta Commit 276
 
 - **A Cosmos history read goes to the node that keeps the most blocks, and
