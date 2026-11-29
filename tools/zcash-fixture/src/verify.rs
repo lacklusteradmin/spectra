@@ -13,8 +13,7 @@ use orchard::circuit::{OrchardCircuitVersion, VerifyingKey};
 use zcash_client_backend::TransferType;
 use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_primitives::transaction::Transaction;
-use zcash_primitives::transaction::sighash::{SignableInput, signature_hash};
-use zcash_primitives::transaction::txid::TxIdDigester;
+use zcash_primitives::transaction::sighash::{PrecomputedSighashData, SignableInput};
 use zcash_protocol::consensus::BlockHeight;
 
 use crate::chain::Chain;
@@ -135,8 +134,8 @@ pub fn check(
             |sapling| sapling,
             |orchard| orchard,
         );
-    let digest = data.digest(TxIdDigester);
-    let shielded = signature_hash(&data, &SignableInput::Shielded, &digest);
+    let sighashes = PrecomputedSighashData::new(data);
+    let shielded = sighashes.signature_hash(&SignableInput::Shielded);
 
     let mut value_in: i128 = 0;
     let mut value_out: i128 = 0;
@@ -175,7 +174,10 @@ pub fn check(
             let value = zcash_protocol::value::Zatoshis::from_u64(utxo.value)
                 .map_err(|_| "invalid input value")?;
             let signable = zcash_transparent::sighash::SignableInput::from_parts(
-                data.transparent_bundle().ok_or("no transparent bundle")?,
+                sighashes
+                    .tx()
+                    .transparent_bundle()
+                    .ok_or("no transparent bundle")?,
                 sighash_type,
                 index,
                 &script_code,
@@ -183,12 +185,11 @@ pub fn check(
                 value,
             )
             .map_err(|_| "an input index past the inputs")?;
-            let sighash = signature_hash(&data, &SignableInput::Transparent(signable), &digest);
+            let sighash = sighashes.signature_hash(&SignableInput::Transparent(signable));
             let signature =
                 secp256k1::ecdsa::Signature::from_der(der).map_err(|e| e.to_string())?;
             let message = secp256k1::Message::from_digest(*sighash.as_ref());
-            secp256k1::SECP256K1
-                .verify_ecdsa(&message, &signature, &pubkey)
+            secp256k1::ecdsa::verify(&signature, message, &pubkey)
                 .map_err(|_| "a transparent signature does not verify")?;
             value_in += i128::from(utxo.value);
             inputs.push(serde_json::json!({"address": utxo.address, "value": utxo.value}));
@@ -228,7 +229,7 @@ pub fn check(
         validator
             .add_bundle(bundle, *shielded.as_ref())
             .map_err(|_| format!("the {name} bundle cannot be checked"))?;
-        if !validator.validate(rand::rngs::OsRng) {
+        if !validator.validate(rand::rng()) {
             return Err(format!("the {name} proof or signatures do not verify"));
         }
         value_in += i128::from(i64::from(*bundle.value_balance()));

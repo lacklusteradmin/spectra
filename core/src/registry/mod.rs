@@ -247,6 +247,8 @@ pub enum RegistryError {
     NotIn { chain: Chain, family: &'static str },
     #[error("Zcash V5 is not active at height {0}")]
     ZcashV5Inactive(u32),
+    #[error("A Zcash transaction built at height {0} would expire past ZIP 203's bound")]
+    ZcashExpiryOutOfRange(u32),
 }
 
 /// The fee-oracle methods deployed by each supported OP Stack network.

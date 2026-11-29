@@ -140,6 +140,7 @@ source.
 | `generate-hedera-vectors.cjs` | Hedera keys on each derivation profile, both readings of a bare key, HIP-15 checksums and HBAR transfers signed for one to three nodes, from @hashgraph/sdk 2.81.0. |
 | `generate-message-signature-vectors.cjs` | Legacy Bitcoin-family, BIP-322, EVM, Tron, Solana, Sui and Substrate message signatures from independent libraries; Cardano CIP-8 data signatures, Kaspa personal messages and Monero `SigV2` from each network's SDK. |
 | `generate-stellar-message-vectors.py` | Stellar SEP-53 message signatures from the Stellar SDK for Python. |
+| `generate-zcash-nu7-vectors.py` | Two Zcash mainnet transactions mined under NU7, as Zebra decodes them for the built-in Blockbook, with the outputs they spend: a transparent V5 payment and a V6 shielding into Ironwood. |
 | `generate-near-vectors.cjs` | NEAR transactions from @near-js/transactions, one signer for all: a transfer, an `ft_transfer` call, a `DeleteKey`, a NEP-145 `storage_unregister` (empty arguments, one yoctoNEAR) and a token transfer with and without the recipient's storage registration. |
 | `generate-cardano-stake-address-vectors.cjs` | The CIP-19 stake address behind a phrase's base address and behind every base-address credential mix, and none behind enterprise and pointer addresses, from the Cardano Serialization Library. |
 | `generate-sui-merge-vectors.cjs` | Sui coin merges, a token type's and SUI's own, from @mysten/sui. |

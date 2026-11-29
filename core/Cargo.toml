@@ -60,20 +60,22 @@ rusqlite = { version = "0.37", features = ["bundled", "functions"] }
 toml = { version = "0.8", default-features = false, features = ["parse"] }
 # Zcash shielded wallets: keys, scanning, proposals and proofs from
 # librustzcash; a lightwalletd server's gRPC through `api::grpc`.
-zcash_client_backend = { version = "0.24", default-features = false, features = ["lightwalletd-tonic-transport", "orchard", "transparent-inputs"] }
-zcash_client_sqlite = { version = "0.22", default-features = false, features = ["orchard", "transparent-inputs"] }
-zcash_keys = { version = "0.16", features = ["orchard", "sapling", "transparent-inputs"] }
-zcash_protocol = "0.10"
-zcash_primitives = { version = "0.30", features = ["transparent-inputs"] }
-zcash_proofs = { version = "0.30", default-features = false, features = ["local-prover"] }
-zip32 = "0.2"
-zcash_transparent = { version = "0.10", features = ["transparent-inputs"] }
-zcash_script = "0.4"
-sapling-crypto = "0.7"
-orchard = { version = "0.15", default-features = false, features = ["std"] }
+zcash_client_backend = { version = "0.25", default-features = false, features = ["lightwalletd-tonic-transport", "orchard", "transparent-inputs"] }
+zcash_client_sqlite = { version = "0.23", default-features = false, features = ["orchard", "transparent-inputs"] }
+zcash_keys = { version = "0.17", features = ["orchard", "sapling", "transparent-inputs"] }
+zcash_protocol = "0.11"
+zcash_primitives = { version = "0.31", features = ["transparent-inputs"] }
+zcash_proofs = { version = "0.31", default-features = false, features = ["local-prover"] }
+zip32 = "0.3"
+zcash_transparent = { version = "0.11", features = ["transparent-inputs"] }
+zcash_script = "0.6"
+sapling-crypto = "0.9"
+orchard = { version = "0.16", default-features = false, features = ["std"] }
+# The operating system's RNG in the rand_core 0.10 traits librustzcash takes.
+getrandom = { version = "0.4", features = ["sys_rng"] }
 secrecy = "0.8"
-jubjub = "0.10"
-bls12_381 = "0.8"
+jubjub = "0.11"
+bls12_381 = "0.9"
 prost = "0.14"
 tonic = { version = "0.14", default-features = false, features = ["transport"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

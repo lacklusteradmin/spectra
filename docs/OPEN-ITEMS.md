@@ -13,12 +13,6 @@ Engineering work that remains. Delete an item once it is done. Rule 0 and
   built-in ones. Ask each endpoint once per process through
   `api::network::verify_network`, before any read is raced to it, and drop
   the per-read checks.
-- [ ] **Follow Zcash's next network upgrade.** On 2026-11-26 Zebra 7.0.0 nodes
-  at height 3,613,715 reported consensus branch `0x77190ad9`, which
-  `zcash_protocol` 0.10.6 does not know: core refuses every transparent and
-  shielded Zcash send ("update before sending"). Move the Zcash crates to a
-  release that names the upgrade and its activation height, with SDK vectors
-  for both pools.
 - [ ] **Price opBNB and BNB testnet transfers when the fee history says
   zero.** Their nodes' fee history sometimes gives a zero base fee and a zero
   lowest tip (2026-11-26), and core refuses the zero fee, so a send fails

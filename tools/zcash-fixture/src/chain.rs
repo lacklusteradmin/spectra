@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use incrementalmerkletree::frontier::CommitmentTree;
 use orchard::tree::MerkleHashOrchard;
-use rand::RngCore;
+use rand::Rng;
 use zcash_client_backend::proto::compact_formats::{
     ChainMetadata, CompactBlock, CompactOrchardAction, CompactSaplingOutput, CompactSaplingSpend,
     CompactTx, CompactTxIn, TxOut as CompactTxOut,
@@ -108,7 +108,10 @@ impl Chain {
             .insert(trees.ironwood.root().to_bytes());
     }
 
-    /// Mine a block holding `transactions`, in order.
+    /// Mine a block holding `transactions`, in order. A block's first
+    /// transaction is its coinbase, which pays no wallet here and is left
+    /// out: the others follow it from index 1, as a wallet reads index 0 as
+    /// a coinbase, whose outputs mature only after 100 blocks.
     pub fn mine(&mut self, transactions: Vec<Transaction>) {
         let height = self.next_height();
         let mut trees = self.trees_at(height.saturating_sub(1));
@@ -116,7 +119,7 @@ impl Chain {
         for (index, tx) in transactions.into_iter().enumerate() {
             let txid = *tx.txid().as_ref();
             let mut compact = CompactTx {
-                index: index as u64,
+                index: index as u64 + 1,
                 txid: txid.to_vec(),
                 ..Default::default()
             };
@@ -187,7 +190,7 @@ impl Chain {
                         nullifier: action.nullifier().to_bytes().to_vec(),
                         cmx: action.cmx().to_bytes().to_vec(),
                         ephemeral_key: action.encrypted_note().epk_bytes.to_vec(),
-                        ciphertext: action.encrypted_note().enc_ciphertext[..52].to_vec(),
+                        ciphertext: action.encrypted_note().enc_ciphertext.0[..52].to_vec(),
                     };
                     if ironwood {
                         compact.ironwood_actions.push(compact_action);
@@ -202,7 +205,7 @@ impl Chain {
             vtx.push(compact);
         }
         let mut hash = [0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut hash);
+        rand::rng().fill_bytes(&mut hash);
         let prev_hash = self
             .blocks
             .last()
@@ -212,7 +215,14 @@ impl Chain {
             height: u64::from(height),
             hash: hash.to_vec(),
             prev_hash,
-            time: 1_790_000_000 + 75 * (height - self.start),
+            // Each block at its target spacing after the first.
+            time: 1_790_000_000
+                + zcash_protocol::consensus::target_time_between(
+                    &self.network,
+                    BlockHeight::from_u32(self.start),
+                    BlockHeight::from_u32(height),
+                )
+                .as_secs() as u32,
             header: vec![],
             vtx,
             chain_metadata: Some(ChainMetadata {

@@ -429,14 +429,8 @@ impl WalletService {
             return Ok(AccountProtocol::for_chain(chain)?);
         }
         let (height, branch) = self.zcash_blockbook(chain).await.zcash_context().await?;
-        let mut expiry = crate::send::zcash::expiry_height(u64::from(height))?;
-        while chain.zcash_consensus_branch(expiry)? != branch {
-            expiry = expiry
-                .checked_sub(1)
-                .ok_or_else(|| SpectraBridgeError::failure("Zcash expiry underflow"))?;
-        }
         Ok(AccountProtocol::Zcash {
-            expiry_height: expiry,
+            expiry_height: chain.zcash_expiry_height(height)?,
             upgrade: crate::send::zcash::ZcashNetworkUpgrade {
                 version_group_id: 0x26a7_270a,
                 consensus_branch_id: branch,

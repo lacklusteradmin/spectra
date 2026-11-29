@@ -6,9 +6,10 @@
 //! monthly checkpoints read off two independent public daemons
 //! (`core/data/monero-checkpoints.json`, made by
 //! `scripts/generate-monero-checkpoints.py`). Zcash's come from one recent
-//! block of each network, read off lightwalletd, and the 75-second target
-//! spacing, less a week of blocks: a network that ran faster than its target
-//! only moves the estimate earlier, which scans more and misses nothing.
+//! block of each network, read off lightwalletd, and librustzcash's target
+//! spacing (75 seconds, 25 from NU7), less a week: a network that ran faster
+//! than its target only moves the estimate earlier, which scans more and
+//! misses nothing.
 
 use std::sync::OnceLock;
 
@@ -27,28 +28,26 @@ struct Checkpoint {
 }
 
 /// A recent block of each Zcash network: its height and time, from
-/// lightwalletd (`docs/audits/zcash-shielded-endpoints-2026-10-07.json`).
+/// lightwalletd (`docs/audits/zcash-nu7-2026-11-29.json`).
 const ZCASH_REFERENCE: [(Chain, Checkpoint); 2] = [
     (
         Chain::Zcash,
         Checkpoint {
-            height: 3_510_167,
-            timestamp: 1_791_428_961,
+            height: 3_623_363,
+            timestamp: 1_795_936_333,
         },
     ),
     (
         Chain::ZcashTestnet,
         Checkpoint {
-            height: 4_477_002,
-            timestamp: 1_791_429_034,
+            height: 4_677_002,
+            timestamp: 1_795_936_318,
         },
     ),
 ];
-/// Zcash's block target since Blossom.
-const ZCASH_SECONDS_PER_BLOCK: u64 = 75;
-/// A week of Zcash blocks, taken off every estimate so it lands before the
-/// moment it estimates.
-const ZCASH_MARGIN: u64 = 8_064;
+/// A week, taken off every Zcash estimate so it lands before the moment it
+/// estimates.
+const ZCASH_MARGIN_SECS: u64 = 7 * 86_400;
 
 /// Whether wallets on `chain` scan blocks from a restore height. Zcash's
 /// shielded pools are scanned; its transparent address is not.
@@ -100,15 +99,7 @@ fn checkpoints(chain: Chain) -> &'static [Checkpoint] {
 /// never before Sapling's activation.
 pub(crate) fn height_at_or_before(chain: Chain, unix: u64) -> u64 {
     if let Some((_, reference)) = ZCASH_REFERENCE.iter().find(|(c, _)| *c == chain) {
-        let estimate = if unix >= reference.timestamp {
-            reference.height + (unix - reference.timestamp) / ZCASH_SECONDS_PER_BLOCK
-        } else {
-            reference
-                .height
-                .saturating_sub((reference.timestamp - unix).div_ceil(ZCASH_SECONDS_PER_BLOCK))
-        };
-        return estimate
-            .saturating_sub(ZCASH_MARGIN)
+        return zcash_target_height(chain, reference, unix.saturating_sub(ZCASH_MARGIN_SECS))
             .max(default_restore_height(chain));
     }
     checkpoints(chain)
@@ -116,6 +107,40 @@ pub(crate) fn height_at_or_before(chain: Chain, unix: u64) -> u64 {
         .take_while(|point| point.timestamp <= unix)
         .last()
         .map_or(0, |point| point.height)
+}
+
+/// The last Zcash height whose target time from `reference`, along
+/// librustzcash's spacing schedule, is at most `unix`'s distance from it.
+fn zcash_target_height(chain: Chain, reference: &Checkpoint, unix: u64) -> u64 {
+    use zcash_protocol::consensus::{
+        BlockHeight, POST_NU7_POW_TARGET_SPACING, target_time_between,
+    };
+    let Ok(network) = chain.zcash_network() else {
+        return 0;
+    };
+    let anchor = BlockHeight::from_u32(reference.height as u32);
+    // The target time from the reference to `height`, negative before it.
+    let offset = |height: u32| {
+        let height = BlockHeight::from_u32(height);
+        i128::from(target_time_between(&network, anchor, height).as_secs())
+            - i128::from(target_time_between(&network, height, anchor).as_secs())
+    };
+    let goal = i128::from(unix) - i128::from(reference.timestamp);
+    // No block is targeted closer to its parent than NU7's spacing.
+    let ahead = u64::try_from(goal.max(0)).unwrap_or(0) / POST_NU7_POW_TARGET_SPACING.as_secs();
+    let (mut low, mut high) = (
+        0u32,
+        u32::try_from(reference.height + ahead + 1).unwrap_or(u32::MAX),
+    );
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        if offset(middle) <= goal {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    u64::from(low)
 }
 
 /// The chain height `now`, extrapolated from the last checkpoint at the block
@@ -193,15 +218,27 @@ mod tests {
         assert!(height > 3_000_000);
         assert!(height <= estimated_tip(Chain::Monero, now()));
         assert_eq!(new_wallet_restore_height(Chain::Bitcoin), None);
-        // Zcash: a week before the estimate from the reference block.
+        // Zcash: the estimate for a week earlier, from the reference block,
+        // at NU7's 25 seconds a block.
         let (_, reference) = &ZCASH_REFERENCE[0];
         assert_eq!(
             height_at_or_before(Chain::Zcash, reference.timestamp),
-            reference.height - ZCASH_MARGIN
+            reference.height - 24_192
         );
         assert_eq!(
-            height_at_or_before(Chain::Zcash, reference.timestamp + 75 * 10_000),
-            reference.height + 10_000 - ZCASH_MARGIN
+            height_at_or_before(Chain::Zcash, reference.timestamp + 25 * 10_000),
+            reference.height + 10_000 - 24_192
+        );
+        // Before NU7's activation at 3,543,405, 75 seconds a block.
+        let before_nu7 = reference.timestamp - 25 * (reference.height - 3_543_404);
+        let week = ZCASH_MARGIN_SECS;
+        assert_eq!(
+            height_at_or_before(Chain::Zcash, before_nu7 - 75 * 43_404 + week),
+            3_500_000
+        );
+        assert_eq!(
+            height_at_or_before(Chain::Zcash, before_nu7 - 75 * 43_404 + week - 1),
+            3_499_999
         );
         // Long before the reference, never before Sapling.
         assert_eq!(height_at_or_before(Chain::Zcash, 0), 419_200);

@@ -192,3 +192,137 @@ async fn a_sync_with_no_lightwalletd_server_is_refused() {
     );
     assert!(!service.zcash_shielded_status(wallet).await.unwrap().ready);
 }
+
+/// The transparent inputs' amounts and scripts, which ZIP 244 signs over and
+/// a transaction does not carry.
+#[derive(Clone, Debug)]
+struct Spent {
+    amounts: Vec<zcash_protocol::value::Zatoshis>,
+    scripts: Vec<zcash_transparent::address::Script>,
+}
+
+impl zcash_transparent::bundle::Authorization for Spent {
+    type ScriptSig = zcash_transparent::address::Script;
+}
+
+impl zcash_transparent::sighash::TransparentAuthorizingContext for Spent {
+    fn input_amounts(&self) -> Vec<zcash_protocol::value::Zatoshis> {
+        self.amounts.clone()
+    }
+    fn input_scriptpubkeys(&self) -> Vec<zcash_transparent::address::Script> {
+        self.scripts.clone()
+    }
+}
+
+struct WithSpent;
+
+impl zcash_primitives::transaction::Authorization for WithSpent {
+    type TransparentAuth = Spent;
+    type SaplingAuth = sapling_crypto::bundle::Authorized;
+    type OrchardAuth = orchard::bundle::Authorized;
+}
+
+/// A transaction shielding a transparent output into Ironwood, mined under
+/// NU7 (`zcash-nu7-transactions.json`): core reads the network's txid,
+/// branch and expiry from its bytes, and its input's signature verifies over
+/// the V6 digest librustzcash signs a shielding with.
+#[test]
+fn a_mainnet_nu7_shielding_reads_and_verifies_as_the_network_does() {
+    use zcash_primitives::transaction::sighash::{PrecomputedSighashData, SignableInput};
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/zcash-nu7-transactions.json"
+    ))
+    .unwrap();
+    let vector = &fixture["shielding"];
+    let network = Chain::Zcash.zcash_network().unwrap();
+    let raw_hex = vector["hex"].as_str().unwrap();
+    let raw = hex::decode(raw_hex).unwrap();
+    assert_eq!(
+        zcash_txid(&network, &raw).unwrap(),
+        vector["txid"].as_str().unwrap()
+    );
+    assert_eq!(
+        u64::from(zcash_expiry_height(&network, raw_hex).unwrap()),
+        vector["expiry_height"].as_u64().unwrap()
+    );
+    let tx = read_transaction(&network, &raw).unwrap();
+    let height = u32::try_from(vector["height"].as_u64().unwrap()).unwrap();
+    assert_eq!(u32::from(tx.consensus_branch_id()), 0x7719_0ad9);
+    assert_eq!(
+        Chain::Zcash.zcash_consensus_branch(height),
+        Ok(u32::from(tx.consensus_branch_id()))
+    );
+    assert!(tx.ironwood_bundle().is_some());
+
+    let spent = vector["spent"].as_array().unwrap();
+    let scripts: Vec<_> = spent
+        .iter()
+        .map(|output| {
+            zcash_transparent::address::Script(zcash_script::script::Code(
+                hex::decode(output["script_pubkey"].as_str().unwrap()).unwrap(),
+            ))
+        })
+        .collect();
+    let context = Spent {
+        amounts: spent
+            .iter()
+            .map(|output| {
+                zcash_protocol::value::Zatoshis::from_u64(output["value"].as_u64().unwrap())
+                    .unwrap()
+            })
+            .collect(),
+        scripts: scripts.clone(),
+    };
+    let script_sigs: Vec<Vec<u8>> = tx
+        .transparent_bundle()
+        .unwrap()
+        .vin
+        .iter()
+        .map(|input| input.script_sig().0.0.clone())
+        .collect();
+    assert_eq!(script_sigs.len(), spent.len());
+    let data = tx.into_data().map_bundles::<WithSpent>(
+        |bundle| {
+            bundle.map(|bundle| zcash_transparent::bundle::Bundle {
+                vin: bundle
+                    .vin
+                    .iter()
+                    .map(|input| {
+                        zcash_transparent::bundle::TxIn::from_parts(
+                            input.prevout().clone(),
+                            input.script_sig().clone(),
+                            input.sequence(),
+                        )
+                    })
+                    .collect(),
+                vout: bundle.vout.clone(),
+                authorization: context.clone(),
+            })
+        },
+        |sapling| sapling,
+        |orchard| orchard,
+    );
+    let sighashes = PrecomputedSighashData::new(data);
+    let secp = secp256k1::Secp256k1::verification_only();
+    for (index, script_sig) in script_sigs.iter().enumerate() {
+        let length = usize::from(script_sig[0]);
+        let (signature, hash_type) = script_sig[1..1 + length].split_at(length - 1);
+        let public = &script_sig[2 + length..];
+        let signable = zcash_transparent::sighash::SignableInput::from_parts(
+            sighashes.tx().transparent_bundle().unwrap(),
+            zcash_transparent::sighash::SighashType::parse(hash_type[0]).unwrap(),
+            index,
+            &scripts[index],
+            &scripts[index],
+            context.amounts[index],
+        )
+        .unwrap();
+        let digest = sighashes.signature_hash(&SignableInput::Transparent(signable));
+        secp.verify_ecdsa(
+            &secp256k1::Message::from_digest(*digest.as_ref()),
+            &secp256k1::ecdsa::Signature::from_der(signature).unwrap(),
+            &secp256k1::PublicKey::from_slice(public).unwrap(),
+        )
+        .unwrap();
+    }
+}
