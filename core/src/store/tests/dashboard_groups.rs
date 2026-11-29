@@ -11,7 +11,7 @@ fn holding(symbol: &str, chain: crate::registry::Chain, amount: f64) -> AssetHol
         chain_id: chain,
         token_standard: None,
         contract_address: None,
-        amount: crate::amount::decimal::from_f64(amount).unwrap(),
+        amount: crate::amount::decimal::canonical(&amount.to_string()).unwrap(),
     }
 }
 

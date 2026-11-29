@@ -296,14 +296,11 @@ pub(crate) fn offers(wallet: &WalletState, action: WalletAction) -> bool {
         WalletAction::ShieldedFunds => super::zcash_shielded::shielded_account(wallet).is_ok(),
         WalletAction::MwebFunds => super::litecoin_mweb::holds_mweb_keys(wallet).is_ok(),
         WalletAction::NetworkAccount => super::wallet_network_account::has_network_account(wallet),
-        WalletAction::AccessKeys | WalletAction::TokenStorage => {
-            chain.mainnet_counterpart() == Chain::Near
-        }
-        WalletAction::CoinObjects => chain.mainnet_counterpart() == Chain::Sui,
-        WalletAction::TokenAccounts => chain.mainnet_counterpart() == Chain::Solana,
-        WalletAction::TrustLines => {
-            matches!(chain.mainnet_counterpart(), Chain::Xrp | Chain::Stellar)
-        }
+        WalletAction::AccessKeys => chain.has_access_keys(),
+        WalletAction::TokenStorage => chain.keeps_token_storage(),
+        WalletAction::CoinObjects => chain.holds_coin_objects(),
+        WalletAction::TokenAccounts => chain.holds_token_accounts(),
+        WalletAction::TrustLines => chain.holds_trust_lines(),
         WalletAction::GetTestCoins => chain.faucet_url().is_some(),
         WalletAction::SignMessage => signs && message_scheme().is_some(),
         WalletAction::VerifyMessage => !signs && message_scheme().is_some(),

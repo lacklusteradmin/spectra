@@ -71,11 +71,11 @@ pub(crate) struct WocTxVin {
     pub(crate) vout: u32,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct WocTxVout {
-    /// BSV amount as a float (WoC convention). Convert ×1e8 for sats.
-    #[serde(default)]
-    pub(crate) value: f64,
+    /// Satoshis, from the number of BSV WoC writes.
+    #[serde(default, deserialize_with = "crate::api::coin_amount::satoshis")]
+    pub(crate) value: u64,
     #[serde(default)]
     pub(crate) n: u32,
     #[serde(default)]
@@ -309,21 +309,13 @@ fn bsv_history_from_details(
     details: Vec<(WocHistoryItem, WocTxDetail)>,
     address: &str,
 ) -> Result<Vec<UtxoHistoryEntry>, ApiError> {
-    // WoC answers in floating-point BTC. Its shortest spelling is what it
-    // said; more than eight places is not a satoshi amount and reads as 0.
-    let sats = |value: f64| {
-        crate::amount::decimal::from_f64(value)
-            .and_then(|btc| crate::amount::decimal::to_units(&btc, 8))
-            .and_then(|sats| i64::try_from(sats).ok())
-            .unwrap_or(0)
-    };
     let pays_address = |vout: &WocTxVout| {
         vout.script_pub_key
             .as_ref()
             .and_then(|spk| spk.addresses.as_ref())
             .is_some_and(|addrs| addrs.iter().any(|a| a == address))
     };
-    let owned: std::collections::HashMap<(String, u32), i64> = details
+    let owned: std::collections::HashMap<(String, u32), u64> = details
         .iter()
         .flat_map(|(item, tx)| {
             let txid = if tx.txid.is_empty() {
@@ -334,19 +326,15 @@ fn bsv_history_from_details(
             tx.vout
                 .iter()
                 .filter(|vout| pays_address(vout))
-                .map(move |vout| ((txid.clone(), vout.n), sats(vout.value)))
+                .map(move |vout| ((txid.clone(), vout.n), vout.value))
         })
         .collect();
     let entries: Result<Vec<Option<UtxoHistoryEntry>>, ApiError> = details
         .into_iter()
         .map(|(item, tx)| {
-            let received = tx
-                .vout
-                .iter()
-                .filter(|v| pays_address(v))
-                .map(|v| sats(v.value));
+            let received = tx.vout.iter().filter(|v| pays_address(v)).map(|v| v.value);
             let spent = tx.vin.iter().filter_map(|vin| match &vin.resolved_output {
-                Some(output) => pays_address(output).then(|| sats(output.value)),
+                Some(output) => pays_address(output).then_some(output.value),
                 None => owned.get(&(vin.txid.clone(), vin.vout)).copied(),
             });
             let net_sats =
@@ -454,6 +442,18 @@ mod history_tests {
                 ("sweep", -39_990_000, false)
             ]
         );
+    }
+
+    /// An output that is not a whole number of satoshis fails the answer
+    /// rather than reading as 0.
+    #[test]
+    fn an_amount_that_is_not_whole_satoshis_is_refused() {
+        for value in ["0.123456789", "-1"] {
+            let read = serde_json::from_str::<WocTxDetail>(&format!(
+                r#"{{"txid": "a", "vout": [{{"value": {value}, "n": 0}}]}}"#
+            ));
+            assert!(read.is_err(), "{value}");
+        }
     }
 
     /// Outputs whose total overflows a satoshi count are refused rather than

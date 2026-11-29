@@ -2,7 +2,61 @@
 
 use super::*;
 
+/// How an account UTXO network's transparent transfer is built and signed:
+/// the transaction format and the signature hash its inputs commit to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UtxoTransfer {
+    /// Bitcoin's: the legacy signature hash for P2PKH and P2SH spends,
+    /// BIP143 and BIP341 for native witness programs.
+    Bitcoin,
+    /// Bitcoin's, built by Litecoin's own stage beside MWEB.
+    Litecoin,
+    /// Peercoin's version 3, built by its own stage.
+    Peercoin,
+    /// P2PKH alone, under the legacy signature hash: Dogecoin, Dash.
+    LegacyP2pkh,
+    /// P2PKH under BIP143 with SIGHASH_FORKID and this fork id: Bitcoin
+    /// Gold's 79, and 0 on Bitcoin Cash, Bitcoin SV and eCash, whose replay
+    /// protection is the flag alone.
+    ForkId(u32),
+    /// Zcash's transparent V5 under ZIP-244, built in the network upgrade
+    /// the network is in.
+    Zcash,
+    /// Decred's regular-tree transaction.
+    Decred,
+    /// Kaspa's version-0 transaction of Schnorr P2PK inputs.
+    Kaspa,
+}
+
 impl Chain {
+    /// How a transparent transfer on this network is built and signed;
+    /// `None` on a network that is not an account UTXO network.
+    pub(crate) fn utxo_transfer(self) -> Option<UtxoTransfer> {
+        Some(match self.mainnet_counterpart() {
+            Self::Bitcoin | Self::Qtum | Self::FractalBitcoin | Self::Digibyte => {
+                UtxoTransfer::Bitcoin
+            }
+            Self::Litecoin => UtxoTransfer::Litecoin,
+            Self::Peercoin => UtxoTransfer::Peercoin,
+            Self::Dogecoin | Self::Dash => UtxoTransfer::LegacyP2pkh,
+            Self::BitcoinCash | Self::BitcoinSV | Self::Ecash => UtxoTransfer::ForkId(0),
+            Self::BitcoinGold => UtxoTransfer::ForkId(79),
+            Self::Zcash => UtxoTransfer::Zcash,
+            Self::Decred => UtxoTransfer::Decred,
+            Self::Kaspa => UtxoTransfer::Kaspa,
+            _ => return None,
+        })
+    }
+
+    /// The fork id a network's SIGHASH_FORKID signatures carry, where they
+    /// carry one.
+    pub(crate) fn sighash_fork_id(self) -> Option<u32> {
+        match self.utxo_transfer() {
+            Some(UtxoTransfer::ForkId(fork_id)) => Some(fork_id),
+            _ => None,
+        }
+    }
+
     /// Legacy output address versions: P2PKH, followed by accepted P2SH aliases.
     pub(crate) fn fixed_utxo_address_versions(self) -> Result<(u8, &'static [u8]), RegistryError> {
         match self {
@@ -32,17 +86,6 @@ impl Chain {
         }
     }
 
-    /// The fork id a network's SIGHASH_FORKID signatures carry: Bitcoin
-    /// Gold's 79, and 0 on Bitcoin Cash, Bitcoin SV and eCash, whose replay
-    /// protection is the flag alone.
-    pub(crate) fn sighash_fork_id(self) -> Result<u32, RegistryError> {
-        match self.mainnet_counterpart() {
-            Self::BitcoinCash | Self::BitcoinSV | Self::Ecash => Ok(0),
-            Self::BitcoinGold => Ok(79),
-            _ => Err(self.not_in("SIGHASH_FORKID")),
-        }
-    }
-
     /// Decred's two-byte address versions, `(P2PKH, P2SH)`, from dcrd's
     /// chaincfg: secp256k1 ECDSA pubkey hash (`Ds`/`Ts`) and script hash
     /// (`Dc`/`Tc`).
@@ -61,24 +104,7 @@ impl Chain {
     /// each with that address's own key. A private-key or watched-address
     /// wallet is the account's one address.
     pub fn uses_account_utxo(self) -> bool {
-        matches!(
-            self.mainnet_counterpart(),
-            Self::Bitcoin
-                | Self::BitcoinCash
-                | Self::BitcoinSV
-                | Self::Litecoin
-                | Self::Dogecoin
-                | Self::Peercoin
-                | Self::Zcash
-                | Self::BitcoinGold
-                | Self::Decred
-                | Self::Kaspa
-                | Self::Dash
-                | Self::Qtum
-                | Self::FractalBitcoin
-                | Self::Ecash
-                | Self::Digibyte
-        )
+        self.utxo_transfer().is_some()
     }
 
     /// Peercoin Core amount.h: amount range sanity bound, not a supply cap.
@@ -145,13 +171,14 @@ impl Chain {
     /// program's, and BIP143 with a fork id (Bitcoin Cash, Bitcoin SV,
     /// Bitcoin Gold, eCash), ZIP-244 (Zcash) and Kaspa's every input's.
     pub(crate) fn reads_outputs_from_transactions(self, script_pubkey: &[u8]) -> bool {
-        match self.mainnet_counterpart() {
-            Self::Peercoin | Self::Qtum | Self::Dogecoin | Self::Dash | Self::Decred => true,
-            Self::Bitcoin | Self::Litecoin | Self::FractalBitcoin | Self::Digibyte => {
-                !bitcoin::Script::from_bytes(script_pubkey).is_witness_program()
+        self.matures_staking_rewards()
+            || match self.utxo_transfer() {
+                Some(UtxoTransfer::LegacyP2pkh | UtxoTransfer::Decred) => true,
+                Some(UtxoTransfer::Bitcoin | UtxoTransfer::Litecoin) => {
+                    !bitcoin::Script::from_bytes(script_pubkey).is_witness_program()
+                }
+                _ => false,
             }
-            _ => false,
-        }
     }
 
     /// The hash of the network's genesis block, as an indexer names the

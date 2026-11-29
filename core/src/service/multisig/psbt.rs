@@ -269,7 +269,7 @@ impl WalletService {
         let chain = wallet.chain_id;
         let mut held_outputs = std::collections::HashMap::new();
         let mut own_scripts = std::collections::HashMap::new();
-        if chain.sighash_fork_id().is_err() {
+        if chain.sighash_fork_id().is_none() {
             // An input at an address this device has not seen used yet is
             // found by discovering the account's addresses first.
             let spends: Vec<bitcoin::OutPoint> = hex::decode(data.trim())

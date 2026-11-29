@@ -185,7 +185,7 @@ async fn saved_signature_expiry_is_checked_again_before_submission() {
             created_at: 0.0,
             review_digest: String::new(),
             review: SendArtifactReview::default(),
-            prepared_details: String::new(),
+            prepared_fields: Vec::new(),
             signing_payload_hex: String::new(),
             signed_payload: None,
             transaction_hash: None,
@@ -687,7 +687,7 @@ async fn aptos_build_and_sign_bind_the_reviewed_total_gas_budget() {
         assert!(service.list_sends().await.unwrap().is_empty());
 
         let prepared = service.build_send(quote.request).await.unwrap();
-        let details: Value = serde_json::from_str(&prepared.prepared_details).unwrap();
+        let details = service.prepared_json(&prepared).await;
         assert_eq!(details["Aptos"]["max_gas"], 10000);
         assert_eq!(details["Aptos"]["gas_price"], 100);
         let signed = service

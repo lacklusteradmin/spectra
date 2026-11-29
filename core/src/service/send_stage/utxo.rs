@@ -411,7 +411,7 @@ impl WalletService {
     /// where it changes: Zcash's expiry and network upgrade, so the reviewed
     /// transaction cannot span an upgrade.
     async fn account_protocol(&self, chain: Chain) -> Result<AccountProtocol, SpectraBridgeError> {
-        if chain.mainnet_counterpart() != Chain::Zcash {
+        if chain.utxo_transfer() != Some(crate::registry::UtxoTransfer::Zcash) {
             return Ok(AccountProtocol::for_chain(chain)?);
         }
         let (height, branch) = self.zcash_blockbook(chain).await?.zcash_context().await?;

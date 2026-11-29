@@ -276,8 +276,8 @@ async fn standing_approvals_are_found_revoked_and_named() {
         (fee.amount.as_str(), fee.bound),
         ("0.000216272", crate::send::stages::FeeBound::AtMost)
     );
-    let PreparedPayload::Evm(call) = serde_json::from_str(&built.prepared_details).unwrap() else {
-        panic!("an EVM call: {}", built.prepared_details);
+    let PreparedPayload::Evm(call) = service.prepared_payload(&built).await else {
+        panic!("an EVM call: {:?}", built.prepared_fields);
     };
     assert_eq!((call.to.as_str(), call.value_wei), (TOKEN, 0));
     assert_eq!(

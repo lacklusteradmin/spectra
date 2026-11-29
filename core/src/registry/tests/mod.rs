@@ -106,7 +106,7 @@ fn the_bitcoin_derived_networks_carry_their_nodes_parameters() {
         assert!(chain.payment_memo_kinds().is_empty());
         assert!(!chain.is_testnet() && !chain.hosts_tokens() && !chain.supports_staking());
     }
-    assert_eq!(Chain::Ecash.sighash_fork_id().unwrap(), 0);
+    assert_eq!(Chain::Ecash.sighash_fork_id(), Some(0));
     assert_eq!(Chain::Ecash.cashaddr_prefix(), Some("ecash"));
     assert!(Chain::Ecash.fixed_utxo_address_versions().is_err());
     assert_eq!(Chain::Ecash.static_fee_units(), Some(1_000));
@@ -1161,4 +1161,89 @@ fn outputs_whose_spends_commit_no_amount_are_read_from_their_transactions() {
         seen += 1;
     }
     assert!(seen > 20, "{seen}");
+}
+
+/// Each account fact holds on exactly its networks, a testnet's the same as
+/// its mainnet's.
+#[test]
+fn account_facts_hold_on_their_networks_alone() {
+    use crate::registry::UtxoTransfer;
+    let facts: [(fn(Chain) -> bool, &[&str]); 8] = [
+        (
+            Chain::keeps_network_account,
+            &[
+                "xrp",
+                "tron",
+                "stellar",
+                "cardano",
+                "polkadot",
+                "ton",
+                "near",
+                "bittensor",
+                "kusama",
+                "astar",
+            ],
+        ),
+        (Chain::closes_accounts, &["xrp", "stellar"]),
+        (Chain::has_access_keys, &["near"]),
+        (Chain::keeps_token_storage, &["near"]),
+        (Chain::holds_coin_objects, &["sui"]),
+        (Chain::holds_token_accounts, &["solana"]),
+        (Chain::holds_trust_lines, &["xrp", "stellar"]),
+        (
+            Chain::uses_account_utxo,
+            &[
+                "bitcoin",
+                "dogecoin",
+                "litecoin",
+                "bitcoin-cash",
+                "bitcoin-sv",
+                "zcash",
+                "bitcoin-gold",
+                "decred",
+                "kaspa",
+                "dash",
+                "peercoin",
+                "qtum",
+                "fractal-bitcoin",
+                "ecash",
+                "digibyte",
+            ],
+        ),
+    ];
+    for (holds, mainnets) in facts {
+        let held: Vec<&str> = Chain::all()
+            .filter(|chain| !chain.is_testnet() && holds(*chain))
+            .map(Chain::str_id)
+            .collect();
+        assert_eq!(held, mainnets);
+        for chain in Chain::all() {
+            assert_eq!(holds(chain), holds(chain.mainnet_counterpart()), "{chain}");
+        }
+    }
+    for chain in Chain::all() {
+        assert_eq!(
+            chain.utxo_transfer(),
+            chain.mainnet_counterpart().utxo_transfer(),
+            "{chain}"
+        );
+        assert_eq!(
+            chain.sighash_fork_id().is_some(),
+            matches!(chain.utxo_transfer(), Some(UtxoTransfer::ForkId(_))),
+            "{chain}"
+        );
+        // Positions named by their pool are a delegation network's, and no
+        // testnet stakes.
+        assert!(
+            !chain.names_positions_by_pool()
+                || chain.staking_model() == Some(crate::registry::StakingModel::Delegation),
+            "{chain}"
+        );
+    }
+    assert_eq!(Chain::BitcoinGold.sighash_fork_id(), Some(79));
+    let by_pool: Vec<&str> = Chain::all()
+        .filter(|chain| chain.names_positions_by_pool())
+        .map(Chain::str_id)
+        .collect();
+    assert_eq!(by_pool, ["aptos", "near"]);
 }

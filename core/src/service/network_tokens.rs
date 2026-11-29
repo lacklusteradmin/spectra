@@ -51,9 +51,10 @@ fn validate_token_reads(
             crate::catalog::tokens::validate_protocol_identifier(chain, standard, &token.contract)?;
         token.standard = Some(standard);
         if !chain.allows_token_standard(standard) {
-            return Err(SpectraBridgeError::invalid(format!(
-                "{standard} balance reads are not supported"
-            )));
+            return Err(SpectraBridgeError::refused(
+                "%@ tokens are not supported on %@.",
+                [standard.to_string(), chain.chain_display_name().to_string()],
+            ));
         }
     }
     Ok(())
@@ -327,9 +328,10 @@ impl WalletService {
         let standard = crate::catalog::tokens::resolve_token_standard(chain, None, contract)?;
         crate::catalog::tokens::validate_protocol_identifier(chain, standard, contract)?;
         if !chain.allows_token_standard(standard) {
-            return Err(SpectraBridgeError::invalid(format!(
-                "{standard} metadata reads are not supported"
-            )));
+            return Err(SpectraBridgeError::refused(
+                "%@ tokens are not supported on %@.",
+                [standard.to_string(), chain.chain_display_name().to_string()],
+            ));
         }
         if let Some(places) = standard.fixed_decimals() {
             return Ok(crate::api::checked_token_decimals(u128::from(places))?);

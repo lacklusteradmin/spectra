@@ -169,7 +169,7 @@ async fn a_merge_budgets_its_dry_run_cost_with_a_fifth_to_spare() {
             (fee.amount.as_str(), fee.bound),
             ("0.0036", crate::send::stages::FeeBound::AtMost)
         );
-        let prepared: Value = serde_json::from_str(&built.prepared_details).unwrap();
+        let prepared = service.prepared_json(&built).await;
         assert_eq!(prepared["SuiMerge"]["transaction"]["gas_budget"], 3_600_000);
     }
 }

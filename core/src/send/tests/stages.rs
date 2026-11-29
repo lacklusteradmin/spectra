@@ -1,7 +1,8 @@
 use super::*;
 
 fn reseal(stored: &mut StoredSend) {
-    stored.view.prepared_details = serde_json::to_string_pretty(&stored.prepared).unwrap();
+    stored.view.prepared_fields =
+        crate::send::prepared_fields::prepared_fields(&stored.prepared).unwrap();
     stored.view.review_digest = stored.digest().unwrap();
 }
 
@@ -60,7 +61,7 @@ mod nft_tests {
                     }),
                     ..SendArtifactReview::default()
                 },
-                prepared_details: String::new(),
+                prepared_fields: Vec::new(),
                 signing_payload_hex: String::new(),
                 signed_payload: None,
                 transaction_hash: None,
@@ -92,6 +93,40 @@ mod nft_tests {
         };
         reseal(&mut stored);
         stored
+    }
+
+    /// A row's prepared fields are its typed content's, whatever the row
+    /// says of them: a row written with none, with others, or before they
+    /// were rows at all loads with the content's own.
+    #[test]
+    fn a_stored_row_s_prepared_fields_are_derived_from_its_content() {
+        let stored = transfer(NftStandard::Erc721, "7", "1");
+        let derived = stored.view.prepared_fields.clone();
+        assert!(
+            derived
+                .iter()
+                .any(|field| field.name == "gas_limit" && field.value == "90000")
+        );
+        let mut row = serde_json::to_value(&stored).unwrap();
+        for written in [
+            serde_json::json!([]),
+            serde_json::json!([{"name": "gas_limit", "value": "1"}]),
+        ] {
+            row["view"]["prepared_fields"] = written;
+            let loaded = StoredSend::decode(&row.to_string()).unwrap();
+            assert_eq!(loaded.view.prepared_fields, derived);
+            loaded.validate().unwrap();
+        }
+        let view = row["view"].as_object_mut().unwrap();
+        view.remove("prepared_fields");
+        view.insert("prepared_details".into(), "{\"Evm\": {}}".into());
+        assert_eq!(
+            StoredSend::decode(&row.to_string())
+                .unwrap()
+                .view
+                .prepared_fields,
+            derived
+        );
     }
 
     /// What a tamperer with the database would do after an edit: make the
@@ -252,7 +287,7 @@ mod zcash_shielded_tests {
                     }),
                     ..SendArtifactReview::default()
                 },
-                prepared_details: String::new(),
+                prepared_fields: Vec::new(),
                 signing_payload_hex: String::new(),
                 signed_payload: None,
                 transaction_hash: None,
@@ -422,7 +457,7 @@ mod near_storage_refund_tests {
                     }),
                     ..SendArtifactReview::default()
                 },
-                prepared_details: String::new(),
+                prepared_fields: Vec::new(),
                 signing_payload_hex: String::new(),
                 signed_payload: None,
                 transaction_hash: None,

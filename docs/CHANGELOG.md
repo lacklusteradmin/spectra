@@ -1,5 +1,99 @@
 # Changelog
 
+## Beta Commit 279
+
+- **A staged transaction carries its prepared fields**
+  (`SendArtifact.prepared_fields`, `send::prepared_fields`; before: the artifact carried `prepared_details`,
+  the content's JSON, which each app passed back to the `prepared_fields`
+  export to be split by a JSON parser of its own)
+  - The rows are written from the typed content by a serde serializer, and
+    the `prepared_fields(prepared_details)` export and `prepared_details` are
+    gone.
+  - A list reads as `0x` hex only where it is a byte string (`u8` elements;
+    before: any list of integers below 256).
+  - A row's fields are derived from its typed content when it is read, never
+    read back, so an artifact stored with `prepared_details` still loads.
+  - `spectra send inspect` lists the fields by name.
+- **Account facts are `registry::Chain`'s** (`registry/accounts.rs`:
+  `keeps_network_account`, `closes_accounts`, `has_access_keys`,
+  `keeps_token_storage`, `holds_coin_objects`, `holds_token_accounts`,
+  `holds_trust_lines`; `Chain::names_positions_by_pool`; before: chain lists
+  in `wallet_actions`, `wallet_closing`, `wallet_network_account` and
+  `staking`)
+  - `Chain::utxo_transfer` (`UtxoTransfer`) names each account UTXO
+    network's transaction format, and `uses_account_utxo`,
+    `sighash_fork_id`, `reads_outputs_from_transactions` and
+    `AccountProtocol::for_chain` read it (before: four lists of the same
+    networks).
+- **A coin amount an indexer writes as a JSON number is read from the
+  number's text** (`api::coin_amount`, for Insight, WhatsOnChain and the BCH
+  REST API; before: through `f64`, with three conversions)
+  - A negative amount, one with more than eight decimals or one past `u64`
+    refuses the answer as undecodable (before: Insight saturated and
+    rounded, WhatsOnChain read it as 0, the BCH REST API refused one past 21
+    million coins).
+  - An Insight address summary with neither `balanceSat` nor `balance` is
+    refused (before: a balance of 0).
+  - A BCH REST history entry's net change is `history_page::net_change`'s
+    (before: an unchecked `i64` sum).
+  - `amount::decimal::from_f64` is removed.
+- **Refusals a person reads name their values as arguments** (`refused`,
+  `failed`; before: `format!`): an unsupported token standard, a destination
+  that is not an address or an ENS name that does not resolve, a destination
+  changed since review, a token the wallet does not track, a network that
+  does not stake, a missing or invalid staking public key, an ICP or neuron
+  refusal, too few Sui coin objects, watch addresses all rejected, a
+  transfer not enabled yet. Transport, parser and library text, and the
+  internal invariants, still arrive as written.
+  - An unsupported token standard reads "%@ tokens are not supported on
+    %@." or "Sending %@ tokens is not supported on %@." (before: "… balance
+    reads", "… metadata reads" and "… transfers are not supported", by the
+    standard alone).
+  - A network that does not stake reads "%@ does not stake." in both
+    staking reads (before: "… does not stake" by its id, and "Staking
+    queries are unavailable for …").
+- **Each import format names itself** (`WalletSecretFormat::note`,
+  `WalletSecretFormatNote`; `WalletSetupOption.formats` and
+  `WalletKeyExport.format` carry it; before: each app worded the formats,
+  with their word counts, lengths and prefixes, itself)
+- **String tables** (`strings/`)
+  - 15 sentences of core's, 2 for discarding a multisig transaction and 3
+    a Mac shows are new.
+  - zh-Hant: simplified characters in 11 sentences are traditional, and the
+    terms are Taiwan's: 匯入, 匯出, 網路, 地址 (IP 位址 for an IP address),
+    設定, 支援, 預設, 帳, 伺服器, 開啟, 建立, 載入, 重新整理, 新增, QR 碼,
+    執行, 金鑰, 進階, 自訂, 目前, 資料, 裝置, 快取, 儲存, 本機, 存取, 訊息,
+    雜湊, 圖示, 鑰匙圈, 重設, 搜尋, 軟體, 啟.
+  - The send composer's Next and the import flow's are one key, "Next" (下一步;
+    `import_flow.next` is removed), and a price alert's asset reads as every
+    other asset on its network does (`common.assetOnChainFormat`; "%@ on %@"
+    is removed).
+  - "Unbonding", the label of a network's unbonding period, reads 解锁/解鎖,
+    the staking word (before: 解除绑定中); a TON account's "Active" reads
+    已激活/已啟用 (before: 活跃/活躍), and the unused "Inactive" is removed.
+  - "Verification", which nothing shows, is removed (the endpoint
+    capability is `endpointCapability.verification`).
+  - `tor.footer` says explorer links open in the browser (before: in
+    Safari), which spectra-android shows too.
+- Tests: 12 new (the JSON parser's 4 and `from_f64`'s 1 are removed)
+  - prepared fields 5: a byte string told by its values rather than its
+    type, a map's key or a list's index misnamed, an integer past `u64`
+    rounded; a stored row's fields read back rather than derived.
+  - registry 1: an account fact or a UTXO transfer format missing a
+    network, or a testnet's differing from its mainnet's.
+  - coin amounts 5: a negative amount, one below the smallest unit or past
+    `u64`, or a non-number, read as an amount rather than refused, in the
+    helper and in Insight's and WhatsOnChain's answers.
+  - setup 1: a format's note naming other word counts or lengths than the
+    format takes.
+- Docs: `ARCHITECTURE.md` ("Core module boundaries": the `accounts` topic;
+  `api/`: `coin_amount`).
+- Total: 56 .rs files changed (2 new), +1223 −489 lines; data files:
+  `strings/` (3 tables), `tests/acceptance/` (`harness.py`,
+  `litecoin_mweb.py`, `zcash_shielded.py`); dependencies unchanged;
+  `cargo test` 1752 → 1759 passing; `make test-cli` 63 → 63 passing;
+  `make lint` and `check-icons` passing.
+
 ## Beta Commit 278
 
 - **A panic no longer ends automatic refresh** (`RefreshEngine`; before: a

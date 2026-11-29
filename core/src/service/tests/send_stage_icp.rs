@@ -5,7 +5,6 @@ use crate::secrets::backends::InMemorySecretStore;
 use crate::secrets::wallet::store_seed_phrase;
 use crate::send::SendExecutionRequest;
 use crate::store::state::WalletState;
-use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
 
@@ -114,6 +113,6 @@ async fn an_icp_transfer_is_built_only_at_the_ledger_fee_to_a_checksummed_accoun
 
     suggested_fee.store(10_000, Ordering::SeqCst);
     let built = service.build_send(request(&address)).await.unwrap();
-    let details: Value = serde_json::from_str(&built.prepared_details).unwrap();
+    let details = service.prepared_json(&built).await;
     assert_eq!(details["Icp"]["fee"], 10_000);
 }

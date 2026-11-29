@@ -152,6 +152,11 @@ class Spectra:
                         '--signer', signer)['session']
 
 
+def prepared(artifact):
+    """An artifact's prepared transaction: each field's value by its name."""
+    return {field['name']: field['value'] for field in artifact['prepared_fields']}
+
+
 BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
 

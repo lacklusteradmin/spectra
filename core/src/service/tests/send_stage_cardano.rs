@@ -85,7 +85,7 @@ async fn a_cardano_transaction_lives_7200_slots_past_the_tip() {
         .build(wallet.request(&recipient(), "1"))
         .await
         .unwrap();
-    let prepared: Value = serde_json::from_str(&built.prepared_details).unwrap();
+    let prepared = wallet.service.prepared_json(&built).await;
     assert_eq!(prepared["Cardano"]["ttl"], 8_200);
 }
 

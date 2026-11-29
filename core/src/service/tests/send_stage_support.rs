@@ -68,6 +68,25 @@ pub(crate) async fn paths(server: &MockServer) -> Vec<String> {
         .collect()
 }
 
+impl WalletService {
+    /// The typed content `artifact` was prepared with, as stored.
+    pub(crate) async fn prepared_payload(
+        &self,
+        artifact: &SendArtifact,
+    ) -> crate::send::stages::PreparedPayload {
+        self.load_send_artifact(artifact.id.clone())
+            .await
+            .unwrap()
+            .prepared
+    }
+
+    /// That content as JSON, for a test that reads it field by field.
+    pub(crate) async fn prepared_json(&self, artifact: &SendArtifact) -> Value {
+        let prepared = self.prepared_payload(artifact).await;
+        serde_json::from_str(&serde_json::to_string(&prepared).unwrap()).unwrap()
+    }
+}
+
 pub(crate) struct Wallet {
     pub service: Arc<WalletService>,
     pub id: String,

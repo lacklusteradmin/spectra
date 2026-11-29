@@ -15,6 +15,7 @@
 //! `AppSettings`. Building and signing transactions is per chain and lives in
 //! `send`.
 
+pub(crate) mod coin_amount;
 pub mod endpoint;
 pub mod error;
 pub(crate) mod grpc;

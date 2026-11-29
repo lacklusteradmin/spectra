@@ -356,7 +356,7 @@ impl WalletService {
         crate::staking::fetch_validators(chain, endpoints)
             .await
             .ok_or_else(|| {
-                SpectraBridgeError::invalid(format!("{} does not stake", chain.str_id()))
+                SpectraBridgeError::refused("%@ does not stake.", [chain.chain_display_name()])
             })?
             .map_err(Into::into)
     }
@@ -398,7 +398,7 @@ impl WalletService {
                 .filter(|s| s.view.wallet_id == wallet_id && s.view.chain_id == chain)
                 .filter_map(|s| {
                     s.view.staking.and_then(|r| {
-                        if matches!(chain, Chain::Aptos | Chain::Near) {
+                        if chain.names_positions_by_pool() {
                             r.validator_id.or(r.position_id)
                         } else {
                             r.validator_id
@@ -426,13 +426,10 @@ impl WalletService {
         chain: crate::registry::Chain,
     ) -> Result<Vec<String>, SpectraBridgeError> {
         let Some(model) = chain.staking_model() else {
-            return Err(SpectraBridgeError::InvalidInput {
-                reason: format!(
-                    "Staking queries are unavailable for {}",
-                    chain.chain_display_name()
-                )
-                .into(),
-            });
+            return Err(SpectraBridgeError::refused(
+                "%@ does not stake.",
+                [chain.chain_display_name()],
+            ));
         };
         let endpoints = if model == StakingModel::Neuron {
             self.api_endpoints(

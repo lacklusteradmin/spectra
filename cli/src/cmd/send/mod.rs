@@ -262,10 +262,10 @@ fn render_artifact(artifact: &SendArtifact) {
     }
     out::wide_field(9, "id", &artifact.id);
     out::wide_field(9, "review", &artifact.review_digest.bold().to_string());
-    if !artifact.prepared_details.is_empty() {
+    if !artifact.prepared_fields.is_empty() {
         println!();
-        for line in artifact.prepared_details.lines() {
-            println!("  {}", out::hint(line));
+        for field in &artifact.prepared_fields {
+            println!("  {}  {}", out::hint(&field.name), field.value);
         }
     }
 }

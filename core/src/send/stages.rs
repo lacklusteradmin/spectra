@@ -503,7 +503,11 @@ pub struct SendArtifact {
     /// Fingerprint of the complete immutable prepared content, confirmed by Sign.
     pub review_digest: String,
     pub review: SendArtifactReview,
-    pub prepared_details: String,
+    /// The prepared transaction field by field, exactly as it will be
+    /// signed: derived from the typed content, never read back from a
+    /// stored row.
+    #[serde(skip_deserializing)]
+    pub prepared_fields: Vec<super::prepared_fields::PreparedField>,
     pub signing_payload_hex: String,
     pub signed_payload: Option<String>,
     pub transaction_hash: Option<String>,
@@ -538,6 +542,14 @@ pub(crate) struct NewArtifact {
 }
 
 impl StoredSend {
+    /// An artifact as a row stores it, its view's prepared fields derived
+    /// from its typed content.
+    pub(crate) fn decode(row: &str) -> Result<Self, serde_json::Error> {
+        let mut stored: Self = serde_json::from_str(row)?;
+        stored.view.prepared_fields = super::prepared_fields::prepared_fields(&stored.prepared)?;
+        Ok(stored)
+    }
+
     /// A prepared artifact nothing has signed or sent yet, its review digest
     /// committing to everything it holds. A wallet operation's fee is read
     /// from its prepared payload; `value_fee` prices the fee in the display
@@ -575,7 +587,7 @@ impl StoredSend {
                 created_at: crate::store::now_unix().floor(),
                 review_digest: String::new(),
                 review,
-                prepared_details: serde_json::to_string_pretty(&prepared)?,
+                prepared_fields: super::prepared_fields::prepared_fields(&prepared)?,
                 signing_payload_hex,
                 signed_payload: None,
                 transaction_hash: None,
@@ -692,9 +704,7 @@ impl StoredSend {
             return Err(SendError::invalid("Staking wallet or network was altered"));
         }
         self.validate_operation()?;
-        if self.view.prepared_details != serde_json::to_string_pretty(&self.prepared)?
-            || self.submission_digest()? != self.signed_digest
-        {
+        if self.submission_digest()? != self.signed_digest {
             return Err(SendError::Invalid(
                 "Transaction artifact content was altered".into(),
             ));

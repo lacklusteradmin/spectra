@@ -237,8 +237,8 @@ async fn refused_at_signing(
     assert_eq!(wallet.sign(built).await.unwrap().stage, SendStage::Signed);
 }
 
-fn prepared(built: &SendArtifact) -> Value {
-    serde_json::from_str(&built.prepared_details).unwrap()
+async fn prepared(wallet: &Wallet, built: &SendArtifact) -> Value {
+    wallet.service.prepared_json(built).await
 }
 
 /// A Sui token send spends the token's coin object and pays gas from a SUI
@@ -256,7 +256,10 @@ async fn a_sui_token_send_signs_only_the_coin_objects_it_was_reviewed_with() {
     .await;
     let built = wallet.build(send(&wallet, &contract)).await.unwrap();
     assert_eq!(
-        prepared(&built)["Sui"]["objects"].as_array().unwrap().len(),
+        prepared(&wallet, &built).await["Sui"]["objects"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
     refused_at_signing(
@@ -297,7 +300,8 @@ async fn an_aptos_token_send_calls_its_standards_transfer_and_rechecks_the_accou
         .await;
         let built = wallet.build(send(&wallet, &contract)).await.unwrap();
         let message: Vec<u8> =
-            serde_json::from_value(prepared(&built)["Aptos"]["message"].clone()).unwrap();
+            serde_json::from_value(prepared(&wallet, &built).await["Aptos"]["message"].clone())
+                .unwrap();
         let call = crate::send::aptos::decode(&message[32..]);
         assert_eq!(call.function, function);
         assert_eq!(
@@ -358,7 +362,10 @@ async fn a_jetton_send_moves_from_the_senders_own_jetton_wallet() {
     )
     .await;
     let built = wallet.build(send(&wallet, &contract)).await.unwrap();
-    assert_eq!(prepared(&built)["Ton"]["jetton"]["master"], contract);
+    assert_eq!(
+        prepared(&wallet, &built).await["Ton"]["jetton"]["master"],
+        contract
+    );
     refused_at_signing(
         &wallet,
         &built,
@@ -520,7 +527,8 @@ async fn a_trc20_amount_past_u64_builds_whole() {
         .build(wallet.token_request("THHsfg2eNiv6MSXC4y5d4t5wkvRVADRKiF", "100", contract, 18))
         .await
         .unwrap();
-    let raw: Vec<u8> = serde_json::from_value(prepared(&built)["Tron"]["raw"].clone()).unwrap();
+    let raw: Vec<u8> =
+        serde_json::from_value(prepared(&wallet, &built).await["Tron"]["raw"].clone()).unwrap();
     let crate::send::tron_multisig::TronPayment::Trc20 { amount: built, .. } =
         crate::send::tron_multisig::decode(&raw).unwrap().payment
     else {

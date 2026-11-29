@@ -16,9 +16,8 @@ Spending the Sapling note needs the published Sapling parameters, which only
 download.z.cash serves: that is the one request beyond loopback, and it is
 refused. A restore height past the server's tip scans nothing. What a
 payment or a sync refuses before any network is read is tested in core."""
-import json
 
-from harness import ABANDON, ChainFixture, Spectra, scratch
+from harness import ABANDON, ChainFixture, Spectra, prepared, scratch
 
 # NU7, the network's upgrade since block 3,543,405.
 START = 3_620_000
@@ -128,9 +127,9 @@ class Shielded:
         assert built['review']['network_fee']['amount'] == '0.0001', built['review']
         # Reviewed as any send: never paid before, and a valid address.
         assert [w['warning']['code'] for w in built['review']['warnings']] == ['new_address'], built['review']
-        prepared = json.loads(built['prepared_details'])['ZcashShielded']
-        assert (prepared['uses_sapling'], prepared['transparent_in_zat'], prepared['fee_zat']) == \
-            (False, 0, 10_000), prepared
+        fields = prepared(built)
+        assert (fields['uses_sapling'], fields['transparent_in_zat'], fields['fee_zat']) == \
+            ('false', '0', '10000'), fields
         mined = self.send(data, built)
         # The recipient reads the payment and its memo; the sender reads it
         # back with its outgoing viewing key; the change is the wallet's.
@@ -148,7 +147,7 @@ class Shielded:
         # one request refused, and nothing is signed.
         built = data.run('wallet', 'send-shielded', 'Shielded', '--to', info['outsider_transparent'],
                          '--amount', '0.1')['artifact']
-        assert json.loads(built['prepared_details'])['ZcashShielded']['spends_sapling'], built
+        assert prepared(built)['spends_sapling'] == 'true', built
         self.refuses(data, 'Sapling parameters', 'send', 'sign', built['id'],
                      '--review-digest', built['review_digest'], code=1)
         assert {line.split('\t')[0] for line in self.journal.read_text().splitlines()} == {PARAMETERS}, \
@@ -160,12 +159,12 @@ class Shielded:
         # parameters, out to the transparent address.
         built = data.run('wallet', 'send-shielded', 'Shielded', '--to', info['outsider_transparent'],
                          '--amount', '0.5')['artifact']
-        prepared = json.loads(built['prepared_details'])['ZcashShielded']
-        assert not prepared['uses_sapling'], prepared
+        fields = prepared(built)
+        assert fields['uses_sapling'] == 'false', fields
         mined = self.send(data, built)
         assert mined['transparent_outputs'] == [{'address': info['outsider_transparent'], 'value': 50_000_000}], mined
         status = self.sync(data)
-        fee = prepared['fee_zat']
+        fee = int(fields['fee_zat'])
         assert status['spendable'] == f"{(194_975_000 - 50_000_000 - fee) / 1e8:.8f}".rstrip('0'), (status, fee)
         assert ('send', '0.5', 'confirmed', info['outsider_transparent']) in self.history(data), self.history(data)
 

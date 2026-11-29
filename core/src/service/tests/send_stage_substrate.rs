@@ -237,7 +237,7 @@ async fn an_asset_transfer_is_built_as_polkadot_js_encodes_it_and_checked_again_
         built.signing_payload_hex
     );
     // Its fee is DOT's; no DOT moves beside it.
-    let prepared: Value = serde_json::from_str(&built.prepared_details).unwrap();
+    let prepared = wallet.service.prepared_json(&built).await;
     let prepared = &prepared["Substrate"];
     assert_eq!(
         (

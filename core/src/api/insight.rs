@@ -1,6 +1,6 @@
 //! The Insight REST adapter, as dcrdata serves it for Decred. Insight reports
-//! amounts as decimal coin strings (`"1.23456789"`); they are converted to
-//! atoms (1e-8).
+//! amounts as JSON numbers of DCR, read as atoms (1e-8) by
+//! [`crate::api::coin_amount`], beside an atom count where it gives one.
 
 use crate::api::error::ApiError;
 use serde::{Deserialize, Serialize};
@@ -12,8 +12,11 @@ use crate::api::utxo::{Txid, UtxoInput, VerifiedOutput};
 struct InsightAddress {
     #[serde(rename = "balanceSat")]
     balance_sat: Option<u64>,
-    #[serde(default)]
-    balance: f64,
+    #[serde(
+        default,
+        deserialize_with = "crate::api::coin_amount::optional_satoshis"
+    )]
+    balance: Option<u64>,
 }
 
 /// What an address's summary says about its use: Insight's own spelling of
@@ -32,8 +35,8 @@ struct InsightUtxo {
     vout: u32,
     #[serde(default)]
     satoshis: u64,
-    #[serde(default)]
-    amount: f64,
+    #[serde(default, deserialize_with = "crate::api::coin_amount::satoshis")]
+    amount: u64,
     #[serde(default)]
     confirmations: u32,
 }
@@ -53,8 +56,8 @@ struct InsightTx {
     blockheight: i64,
     #[serde(default)]
     time: u64,
-    #[serde(default)]
-    fees: f64,
+    #[serde(default, deserialize_with = "crate::api::coin_amount::satoshis")]
+    fees: u64,
     #[serde(default)]
     vin: Vec<InsightVin>,
     #[serde(default)]
@@ -66,15 +69,16 @@ struct InsightVin {
     addr: Option<String>,
     #[serde(default, rename = "valueSat")]
     value_sat: u64,
-    #[serde(default)]
-    value: f64,
+    #[serde(default, deserialize_with = "crate::api::coin_amount::satoshis")]
+    value: u64,
 }
 
 #[derive(Debug, Deserialize)]
 struct InsightVout {
     /// DCR, a JSON number as dcrdata writes it (2026-11-26), like an
-    /// input's `value` and the transaction's `fees`.
-    value: f64,
+    /// input's `value` and the transaction's `fees`; read as atoms.
+    #[serde(deserialize_with = "crate::api::coin_amount::satoshis")]
+    value: u64,
     #[serde(rename = "scriptPubKey")]
     script_pub_key: Option<InsightScriptPubKey>,
 }
@@ -158,7 +162,8 @@ impl InsightClient {
         let info: InsightAddress = self.get(&format!("/addr/{address}?noTxList=1")).await?;
         let atoms = info
             .balance_sat
-            .unwrap_or_else(|| (info.balance * 1e8).round() as u64);
+            .or(info.balance)
+            .ok_or_else(|| ApiError::decode("Insight: an address summary with no balance"))?;
         Ok(DcrBalance {
             balance_atoms: atoms,
         })
@@ -175,11 +180,7 @@ impl InsightClient {
         Ok(utxos
             .into_iter()
             .map(|u| {
-                let atoms = if u.satoshis > 0 {
-                    u.satoshis
-                } else {
-                    (u.amount * 1e8).round() as u64
-                };
+                let atoms = if u.satoshis > 0 { u.satoshis } else { u.amount };
                 DcrUtxo {
                     txid: u.txid,
                     vout: u.vout,
@@ -276,9 +277,9 @@ impl InsightClient {
                     .filter(|v| v.addr.as_deref().map(|a| a == address).unwrap_or(false))
                     .map(|v| {
                         if v.value_sat > 0 {
-                            i128::from(v.value_sat)
+                            v.value_sat
                         } else {
-                            i128::from((v.value * 1e8).round() as i64)
+                            v.value
                         }
                     });
                 let owned_out = tx
@@ -290,10 +291,9 @@ impl InsightClient {
                             .map(|s| s.addresses.iter().any(|a| a == address))
                             .unwrap_or(false)
                     })
-                    .map(|o| (o.value * 1e8).round() as i64);
+                    .map(|o| o.value);
                 let net =
                     crate::api::history_page::net_change(owned_out, owned_in, "Insight history")?;
-                let fee_atoms = (tx.fees * 1e8).round() as u64;
                 let timestamp =
                     crate::api::time::history_time(tx.blockheight > 0, Some(tx.time), &tx.txid)?;
                 Ok((net != 0).then_some(DcrHistoryEntry {
@@ -301,7 +301,7 @@ impl InsightClient {
                     block_height: tx.blockheight,
                     timestamp,
                     amount_atoms: net,
-                    fee_atoms,
+                    fee_atoms: tx.fees,
                     is_incoming: net > 0,
                 }))
             })
@@ -426,6 +426,22 @@ mod tests {
     use serde_json::json;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    /// An amount that is not a whole number of atoms fails the page rather
+    /// than saturating or rounding into one.
+    #[test]
+    fn an_amount_that_is_not_whole_atoms_is_refused() {
+        let tx = |value: &str| {
+            serde_json::from_str::<InsightTx>(&format!(
+                r#"{{"txid": "ab", "fees": 0.0000253, "vout": [{{"value": {value}}}]}}"#
+            ))
+            .map(|tx| tx.vout[0].value)
+        };
+        assert_eq!(tx("0.00356398").unwrap(), 356_398);
+        for value in ["-0.5", "0.123456789", "1e20"] {
+            assert!(tx(value).is_err(), "{value}");
+        }
+    }
 
     /// A page as dcrdata answers it (2026-11-26): amounts are JSON numbers of
     /// DCR, outputs' too. The address received one output and spent nothing.

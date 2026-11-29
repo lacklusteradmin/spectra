@@ -257,8 +257,9 @@ pub fn validate_send_preflight(
     }
     let asset = asset.ok_or_else(|| SendError::Invalid("Select an asset".into()))?;
     if !asset.is_sendable() {
-        return Err(SendError::Invalid(
-            format!("{} transfers are not enabled yet.", asset.symbol).into(),
+        return Err(SendError::refused(
+            "%@ transfers are not enabled yet.",
+            [&asset.symbol],
         ));
     }
 
