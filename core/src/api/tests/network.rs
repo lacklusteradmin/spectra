@@ -108,6 +108,42 @@ async fn a_slow_check_runs_on_without_holding_up_requests() {
     }
 }
 
+/// A request that weighs every endpoint waits for each one's check, and
+/// gets them in the order it gave, whichever answered first; one that
+/// answers nothing is left out.
+#[tokio::test]
+async fn a_request_for_every_endpoint_waits_for_each_check() {
+    let checks = Arc::new(NetworkChecks::default());
+    let fast = evm_node("0x1", 1).await;
+    let slow = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"jsonrpc": "2.0", "id": 1, "result": "0x1"}))
+                .set_delay(Duration::from_millis(300)),
+        )
+        .expect(1)
+        .mount(&slow)
+        .await;
+    let silent = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&silent)
+        .await;
+    assert_eq!(
+        checks
+            .admit_every(Chain::Ethereum, vec![evm(&slow), evm(&silent), evm(&fast)])
+            .await,
+        Ok(vec![evm(&slow), evm(&fast)])
+    );
+    assert!(matches!(
+        checks
+            .admit_every(Chain::Ethereum, vec![evm(&silent)])
+            .await,
+        Err(ApiError::Status { status: 404, .. })
+    ));
+}
+
 /// A check that got no answer naming a network is not one: it is reported
 /// apart from a wrong network, ahead of it, and asked again next time,
 /// when the endpoint may answer.

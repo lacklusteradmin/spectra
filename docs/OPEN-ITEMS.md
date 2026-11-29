@@ -3,18 +3,6 @@
 Engineering work that remains. Delete an item once it is done. Rule 0 and
 [Funds and keys](../AGENTS.md#funds-and-keys) in `AGENTS.md` apply to all of it.
 
-## Tasks
-
-- [ ] **Read Cosmos history from the node that keeps the most of it.** A
-  node synced from a snapshot indexes nothing before its lowest kept block:
-  it answers an address's older history as nothing, with no refusal to mark
-  the history cut by, and the search takes whichever node answers first. On
-  2026-11-29 BandChain's own node answered no transactions for an address
-  that Polkachu's answered 108 sends and 54 receipts for
-  ([audit](audits/cosmos-history-2026-11-29.md)). Ask each node its lowest
-  kept block (`blocks/1` names it), prefer the node that keeps the most, and
-  mark the history cut at its lowest block.
-
 ## Supported chain scope
 
 [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md) defines supported protocols, import formats,

@@ -332,8 +332,10 @@ build defect.
   built-in ones (the catalog's; a test's loopback nodes) unless the user
   chose theirs alone. A client is handed the records of its API that declare
   the capabilities the request needs and that `NetworkChecks::admit` finds
-  on the network; the listing that shows them (`configured_endpoints`) asks
-  nothing. `WalletService::use_only_endpoints` names a network's endpoints
+  on the network, once one is; a request that weighs the endpoints against
+  each other, as a Cosmos history read's first page does, waits for every
+  one's check (`NetworkChecks::admit_every`). The listing that shows them
+  (`configured_endpoints`) asks nothing. `WalletService::use_only_endpoints` names a network's endpoints
   for one process (the CLI's `--endpoint`): those of its own APIs replace
   every configured one, and its indexers stay as configured.
 - `service/wallet_actions.rs::offers` decides what a wallet's page lists. The

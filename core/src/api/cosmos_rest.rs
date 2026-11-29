@@ -12,7 +12,7 @@ use crate::api::error::{ApiError, OrDecode};
 use crate::api::history_page::{HistoryAmount, HistoryEntry, HistoryOutcome, HistoryPage};
 use crate::api::http::{HttpClient, RetryProfile, race};
 use crate::api::transaction_status::TransactionStatus;
-use crate::registry::{Chain, CosmosFeeMarket, CosmosTxSearch, GasPrice};
+use crate::registry::{Chain, CosmosFeeMarket, CosmosNetwork, CosmosTxSearch, GasPrice};
 
 /// An account's number and its next sequence, which a sign document binds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -302,6 +302,13 @@ impl CosmosClient {
     /// One page of the address's history: the transactions it signed and
     /// those that paid it, newest first, each as what it did to the
     /// address's balance of the network's own coin.
+    ///
+    /// Each node pages over its own index, so every page of one read comes
+    /// from one node, which the cursor names. A read starts on the node that
+    /// keeps the most blocks ([`Self::rank_by_kept_blocks`]), or on the next
+    /// when that one fails the first page, and its history is cut at that
+    /// node's first block unless the node keeps the chain's first. A cursor
+    /// naming a node this client does not have starts a new read.
     pub(crate) async fn fetch_history_page(
         &self,
         chain: Chain,
@@ -309,11 +316,49 @@ impl CosmosClient {
         cursor: Option<&str>,
     ) -> Result<HistoryPage<HistoryEntry>, ApiError> {
         let network = chain.cosmos_network()?;
-        let mut position: HistoryCursor = cursor
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(|_| ApiError::InvalidInput("invalid history cursor".into()))?
-            .unwrap_or_default();
+        if let Some(position) = parse_cursor(cursor)?.filter(|position| {
+            self.endpoints
+                .iter()
+                .any(|node| same_node(node, &position.node))
+        }) {
+            return self.read_page(network, address, position).await;
+        }
+        let mut last_error = None;
+        for (node, kept) in self.rank_by_kept_blocks().await {
+            let position = HistoryCursor {
+                node,
+                truncated_before: kept.and_then(KeptBlocks::cut),
+                ..HistoryCursor::default()
+            };
+            match self.read_page(network, address, position).await {
+                Ok(page) => return Ok(page),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or(ApiError::NoEndpoint))
+    }
+
+    /// Every node, with the blocks it keeps, the one that keeps the most
+    /// first: those that say which blocks they keep by their first block,
+    /// then those that do not, each in the client's order.
+    async fn rank_by_kept_blocks(&self) -> Vec<(String, Option<KeptBlocks>)> {
+        let mut ranked =
+            futures::future::join_all(self.endpoints.iter().map(|node| async move {
+                (node.clone(), self.first_kept_block(node, 1).await.ok())
+            }))
+            .await;
+        ranked.sort_by_key(|(_, kept)| (kept.is_none(), kept.map(|kept| kept.first)));
+        ranked
+    }
+
+    /// The next page of the read at `position`, from its node.
+    async fn read_page(
+        &self,
+        network: &CosmosNetwork,
+        address: &str,
+        mut position: HistoryCursor,
+    ) -> Result<HistoryPage<HistoryEntry>, ApiError> {
+        let node = position.node.clone();
         let mut items: Vec<HistoryEntry> = Vec::new();
         let mut truncated_before = position.truncated_before;
         for (query, done, page) in [
@@ -332,7 +377,7 @@ impl CosmosClient {
                 continue;
             }
             let next = page.saturating_add(1);
-            let answer = self.search(network.tx_search, &query, next).await?;
+            let answer = self.search(&node, network.tx_search, &query, next).await?;
             for tx in &answer.txs {
                 if let Some(entry) = history_entry(tx, address, network.denom)?
                     && !items.iter().any(|item| item.txid == entry.txid)
@@ -363,59 +408,40 @@ impl CosmosClient {
         })
     }
 
-    /// One page of a transaction search, newest first.
+    /// One page of a transaction search on the node at `base`, newest first;
+    /// a page past the node's last is an empty one.
     ///
-    /// Every node is asked at once and the first answer wins; a page past a
-    /// node's last is an empty one. A node that indexes transactions older
-    /// than the blocks it keeps refuses a page holding one, naming the
-    /// lowest block it keeps. When no node answers, those that refused so
-    /// are asked again, lowest block first, for the page's transactions from
-    /// their lowest block on, and the history is cut at that block's time.
+    /// A node that indexes transactions older than the blocks it keeps
+    /// refuses a page holding one, naming the lowest block it keeps. It is
+    /// asked again for the page's transactions from that block on, and the
+    /// history is cut at the time of the first block it keeps.
     async fn search(
         &self,
+        base: &str,
         form: CosmosTxSearch,
         query: &str,
         page: u32,
     ) -> Result<SearchPage, ApiError> {
-        let mut pending: futures::stream::FuturesUnordered<_> = self
-            .endpoints
-            .iter()
-            .map(|base| async move { (base, self.search_on(base, form, query, page, None).await) })
-            .collect();
-        let mut pruned = Vec::new();
-        let mut last_error = None;
-        while let Some((base, answer)) = futures::StreamExt::next(&mut pending).await {
-            match answer {
-                Ok(txs) => {
-                    return Ok(SearchPage {
-                        txs,
-                        truncated_before: None,
-                    });
-                }
-                Err(error) => {
-                    if let Some(lowest) = lowest_kept_height(&error) {
-                        pruned.push((lowest, base));
-                    }
-                    last_error = Some(error);
-                }
+        let error = match self.search_on(base, form, query, page, None).await {
+            Ok(txs) => {
+                return Ok(SearchPage {
+                    txs,
+                    truncated_before: None,
+                });
             }
-        }
-        pruned.sort_unstable();
-        for (lowest, base) in pruned {
-            match futures::try_join!(
-                self.search_on(base, form, query, page, Some(lowest)),
-                self.kept_block_time(base, lowest)
-            ) {
-                Ok((txs, kept_since)) => {
-                    return Ok(SearchPage {
-                        txs,
-                        truncated_before: Some(kept_since),
-                    });
-                }
-                Err(error) => last_error = Some(error),
-            }
-        }
-        Err(last_error.unwrap_or(ApiError::NoEndpoint))
+            Err(error) => error,
+        };
+        let Some(lowest) = lowest_kept_height(&error) else {
+            return Err(error);
+        };
+        let (txs, kept) = futures::try_join!(
+            self.search_on(base, form, query, page, Some(lowest)),
+            self.first_kept_block(base, lowest)
+        )?;
+        Ok(SearchPage {
+            txs,
+            truncated_before: Some(kept.since),
+        })
     }
 
     /// Page `page` of the search `query` on the node at `base`, from block
@@ -461,38 +487,73 @@ impl CosmosClient {
         }
     }
 
-    /// The time of block `height` on the node at `base`, or of the lowest
-    /// block the node keeps if it has pruned `height` since.
-    async fn kept_block_time(&self, base: &str, height: u64) -> Result<f64, ApiError> {
-        let block = |height: u64| {
+    /// The first block the node at `base` keeps from block `height` on, and
+    /// its time.
+    ///
+    /// A node that no longer keeps `height` names the lowest block it keeps.
+    /// One synced from a snapshot names a block it holds no block for
+    /// ("nil Block") and keeps the next; one that prunes as it goes may have
+    /// pruned the block it named by the time it is asked for it, and names a
+    /// newer one.
+    async fn first_kept_block(&self, base: &str, height: u64) -> Result<KeptBlocks, ApiError> {
+        let mut height = height;
+        let mut stepped_past_snapshot = false;
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
             let url = format!(
                 "{}/cosmos/base/tendermint/v1beta1/blocks/{height}",
                 base.trim_end_matches('/')
             );
-            async move {
-                self.client
-                    .get_json::<Value>(&url, RetryProfile::GatewayRead)
-                    .await
-            }
-        };
-        let answer = match block(height).await {
-            Ok(answer) => answer,
-            Err(error) => match lowest_kept_height(&error) {
-                Some(lowest) if lowest > height => block(lowest).await?,
+            let error = match self
+                .client
+                .get_json::<Value>(&url, RetryProfile::GatewayRead)
+                .await
+            {
+                Ok(block) => {
+                    let since = block_header(&block)["time"]
+                        .as_str()
+                        .and_then(crate::api::time::parse_iso8601_timestamp)
+                        .or_decode("Cosmos block: missing time")?;
+                    return Ok(KeptBlocks {
+                        first: height,
+                        since,
+                    });
+                }
+                Err(error) => error,
+            };
+            match lowest_kept_height(&error) {
+                Some(lowest) if lowest > height && attempts < 4 => height = lowest,
+                _ if is_missing_block(&error) && !stepped_past_snapshot => {
+                    stepped_past_snapshot = true;
+                    height = height.saturating_add(1);
+                }
                 _ => return Err(error),
-            },
-        };
-        block_header(&answer)["time"]
-            .as_str()
-            .and_then(crate::api::time::parse_iso8601_timestamp)
-            .or_decode("Cosmos block: missing time")
+            }
+        }
     }
 }
 
-/// Where an address's history has been read to, in each direction, and
-/// where a node cut it.
+/// The blocks a node keeps: block `first` on, the first dated `since`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct KeptBlocks {
+    first: u64,
+    since: f64,
+}
+
+impl KeptBlocks {
+    /// Where the history a node answers is cut: the time of its first
+    /// block, unless that block is the chain's first.
+    fn cut(self) -> Option<f64> {
+        (self.first > 1).then_some(self.since)
+    }
+}
+
+/// Where an address's history has been read to on its node, in each
+/// direction, and where it is cut.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct HistoryCursor {
+    node: String,
     sent_page: u32,
     sent_done: bool,
     received_page: u32,
@@ -519,6 +580,29 @@ fn lowest_kept_height(error: &ApiError) -> Option<u64> {
         .next()?
         .parse()
         .ok()
+}
+
+/// Whether a node answered that it holds no block at a height it keeps, as
+/// one synced from a snapshot does for the block it names as its lowest.
+fn is_missing_block(error: &ApiError) -> bool {
+    matches!(error, ApiError::Status { body, .. } if node_message(body) == "nil Block")
+}
+
+fn parse_cursor(cursor: Option<&str>) -> Result<Option<HistoryCursor>, ApiError> {
+    cursor
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_| ApiError::InvalidInput("invalid history cursor".into()))
+}
+
+/// The node a history cursor's read continues on, which the service admits
+/// for that read's next page.
+pub(crate) fn history_node(cursor: Option<&str>) -> Result<Option<String>, ApiError> {
+    Ok(parse_cursor(cursor)?.map(|position| position.node))
+}
+
+fn same_node(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
 /// Whether a node refused a search page past its last: "page should be

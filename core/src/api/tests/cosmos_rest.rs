@@ -214,6 +214,31 @@ fn refusal(code: u32, message: &str) -> wiremock::ResponseTemplate {
         .set_body_json(json!({"code": code, "message": message, "details": []}))
 }
 
+fn block_at(height: u64, time: &str) -> wiremock::ResponseTemplate {
+    wiremock::ResponseTemplate::new(200).set_body_json(json!({
+        "sdk_block": {"header": {"height": height.to_string(), "time": time}},
+    }))
+}
+
+/// The block a request asks for, when it asks for one.
+fn block_asked(request: &wiremock::Request) -> Option<u64> {
+    request
+        .url
+        .path()
+        .rsplit_once("/blocks/")
+        .and_then(|(_, height)| height.parse().ok())
+}
+
+/// The requests `server` received for blocks and for searches.
+async fn requests(server: &wiremock::MockServer) -> (usize, usize) {
+    let received = server.received_requests().await.unwrap();
+    let blocks = received
+        .iter()
+        .filter(|request| block_asked(request).is_some())
+        .count();
+    (blocks, received.len() - blocks)
+}
+
 /// A node that keeps blocks from 101 on and still indexes a sent
 /// transaction at 90, as Injective's own did on 2026-11-26: it refuses a
 /// page holding that one, naming its lowest block, and answers the page
@@ -226,6 +251,9 @@ async fn pruned_node(code: u32, denom: &'static str) -> wiremock::MockServer {
     Mock::given(any())
         .respond_with(move |request: &Request| {
             let path = request.url.path();
+            if path.ends_with("/blocks/1") {
+                return refusal(code, "height 1 is not available, lowest height is 100");
+            }
             if path.ends_with("/blocks/100") {
                 return refusal(code, "height 100 is not available, lowest height is 101");
             }
@@ -315,24 +343,27 @@ async fn a_pruned_node_answers_from_its_lowest_block_and_says_where_history_is_c
     }
 }
 
-/// A node that answers in full wins over one that can only answer from
-/// its lowest block, however much sooner that one refuses.
+/// A node that keeps every block is read whole, however much sooner a
+/// pruned one answers, and the history is not cut.
 #[tokio::test]
-async fn a_full_answer_wins_over_a_cut_one() {
+async fn a_node_that_keeps_every_block_is_read_and_cuts_nothing() {
     use wiremock::{Mock, MockServer, Request, matchers::any};
     let pruned = pruned_node(13, "uatom").await;
     let archive = MockServer::start().await;
     Mock::given(any())
         .respond_with(|request: &Request| {
-            let (terms, _) = search_terms(request);
-            if terms.contains("message.sender") {
-                txs(vec![
+            if block_asked(request) == Some(1) {
+                return block_at(1, "2021-02-18T06:00:00Z")
+                    .set_delay(std::time::Duration::from_millis(300));
+            }
+            let (terms, page) = search_terms(request);
+            match (terms.contains("message.sender"), page) {
+                (true, 1) => txs(vec![
                     sent_at("aa", 120, "uatom"),
                     sent_at("cc", 90, "uatom"),
-                ])
-                .set_delay(std::time::Duration::from_millis(300))
-            } else {
-                txs(Vec::new())
+                ]),
+                (false, 1) => txs(Vec::new()),
+                _ => refusal(13, "page should be within [1, 1] range, given 2"),
             }
         })
         .mount(&archive)
@@ -344,6 +375,182 @@ async fn a_full_answer_wins_over_a_cut_one() {
         .unwrap();
     assert!(page.items.iter().any(|item| item.txid == "CC".repeat(32)));
     assert_eq!(page.truncated_before, None);
+    assert_eq!(
+        requests(&pruned).await.1,
+        0,
+        "the pruned node is not searched"
+    );
+}
+
+/// Three nodes that keep different blocks, as BandChain's did on
+/// 2026-11-29, and one that cannot say which it keeps. A node synced from
+/// a snapshot names as its lowest a block it holds no block for and keeps
+/// the next; one whose named block and the next are both missing says
+/// nothing it can be ranked by, however low the block it names.
+///
+/// A read goes to the node that keeps the most, cut at its first block,
+/// and every page of it stays there; each new read asks every node again.
+#[tokio::test]
+async fn a_read_goes_to_the_node_that_keeps_the_most_and_is_cut_at_its_first_block() {
+    use wiremock::{Mock, MockServer, Request, matchers::any};
+    // Indexes nothing before its lowest block, 500: answers no history.
+    let snapshot = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| match block_asked(request) {
+            Some(1) => refusal(2, "height 1 is not available, lowest height is 500"),
+            Some(_) => block_at(500, "2026-11-25T14:50:18Z"),
+            None => txs(Vec::new()),
+        })
+        .mount(&snapshot)
+        .await;
+    // Names block 200, holds 201 on, and still indexes a send at 150.
+    let synced = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| {
+            match block_asked(request) {
+                Some(1) => return refusal(2, "height 1 is not available, lowest height is 200"),
+                Some(200) => return refusal(2, "nil Block"),
+                Some(201) => return block_at(201, "2026-11-10T06:54:49Z"),
+                Some(height) => panic!("block {height} asked of the synced node"),
+                None => {}
+            }
+            let (terms, page) = search_terms(request);
+            match (
+                terms.contains("message.sender"),
+                terms.contains("tx.height>=200"),
+                page,
+            ) {
+                (true, false, _) => {
+                    refusal(13, "height 150 is not available, lowest height is 200")
+                }
+                (true, true, 1) => txs(vec![sent_at("aa", 300, "uband")]),
+                (false, _, 1) => txs(vec![received_at("bb", 250, "uband")]),
+                _ => refusal(
+                    13,
+                    &format!("page should be within [1, 1] range, given {page}"),
+                ),
+            }
+        })
+        .mount(&synced)
+        .await;
+    // Names block 100 but holds neither it nor 101.
+    let stale = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| match block_asked(request) {
+            Some(1) => refusal(2, "height 1 is not available, lowest height is 100"),
+            Some(_) => refusal(2, "nil Block"),
+            None => txs(vec![sent_at("cc", 400, "uband")]),
+        })
+        .mount(&stale)
+        .await;
+    // Answers no block at all.
+    let silent = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| match block_asked(request) {
+            Some(_) => wiremock::ResponseTemplate::new(404),
+            None => txs(vec![sent_at("dd", 400, "uband")]),
+        })
+        .mount(&silent)
+        .await;
+    let nodes = [&snapshot, &stale, &silent, &synced];
+    let client = CosmosClient::new(Arc::new(nodes.iter().map(|node| node.uri()).collect()));
+    let kept_since = crate::api::time::parse_iso8601_timestamp("2026-11-10T06:54:49Z");
+
+    let first = client
+        .fetch_history_page(Chain::Band, ADDRESS, None)
+        .await
+        .unwrap();
+    let hashes: Vec<_> = first.items.iter().map(|item| item.txid.clone()).collect();
+    assert_eq!(hashes, ["AA".repeat(32), "BB".repeat(32)]);
+    assert_eq!(first.truncated_before, kept_since);
+    for node in [&snapshot, &stale, &silent] {
+        assert_eq!(
+            requests(node).await.1,
+            0,
+            "only the chosen node is searched"
+        );
+    }
+    let asked = futures::future::join_all(nodes.iter().map(|node| requests(node))).await;
+
+    let last = client
+        .fetch_history_page(Chain::Band, ADDRESS, first.next_cursor.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(last.next_cursor, None);
+    assert_eq!(last.truncated_before, kept_since);
+    let after = futures::future::join_all(nodes.iter().map(|node| requests(node))).await;
+    for ((before, after), node) in asked.iter().zip(&after).zip(nodes) {
+        assert_eq!(
+            before.0,
+            after.0,
+            "a later page asks {} no block",
+            node.uri()
+        );
+    }
+    assert_eq!(after[3].1, asked[3].1 + 1, "the read stays on its node");
+
+    client
+        .fetch_history_page(Chain::Band, ADDRESS, None)
+        .await
+        .unwrap();
+    let again = futures::future::join_all(nodes.iter().map(|node| requests(node))).await;
+    for (before, again) in after.iter().zip(&again) {
+        assert!(again.0 > before.0, "a new read asks every node again");
+    }
+
+    // A read whose node this client lacks starts again on the best it has.
+    let without_synced =
+        CosmosClient::new(Arc::new(vec![snapshot.uri(), stale.uri(), silent.uri()]));
+    let restarted = without_synced
+        .fetch_history_page(Chain::Band, ADDRESS, first.next_cursor.as_deref())
+        .await
+        .unwrap();
+    assert!(restarted.items.is_empty());
+    assert_eq!(
+        restarted.truncated_before,
+        crate::api::time::parse_iso8601_timestamp("2026-11-25T14:50:18Z")
+    );
+}
+
+/// When no node can say which blocks it keeps, the first in order that
+/// answers the first page is read, and nothing marks the history cut but a
+/// refusal; a node that fails the first page gives way to the next.
+#[tokio::test]
+async fn without_any_node_naming_its_blocks_the_first_that_answers_is_read() {
+    use wiremock::{Mock, MockServer, Request, matchers::any};
+    let failing = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(wiremock::ResponseTemplate::new(403))
+        .mount(&failing)
+        .await;
+    let answering = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| match block_asked(request) {
+            Some(_) => wiremock::ResponseTemplate::new(403),
+            None => match search_terms(request) {
+                (terms, 1) if terms.contains("message.sender") => {
+                    txs(vec![sent_at("aa", 120, "uatom")])
+                }
+                _ => txs(Vec::new()),
+            },
+        })
+        .mount(&answering)
+        .await;
+    let client = CosmosClient::new(Arc::new(vec![failing.uri(), answering.uri()]));
+    let page = client
+        .fetch_history_page(Chain::CosmosHub, ADDRESS, None)
+        .await
+        .unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.truncated_before, None);
+    assert!(
+        requests(&failing).await.1 > 0,
+        "the first node was searched first"
+    );
+    assert_eq!(
+        history_node(page.next_cursor.as_deref()).unwrap(),
+        Some(answering.uri())
+    );
 }
 
 /// A node that refuses a pruned height without naming its lowest block
