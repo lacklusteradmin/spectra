@@ -238,7 +238,11 @@ impl AptosIndexerClient {
         for batch in batches {
             items.extend(batch?);
         }
-        Ok(HistoryPage { items, next_cursor })
+        Ok(HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        })
     }
 }
 fn padded_address(address: &str) -> Result<String, ApiError> {

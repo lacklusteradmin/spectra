@@ -248,7 +248,11 @@ impl WalletService {
                         next_cursor: page.next_cursor.clone(),
                         error: None,
                     });
-                    updates.push((target.wallet_id.clone(), page.next_cursor));
+                    updates.push((
+                        target.wallet_id.clone(),
+                        page.next_cursor,
+                        page.truncated_before,
+                    ));
                     incoming.extend(
                         page.items
                             .into_iter()
@@ -270,8 +274,8 @@ impl WalletService {
             }
         }
         let change = self.merge_fetched_history(incoming).await?;
-        for (id, next) in updates {
-            self.advance_history_cursor(chain, id, next)?;
+        for (id, next, truncated_before) in updates {
+            self.advance_history_cursor(chain, id, next, truncated_before)?;
         }
         Ok(HistoryRefreshOutcome {
             wallets_refreshed,
@@ -519,6 +523,7 @@ impl WalletService {
                     return Ok(crate::api::HistoryPage {
                         items: Vec::new(),
                         next_cursor: None,
+                        truncated_before: None,
                     });
                 }
                 let reader = AccountHistoryReader::new(self, target.network).await;
@@ -591,7 +596,7 @@ impl WalletService {
         }
         let change = self.merge_fetched_history(incoming).await?;
         for (id, next) in updates {
-            self.advance_history_cursor(chain, id, next)?;
+            self.advance_history_cursor(chain, id, next, None)?;
         }
         Ok(HistoryRefreshOutcome {
             wallets_refreshed,
@@ -661,6 +666,7 @@ impl AccountHistoryReader {
                         })
                         .collect(),
                     next_cursor: page.next_cursor,
+                    truncated_before: page.truncated_before,
                 }
             }
             // Every listed Kaspa transaction is accepted; its accepting
@@ -683,6 +689,7 @@ impl AccountHistoryReader {
                 crate::api::HistoryPage {
                     items,
                     next_cursor: page.next_cursor,
+                    truncated_before: page.truncated_before,
                 }
             }
         })

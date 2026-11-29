@@ -1,5 +1,65 @@
 # Changelog
 
+## Beta Commit 274
+
+- **A pruned Cosmos node's history is read from its lowest kept block**
+  (`api::cosmos_rest`; before: a node that indexes transactions older than
+  the blocks it keeps refused a page holding one, HTTP 500 "height … is not
+  available", and the page failed when no node answered it)
+  - When no node answers a page in full, the nodes that refused naming their
+    lowest block are asked again, lowest first, for the page from that block
+    on (`tx.height>=`, as a second `events` on Kava's SDK 0.47); a full
+    answer from any node still wins.
+  - That page ends its direction and carries the time of the node's lowest
+    block (`HistoryPage::truncated_before`, new); the cursor keeps it over
+    the other direction's pages.
+  - A refusal that names no lowest block still fails the page.
+- **A page past a Cosmos node's last ends its direction** (before: the
+  node's "page should be within [1, N] range" refusal failed the read, so a
+  history read to its end failed on its last request)
+- **The transaction snapshot names the wallets whose history the network's
+  nodes cut** (`TransactionSnapshot::truncated_history`; FFI record
+  `TruncatedHistory { wallet_id, kept_since_unix }`, new)
+  - The cut is kept with the wallet's history pagination
+    (`history_pagination.truncated_before`, a new column): a page that
+    reports one sets it, a read that reaches the end of the history without
+    one clears it, and other pages and refreshes leave it.
+- **An address whose node cut its history counts as used**
+  (`WalletService::has_history`, which the funds scan and the send
+  destination check read; before: only a first page holding a transfer did,
+  and an address whose transactions all predate the node's lowest block read
+  as unused)
+- **A store written before this opens as unreadable** (its
+  `history_pagination` table lacks `truncated_before`; a pagination table
+  without the columns this build reads is reported as undecodable, not as an
+  SQL failure)
+- **String tables** (`strings/`: "Some history before %@ isn't kept by the
+  network's nodes." new)
+- Measured: 2026-11-29, read-only, the CLI saving a sample address's history
+  from one pruned node each: Injective's own, first page failed → 11 pages,
+  213 transactions, read to the end, cut at 2026-11-28 16:32 UTC; Kava's
+  PublicNode, first page failed → 40 transactions, read to the end, cut at
+  2026-09-24 ([record](audits/cosmos-history-2026-11-29.md)).
+- Tests: 7 new
+  - Cosmos history 3: a pruned node's page failing instead of answering from
+    its lowest block, in either search form, or its cut lost over the next
+    page; a cut answer winning over a full one; a refusal that names no
+    lowest block searched from a guessed height.
+  - history pagination 1: a cut lost on a page that does not reach it, kept
+    after a read reaches the end without one, or lost on reopening.
+  - history refresh 2: a pruned Cosmos node's newer history not stored, or
+    the snapshot not saying where it is cut; an address with only cut
+    history read as unused.
+  - store opening 1: a store with an older pagination table failing every
+    open with an SQL error instead of opening as unreadable.
+- Docs: `CHAIN-SUPPORT.md` ("History and confirmation": Cosmos history on
+  pruned nodes), `OPEN-ITEMS.md` ("Tasks": the pruned-node item removed; an
+  item on reading from the node that keeps the most history added),
+  `audits/cosmos-history-2026-11-29.md` (new).
+- Total: 41 .rs files changed (0 new), +845 −84 lines; data files:
+  `strings/` (3 tables); dependencies unchanged; `cargo test` 1703 → 1710
+  passing; `make test-cli` 62 → 62 passing; `make lint` passing.
+
 ## Beta Commit 273
 
 - **opBNB and BNB testnet transfers are priced at the network's documented

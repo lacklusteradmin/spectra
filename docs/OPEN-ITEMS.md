@@ -13,11 +13,15 @@ Engineering work that remains. Delete an item once it is done. Rule 0 and
   built-in ones. Ask each endpoint once per process through
   `api::network::verify_network`, before any read is raced to it, and drop
   the per-read checks.
-- [ ] **Read Cosmos history from pruned nodes.** A transaction search on a
-  node that no longer keeps the blocks of some matching transactions fails
-  whole (HTTP 500 "height … is not available") instead of answering the newer
-  ones, as Injective's and BandChain's own nodes did on 2026-11-26. Bound the
-  search by the node's lowest kept height and say where the history stops.
+- [ ] **Read Cosmos history from the node that keeps the most of it.** A
+  node synced from a snapshot indexes nothing before its lowest kept block:
+  it answers an address's older history as nothing, with no refusal to mark
+  the history cut by, and the search takes whichever node answers first. On
+  2026-11-29 BandChain's own node answered no transactions for an address
+  that Polkachu's answered 108 sends and 54 receipts for
+  ([audit](audits/cosmos-history-2026-11-29.md)). Ask each node its lowest
+  kept block (`blocks/1` names it), prefer the node that keeps the most, and
+  mark the history cut at its lowest block.
 
 ## Supported chain scope
 

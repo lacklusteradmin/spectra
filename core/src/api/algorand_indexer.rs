@@ -100,7 +100,11 @@ impl AlgorandIndexerClient {
             .as_str()
             .filter(|token| !token.is_empty() && !transactions.is_empty())
             .map(str::to_string);
-        Ok(HistoryPage { items, next_cursor })
+        Ok(HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        })
     }
 }
 

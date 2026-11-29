@@ -83,7 +83,8 @@ pub use history_derived::ReplaceableSend;
 mod history_query;
 pub use history_query::{
     EndpointHolder, HISTORY_PAGE_MAX, HISTORY_SMALL_AMOUNT_THRESHOLD, HistoryPage, HistoryQuery,
-    HistoryQueryFilter, TransactionEndpoints, TransactionSnapshot, WalletEarliestTransactionDate,
+    HistoryQueryFilter, TransactionEndpoints, TransactionSnapshot, TruncatedHistory,
+    WalletEarliestTransactionDate,
 };
 mod history_refresh;
 pub use history_refresh::{HistoryRefreshOutcome, HistoryWalletDiagnostics};

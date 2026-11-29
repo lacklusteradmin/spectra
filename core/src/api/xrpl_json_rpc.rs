@@ -811,6 +811,7 @@ impl XrplClient {
         Ok(crate::api::HistoryPage {
             items: xrp_history_from_transactions(&txs, address)?,
             next_cursor,
+            truncated_before: None,
         })
     }
 }

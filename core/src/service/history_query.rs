@@ -79,6 +79,19 @@ pub struct TransactionSnapshot {
     /// Wallets whose last history read failed. A front end says their
     /// history could not be read, rather than that there is none.
     pub wallets_with_failed_history: Vec<String>,
+    /// Wallets whose network's nodes no longer keep some of their older
+    /// transactions. A front end says their history starts there.
+    pub truncated_history: Vec<TruncatedHistory>,
+}
+
+/// A wallet some of whose older transactions its network's nodes no longer
+/// keep: its history is complete from `kept_since_unix`, the time of the
+/// oldest block they keep, and has transactions before it.
+#[derive(Debug, Clone, PartialEq, Serialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
+pub struct TruncatedHistory {
+    pub wallet_id: String,
+    pub kept_since_unix: f64,
 }
 
 /// One end of a stored transfer, whether it is the transacting wallet's own
@@ -282,7 +295,7 @@ impl WalletService {
         crate::service::worker::run(async move {
             let this = &this;
             let database = this.bound_database().await?;
-            let (more, failed) = this.history_status_now().await;
+            let (more, failed, truncated) = this.history_status_now().await;
             let sequence = this.projection_sequence.clone();
             tokio::task::spawn_blocking(move || {
                 let mut snapshot = crate::wallet_db::history_snapshot(&database, &sequence)?;
@@ -295,6 +308,7 @@ impl WalletService {
             .map(|mut snapshot| {
                 snapshot.wallets_with_more_history = more;
                 snapshot.wallets_with_failed_history = failed;
+                snapshot.truncated_history = truncated;
                 snapshot
             })
         })

@@ -1301,6 +1301,7 @@
   "Solana": "Solana",
   "Solana blockhash expired; build and review again": "Solana blockhash expired; build and review again",
   "Solana message": "Solana message",
+  "Some history before %@ isn't kept by the network's nodes.": "Some history before %@ isn't kept by the network's nodes.",
   "Some history couldn't be read from the network.": "Some history couldn't be read from the network.",
   "Something went wrong. Try again.": "Something went wrong. Try again.",
   "Sort": "Sort",

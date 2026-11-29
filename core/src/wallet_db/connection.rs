@@ -185,6 +185,7 @@ fn open_new(database_path: &str) -> Result<Connection, DbError> {
              cursor TEXT,
              page INTEGER NOT NULL CHECK(page >= 0),
              exhausted INTEGER NOT NULL CHECK(exhausted IN (0, 1)),
+             truncated_before REAL,
              PRIMARY KEY(chain_id, wallet_id)
          );
          CREATE INDEX IF NOT EXISTS idx_hr_wallet  ON history_records(wallet_id);

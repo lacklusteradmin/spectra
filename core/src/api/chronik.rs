@@ -402,6 +402,7 @@ impl ChronikClient {
         Ok(crate::api::HistoryPage {
             items,
             next_cursor: (number < page.num_pages).then(|| (number + 1).to_string()),
+            truncated_before: None,
         })
     }
 

@@ -54,7 +54,11 @@ impl FilfoxClient {
         let items = history_entries(transfers)?;
         let next_cursor = (!transfers.is_empty() && u64::from(page) * u64::from(PAGE_SIZE) < total)
             .then(|| (page + 1).to_string());
-        Ok(HistoryPage { items, next_cursor })
+        Ok(HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        })
     }
 }
 

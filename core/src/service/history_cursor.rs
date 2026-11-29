@@ -49,12 +49,39 @@ impl WalletService {
             .collect()
     }
 
+    /// Wallets whose network's nodes cut their history, with where, for
+    /// the transaction snapshot.
+    async fn truncated_history_now(&self) -> Vec<crate::service::TruncatedHistory> {
+        self.wallet_state
+            .read()
+            .await
+            .wallets
+            .iter()
+            .filter_map(|wallet| {
+                Some(crate::service::TruncatedHistory {
+                    wallet_id: wallet.id.clone(),
+                    kept_since_unix: self
+                        .history_pagination
+                        .truncated_before(wallet.family(), &wallet.id)?,
+                })
+            })
+            .collect()
+    }
+
     /// What the transaction snapshot says of history beyond its records:
-    /// which wallets have more of it, and which failed to read it last.
-    pub(crate) async fn history_status_now(&self) -> (Vec<String>, Vec<String>) {
+    /// which wallets have more of it, which failed to read it last, and
+    /// which the network's nodes cut short.
+    pub(crate) async fn history_status_now(
+        &self,
+    ) -> (
+        Vec<String>,
+        Vec<String>,
+        Vec<crate::service::TruncatedHistory>,
+    ) {
         (
             self.wallets_with_more_history_now().await,
             self.diagnostic_runs.wallets_with_failed_history(),
+            self.truncated_history_now().await,
         )
     }
 }
@@ -62,18 +89,23 @@ impl WalletService {
 // Core-internal cursor writes. Not exported: `history_bitcoin` and
 // `history_refresh` call these, no front end does.
 impl WalletService {
-    /// Record the cursor returned after a successful cursor-based fetch (UTXO
-    /// chains). Pass `None` when the chain confirms there are no more pages —
-    /// this marks the chain as exhausted.
+    /// Record the cursor returned after a successful cursor-based fetch, and
+    /// where the source cut the history if it did. Pass `None` when the
+    /// chain confirms there are no more pages — this marks the chain as
+    /// exhausted.
     pub fn advance_history_cursor(
         &self,
         chain_id: crate::registry::Chain,
         wallet_id: String,
         next_cursor: Option<String>,
+        truncated_before: Option<f64>,
     ) -> Result<(), SpectraBridgeError> {
-        Ok(self
-            .history_pagination
-            .advance_cursor_checked(chain_id, &wallet_id, next_cursor)?)
+        Ok(self.history_pagination.advance_cursor_checked(
+            chain_id,
+            &wallet_id,
+            next_cursor,
+            truncated_before,
+        )?)
     }
 
     /// Record the page just fetched, and whether it was the last one.
@@ -130,11 +162,11 @@ mod tests {
         let none: Vec<String> = Vec::new();
         assert_eq!(
             service.history_status_now().await,
-            (none.clone(), none.clone())
+            (none.clone(), none.clone(), Vec::new())
         );
 
         service
-            .advance_history_cursor(Chain::Bitcoin, "btc".into(), Some("next".into()))
+            .advance_history_cursor(Chain::Bitcoin, "btc".into(), Some("next".into()), None)
             .unwrap();
         service
             .set_history_page(Chain::Ethereum, "eth".into(), 1, true)
@@ -182,6 +214,7 @@ mod tests {
                 crate::registry::Chain::Bitcoin,
                 "a".into(),
                 Some("next".into()),
+                None,
             )
             .unwrap();
         service

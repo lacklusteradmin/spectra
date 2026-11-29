@@ -5,6 +5,10 @@ use crate::api::error::ApiError;
 pub struct HistoryPage<T> {
     pub items: Vec<T>,
     pub next_cursor: Option<String>,
+    /// Set once the source has said it no longer keeps some of the address's
+    /// older transactions: the unix time of the oldest block it keeps, from
+    /// which the history read so far is complete.
+    pub truncated_before: Option<f64>,
 }
 
 impl<T> HistoryPage<T> {
@@ -14,6 +18,7 @@ impl<T> HistoryPage<T> {
         HistoryPage {
             items: self.items.into_iter().filter_map(convert).collect(),
             next_cursor: self.next_cursor,
+            truncated_before: self.truncated_before,
         }
     }
 }

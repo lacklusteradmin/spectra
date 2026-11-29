@@ -245,6 +245,7 @@ pub(crate) fn history_snapshot(
             pending_count,
             wallets_with_more_history: Vec::new(),
             wallets_with_failed_history: Vec::new(),
+            truncated_history: Vec::new(),
         })
     })
 }

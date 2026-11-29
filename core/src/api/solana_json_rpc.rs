@@ -574,6 +574,7 @@ impl SolanaClient {
             return Ok(crate::api::HistoryPage {
                 items: vec![],
                 next_cursor: None,
+                truncated_before: None,
             });
         }
 
@@ -601,6 +602,7 @@ impl SolanaClient {
         Ok(crate::api::HistoryPage {
             items: result,
             next_cursor,
+            truncated_before: None,
         })
     }
 }

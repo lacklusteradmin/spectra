@@ -1301,6 +1301,7 @@
   "Solana": "Solana",
   "Solana blockhash expired; build and review again": "Solana blockhash 已過期；請重新建立並審核",
   "Solana message": "Solana 訊息",
+  "Some history before %@ isn't kept by the network's nodes.": "網路節點已不再保留 %@ 之前的部分交易記錄。",
   "Some history couldn't be read from the network.": "部分交易記錄無法從網路讀取。",
   "Something went wrong. Try again.": "發生問題，請重試。",
   "Sort": "排序",

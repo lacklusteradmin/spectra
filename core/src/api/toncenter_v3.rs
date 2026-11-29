@@ -291,6 +291,7 @@ impl ToncenterV3Client {
             next_cursor: (rows.len() == 50)
                 .then(|| offset.checked_add(50).map(|value| value.to_string()))
                 .flatten(),
+            truncated_before: None,
         })
     }
 

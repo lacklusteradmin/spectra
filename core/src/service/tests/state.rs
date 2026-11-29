@@ -1130,6 +1130,32 @@ async fn failed_cleanup_acknowledgment_is_safe_to_retry() {
     );
 }
 
+/// A store whose history pagination table predates the columns this build
+/// reads opens as unreadable, which the apps offer to start over from,
+/// rather than failing every open with an SQL error.
+#[tokio::test]
+async fn a_store_with_an_older_pagination_table_opens_as_unreadable() {
+    let path = path();
+    WalletService::new(vec![])
+        .unwrap()
+        .opened(path.clone())
+        .await
+        .unwrap();
+    sql(
+        &path,
+        "ALTER TABLE history_pagination DROP COLUMN truncated_before;",
+    );
+    let error = WalletService::new(vec![])
+        .unwrap()
+        .opened(path)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, SpectraBridgeError::StoreUnreadable { .. }),
+        "{error:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_store_with_an_undecodable_row_opens_as_unreadable_and_discards_with_its_secrets() {
     let path = path();

@@ -192,6 +192,7 @@ impl BlockcypherClient {
         Ok(crate::api::HistoryPage {
             items: history_from_txrefs(info.unconfirmed_txrefs.into_iter().chain(info.txrefs))?,
             next_cursor,
+            truncated_before: None,
         })
     }
 
