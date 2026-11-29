@@ -251,9 +251,8 @@ impl WalletService {
     async fn solana_client(&self, chain: Chain) -> Result<SolanaClient, SpectraBridgeError> {
         let client = SolanaClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
-        client.verify_network(chain).await?;
         Ok(client)
     }
 }

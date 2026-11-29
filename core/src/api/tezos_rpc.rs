@@ -167,7 +167,7 @@ impl TezosClient {
                     .await?;
                 let id = id.as_str().or_decode("Tezos chain_id: not a string")?;
                 if id != expected {
-                    return Err(ApiError::invalid(format!(
+                    return Err(ApiError::wrong_network(format!(
                         "Endpoint is on {id}, not {expected}"
                     )));
                 }

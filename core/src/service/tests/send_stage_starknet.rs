@@ -339,7 +339,8 @@ async fn a_node_on_another_network_is_refused() {
         ..Arc::try_unwrap(Node::new(true)).ok().unwrap()
     });
     let (_server, wallet) = imported(&state).await;
-    assert!(wallet.build(wallet.request(RECIPIENT, "1")).await.is_err());
+    wallet.service.network_checks.forget();
+    assert!(refusal(wallet.build(wallet.request(RECIPIENT, "1")).await).contains("not SN_MAIN"));
     assert!(wallet.built_nothing().await);
 }
 

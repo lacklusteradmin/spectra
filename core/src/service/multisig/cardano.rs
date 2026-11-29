@@ -184,9 +184,8 @@ impl WalletService {
     async fn koios(&self, chain: Chain) -> Result<KoiosClient, SpectraBridgeError> {
         let client = KoiosClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
-        client.verify_network(chain).await?;
         Ok(client)
     }
 

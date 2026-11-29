@@ -23,7 +23,7 @@ impl WalletService {
                             chain,
                             &[EndpointCapability::Verification, EndpointCapability::Fee],
                         )
-                        .await,
+                        .await?,
                     ),
                     sender,
                     to,

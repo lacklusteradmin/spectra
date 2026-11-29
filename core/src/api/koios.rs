@@ -372,7 +372,9 @@ impl KoiosClient {
             })
             .or_decode("Koios genesis: missing network magic")?;
         if magic != chain.cardano_network_magic().map_err(ApiError::invalid)? {
-            return Err(ApiError::invalid("Koios endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "Koios endpoint is on the wrong network",
+            ));
         }
         Ok(())
     }
@@ -510,12 +512,10 @@ impl KoiosClient {
     /// node verified to be on `chain`.
     pub(crate) async fn fetch_stake_account(
         &self,
-        chain: crate::registry::Chain,
         stake_address: &str,
     ) -> Result<CardanoStakeAccount, ApiError> {
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let rows: Vec<serde_json::Value> = node
                 .post(
                     "/account_info",

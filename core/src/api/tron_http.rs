@@ -449,13 +449,9 @@ pub(crate) fn account_permissions(
 }
 
 impl TronHttpClient {
-    pub(crate) async fn transfer_reference_for(
-        &self,
-        chain: crate::registry::Chain,
-    ) -> Result<BlockReference, ApiError> {
+    pub(crate) async fn transfer_reference_for(&self) -> Result<BlockReference, ApiError> {
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             node.transfer_reference().await
         })
         .await
@@ -478,15 +474,10 @@ impl TronHttpClient {
         .await
     }
 
-    pub async fn fetch_trc10_metadata(
-        &self,
-        chain: crate::registry::Chain,
-        id: &str,
-    ) -> Result<Trc10Metadata, ApiError> {
+    pub async fn fetch_trc10_metadata(&self, id: &str) -> Result<Trc10Metadata, ApiError> {
         validate_asset_id(id)?;
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             node.trc10_metadata_at(id).await
         })
         .await
@@ -497,7 +488,6 @@ impl TronHttpClient {
     /// A duplicate name, absent asset or mismatched response refuses the page.
     pub(crate) async fn fetch_legacy_trc10_metadata(
         &self,
-        chain: crate::registry::Chain,
         name: &str,
     ) -> Result<Trc10Metadata, ApiError> {
         if name.is_empty()
@@ -508,7 +498,6 @@ impl TronHttpClient {
         }
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let value = node
                 .post(
                     "/wallet/getassetissuebyname",
@@ -539,14 +528,12 @@ impl TronHttpClient {
 
     pub async fn fetch_trc10_balance(
         &self,
-        chain: crate::registry::Chain,
         id: &str,
         owner: &str,
     ) -> Result<Trc10Balance, ApiError> {
         validate_asset_id(id)?;
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let (metadata, account) =
                 tokio::try_join!(node.trc10_metadata_at(id), node.account_at(owner))?;
             let (_, held) = trc10_account(&account, owner)?;
@@ -570,12 +557,10 @@ impl TronHttpClient {
     /// TRC-10 is native account state; it needs no TronGrid contract indexer.
     pub(crate) async fn fetch_trc10_holdings(
         &self,
-        chain: crate::registry::Chain,
         owner: &str,
     ) -> Result<Vec<crate::api::HeldToken>, ApiError> {
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let (_, held) = trc10_account(&node.account_at(owner).await?, owner)?;
             let reads = held
                 .into_iter()
@@ -599,7 +584,6 @@ impl TronHttpClient {
 
     pub(crate) async fn fetch_trc10_transfer_state(
         &self,
-        chain: crate::registry::Chain,
         id: &str,
         owner: &str,
         receiver: Option<&str>,
@@ -611,7 +595,6 @@ impl TronHttpClient {
         }
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let empty = json!({});
             let (metadata, account, parameters) = tokio::try_join!(
                 node.trc10_metadata_at(id),
@@ -682,12 +665,10 @@ impl TronHttpClient {
     /// TRX at without them, read from one verified node.
     pub(crate) async fn fetch_account_resources(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
     ) -> Result<TronAccountResources, ApiError> {
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let resource_query = json!({"address": address, "visible": true});
             let empty = json!({});
             let (account, resources, parameters) = tokio::try_join!(
@@ -720,13 +701,11 @@ impl TronHttpClient {
     /// the network is its own key alone.
     pub(crate) async fn fetch_permissions(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
         multi_sign: bool,
     ) -> Result<TronAccountPolicy, ApiError> {
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let account = node.account_at(address).await?;
             let multi_sign_fee_sun = if multi_sign {
                 let parameters = node.post("/wallet/getchainparameters", &json!({})).await?;
@@ -820,7 +799,9 @@ impl TronHttpClient {
             .and_then(Value::as_str)
             .is_some_and(|id| id.eq_ignore_ascii_case(expected))
         {
-            return Err(ApiError::invalid("Tron endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "Tron endpoint is on the wrong network",
+            ));
         }
         Ok(())
     }
@@ -1099,7 +1080,6 @@ impl TronHttpClient {
 #[cfg(test)]
 mod trc10_tests {
     use super::*;
-    use crate::registry::Chain;
     use std::sync::Arc;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
@@ -1156,16 +1136,6 @@ mod trc10_tests {
         ] {
             let server = MockServer::start().await;
             Mock::given(method("POST"))
-                .and(path("/wallet/getblockbynum"))
-                .respond_with(
-                    ResponseTemplate::new(200).set_body_json(
-                        json!({"blockID":Chain::Tron.tron_genesis_block_id().unwrap()}),
-                    ),
-                )
-                .expect(1)
-                .mount(&server)
-                .await;
-            Mock::given(method("POST"))
                 .and(path("/wallet/getassetissuebyname"))
                 .and(body_json(json!({"value":hex::encode(name)})))
                 .respond_with(ResponseTemplate::new(200).set_body_json(named))
@@ -1179,7 +1149,7 @@ mod trc10_tests {
                 .mount(&server)
                 .await;
             let result = TronHttpClient::new(Arc::new(vec![server.uri()]))
-                .fetch_legacy_trc10_metadata(Chain::Tron, name)
+                .fetch_legacy_trc10_metadata(name)
                 .await;
             assert_eq!(result.is_ok(), succeeds, "name={name}, result={result:?}");
             if let Ok(asset) = result {
@@ -1222,41 +1192,6 @@ mod trc10_tests {
         for id in ["", "0", "001002000", "1002a", "9223372036854775808"] {
             assert!(validate_asset_id(id).is_err());
         }
-    }
-
-    #[tokio::test]
-    async fn trc10_wrong_network_refuses_before_any_funds_or_metadata_read() {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/wallet/getblockbynum"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(
-                    json!({"blockID":Chain::TronNile.tron_genesis_block_id().unwrap()}),
-                ),
-            )
-            .mount(&server)
-            .await;
-        let client = TronHttpClient::new(Arc::new(vec![server.uri()]));
-        assert!(
-            client
-                .fetch_trc10_balance(Chain::Tron, "1002000", OWNER)
-                .await
-                .is_err()
-        );
-        assert!(
-            client
-                .fetch_trc10_transfer_state(Chain::Tron, "1002000", OWNER, None, 300)
-                .await
-                .is_err()
-        );
-        assert!(
-            server
-                .received_requests()
-                .await
-                .unwrap()
-                .iter()
-                .all(|r| r.url.path() == "/wallet/getblockbynum")
-        );
     }
 }
 

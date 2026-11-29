@@ -205,6 +205,8 @@ pub struct WalletService {
     /// service's life, in place of every configured one: the CLI's
     /// `--endpoint`. Indexers stay as configured.
     pub(crate) endpoint_overrides: Arc<parking_lot::RwLock<HashMap<Chain, Vec<EndpointRecord>>>>,
+    /// Each endpoint's network, asked before any request is sent to it.
+    pub(crate) network_checks: Arc<crate::api::network::NetworkChecks>,
     /// Per-wallet history pagination state (cursor / page / exhaustion).
     pub(crate) history_pagination: Arc<HistoryPaginationStore>,
     /// Optional Keychain delegate (set via `set_secret_store`).
@@ -267,6 +269,7 @@ impl WalletService {
             state_writer: Arc::new(tokio::sync::Mutex::new(())),
             built_in_endpoints: Arc::new(parking_lot::RwLock::new(Arc::new(endpoints))),
             endpoint_overrides: Default::default(),
+            network_checks: Default::default(),
             history_pagination: Arc::new(HistoryPaginationStore::new()),
             secret_store: Arc::new(std::sync::RwLock::new(None)),
             wallet_state: Arc::new(AsyncRwLock::new(ResidentState::default())),

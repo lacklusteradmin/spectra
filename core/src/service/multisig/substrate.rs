@@ -147,7 +147,10 @@ pub(super) fn refuse_submission() -> SpectraBridgeError {
 }
 
 impl WalletService {
-    async fn substrate_endpoints(&self, chain: Chain) -> Arc<Vec<String>> {
+    async fn substrate_endpoints(
+        &self,
+        chain: Chain,
+    ) -> Result<Arc<Vec<String>>, SpectraBridgeError> {
         self.endpoints_for(chain, &[EndpointCapability::Verification])
             .await
     }
@@ -184,7 +187,7 @@ impl WalletService {
         let account = policy.account_id();
         let (policy, account) = (&policy, &account);
         let body = crate::api::http::race(
-            &self.substrate_endpoints(chain).await,
+            &self.substrate_endpoints(chain).await?,
             |endpoint| async move {
                 let client = SubstrateClient::new(Arc::new(vec![endpoint]));
                 let indices = {
@@ -269,7 +272,7 @@ impl WalletService {
         let account = policy.account_id();
         let (policy, account, call) = (&policy, &account, &call);
         let session = crate::api::http::race(
-            &self.substrate_endpoints(chain).await,
+            &self.substrate_endpoints(chain).await?,
             |endpoint| async move {
                 let client = SubstrateClient::new(Arc::new(vec![endpoint]));
                 let snapshot = client
@@ -360,7 +363,7 @@ impl WalletService {
         let (session_ref, policy_ref, call_ref, account_ref, others_ref, sender_ref) =
             (session, &policy, &call, &account, &others, &sender);
         let (prepared, pending) =
-            crate::api::http::race(&self.substrate_endpoints(chain).await, |endpoint| async move {
+            crate::api::http::race(&self.substrate_endpoints(chain).await?, |endpoint| async move {
                 let client = SubstrateClient::new(Arc::new(vec![endpoint]));
                 let snapshot = client.multisig_snapshot(chain, account_ref, &hash).await?;
                 let context = snapshot.context;
@@ -461,7 +464,7 @@ impl WalletService {
         let raw = prepared.sign(&key, &signatory)?;
         let sent = SubstrateClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Broadcast])
-                .await,
+                .await?,
         )
         .submit_extrinsic_hex(&format!("0x{}", hex::encode(raw)))
         .await?;

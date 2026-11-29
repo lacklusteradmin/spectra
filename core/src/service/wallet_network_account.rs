@@ -178,11 +178,11 @@ impl WalletService {
             let coin = |units: u128| crate::amount::decimal::from_units(units, decimals);
             let endpoints = this
                 .endpoints_for(chain, &[EndpointCapability::Verification])
-                .await;
+                .await?;
             let account = match chain.mainnet_counterpart() {
                 Chain::Tron => {
                     let resources = TronHttpClient::new(endpoints)
-                        .fetch_account_resources(chain, &address)
+                        .fetch_account_resources(&address)
                         .await?;
                     let bandwidth = |transfer| -> Result<u64, SpectraBridgeError> {
                         // Any block measures the same: a block id leads
@@ -233,7 +233,7 @@ impl WalletService {
                 }
                 Chain::Xrp => {
                     let state = XrplClient::new(endpoints)
-                        .fetch_reserve_state(chain, &address)
+                        .fetch_reserve_state(&address)
                         .await?;
                     reserve_account(
                         state.exists,
@@ -246,7 +246,7 @@ impl WalletService {
                 }
                 Chain::Stellar => {
                     let state = HorizonClient::new(endpoints)
-                        .fetch_reserve_state(chain, &address)
+                        .fetch_reserve_state(&address)
                         .await?;
                     // CAP-33: an account holds two base reserves, one more per
                     // subentry and per sponsoring, one fewer per sponsored.
@@ -261,7 +261,7 @@ impl WalletService {
                 }
                 Chain::Ton => {
                     let (state, wallet_type) = ToncenterV2Client::new(endpoints)
-                        .fetch_wallet_state(chain, &address)
+                        .fetch_wallet_state(&address)
                         .await?;
                     NetworkAccount::Ton {
                         state: ton_account_state(&state).ok_or_else(|| {
@@ -310,7 +310,7 @@ impl WalletService {
                         )
                         .await?,
                     ))
-                    .fetch_stake_account(chain, &stake_address)
+                    .fetch_stake_account(&stake_address)
                     .await?;
                     NetworkAccount::Cardano {
                         stake_address,

@@ -72,7 +72,7 @@ pub(crate) fn check_genesis(chain: Chain, value: &Value) -> Result<(), ApiError>
         .and_then(|hash| base64::engine::general_purpose::STANDARD.decode(hash).ok())
         .or_decode("Algorand: missing genesis hash")?;
     if id != network.genesis_id || hash != network.genesis_hash {
-        return Err(ApiError::invalid(format!(
+        return Err(ApiError::wrong_network(format!(
             "Endpoint is on {id}, not {}",
             network.genesis_id
         )));

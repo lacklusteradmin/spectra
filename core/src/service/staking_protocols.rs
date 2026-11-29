@@ -338,7 +338,6 @@ impl WalletService {
         }
         let endpoints = self.account_staking_endpoints(chain).await?;
         crate::api::http::race(&endpoints, |endpoint| async move {
-            self.validate_endpoint_network(chain, &endpoint).await?;
             let endpoints = Arc::new(vec![endpoint]);
             match chain {
                 Chain::Solana => {
@@ -403,7 +402,7 @@ impl WalletService {
                 )
                 .await?;
             targets.extend(
-                AptosIndexerClient::new(Arc::new(urls), chain.aptos_chain_id()?)
+                AptosIndexerClient::new(Arc::new(urls))
                     .fetch_delegation_pool_ids(&owner)
                     .await?,
             );
@@ -423,7 +422,6 @@ impl WalletService {
             let targets = targets.clone();
             let owner = owner.clone();
             Box::pin(async move {
-                self.validate_endpoint_network(chain, &endpoint).await?;
                 let endpoints = Arc::new(vec![endpoint]);
                 match chain {
                     Chain::Solana => {
@@ -704,7 +702,6 @@ impl WalletService {
         let target = staking_target(request)?;
         let endpoints = self.account_staking_endpoints(chain).await?;
         crate::api::http::race(&endpoints, |endpoint| async move {
-            self.validate_endpoint_network(chain, &endpoint).await?;
             let endpoints = Arc::new(vec![endpoint]);
             match &stored.prepared {
                 PreparedPayload::Solana(prepared) if chain == Chain::Solana => {

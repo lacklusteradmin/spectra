@@ -217,16 +217,14 @@ impl WalletService {
         }
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let smallest = if chain.mainnet_counterpart() == Chain::Algorand {
             u128::from(crate::registry::ALGORAND_MIN_BALANCE)
         } else if chain.mainnet_counterpart() == Chain::Xrp {
             let client = crate::api::xrpl_json_rpc::XrplClient::new(endpoints);
-            client.verify_network(chain).await?;
             u128::from(client.fetch_base_reserve().await?)
         } else {
             let client = crate::api::horizon::HorizonClient::new(endpoints);
-            client.verify_network(chain).await?;
             u128::from(client.fetch_base_reserve().await?) * 2
         };
         Ok(AccountReserve {
@@ -338,7 +336,15 @@ mod tests {
                 &[EndpointCapability::History],
             )
         };
-        assert!(reaches_catalog(&service.endpoints_for(chain, &[]).await));
+        let own = || async {
+            service
+                .configured_chain_endpoints(chain, &[])
+                .await
+                .into_iter()
+                .map(|endpoint| endpoint.url)
+                .collect::<Vec<_>>()
+        };
+        assert!(reaches_catalog(&own().await));
         assert!(reaches_catalog(&history().await.unwrap()));
         service
             .apply_state_command(set(AppSettingUpdate::CustomEndpointsOnly {
@@ -347,10 +353,7 @@ mod tests {
             }))
             .await
             .unwrap();
-        assert_eq!(
-            *service.endpoints_for(chain, &[]).await,
-            ["http://127.0.0.1:1/rpc"]
-        );
+        assert_eq!(own().await, ["http://127.0.0.1:1/rpc"]);
         assert_eq!(history().await.unwrap(), ["http://127.0.0.1:1/scout"]);
         let summary = service.wallet_setup_summary(chain).await;
         assert!(summary.custom_endpoints_only);
@@ -368,7 +371,7 @@ mod tests {
             }))
             .await
             .unwrap();
-        let urls = service.endpoints_for(chain, &[]).await;
+        let urls = own().await;
         assert_eq!(urls[0], "http://127.0.0.1:1/rpc");
         assert!(reaches_catalog(&urls));
         drop(service);
@@ -423,6 +426,7 @@ mod tests {
             endpoints(Chain::XrpTestnet, &xrpl),
         ])
         .unwrap();
+        service.network_checks.forget();
         let xrp = service.account_reserve(Chain::Xrp).await.unwrap();
         assert_eq!((xrp.amount.as_str(), xrp.symbol.as_str()), ("1", "XRP"));
         let xlm = service.account_reserve(Chain::Stellar).await.unwrap();

@@ -129,13 +129,15 @@ impl LotusClient {
                 .as_str()
                 .or_decode("Lotus network name: not a string")?;
             if network != name {
-                return Err(ApiError::invalid(format!(
+                return Err(ApiError::wrong_network(format!(
                     "Endpoint is on {network}, not {name}"
                 )));
             }
             let block = node.call("Filecoin.ChainGetGenesis", json!([])).await?;
             if block["Cids"][0]["/"].as_str() != Some(genesis) {
-                return Err(ApiError::invalid("Endpoint has another genesis block"));
+                return Err(ApiError::wrong_network(
+                    "Endpoint has another genesis block",
+                ));
             }
             Ok(())
         })

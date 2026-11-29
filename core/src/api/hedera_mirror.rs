@@ -133,7 +133,7 @@ impl HederaMirrorClient {
             .as_str()
             .or_decode("Hedera mirror block 0: missing hash")?;
         if !hash.eq_ignore_ascii_case(expected) {
-            return Err(ApiError::invalid(format!(
+            return Err(ApiError::wrong_network(format!(
                 "Mirror node serves another Hedera network (block 0 is {hash})"
             )));
         }

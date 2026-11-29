@@ -109,8 +109,12 @@ fn wallet_public_key(
 }
 
 impl WalletService {
-    async fn starknet_client(&self, chain: Chain, needs: &[EndpointCapability]) -> StarknetClient {
-        StarknetClient::new(self.endpoints_for(chain, needs).await)
+    async fn starknet_client(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<StarknetClient, SpectraBridgeError> {
+        Ok(StarknetClient::new(self.endpoints_for(chain, needs).await?))
     }
 
     pub(super) async fn prepare_starknet(
@@ -127,7 +131,6 @@ impl WalletService {
             ));
         }
         let client = StarknetClient::new(Arc::clone(&staged.eps));
-        client.verify_network(chain).await?;
         let sender_felt = decode_address(chain, sender)?;
         let fee_token = parse_felt(network.fee_token)
             .ok_or_else(|| SpectraBridgeError::failure("Invalid Starknet fee token"))?;
@@ -216,8 +219,7 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         if prepared.chain_id != network.chain_id {
             return Err(SpectraBridgeError::failure(
                 "Starknet transaction was prepared for another network",
@@ -295,8 +297,7 @@ impl WalletService {
         };
         let client = self
             .starknet_client(chain, &[EndpointCapability::Verification])
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         Ok(client.fetch_nonce(&prepared.sender).await? > prepared.nonce)
     }
 
@@ -319,8 +320,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         let sender = decode_address(chain, address)?;
         let public_key = self
             .app_state()

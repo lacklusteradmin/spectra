@@ -213,7 +213,9 @@ impl SuiClient {
             .ok_or_else(|| ApiError::invalid("Not a Sui network"))?;
         let data = self.query(CHAIN, json!({})).await?;
         if data["chainIdentifier"].as_str() != Some(genesis) {
-            return Err(ApiError::invalid("Sui endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "Sui endpoint is on the wrong network",
+            ));
         }
         number(
             &data["checkpoint"]["sequenceNumber"],

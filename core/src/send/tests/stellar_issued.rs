@@ -83,16 +83,7 @@ async fn pay(
     stroops: i64,
 ) -> Result<PreparedStellarAssetPayment, SendError> {
     let (_server, client) = horizon(accounts).await;
-    PreparedStellarAssetPayment::plan(
-        &client,
-        crate::registry::Chain::StellarTestnet,
-        HOLDER,
-        recipient,
-        &usdc(),
-        stroops,
-        100,
-    )
-    .await
+    PreparedStellarAssetPayment::plan(&client, HOLDER, recipient, &usdc(), stroops, 100).await
 }
 
 fn edit(accounts: &mut Accounts, id: &'static str, change: impl FnOnce(&mut Value)) {
@@ -172,15 +163,7 @@ async fn trust(
     remove: bool,
 ) -> Result<(PreparedStellarChangeTrust, u64), SendError> {
     let (_server, client) = horizon(accounts).await;
-    PreparedStellarChangeTrust::plan(
-        &client,
-        crate::registry::Chain::StellarTestnet,
-        HOLDER,
-        &usdc(),
-        remove,
-        100,
-    )
-    .await
+    PreparedStellarChangeTrust::plan(&client, HOLDER, &usdc(), remove, 100).await
 }
 
 #[tokio::test]

@@ -388,8 +388,8 @@ impl IcpClient {
             .as_array()
             .is_some_and(|rows| rows.iter().any(|row| row == &network_identifier()))
         {
-            return Err(ApiError::Decode(
-                "ICP endpoint does not serve the configured ledger".into(),
+            return Err(ApiError::wrong_network(
+                "ICP endpoint does not serve the configured ledger",
             ));
         }
         Ok(())

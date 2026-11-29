@@ -376,7 +376,7 @@ async fn fetch_history_page(
     if chain.uses_utxo_client() {
         return Ok(service
             .utxo_client(chain, requirements)
-            .await
+            .await?
             .fetch_history_page(address, cursor)
             .await?
             .filter_map(crate::api::utxo::UtxoHistoryEntry::history_entry));
@@ -407,13 +407,11 @@ async fn fetch_history_page(
         let (_, nodes) = service
             .fetch_endpoints(chain, &[EndpointCapability::Balance])
             .await?;
-        let expected = chain.aptos_chain_id()?;
-        return Ok(crate::api::aptos_indexer::AptosIndexerClient::new(
-            Arc::new(endpoints),
-            expected,
-        )
-        .fetch_history_page(address, cursor, &AptosClient::new(nodes))
-        .await?);
+        return Ok(
+            crate::api::aptos_indexer::AptosIndexerClient::new(Arc::new(endpoints))
+                .fetch_history_page(address, cursor, &AptosClient::new(nodes))
+                .await?,
+        );
     }
     if chain.mainnet_counterpart() == Chain::Algorand {
         let endpoints = service
@@ -447,7 +445,7 @@ async fn fetch_history_page(
                     EndpointCapability::TokenHistory,
                 ],
             )
-            .await;
+            .await?;
         return Ok(crate::api::thor_rest::ThorClient::new(endpoints)
             .fetch_history_page(address, &tokens, cursor)
             .await?);
@@ -469,7 +467,7 @@ async fn fetch_history_page(
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
+            .await?;
         let accounts = service
             .api_endpoints(
                 chain,
@@ -537,7 +535,7 @@ async fn fetch_history_page(
                 let owner = crate::derivation::ton::parse_ton_address(address)?;
                 let raw = format!("{}:{}", owner.workchain, hex::encode(owner.account_id));
                 let page = crate::api::toncenter_v3::ToncenterV3Client::new(Arc::new(sources))
-                    .fetch_jetton_history_page(chain, &raw, position.token.as_deref())
+                    .fetch_jetton_history_page(&raw, position.token.as_deref())
                     .await?;
                 items.extend(page.items);
                 position.token_done = page.next_cursor.is_none();

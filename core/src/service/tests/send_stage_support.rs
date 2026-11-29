@@ -156,9 +156,8 @@ impl Wallet {
             .unwrap();
         assert_eq!(
             self.service
-                .api_endpoints(self.chain, api_kind, &[])
-                .await
-                .unwrap(),
+                .configured_api_endpoints(self.chain, api_kind, &[])
+                .await,
             [url.trim_end_matches('/')]
         );
     }
@@ -258,7 +257,7 @@ impl Wallet {
         &self,
         artifact: &SendArtifact,
     ) -> Result<SendArtifact, SpectraBridgeError> {
-        let endpoints = self.service.send_endpoints(self.chain).await.unwrap();
+        let endpoints = self.service.send_endpoints(self.chain).await?;
         self.service
             .broadcast_send(artifact.id.clone(), endpoints)
             .await

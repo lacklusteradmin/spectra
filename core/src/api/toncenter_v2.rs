@@ -93,7 +93,7 @@ impl ToncenterV2Client {
             || init["root_hash"].as_str() != Some(root)
             || init["file_hash"].as_str() != Some(file)
         {
-            return Err(ApiError::invalid(
+            return Err(ApiError::wrong_network(
                 "TON endpoint has the wrong masterchain zero state",
             ));
         }
@@ -117,7 +117,6 @@ impl ToncenterV2Client {
     /// verified node.
     pub async fn fetch_wallet_state(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
     ) -> Result<(String, Option<String>), ApiError> {
         #[derive(Deserialize)]
@@ -133,7 +132,6 @@ impl ToncenterV2Client {
         }
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let response: Resp = node
                 .get(&format!("/getWalletInformation?address={address}"))
                 .await?;
@@ -148,14 +146,9 @@ impl ToncenterV2Client {
     /// An account's state (`active`, `uninitialized`, `frozen`), balance in
     /// nanotons, and its code and data as BOCs (empty unless active), from
     /// one verified node.
-    pub async fn fetch_account_state(
-        &self,
-        chain: crate::registry::Chain,
-        address: &str,
-    ) -> Result<TonAccountState, ApiError> {
+    pub async fn fetch_account_state(&self, address: &str) -> Result<TonAccountState, ApiError> {
         race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let response: Value = node
                 .get(&format!("/getAddressInformation?address={address}"))
                 .await?;

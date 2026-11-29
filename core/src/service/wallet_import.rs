@@ -937,13 +937,12 @@ impl WalletService {
         let publics: Vec<_> = claim.keys.iter().map(|key| key.public_key()).collect();
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         let (account, held) = crate::api::http::race(&endpoints, |endpoint| {
             let publics = &publics;
             let named = claim.named;
             async move {
                 let client = HederaMirrorClient::new(std::sync::Arc::new(vec![endpoint]));
-                client.verify_network(chain).await?;
                 if let Some(id) = named {
                     let account = client
                         .fetch_account(id)
@@ -1015,9 +1014,8 @@ impl WalletService {
     ) -> Result<(), SpectraBridgeError> {
         let client = crate::api::near_json_rpc::NearClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
-        client.verify_network(chain).await?;
         let key = hex::decode(public_key_hex)?;
         match client
             .fetch_full_access_key_nonce(account, &bs58::encode(key).into_string())

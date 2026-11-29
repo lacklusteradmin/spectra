@@ -70,7 +70,6 @@ async fn plan_transfer(
     destination: &str,
     amount: u64,
 ) -> Result<TezosPlan, SpectraBridgeError> {
-    client.verify_network(chain).await?;
     let network = chain.tezos_network()?;
     let protocol = current_protocol(client, network).await?;
     let branch = client.fetch_block(network.branch_depth).await?;
@@ -177,8 +176,12 @@ fn network_cost(
 }
 
 impl WalletService {
-    async fn tezos_client(&self, chain: Chain, needs: &[EndpointCapability]) -> TezosClient {
-        TezosClient::new(self.endpoints_for(chain, needs).await)
+    async fn tezos_client(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<TezosClient, SpectraBridgeError> {
+        Ok(TezosClient::new(self.endpoints_for(chain, needs).await?))
     }
 
     pub(super) async fn prepare_tezos(
@@ -203,7 +206,7 @@ impl WalletService {
                     EndpointCapability::Fee,
                 ],
             )
-            .await;
+            .await?;
         let decimals = u32::from(chain.native_decimals());
         let symbol = chain.coin_symbol();
         let plan = plan_transfer(&client, chain, sender, &request.to_address, amount).await?;
@@ -244,8 +247,7 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         let protocol = current_protocol(&client, chain.tezos_network()?).await?;
         if protocol.hash != prepared.protocol {
             return Err(SpectraBridgeError::failure(
@@ -295,8 +297,7 @@ impl WalletService {
                 chain,
                 &[EndpointCapability::Verification, EndpointCapability::Fee],
             )
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         let network = chain.tezos_network()?;
         let used = client
             .simulate(
@@ -334,8 +335,7 @@ impl WalletService {
         };
         let client = self
             .tezos_client(chain, &[EndpointCapability::Verification])
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         Ok(client.fetch_head_level().await? >= prepared.expires_at_level)
     }
 
@@ -358,7 +358,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
+            .await?;
         let destination = destination
             .filter(|d| !d.trim().is_empty())
             .unwrap_or(address);

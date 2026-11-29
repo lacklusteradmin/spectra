@@ -558,8 +558,8 @@ async fn verify_peercoin_endpoint(
         || identity.decimals != chain.native_decimals()
         || status.backend.chain.as_deref() != Some(network)
     {
-        return Err(ApiError::InvalidInput(
-            "Blockbook endpoint does not serve the selected Peercoin network".into(),
+        return Err(ApiError::wrong_network(
+            "Blockbook endpoint does not serve the selected Peercoin network",
         ));
     }
     Ok(())

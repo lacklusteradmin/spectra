@@ -85,9 +85,9 @@ impl WalletService {
             let decimals = u32::from(chain.native_decimals());
             let mut keys: Vec<NearAccessKey> = NearClient::new(
                 this.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
             )
-            .fetch_access_keys(chain, &account)
+            .fetch_access_keys(&account)
             .await?
             .into_iter()
             .map(|entry| {
@@ -150,10 +150,10 @@ impl WalletService {
             let public_key = public_key.trim().to_string();
             let client = NearClient::new(
                 this.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
             );
             let entry = client
-                .fetch_access_keys(chain, &account)
+                .fetch_access_keys(&account)
                 .await?
                 .into_iter()
                 .find(|entry| entry.public_key == public_key)

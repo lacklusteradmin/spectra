@@ -59,11 +59,11 @@ impl WalletService {
                 .await?;
             let endpoints = this
                 .endpoints_for(chain, &[EndpointCapability::Verification])
-                .await;
+                .await?;
             let decimals = u32::from(chain.native_decimals());
             if chain.mainnet_counterpart() == Chain::Xrp {
                 let client = XrplClient::new(endpoints);
-                let reserve = client.fetch_reserve_state(chain, &owner).await?;
+                let reserve = client.fetch_reserve_state(&owner).await?;
                 let lines = client
                     .fetch_trust_lines(&owner, None)
                     .await?
@@ -98,7 +98,6 @@ impl WalletService {
                 });
             }
             let client = HorizonClient::new(endpoints);
-            client.verify_network(chain).await?;
             let base_reserve = client.fetch_base_reserve().await?;
             let lines = client
                 .fetch_account_state(&owner)
@@ -189,13 +188,14 @@ impl WalletService {
         let asset = crate::catalog::tokens::validate_protocol_identifier(chain, standard, &asset)?;
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
-        let fees = self.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+            .await?;
+        let fees = self
+            .endpoints_for(chain, &[EndpointCapability::Fee])
+            .await?;
         let (prepared, fee, reserve) = if chain.mainnet_counterpart() == Chain::Xrp {
             let fee = XrplClient::new(fees).fetch_fee().await?;
             let (plan, reserve) = crate::send::xrp_issued::PreparedXrpTrustSet::plan(
                 &XrplClient::new(endpoints),
-                chain,
                 &owner,
                 &asset,
                 remove,
@@ -207,7 +207,6 @@ impl WalletService {
             let fee = HorizonClient::new(fees).fetch_base_fee().await?;
             let (plan, reserve) = crate::send::stellar_issued::PreparedStellarChangeTrust::plan(
                 &HorizonClient::new(endpoints),
-                chain,
                 &owner,
                 &asset,
                 remove,

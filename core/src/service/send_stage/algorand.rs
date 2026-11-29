@@ -81,8 +81,12 @@ fn require_funds(
 }
 
 impl WalletService {
-    async fn algod_client(&self, chain: Chain, needs: &[EndpointCapability]) -> AlgodClient {
-        AlgodClient::new(self.endpoints_for(chain, needs).await)
+    async fn algod_client(
+        &self,
+        chain: Chain,
+        needs: &[EndpointCapability],
+    ) -> Result<AlgodClient, SpectraBridgeError> {
+        Ok(AlgodClient::new(self.endpoints_for(chain, needs).await?))
     }
 
     pub(super) async fn prepare_algorand(
@@ -167,7 +171,7 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await;
+            .await?;
         if client.fetch_params(chain).await?.last_round >= prepared.last_valid {
             return Err(SpectraBridgeError::failure(
                 "Algorand transaction expired; build and review again",
@@ -212,7 +216,7 @@ impl WalletService {
         };
         Ok(self
             .algod_client(chain, &[EndpointCapability::Verification])
-            .await
+            .await?
             .fetch_params(chain)
             .await?
             .last_round
@@ -229,8 +233,7 @@ impl WalletService {
     ) -> Result<TransactionStatus, SpectraBridgeError> {
         let client = self
             .algod_client(chain, &[EndpointCapability::Verification])
-            .await;
-        client.verify_network(chain).await?;
+            .await?;
         if let Some(status) = client.fetch_transaction_status(txid).await? {
             return Ok(status);
         }
@@ -271,7 +274,7 @@ impl WalletService {
                     EndpointCapability::Verification,
                 ],
             )
-            .await;
+            .await?;
         let params = client.fetch_params(chain).await?;
         let account = client.fetch_account(address).await?;
         let fee = crate::send::algorand::fee_for(

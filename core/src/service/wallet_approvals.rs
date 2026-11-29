@@ -82,7 +82,7 @@ impl WalletService {
                 }
             }
             let rpc = EvmClient::new(
-                this.endpoints_for(chain, &[EndpointCapability::TokenBalance]).await,
+                this.endpoints_for(chain, &[EndpointCapability::TokenBalance]).await?,
                 chain.evm_chain_id()?,
             );
             let allowances = rpc.fetch_erc20_allowances(&owner, &pairs).await?;
@@ -174,7 +174,7 @@ impl WalletService {
             let spender = spender.to_ascii_lowercase();
             let rpc = EvmClient::new(
                 this.endpoints_for(chain, &[EndpointCapability::TokenBalance])
-                    .await,
+                    .await?,
                 chain.evm_chain_id()?,
             );
             let standing = rpc
@@ -208,15 +208,15 @@ impl WalletService {
                 nonce: Some(this.next_send_nonce(chain, &owner).await?),
                 ..Default::default()
             };
-            let endpoints = this.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+            let endpoints = this
+                .endpoints_for(chain, &[EndpointCapability::Fee])
+                .await?;
             let prepared = crate::api::http::race(&endpoints, |endpoint| {
-                let this = &this;
                 let owner = &owner;
                 let token = &token;
                 let data = &data;
                 let overrides = &overrides;
                 async move {
-                    this.validate_endpoint_network(chain, &endpoint).await?;
                     crate::send::evm::prepare_transfer(
                         &EvmClient::new(Arc::new(vec![endpoint]), chain.evm_chain_id()?),
                         owner,
@@ -281,7 +281,7 @@ impl WalletService {
                 .to_ascii_lowercase();
             let rpc = EvmClient::new(
                 this.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
                 chain.evm_chain_id()?,
             );
             Ok(rpc.fetch_ens_primary_name(&owner).await?)

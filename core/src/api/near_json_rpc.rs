@@ -87,7 +87,9 @@ impl NearClient {
     ) -> Result<(), ApiError> {
         let result = self.call("status", json!({})).await?;
         if result["chain_id"].as_str() != Some(chain.near_network_name()?) {
-            return Err(ApiError::decode("NEAR endpoint is on the wrong network"));
+            return Err(ApiError::wrong_network(
+                "NEAR endpoint is on the wrong network",
+            ));
         }
         Ok(())
     }
@@ -232,12 +234,10 @@ impl NearClient {
     /// cannot combine headers from different forks or networks.
     pub(crate) async fn transaction_block_is_valid(
         &self,
-        chain: crate::registry::Chain,
         reference: &[u8; 32],
     ) -> Result<bool, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let client = Self::new(std::sync::Arc::new(vec![endpoint]));
-            client.verify_network(chain).await?;
             let reference_hash = bs58::encode(reference).into_string();
             let base = client
                 .call("block", json!({"block_id": reference_hash}))
@@ -497,12 +497,10 @@ impl NearClient {
     /// The account's access keys, from one verified node.
     pub(crate) async fn fetch_access_keys(
         &self,
-        chain: crate::registry::Chain,
         account_id: &str,
     ) -> Result<Vec<NearAccessKeyEntry>, ApiError> {
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            node.verify_network(chain).await?;
             let result = node
                 .call(
                     "query",
@@ -989,7 +987,7 @@ mod transaction_validity_tests {
                 .mount(&server)
                 .await;
             let result = NearClient::new(Arc::new(vec![server.uri()]))
-                .transaction_block_is_valid(crate::registry::Chain::Near, &[3; 32])
+                .transaction_block_is_valid(&[3; 32])
                 .await;
             match expected {
                 Some(expected) => assert_eq!(result.unwrap(), expected),

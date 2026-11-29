@@ -61,7 +61,7 @@ fn serves_network(
         .map(u64::from)
         .unwrap_or_default();
     if info.chain_name != expected_name || info.sapling_activation_height != sapling {
-        return Err(ApiError::Decode(format!(
+        return Err(ApiError::wrong_network(format!(
             "{endpoint} serves the {} network, not {}",
             info.chain_name,
             chain.chain_display_name()
@@ -75,11 +75,27 @@ impl LightwalletdClient {
         Self { endpoints }
     }
 
-    /// A session on the first server that connects and is on `chain`'s
-    /// network, with the tip it reports. A server on another network, or
-    /// one whose Sapling activation is not the network's, is skipped.
-    pub(crate) async fn session(&self, chain: Chain) -> Result<LightwalletdSession, ApiError> {
+    /// Refuse unless every server's `GetLightdInfo` names `chain`'s
+    /// network.
+    pub(crate) async fn verify_network(&self, chain: Chain) -> Result<(), ApiError> {
         let network = chain.zcash_network()?;
+        if self.endpoints.is_empty() {
+            return Err(ApiError::NoEndpoint);
+        }
+        for endpoint in self.endpoints.iter() {
+            let info = CompactTxStreamerClient::new(crate::api::grpc::channel(endpoint).await?)
+                .get_lightd_info(service::Empty {})
+                .await
+                .map_err(status)?
+                .into_inner();
+            serves_network(chain, network, endpoint, &info)?;
+        }
+        Ok(())
+    }
+
+    /// A session on the first server that connects, with the tip it
+    /// reports.
+    pub(crate) async fn session(&self) -> Result<LightwalletdSession, ApiError> {
         let mut last = ApiError::NoEndpoint;
         for endpoint in self.endpoints.iter() {
             let attempt = async {
@@ -91,7 +107,6 @@ impl LightwalletdClient {
                     .await
                     .map_err(status)?
                     .into_inner();
-                serves_network(chain, network, endpoint, &info)?;
                 let tip = client
                     .get_latest_block(service::ChainSpec {})
                     .await

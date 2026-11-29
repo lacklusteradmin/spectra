@@ -129,8 +129,6 @@ fn the_bitcoin_derived_networks_carry_their_nodes_parameters() {
         Chain::Bitcoin.identity_block().unwrap(),
         Chain::FractalBitcoin.identity_block().unwrap()
     );
-    assert!(Chain::FractalBitcoin.verifies_indexer_before_signing());
-    assert!(!Chain::Bitcoin.verifies_indexer_before_signing());
     assert_eq!(
         Chain::Qtum.identity_block().unwrap(),
         (

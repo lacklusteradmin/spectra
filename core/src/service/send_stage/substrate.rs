@@ -71,7 +71,7 @@ impl WalletService {
     ) -> Result<(SignedPayload, Option<String>), SpectraBridgeError> {
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(match &stored.prepared {
             PreparedPayload::Substrate(prepared) => {
                 crate::api::http::race(&eps, |endpoint| async move {
@@ -117,7 +117,7 @@ impl WalletService {
     ) -> Result<bool, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(match &stored.prepared {
             PreparedPayload::Substrate(prepared) => {
                 crate::api::http::race(&endpoints, |endpoint| async move {

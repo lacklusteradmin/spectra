@@ -153,7 +153,7 @@ impl WalletService {
                 .ok_or_else(|| SpectraBridgeError::invalid("Invalid quantity"))?;
             let rpc = EvmClient::new(
                 this.endpoints_for(chain, &[EndpointCapability::TokenBalance])
-                    .await,
+                    .await?,
                 chain.evm_chain_id()?,
             );
             let standard = rpc.fetch_nft_standard(&contract).await?.ok_or_else(|| {
@@ -170,15 +170,15 @@ impl WalletService {
                 nonce: Some(this.next_send_nonce(chain, &owner).await?),
                 ..Default::default()
             };
-            let endpoints = this.endpoints_for(chain, &[EndpointCapability::Fee]).await;
+            let endpoints = this
+                .endpoints_for(chain, &[EndpointCapability::Fee])
+                .await?;
             let prepared = crate::api::http::race(&endpoints, |endpoint| {
-                let this = &this;
                 let owner = &owner;
                 let contract = &contract;
                 let data = &data;
                 let overrides = &overrides;
                 async move {
-                    this.validate_endpoint_network(chain, &endpoint).await?;
                     crate::send::evm::prepare_transfer(
                         &EvmClient::new(Arc::new(vec![endpoint]), chain.evm_chain_id()?),
                         owner,
@@ -259,7 +259,7 @@ impl WalletService {
         let chain = stored.view.chain_id;
         let rpc = EvmClient::new(
             self.endpoints_for(chain, &[EndpointCapability::TokenBalance])
-                .await,
+                .await?,
             chain.evm_chain_id()?,
         );
         validate_nft_holding(

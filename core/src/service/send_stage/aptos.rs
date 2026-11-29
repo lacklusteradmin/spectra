@@ -35,9 +35,8 @@ impl WalletService {
                     EndpointCapability::Balance,
                 ],
             )
-            .await,
+            .await?,
         );
-        client.verify_network(chain).await?;
         if prepared.chain_id() != Some(chain.aptos_chain_id()?) {
             return Err(SpectraBridgeError::failure(
                 "Aptos endpoint or prepared transaction is on the wrong network",
@@ -119,7 +118,8 @@ impl WalletService {
                     Some(fee) => aptos_reviewed_gas_price(chain, fee, max_gas)?,
                     None => {
                         AptosClient::new(
-                            self.endpoints_for(chain, &[EndpointCapability::Fee]).await,
+                            self.endpoints_for(chain, &[EndpointCapability::Fee])
+                                .await?,
                         )
                         .fetch_gas_price()
                         .await?
@@ -131,11 +131,10 @@ impl WalletService {
                     .ok_or_else(|| SpectraBridgeError::invalid("Invalid fee"))?;
                 let client = AptosClient::new(eps);
                 let sequence = client.fetch_account_info(sender).await?.0;
-                client.verify_network(chain).await?;
                 let network = chain.aptos_chain_id()?;
                 let balance = AptosClient::new(
                     self.endpoints_for(chain, &[EndpointCapability::Balance])
-                        .await,
+                        .await?,
                 )
                 .fetch_balance(sender)
                 .await?

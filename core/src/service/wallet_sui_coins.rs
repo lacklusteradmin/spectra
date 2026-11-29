@@ -214,9 +214,8 @@ impl WalletService {
     async fn sui_client(&self, chain: Chain) -> Result<SuiClient, SpectraBridgeError> {
         let client = SuiClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
-        client.verify_network(chain).await?;
         Ok(client)
     }
 }

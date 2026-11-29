@@ -125,7 +125,7 @@ impl WalletService {
         // network's endpoints and identity.
         let held = match chain.mainnet_counterpart() {
             Chain::Solana => {
-                let endpoints = self.endpoints_for(chain, &discovery).await;
+                let endpoints = self.endpoints_for(chain, &discovery).await?;
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
@@ -143,7 +143,7 @@ impl WalletService {
                     .collect::<Result<_, crate::api::error::ApiError>>()?
             }
             Chain::Sui => {
-                let endpoints = self.endpoints_for(chain, &discovery).await;
+                let endpoints = self.endpoints_for(chain, &discovery).await?;
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
@@ -158,8 +158,7 @@ impl WalletService {
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
-                let expected = chain.aptos_chain_id()?;
-                crate::api::aptos_indexer::AptosIndexerClient::new(Arc::new(endpoints), expected)
+                crate::api::aptos_indexer::AptosIndexerClient::new(Arc::new(endpoints))
                     .fetch_holdings(address)
                     .await?
             }
@@ -186,12 +185,12 @@ impl WalletService {
                             crate::api::endpoint::EndpointCapability::Verification,
                         ],
                     )
-                    .await;
+                    .await?;
                 if nodes.is_empty() || accounts.is_empty() {
                     return Ok(None);
                 }
                 let trc10 = TronHttpClient::new(nodes)
-                    .fetch_trc10_holdings(chain, address)
+                    .fetch_trc10_holdings(address)
                     .await?;
                 let mut held: Vec<_> =
                     crate::api::trongrid_v1::TrongridClient::new(Arc::new(accounts))
@@ -215,13 +214,13 @@ impl WalletService {
                     return Ok(None);
                 }
                 crate::api::toncenter_v3::ToncenterV3Client::new(Arc::new(v3))
-                    .fetch_jetton_balances(chain, address)
+                    .fetch_jetton_balances(address)
                     .await?
             }
             // A node lists every trust line of the account; a negative
             // balance is one it owes, not one it holds.
             Chain::Xrp => {
-                let endpoints = self.endpoints_for(chain, &discovery).await;
+                let endpoints = self.endpoints_for(chain, &discovery).await?;
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
@@ -244,7 +243,7 @@ impl WalletService {
             // Every unspent output names the assets it holds; their sum is
             // what the address holds, at decimals read in one request.
             Chain::Cardano => {
-                let endpoints = self.endpoints_for(chain, &discovery).await;
+                let endpoints = self.endpoints_for(chain, &discovery).await?;
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
@@ -274,7 +273,7 @@ impl WalletService {
             }
             // An account's balances name every trustline it has.
             Chain::Stellar => {
-                let endpoints = self.endpoints_for(chain, &discovery).await;
+                let endpoints = self.endpoints_for(chain, &discovery).await?;
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
@@ -340,7 +339,7 @@ impl WalletService {
                 chain,
                 &[crate::api::endpoint::EndpointCapability::TokenBalance],
             )
-            .await;
+            .await?;
         let decimals = match chain.mainnet_counterpart() {
             _ if chain.is_evm() => {
                 EvmClient::new(endpoints, chain.evm_chain_id()?)
@@ -358,7 +357,7 @@ impl WalletService {
                     ),
                 };
                 if standard == crate::registry::TokenStandard::Trc10 {
-                    client.fetch_trc10_metadata(chain, contract).await?.decimals
+                    client.fetch_trc10_metadata(contract).await?.decimals
                 } else {
                     client.read_metadata(contract).await?.decimals
                 }
@@ -420,7 +419,7 @@ impl WalletService {
                 )
                 .await?,
             ))
-            .fetch_jetton_decimals(chain, contract)
+            .fetch_jetton_decimals(contract)
             .await
             .or_decode("jetton decimals unavailable")?,
             _ => {
@@ -611,7 +610,7 @@ impl WalletService {
                 chain,
                 &[crate::api::endpoint::EndpointCapability::TokenBalance],
             )
-            .await;
+            .await?;
 
         // Choose the protocol by family while every read keeps the concrete
         // network's endpoints and identity.
@@ -633,9 +632,7 @@ impl WalletService {
                         let standard = t.standard_on(chain);
                         async move {
                             if standard == Some(crate::registry::TokenStandard::Trc10) {
-                                let b = client
-                                    .fetch_trc10_balance(chain, &contract, &holder)
-                                    .await?;
+                                let b = client.fetch_trc10_balance(&contract, &holder).await?;
                                 return Ok::<_, ApiError>(TokenBalanceResult {
                                     standard,
                                     contract_address: contract,

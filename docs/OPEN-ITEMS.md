@@ -5,14 +5,6 @@ Engineering work that remains. Delete an item once it is done. Rule 0 and
 
 ## Tasks
 
-- [ ] **Verify an endpoint's network before reading from it.** Most XRP
-  Ledger, Tron and Stellar reads, and a few Cardano, NEAR and TON ones, ask a
-  node its network first; every other endpoint is asked only by the health
-  probe and before a broadcast, so a custom endpoint on another network (a
-  Sepolia RPC saved as Ethereum's) answers balances and history beside the
-  built-in ones. Ask each endpoint once per process through
-  `api::network::verify_network`, before any read is raced to it, and drop
-  the per-read checks.
 - [ ] **Read Cosmos history from the node that keeps the most of it.** A
   node synced from a snapshot indexes nothing before its lowest kept block:
   it answers an address's older history as nothing, with no refusal to mark

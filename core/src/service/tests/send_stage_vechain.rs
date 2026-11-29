@@ -330,7 +330,8 @@ async fn another_network_or_a_block_without_a_base_fee_is_refused() {
         ..Ledger::default()
     }));
     let (wallet, _server) = imported(&ledger).await;
-    assert!(wallet.build(wallet.request(RECIPIENT, "1")).await.is_err());
+    wallet.service.network_checks.forget();
+    assert!(refusal(wallet.build(wallet.request(RECIPIENT, "1")).await).contains("genesis"));
 
     let ledger = Arc::new(Mutex::new(Ledger {
         base_fee: None,

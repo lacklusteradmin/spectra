@@ -547,7 +547,7 @@ impl WalletService {
                     Chain::Icp,
                     &[EndpointCapability::Balance, EndpointCapability::Fee],
                 )
-                .await,
+                .await?,
             );
             let transfer =
                 crate::send::icp_stages::prepare_transfer(&client, owner, &recipient, amount)
@@ -730,7 +730,7 @@ impl WalletService {
         {
             let client = IcpClient::new(
                 self.endpoints_for(Chain::Icp, &[EndpointCapability::Balance])
-                    .await,
+                    .await?,
             );
             if client.fetch_balance(&prepared.sender).await?.e8s
                 < prepared
@@ -931,7 +931,7 @@ impl WalletService {
         if !funded {
             let ledger = IcpClient::new(
                 self.endpoints_for(Chain::Icp, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
             );
             let hash = prepared
                 .funding_ledger_hash

@@ -37,7 +37,6 @@ fn refused(message: &'static str) -> SendError {
 impl PreparedStellarAssetPayment {
     pub(crate) async fn plan(
         client: &HorizonClient,
-        chain: crate::registry::Chain,
         sender: &str,
         recipient: &str,
         asset: &str,
@@ -57,7 +56,7 @@ impl PreparedStellarAssetPayment {
             return Err(refused("A token payment goes to another account"));
         }
         let state = client
-            .fetch_asset_state(chain, sender, &asset, Some(recipient))
+            .fetch_asset_state(sender, &asset, Some(recipient))
             .await?;
         let holder = state
             .holder
@@ -136,7 +135,6 @@ impl PreparedStellarChangeTrust {
     /// it. Returns the base reserve the line locks or frees.
     pub(crate) async fn plan(
         client: &HorizonClient,
-        chain: crate::registry::Chain,
         holder: &str,
         asset: &str,
         remove: bool,
@@ -146,9 +144,7 @@ impl PreparedStellarChangeTrust {
         if holder == asset.issuer {
             return Err(refused("A trust line is to another account"));
         }
-        let state = client
-            .fetch_asset_state(chain, holder, &asset, None)
-            .await?;
+        let state = client.fetch_asset_state(holder, &asset, None).await?;
         let account = state
             .holder
             .ok_or_else(|| refused("This wallet's account does not exist on the network yet"))?;

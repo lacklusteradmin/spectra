@@ -956,15 +956,17 @@ async fn each_new_network_builds_signs_and_broadcasts_through_its_indexer() {
 }
 
 /// Fractal's keys and addresses are Bitcoin's, so its outputs are read
-/// only from an indexer naming Fractal's block 1: one naming Bitcoin's is
-/// refused before a send is built, and before a reviewed one is signed.
-/// eCash's indexer must name its block 896,800 before it broadcasts.
+/// only from an indexer naming Fractal's block 1: in a process whose
+/// indexer names Bitcoin's, a send is neither built nor, once reviewed,
+/// signed. eCash's indexer must name its block 896,800 before it
+/// broadcasts.
 #[tokio::test]
 async fn an_indexer_on_another_network_is_refused_before_signing() {
     let bitcoin_block_one = Chain::Bitcoin.identity_block().unwrap().1;
     let account = Account::new(Chain::FractalBitcoin).await;
     account.fund(&account.root, 1, 500_000);
     account.ledger.lock().unwrap().claimed_identity = Some(bitcoin_block_one.clone());
+    account.service.network_checks.forget();
     let refused = account
         .service
         .build_send(account.request(Chain::FractalBitcoin, 100_000))
@@ -977,12 +979,14 @@ async fn an_indexer_on_another_network_is_refused_before_signing() {
         "{refused}"
     );
     account.ledger.lock().unwrap().claimed_identity = None;
+    account.service.network_checks.forget();
     let built = account
         .service
         .build_send(account.request(Chain::FractalBitcoin, 100_000))
         .await
         .unwrap();
     account.ledger.lock().unwrap().claimed_identity = Some(bitcoin_block_one);
+    account.service.network_checks.forget();
     let refused = account
         .service
         .sign_send(built.id.clone(), built.review_digest, None)
@@ -1014,6 +1018,7 @@ async fn an_indexer_on_another_network_is_refused_before_signing() {
         .await
         .unwrap();
     account.ledger.lock().unwrap().claimed_identity = Some("11".repeat(32));
+    account.service.network_checks.forget();
     assert!(
         account
             .service

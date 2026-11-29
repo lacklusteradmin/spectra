@@ -178,9 +178,9 @@ impl WalletService {
         Ok(self
             .ton_client(
                 self.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await,
+                    .await?,
             )
-            .fetch_account_state(chain, &raw(account))
+            .fetch_account_state(&raw(account))
             .await?)
     }
 
@@ -510,7 +510,7 @@ impl WalletService {
         };
         let client = self.ton_client(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         );
         let fee = chain
             .static_fee_units()
@@ -548,7 +548,7 @@ impl WalletService {
         let sent = self
             .ton_client(
                 self.endpoints_for(chain, &[EndpointCapability::Broadcast])
-                    .await,
+                    .await?,
             )
             .send_boc(&STANDARD.encode(raw))
             .await?;

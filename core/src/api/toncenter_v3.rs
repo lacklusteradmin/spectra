@@ -69,7 +69,6 @@ impl ToncenterV3Client {
     /// does not establish delivery.
     pub(crate) async fn fetch_transaction_status(
         &self,
-        chain: crate::registry::Chain,
         hash: &str,
         expected: &TonTransferExpectation,
     ) -> Result<crate::api::transaction_status::TransactionStatus, ApiError> {
@@ -78,33 +77,8 @@ impl ToncenterV3Client {
             "/traces?msg_hash={}&include_actions=true&limit=2",
             hex::encode(message_hash)
         );
-        let response = self.get_for_network(chain, &path).await?;
+        let response = self.get(&path).await?;
         trace_status(&response, message_hash, expected)
-    }
-
-    /// Identity and the requested data must come from the same candidate.
-    /// Verifying one racer before reading another does not pin a network.
-    async fn get_for_network<T: serde::de::DeserializeOwned>(
-        &self,
-        chain: crate::registry::Chain,
-        path: &str,
-    ) -> Result<T, ApiError> {
-        let path = path.to_string();
-        race(&self.endpoints, |base| {
-            let client = self.client.clone();
-            let base = base.trim_end_matches('/').to_string();
-            let path = path.clone();
-            async move {
-                let network: serde_json::Value = client
-                    .get_json(&format!("{base}/masterchainInfo"), RetryProfile::ChainRead)
-                    .await?;
-                verify_first_block(chain, &network)?;
-                client
-                    .get_json(&format!("{base}{path}"), RetryProfile::ChainRead)
-                    .await
-            }
-        })
-        .await
     }
 
     pub(crate) async fn get<T: serde::de::DeserializeOwned>(
@@ -132,7 +106,6 @@ impl ToncenterV3Client {
     /// list as a zero balance.
     pub async fn fetch_jetton_balances(
         &self,
-        chain: crate::registry::Chain,
         address: &str,
     ) -> Result<Vec<crate::api::HeldToken>, ApiError> {
         const PAGE_SIZE: usize = 1000;
@@ -141,12 +114,9 @@ impl ToncenterV3Client {
         for page in 0..MAX_PAGES {
             let offset = page * PAGE_SIZE;
             let response: serde_json::Value = self
-                .get_for_network(
-                    chain,
-                    &format!(
-                        "/jetton/wallets?owner_address={address}&limit={PAGE_SIZE}&offset={offset}"
-                    ),
-                )
+                .get(&format!(
+                    "/jetton/wallets?owner_address={address}&limit={PAGE_SIZE}&offset={offset}"
+                ))
                 .await?;
             let (rows, count) = parse_jetton_wallets(&response)?;
             held.extend(rows);
@@ -164,7 +134,6 @@ impl ToncenterV3Client {
     /// requested owner/master before it becomes a reviewed send destination.
     pub async fn fetch_transfer_wallet(
         &self,
-        chain: crate::registry::Chain,
         owner: &str,
         master: &str,
     ) -> Result<JettonTransferWallet, ApiError> {
@@ -173,10 +142,9 @@ impl ToncenterV3Client {
             jetton_wallets: Vec<JettonTransferWallet>,
         }
         let response: Envelope = self
-            .get_for_network(
-                chain,
-                &format!("/jetton/wallets?owner_address={owner}&jetton_address={master}&limit=2"),
-            )
+            .get(&format!(
+                "/jetton/wallets?owner_address={owner}&jetton_address={master}&limit=2"
+            ))
             .await?;
         if response.jetton_wallets.len() != 1 {
             return Err(ApiError::Rejected(
@@ -194,7 +162,6 @@ impl ToncenterV3Client {
     /// provider's page before failed transfers are filtered.
     pub async fn fetch_jetton_history_page(
         &self,
-        chain: crate::registry::Chain,
         owner: &str,
         cursor: Option<&str>,
     ) -> Result<crate::api::HistoryPage<crate::api::history_page::HistoryEntry>, ApiError> {
@@ -257,7 +224,7 @@ impl ToncenterV3Client {
             let decimals = match jetton_precision(&response, master) {
                 Some(value) => value?,
                 None => self
-                    .fetch_jetton_decimals(chain, &contract)
+                    .fetch_jetton_decimals(&contract)
                     .await
                     .or_decode("Jetton transfer: precision unavailable")?,
             };
@@ -297,11 +264,7 @@ impl ToncenterV3Client {
 
     /// A jetton master's own decimals, from its content. `None` when the
     /// master will not answer.
-    pub async fn fetch_jetton_decimals(
-        &self,
-        chain: crate::registry::Chain,
-        master_address: &str,
-    ) -> Option<u8> {
+    pub async fn fetch_jetton_decimals(&self, master_address: &str) -> Option<u8> {
         #[derive(Deserialize)]
         struct MasterEnvelope {
             jetton_masters: Option<Vec<Master>>,
@@ -316,7 +279,7 @@ impl ToncenterV3Client {
         }
         let path = format!("/jetton/masters?address={master_address}&limit=1");
         let content = self
-            .get_for_network::<MasterEnvelope>(chain, &path)
+            .get::<MasterEnvelope>(&path)
             .await
             .ok()?
             .jetton_masters?
@@ -378,7 +341,7 @@ fn verify_first_block(
         || first["root_hash"].as_str() != Some(root)
         || first["file_hash"].as_str() != Some(file)
     {
-        return Err(ApiError::invalid(
+        return Err(ApiError::wrong_network(
             "TON indexer has the wrong first masterchain block",
         ));
     }
@@ -1096,45 +1059,5 @@ mod transaction_status_tests {
             response["first"]["global_id"] = json!(0);
             assert!(verify_first_block(chain, &response).is_err());
         }
-    }
-
-    #[tokio::test]
-    async fn wrong_network_refuses_all_funds_reads_before_requesting_jettons() {
-        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
-        let server = MockServer::start().await;
-        let (id, root, file) = crate::registry::Chain::TonTestnet
-            .ton_first_block()
-            .unwrap();
-        Mock::given(any()).respond_with(ResponseTemplate::new(200).set_body_json(json!({"first":{"workchain":-1,"shard":"8000000000000000","seqno":1,"global_id":id,"root_hash":root,"file_hash":file}}))).mount(&server).await;
-        let client = ToncenterV3Client::new(std::sync::Arc::new(vec![server.uri()]));
-        let owner = format!("0:{}", "11".repeat(32));
-        let master = format!("0:{}", "22".repeat(32));
-        assert!(
-            client
-                .fetch_transfer_wallet(crate::registry::Chain::Ton, &owner, &master)
-                .await
-                .unwrap_err()
-                .to_string()
-                .contains("wrong first masterchain block")
-        );
-        assert!(
-            client
-                .fetch_jetton_balances(crate::registry::Chain::Ton, &owner)
-                .await
-                .is_err()
-        );
-        assert_eq!(
-            client
-                .fetch_jetton_decimals(crate::registry::Chain::Ton, &master)
-                .await,
-            None
-        );
-        let requests = server.received_requests().await.unwrap();
-        assert_eq!(requests.len(), 3);
-        assert!(
-            requests
-                .iter()
-                .all(|request| request.url.path() == "/masterchainInfo")
-        );
     }
 }

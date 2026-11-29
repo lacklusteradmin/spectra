@@ -95,7 +95,6 @@ async fn pay(
     let (_server, client) = node(ledger).await;
     PreparedXrpIssuedPayment::plan(
         &client,
-        crate::registry::Chain::Xrp,
         HOLDER,
         recipient,
         &format!("USD.{ISSUER}"),
@@ -211,15 +210,7 @@ async fn what_the_ledger_refuses_is_refused_first() {
 
 async fn trust(ledger: Ledger, remove: bool) -> Result<(PreparedXrpTrustSet, u64), SendError> {
     let (_server, client) = node(ledger).await;
-    PreparedXrpTrustSet::plan(
-        &client,
-        crate::registry::Chain::Xrp,
-        HOLDER,
-        &format!("USD.{ISSUER}"),
-        remove,
-        12,
-    )
-    .await
+    PreparedXrpTrustSet::plan(&client, HOLDER, &format!("USD.{ISSUER}"), remove, 12).await
 }
 
 /// A new line takes the largest limit and its reserve where the account

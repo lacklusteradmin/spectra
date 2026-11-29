@@ -306,9 +306,8 @@ impl UtxoClient {
     }
 
     /// Refuse unless every endpoint names the network's
-    /// [`Chain::identity_block`]: the indexers a send read its inputs from
-    /// are the network it signs for.
-    pub(crate) async fn verify_every_endpoint(&self) -> Result<(), ApiError> {
+    /// [`Chain::identity_block`].
+    pub(crate) async fn verify_network(&self) -> Result<(), ApiError> {
         let (height, expected) = self.chain.identity_block()?;
         if self.endpoints.is_empty() {
             return Err(ApiError::NoEndpoint);
@@ -316,7 +315,7 @@ impl UtxoClient {
         for endpoint in &self.endpoints {
             let single = UtxoClient::new(self.chain, vec![endpoint.clone()]);
             if single.fetch_block_hash(height).await? != expected {
-                return Err(ApiError::invalid(format!(
+                return Err(ApiError::wrong_network(format!(
                     "{} is not on the {} network",
                     endpoint.url,
                     self.chain.chain_display_name()

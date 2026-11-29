@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 /// The adapter a URL speaks, not the company operating it. A catalog entry
 /// does not imply every operation of that API is implemented by Spectra.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "kebab-case")]
 pub enum EndpointApi {
     EvmJsonRpc,

@@ -151,7 +151,7 @@ impl SubstrateClient {
             .or_decode("Missing Substrate network identity")?;
         let actual = decode_hash(&self.rpc_call("chain_getBlockHash", json!([0])).await?)?;
         if actual != expected {
-            return Err(ApiError::invalid(
+            return Err(ApiError::wrong_network(
                 "Endpoint is on the wrong Substrate network",
             ));
         }

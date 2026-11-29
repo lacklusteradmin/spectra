@@ -114,9 +114,9 @@ impl WalletService {
     ) -> Result<XrpAccountPolicy, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
-            .await;
+            .await?;
         Ok(XrplClient::new(endpoints)
-            .fetch_account_policy(chain, address, false)
+            .fetch_account_policy(address, false)
             .await?)
     }
 
@@ -218,9 +218,9 @@ impl WalletService {
         crate::send::xrp::validate_drops(u128::from(amount_drops))?;
         let policy = XrplClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         )
-        .fetch_account_policy(chain, &address, true)
+        .fetch_account_policy(&address, true)
         .await?;
         let list = policy.signer_list.clone().ok_or_else(|| {
             SpectraBridgeError::invalid(
@@ -236,9 +236,9 @@ impl WalletService {
             .ok_or_else(|| SpectraBridgeError::invalid("Fee overflow"))?;
         let reserve = XrplClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
-                .await,
+                .await?,
         )
-        .fetch_reserve_state(chain, &address)
+        .fetch_reserve_state(&address)
         .await?;
         let held = u128::from(reserve.reserve_base)
             + u128::from(reserve.owner_count) * u128::from(reserve.reserve_increment);

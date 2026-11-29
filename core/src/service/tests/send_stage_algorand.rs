@@ -100,6 +100,11 @@ async fn node(ledger: Arc<Ledger>) -> MockServer {
                 value
             };
             match path.as_str() {
+                // The indexer's genesis block, which names its network.
+                "/v2/blocks/0" => reply(json!({
+                    "genesis-id": "mainnet-v1.0",
+                    "genesis-hash": "wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=",
+                })),
                 "/v2/transactions/params" => reply(json!({
                     "fee": 0, "min-fee": 1000,
                     "genesis-id": ledger.genesis_id,

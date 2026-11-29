@@ -468,6 +468,7 @@ async fn a_broadcast_proves_every_endpoint_before_submitting_to_any() {
     drop(service);
 
     let service = store.open(&[&accepts, &elsewhere]).await;
+    service.network_checks.forget();
     let refused = service
         .broadcast_send(signed.id.clone(), vec![accepts.uri(), elsewhere.uri()])
         .await
@@ -777,6 +778,7 @@ mod evm_funds_tests {
             memo: None,
         };
 
+        service.network_checks.forget();
         let refused = service.build_send(request.clone()).await.unwrap_err();
         assert!(
             refused
@@ -787,6 +789,7 @@ mod evm_funds_tests {
         assert!(service.list_sends().await.unwrap().is_empty());
 
         state.lock().unwrap().chain_id = chain_id;
+        service.network_checks.forget();
         let prepared = service.build_send(request).await.unwrap();
         let crate::send::stages::PreparedPayload::Evm(transaction) =
             serde_json::from_str(&prepared.prepared_details).unwrap()
