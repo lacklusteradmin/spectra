@@ -1,7 +1,7 @@
 //! Sends from a wallet the user holds, judged against every wallet and
-//! contact they hold: which destinations are their own, what an owned build
-//! keeps of its review, who each end of a transfer is, and what a
-//! replacement of a pending send pays.
+//! contact they hold: which destinations are their own, which of their
+//! wallets a send offers, what an owned build keeps of its review, who each
+//! end of a transfer is, and what a replacement of a pending send pays.
 use super::*;
 use crate::send::stages::PreparedPayload;
 use crate::service::history_query::{EndpointHolder, TransactionEndpoint, TransactionEndpoints};
@@ -427,4 +427,133 @@ mod watch_only_preview {
         );
         assert_eq!(server.received_requests().await.unwrap().len(), count);
     }
+}
+
+/// A send can pick any other of the user's wallets on its network, at the
+/// address that wallet's own: not the sending wallet, not a wallet on another
+/// network that shares the address, and not a contact.
+#[tokio::test]
+async fn a_send_offers_the_users_other_wallets_on_its_network() {
+    let elsewhere = format!("0x{}", "44".repeat(20));
+    let service = wallets(vec![], &elsewhere).await;
+    service
+        .apply_state_command(StateCommand::AddAddressBookEntry {
+            name: "Alice".into(),
+            chain_id: Chain::Ethereum,
+            address: CONTACT.into(),
+            note: String::new(),
+        })
+        .await
+        .unwrap();
+    let recipient = |id: &str, name: &str, address: &str| OwnWalletRecipient {
+        wallet_id: id.into(),
+        name: name.into(),
+        address: address.into(),
+    };
+    assert_eq!(
+        service
+            .own_wallet_recipients("source".into(), Chain::Ethereum)
+            .await
+            .unwrap(),
+        vec![recipient("other", "Other", OTHER)]
+    );
+    assert_eq!(
+        service
+            .own_wallet_recipients("elsewhere".into(), Chain::Arbitrum)
+            .await
+            .unwrap(),
+        vec![]
+    );
+}
+
+/// An account is offered at the address its receive screen hands out, the
+/// same however often it is asked, and a send to it names the wallet. A
+/// testnet wallet of the family is not offered on mainnet.
+#[tokio::test]
+async fn an_account_is_offered_at_its_reserved_receive_address() {
+    const SEED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let service = WalletService::new(Vec::new()).unwrap();
+    let database = std::env::temp_dir()
+        .join(format!("own-recipients-{}.sqlite", crate::store::new_id()))
+        .to_string_lossy()
+        .into_owned();
+    service.opened(database).await.unwrap();
+    let account = |id: &str, name: &str, chain: Chain| {
+        let base = chain
+            .derivation_profile_path(chain.derivation_profiles()[0], 0)
+            .unwrap();
+        let context =
+            crate::service::address_discovery::UtxoDerivation::new(chain, SEED, base.clone())
+                .unwrap();
+        let mut wallet = WalletState::single_address(
+            id,
+            name,
+            chain,
+            context.derive(0).unwrap().0,
+            Some(base.clone()),
+            false,
+        );
+        wallet.signing = crate::store::state::WalletSigning::SeedPhrase {
+            password_protected: true,
+        };
+        wallet.xpub = Some(
+            crate::service::address_discovery::UtxoDerivation::account_xpub(
+                chain,
+                SEED,
+                &base,
+                &Default::default(),
+            )
+            .unwrap(),
+        );
+        (wallet, context)
+    };
+    let (savings, context) = account("savings", "Savings", Chain::Bitcoin);
+    let (test, _) = account("test", "Test", Chain::BitcoinTestnet);
+    for wallet in [
+        WalletState::single_address(
+            "spending",
+            "Spending",
+            Chain::Bitcoin,
+            "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+            None,
+            true,
+        ),
+        savings,
+        test,
+    ] {
+        service.upsert_wallet(wallet).await.unwrap();
+    }
+    let offered = || async {
+        service
+            .own_wallet_recipients("spending".into(), Chain::Bitcoin)
+            .await
+            .unwrap()
+    };
+    let first = offered().await;
+    let receive = context.derive(1).unwrap().0;
+    assert_eq!(
+        first,
+        vec![OwnWalletRecipient {
+            wallet_id: "savings".into(),
+            name: "Savings".into(),
+            address: receive.clone(),
+        }]
+    );
+    assert_eq!(offered().await, first);
+    assert_eq!(
+        service
+            .receive_address("savings".into(), Chain::Bitcoin, false)
+            .await
+            .unwrap(),
+        Some(receive.clone())
+    );
+    assert_eq!(
+        service
+            .address_holder("spending".into(), Chain::Bitcoin, receive)
+            .await
+            .unwrap(),
+        Some(EndpointHolder::Wallet {
+            name: "Savings".into()
+        })
+    );
 }

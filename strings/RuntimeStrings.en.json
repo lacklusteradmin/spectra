@@ -1934,6 +1934,7 @@
   "Your portfolio rose by %@ (%@) since the last sync.": "Your portfolio rose by %@ (%@) since the last sync.",
   "Your token account is frozen by the token's issuer": "Your token account is frozen by the token's issuer",
   "Your wallet": "Your wallet",
+  "Your wallets": "Your wallets",
   "ZK Rollup": "ZK Rollup",
   "Zcash consensus upgrade is unsupported or inconsistent; update before sending": "Zcash consensus upgrade is unsupported or inconsistent; update before sending",
   "Zcash sender must be P2PKH": "Zcash sender must be P2PKH",

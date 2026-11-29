@@ -1,5 +1,35 @@
 # Changelog
 
+## Beta Commit 271
+
+- **Core lists the user's other wallets on a send's network, each at the
+  address a send to it takes** (`WalletService::own_wallet_recipients`,
+  `OwnWalletRecipient`, `core/src/service/send_destination.rs`; `spectra send
+  own-wallets`, `cli/src/cmd/send/recipient.rs`)
+  - The address is the one the wallet's receive screen shows, reserved as that
+    screen reserves it.
+  - The sending wallet, a wallet on another network that shares the address,
+    and one whose receive address cannot be read are left out.
+  - `spectra send own-wallets <wallet> [--holding <deployment id>]` prints the
+    list for the holding's network, the wallet chain's own coin by default;
+    `send probe` finds its holding through the same `sent_holding`.
+- **The string tables gain "Your wallets"**
+  (`strings/RuntimeStrings.{en,zh-Hans,zh-Hant}.json`; the heading over the
+  send composer's own wallets in both apps' Contacts menu)
+- **SPX6900 draws the letter mark** (`core/data/tokens.toml`: empty
+  `artwork_name`; `icons/crypto/spx6900.svg` removed; before: a pink-to-cyan
+  gradient disc, while SPX6900's own mark is a gold coin with no vector,
+  [record](audits/icons-2026-11-27/README.md))
+- Tests: 2 new
+  - own-wallet recipients 2: the sending wallet, a wallet on another network
+    or a testnet wallet of the family offered; an account offered at an
+    address other than the one its receive screen reserves.
+- Total: 5 .rs files changed, +258 −21 lines; data files:
+  `strings/RuntimeStrings.{en,zh-Hans,zh-Hant}.json`, `core/data/tokens.toml`,
+  `icons/crypto/spx6900.svg` (removed); dependencies unchanged; `cargo test`
+  1698 → 1700 passing; `make test-cli` 62 → 62 passing; `make lint` and
+  `make check-icons` passing.
+
 ## Beta Commit 270
 
 - **The seed import's Advanced card sentences leave the string tables**
