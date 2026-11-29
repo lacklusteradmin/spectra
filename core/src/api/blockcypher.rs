@@ -300,10 +300,13 @@ fn history_from_txrefs(
     let mut entries = Vec::new();
     for hash in order {
         let refs = &legs[&hash];
-        let net: i64 = refs
-            .iter()
-            .map(|r| if r.tx_input_n < 0 { r.value } else { -r.value })
-            .sum();
+        let leg = |input: bool| {
+            refs.iter()
+                .filter(move |r| (r.tx_input_n >= 0) == input)
+                .map(|r| r.value)
+        };
+        let net =
+            crate::api::history_page::net_change(leg(false), leg(true), "BlockCypher history")?;
         if net == 0 {
             continue;
         }
@@ -384,5 +387,20 @@ mod history_tests {
             ]
         );
         assert!(history_from_txrefs([leg("bad", -1, 1, 5, None)]).is_err());
+    }
+
+    /// Legs whose values overflow their net, or a negative value, are refused
+    /// rather than panicking.
+    #[test]
+    fn values_that_overflow_or_go_negative_are_refused() {
+        assert!(
+            history_from_txrefs([
+                leg("a", -1, i64::MAX, 1, None),
+                leg("a", -1, i64::MAX, 1, None)
+            ])
+            .is_err()
+        );
+        assert!(history_from_txrefs([leg("b", 0, i64::MIN, 1, None)]).is_err());
+        assert!(history_from_txrefs([leg("c", -1, -5, 1, None)]).is_err());
     }
 }

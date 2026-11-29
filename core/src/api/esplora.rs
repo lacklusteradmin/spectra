@@ -213,33 +213,34 @@ impl EsploraClient {
                 };
                 let txs: Vec<EsploraTx> = http.get_json(&url, RetryProfile::ChainRead).await?;
 
-                Ok(txs
-                    .into_iter()
+                txs.into_iter()
                     .map(|tx| {
-                        // Net change = sum of outputs to this address - sum of inputs from this address
-                        let received: u64 = tx
+                        let received = tx
                             .vout
                             .iter()
                             .filter(|o| o.scriptpubkey_address.as_deref() == Some(&addr))
-                            .map(|o| o.value)
-                            .sum();
-                        let spent: u64 = tx
+                            .map(|o| o.value);
+                        let spent = tx
                             .vin
                             .iter()
                             .filter_map(|i| i.prevout.as_ref())
                             .filter(|o| o.scriptpubkey_address.as_deref() == Some(&addr))
-                            .map(|o| o.value)
-                            .sum();
-                        UtxoHistoryEntry {
+                            .map(|o| o.value);
+                        let net_sats = crate::api::history_page::net_change(
+                            received,
+                            spent,
+                            "Esplora history",
+                        )?;
+                        Ok(UtxoHistoryEntry {
                             txid: tx.txid,
                             confirmed: tx.status.confirmed,
                             block_height: tx.status.block_height,
                             block_time: tx.status.block_time,
-                            net_sats: received as i64 - spent as i64,
+                            net_sats,
                             fee_sats: tx.fee,
-                        }
+                        })
                     })
-                    .collect())
+                    .collect()
             }
         })
         .await
@@ -346,5 +347,31 @@ impl EsploraClient {
         })
         .await
         .map(|s| s.trim().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
+
+    /// Outputs whose total overflows what they net to are refused rather
+    /// than panicking.
+    #[tokio::test]
+    async fn amounts_that_overflow_are_refused() {
+        let address = "bc1qholder";
+        let out = |value: u64| serde_json::json!({"scriptpubkey_address": address, "value": value});
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                    "txid": "ab".repeat(32), "status": {"confirmed": false},
+                    "vin": [], "vout": [out(u64::MAX), out(u64::MAX)],
+                }])),
+            )
+            .mount(&server)
+            .await;
+        let client = EsploraClient::new(HttpClient::shared(), Arc::new(vec![server.uri()]));
+        assert!(client.fetch_history(address, None).await.is_err());
     }
 }

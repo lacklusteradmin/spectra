@@ -25,7 +25,8 @@ owns its data directories and loopback nodes — and meanwhile checks what only
 the binary shows: state across
 processes, the SQLite store and sealed secret files, exit codes, confirmation
 gates and the loopback network guard. `SPECTRA_LOOPBACK_ONLY` makes core refuse
-and journal any request beyond loopback; a journaled request fails the run.
+and journal any request beyond loopback; a journaled request fails the run,
+and a refusal core cannot journal makes the CLI exit 70.
 Rules themselves are tested in core.
 
 Every suite builds on [`acceptance/harness.py`](acceptance/harness.py): the

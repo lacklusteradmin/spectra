@@ -295,7 +295,7 @@ build defect.
   …), plus `utxo` (the UTXO family's client over several of them), the `http`
   and `json_rpc` transport, `tcp` (the connection `lightwalletd`'s `grpc`
   channel and Litecoin's peer-to-peer protocol `litecoin_p2p` dial, under the
-  same Tor, proxy and loopback rules as `http`) and provider `time` parsing. `endpoint` defines `EndpointApi` and
+  same Tor, proxy, loopback and connection-timeout rules as `http`) and provider `time` parsing. `endpoint` defines `EndpointApi` and
   the capabilities an adapter offers on each network; `tor` is the embedded
   Tor client every transport routes through when it is on.
   `litecoin_p2p::wire` holds MWEB's wire format, which `send::litecoin_mweb`
@@ -432,7 +432,9 @@ Signing review continues to render exact artifact amounts.
 ### Refresh and diagnostics
 
 Refresh completes alert/movement evaluation before adopting the final portfolio
-and history projections once. During a balance sweep the engine reports each
+and history projections once. A wallet whose refresh panics is reported as
+failed while the others land; a panic anywhere else in a sweep or a
+maintenance tick is caught too, and the loop runs its next one. During a balance sweep the engine reports each
 wallet as core commits it, and the app re-reads the portfolio at a bounded rate
 so balances do not wait for the slowest chain; those reads carry no alerts.
 Notification delivery does not rebuild projections.

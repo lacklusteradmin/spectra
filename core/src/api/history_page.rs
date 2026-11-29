@@ -88,6 +88,37 @@ pub(crate) fn page_number(cursor: Option<&str>) -> Result<u32, ApiError> {
     })
 }
 
+/// A transaction's net effect on an address in base units: what its outputs
+/// paid the address less what its inputs spent of the address's. A node's
+/// amounts are not trusted to be sane: a negative one, or a net change
+/// outside `i64`, is refused as undecodable. (Release builds check overflow,
+/// so an unchecked total of a node's numbers was a panic.) `what` names the
+/// source in the refusal.
+pub(crate) fn net_change<R, S>(received: R, spent: S, what: &str) -> Result<i64, ApiError>
+where
+    R: IntoIterator,
+    R::Item: Into<i128>,
+    S: IntoIterator,
+    S::Item: Into<i128>,
+{
+    // Each amount fits in 64 bits, so no list a node could send overflows
+    // an `i128` total.
+    fn total<I: IntoIterator<Item: Into<i128>>>(amounts: I, what: &str) -> Result<i128, ApiError> {
+        amounts
+            .into_iter()
+            .map(Into::into)
+            .try_fold(0i128, |total, amount| {
+                if amount < 0 {
+                    Err(ApiError::Decode(format!("{what}: negative amount")))
+                } else {
+                    Ok(total + amount)
+                }
+            })
+    }
+    let net = total(received, what)? - total(spent, what)?;
+    i64::try_from(net).map_err(|_| ApiError::Decode(format!("{what}: amount out of range")))
+}
+
 pub(crate) fn query_value(value: &str) -> String {
     reqwest::Url::parse_with_params("https://cursor.invalid", &[("cursor", value)])
         .expect("static cursor URL")
@@ -95,4 +126,30 @@ pub(crate) fn query_value(value: &str) -> String {
         .expect("one cursor parameter")
         .trim_start_matches("cursor=")
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A node's amounts are netted without overflowing, and a negative
+    /// amount or a net change outside `i64` is refused rather than wrapped
+    /// or panicking.
+    #[test]
+    fn a_net_change_is_refused_rather_than_overflowing() {
+        assert_eq!(net_change([5u64, 7], [3u64], "test").unwrap(), 9);
+        assert_eq!(
+            net_change([0u64; 0], [u64::MAX >> 1], "test").unwrap(),
+            i64::MIN + 1
+        );
+        assert_eq!(
+            net_change([u64::MAX, u64::MAX], [u64::MAX, u64::MAX - 1], "test").unwrap(),
+            1
+        );
+        assert!(net_change([u64::MAX], [0u64; 0], "test").is_err());
+        assert!(net_change([i64::MAX, 1], [0i64; 0], "test").is_err());
+        assert!(net_change([0u64; 0], [i64::MAX as u64, 2], "test").is_err());
+        assert!(net_change([5i64, -1], [0i64; 0], "test").is_err());
+        assert!(net_change([0i64; 0], [i64::MIN], "test").is_err());
+    }
 }

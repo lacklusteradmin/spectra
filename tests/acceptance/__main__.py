@@ -259,6 +259,9 @@ def main():
                   '--json', 'endpoints', 'probe', '--chain', 'bitcoin', SPECTRA_LOOPBACK_ONLY=str(canary))
         refused = canary.read_text() if canary.exists() else ''
         run.holds('and the refusal is journaled by host', 'https://blockstream.info/' in refused, refused)
+        # A directory is no journal: a refusal heard by nobody fails the command.
+        run.check('a refusal that cannot be journaled fails the command', 70,
+                  '--json', 'endpoints', 'probe', '--chain', 'bitcoin', SPECTRA_LOOPBACK_ONLY=str(scratch))
         reached = journal.read_text()
         run.holds('no command reached beyond loopback', not reached, f'refused, then journaled:\n{reached}')
 

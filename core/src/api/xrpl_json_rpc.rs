@@ -320,7 +320,9 @@ pub(crate) fn account_policy(
                         entry
                             .get("SignerWeight")
                             .and_then(Value::as_u64)
-                            .filter(|weight| *weight > 0)
+                            // UInt16 on the ledger, so no list's total
+                            // overflows.
+                            .filter(|weight| (1..=u64::from(u16::MAX)).contains(weight))
                             .or_decode("signer list: entry weight")?,
                     ))
                 })
@@ -519,8 +521,21 @@ impl XrplClient {
                             .and_then(|sequence| u32::try_from(sequence).ok())
                             .or_decode("account_info: missing Sequence")?,
                         owner_count: owner_count_of(&root)?,
+                        // Both are UInt32 on the ledger, so their sum
+                        // cannot overflow; a larger one is not the ledger's.
                         minted_nft_sequence: field("MintedNFTokens")
-                            .map(|minted| minted + field("FirstNFTokenSequence").unwrap_or(0)),
+                            .map(|minted| {
+                                let first = field("FirstNFTokenSequence").unwrap_or(0);
+                                match (u32::try_from(minted), u32::try_from(first)) {
+                                    (Ok(minted), Ok(first)) => {
+                                        Ok(u64::from(minted) + u64::from(first))
+                                    }
+                                    _ => Err(ApiError::decode(
+                                        "account_info: NFToken sequence out of range",
+                                    )),
+                                }
+                            })
+                            .transpose()?,
                         blockers: blockers as u64,
                     })
                 }
@@ -931,8 +946,12 @@ fn xrp_history_from_transactions(
     txs: &[Value],
     address: &str,
 ) -> Result<Vec<XrpHistoryEntry>, ApiError> {
+    // Drops fit in 64 bits, so no differences or totals of them overflow.
     let drops = |value: Option<&Value>| -> Option<i128> {
-        value.and_then(Value::as_str).and_then(|s| s.parse().ok())
+        value
+            .and_then(Value::as_str)
+            .and_then(|s| s.parse::<u64>().ok())
+            .map(i128::from)
     };
     let mut entries = Vec::new();
     for item in txs {

@@ -263,21 +263,25 @@ impl TronPermission {
             .is_some_and(|byte| byte & (1 << (contract_type % 8)) != 0)
     }
 
-    /// The weight `address` carries here, 0 when it is none of the keys.
+    /// The weight `address` carries here, 0 when it is none of the keys. It
+    /// is only compared with a threshold, so a total past `u64::MAX` reads
+    /// as `u64::MAX`, which still meets any.
     pub(crate) fn weight_of(&self, address: &str) -> u64 {
         self.keys
             .iter()
             .filter(|key| key.address == address)
-            .map(|key| key.weight)
-            .sum()
+            .fold(0, |total: u64, key| total.saturating_add(key.weight))
     }
 
     fn check(&self) -> Result<(), ApiError> {
-        let total: u64 = self.keys.iter().map(|key| key.weight).sum();
+        let total = self
+            .keys
+            .iter()
+            .try_fold(0u64, |total, key| total.checked_add(key.weight));
         if self.keys.is_empty()
             || self.keys.len() > MAX_KEYS
             || self.threshold == 0
-            || total < self.threshold
+            || total.is_none_or(|total| total < self.threshold)
         {
             return Err(ApiError::decode(
                 "The account reports a permission its keys cannot meet.",
@@ -1268,6 +1272,20 @@ mod integer_tests {
             );
             assert_eq!(server.received_requests().await.unwrap().len(), 1);
         }
+    }
+
+    /// Key weights whose total overflows are refused rather than panicking,
+    /// and one key listed twice weighs at most `u64::MAX`.
+    #[test]
+    fn weights_that_overflow_are_refused() {
+        let key = |weight| TronKey {
+            address: "T-holder".into(),
+            weight,
+        };
+        let mut permissions = TronPermissions::single("T-holder");
+        permissions.owner.keys = vec![key(u64::MAX), key(1)];
+        assert!(permissions.clone().checked().is_err());
+        assert_eq!(permissions.owner.weight_of("T-holder"), u64::MAX);
     }
 }
 

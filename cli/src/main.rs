@@ -120,6 +120,12 @@ fn main() {
 
     let result = Ctx::new(cli.data_dir).and_then(|ctx| dispatch(&ctx, out, cli.command));
 
+    // Under `SPECTRA_LOOPBACK_ONLY`, a refusal core could not journal fails
+    // the command, whatever it answered: the refused request's error may
+    // have read as the offline answer a check expected.
+    if spectra_core::api::http::loopback_refusal_unjournaled() {
+        std::process::exit(70);
+    }
     if let Err(error) = result {
         out.fail(&error);
         std::process::exit(error.code);

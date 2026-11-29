@@ -77,8 +77,12 @@ impl PreparedStellarAssetPayment {
         let spendable_xlm = holder
             .native_stroops
             .saturating_sub(holder.native_selling_liabilities)
-            .saturating_sub(holder.minimum_balance(state.base_reserve) as i64);
-        if spendable_xlm < fee_stroops as i64 {
+            .saturating_sub(holder.minimum_balance(state.base_reserve)?);
+        // A fee beyond an `i64` of stroops is more than any balance holds.
+        if i64::try_from(fee_stroops)
+            .ok()
+            .is_none_or(|fee| spendable_xlm < fee)
+        {
             return Err(SendError::InsufficientFunds(
                 "Insufficient XLM for the network fee".into(),
             ));
@@ -151,6 +155,10 @@ impl PreparedStellarChangeTrust {
         let available = account
             .native_stroops
             .saturating_sub(account.native_selling_liabilities);
+        let minimum = account.minimum_balance(state.base_reserve)?;
+        // A fee, or a reserve and fee, beyond an `i64` of stroops is more
+        // than any balance holds.
+        let fee = i64::try_from(fee_stroops).ok();
         let limit_stroops = if remove {
             let line = account
                 .trustline(&asset)
@@ -170,17 +178,19 @@ impl PreparedStellarChangeTrust {
                 return Err(refused("The asset's issuer does not exist on this network"));
             }
             // One more subentry raises the minimum balance by a base reserve.
-            let minimum = account.minimum_balance(state.base_reserve) + state.base_reserve;
-            if available < (minimum + fee_stroops) as i64 {
+            let needed = i64::try_from(state.base_reserve)
+                .ok()
+                .and_then(|reserve| minimum.checked_add(reserve))
+                .zip(fee)
+                .and_then(|(minimum, fee)| minimum.checked_add(fee));
+            if needed.is_none_or(|needed| available < needed) {
                 return Err(SendError::InsufficientFunds(
                     "Insufficient XLM for the trustline's reserve".into(),
                 ));
             }
             crate::send::stellar::MAX_TRUST_LIMIT
         };
-        if available.saturating_sub(account.minimum_balance(state.base_reserve) as i64)
-            < fee_stroops as i64
-        {
+        if fee.is_none_or(|fee| available.saturating_sub(minimum) < fee) {
             return Err(SendError::InsufficientFunds(
                 "Insufficient XLM for the network fee".into(),
             ));

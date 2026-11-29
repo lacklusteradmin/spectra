@@ -314,4 +314,32 @@ mod history_tests {
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].net_sats, 1000);
     }
+
+    /// Amounts whose total overflows, or that are not a count of satoshis,
+    /// are refused rather than panicking or read as nothing.
+    #[tokio::test]
+    async fn amounts_that_overflow_or_are_malformed_are_refused() {
+        let address = "XmineXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
+        let io = |value: &str| json!({"addresses": [address], "value": value});
+        let max = u64::MAX.to_string();
+        for vout in [
+            json!([io(&max), io(&max)]),
+            json!([io("-5")]),
+            json!([io("1.5")]),
+        ] {
+            let server = MockServer::start().await;
+            Mock::given(path(format!("/api/v2/address/{address}")))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(json!({"transactions": [
+                        {"txid": "ab".repeat(32), "blockHeight": 42, "blockTime": 1_700_000_000u64,
+                         "value": "1", "fees": "1", "vin": [], "vout": vout},
+                    ]})),
+                )
+                .mount(&server)
+                .await;
+            let client =
+                BlockbookClient::new(Arc::new(vec![server.uri()]), crate::registry::Chain::Dash);
+            assert!(client.fetch_history_page(address, None).await.is_err());
+        }
+    }
 }

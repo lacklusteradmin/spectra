@@ -137,30 +137,27 @@ fn cardano_history_from_transactions(
     address: &str,
     decimals: &std::collections::HashMap<CardanoAssetId, u8>,
 ) -> Result<Vec<CardanoHistoryEntry>, ApiError> {
-    let paid = |ios: &[KoiosTxIo]| -> Result<i128, ApiError> {
+    let paid = |ios: &[KoiosTxIo]| -> Result<Vec<u64>, ApiError> {
         ios.iter()
             .filter(|io| io.payment_addr.bech32 == address)
-            .map(|io| {
-                io.value
-                    .parse::<i128>()
-                    .ok()
-                    .or_decode("Koios lovelace value")
-            })
-            .sum()
+            .map(|io| io.value.parse().ok().or_decode("Koios lovelace value"))
+            .collect()
     };
     // Koios lists only transactions already in a block.
     let mut entries = Vec::new();
     for tx in txs {
-        let net = paid(&tx.outputs)? - paid(&tx.inputs)?;
+        let net = crate::api::history_page::net_change(
+            paid(&tx.outputs)?,
+            paid(&tx.inputs)?,
+            "Koios history",
+        )?;
         let fee_lovelace: u64 = tx.fee.parse().ok().or_decode("Koios transaction fee")?;
         let mut assets: std::collections::BTreeMap<CardanoAssetId, i128> = Default::default();
         for (ios, sign) in [(&tx.outputs, 1i128), (&tx.inputs, -1)] {
             for io in ios.iter().filter(|io| io.payment_addr.bech32 == address) {
                 for asset in &io.asset_list {
-                    let quantity: i128 = asset
-                        .quantity
-                        .parse()
-                        .map_err(|_| ApiError::decode("Koios: invalid asset quantity"))?;
+                    // A quantity fits in 64 bits, so no list overflows the total.
+                    let quantity = i128::from(asset.amount()?);
                     *assets.entry(asset.id()?).or_default() += sign * quantity;
                 }
             }
@@ -176,10 +173,8 @@ fn cardano_history_from_transactions(
             contract: None,
             amount_display: None,
         };
-        if let Ok(amount_lovelace) = i64::try_from(net)
-            && net != 0
-        {
-            entries.push(row(amount_lovelace, net > 0));
+        if net != 0 {
+            entries.push(row(net, net > 0));
         }
         for (asset, change) in assets.into_iter().filter(|(_, change)| *change != 0) {
             entries.push(CardanoHistoryEntry {
@@ -780,6 +775,30 @@ mod history_tests {
             asset_decimals(&serde_json::json!({"token_registry_metadata": {"decimals": 99}}))
                 .is_err()
         );
+    }
+
+    /// A lovelace or asset amount outside 64 bits, or totals that overflow
+    /// what a row holds, are refused rather than panicking.
+    #[test]
+    fn amounts_that_overflow_are_refused() {
+        let max = u64::MAX.to_string();
+        let tx = |value: &str, quantity: &str| -> Vec<KoiosTxInfo> {
+            serde_json::from_value(serde_json::json!([{
+                "tx_hash": "t", "block_height": 1, "tx_timestamp": 1, "fee": "1",
+                "outputs": [
+                    {"payment_addr": {"bech32": ME}, "value": value, "asset_list": [
+                        {"policy_id": "00".repeat(28), "asset_name": "", "quantity": quantity}
+                    ]},
+                    {"payment_addr": {"bech32": ME}, "value": value}
+                ]
+            }]))
+            .unwrap()
+        };
+        let read = |txs| cardano_history_from_transactions(txs, ME, &Default::default());
+        assert!(read(tx("1", "1")).is_ok());
+        assert!(read(tx(&max, "1")).is_err());
+        assert!(read(tx("340282366920938463463374607431768211455", "1")).is_err());
+        assert!(read(tx("1", "340282366920938463463374607431768211455")).is_err());
     }
 }
 

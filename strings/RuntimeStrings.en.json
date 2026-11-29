@@ -1391,6 +1391,7 @@
   "System": "System",
   "Tezos runs protocol %@, whose operations Spectra does not yet sign.": "Tezos runs protocol %@, whose operations Spectra does not yet sign.",
   "The checksum of %@ is not this network's: check the account.": "The checksum of %@ is not this network's: check the account.",
+  "The network reports this transaction as failed.": "The network reports this transaction as failed.",
   "The recipient must hold at least %@ %@ after this payment; it holds %@ %@.": "The recipient must hold at least %@ %@ after this payment; it holds %@ %@.",
   "The scanned code asks for a message body Spectra cannot send.": "The scanned code asks for a message body Spectra cannot send.",
   "TIP-191": "TIP-191",

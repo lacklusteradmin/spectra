@@ -17,8 +17,8 @@ fn single() -> String {
     format!("0x{}::one::ONE", "bb".repeat(32))
 }
 
-/// The wallet's objects of `coin_type`.
-fn coins(coin_type: &str) -> Vec<Value> {
+/// The wallet's objects of `coin_type`, each SUI coin holding `sui`.
+fn coins(coin_type: &str, sui: u64) -> Vec<Value> {
     let coin = |byte: &str, version: u64, balance: u64| {
         node::coin(
             &format!("0x{}", byte.repeat(32)),
@@ -28,11 +28,7 @@ fn coins(coin_type: &str) -> Vec<Value> {
         )
     };
     if coin_type == SUI {
-        vec![
-            coin("33", 7, 4_000_000),
-            coin("44", 8, 4_000_000),
-            coin("55", 9, 4_000_000),
-        ]
+        vec![coin("33", 7, sui), coin("44", 8, sui), coin("55", 9, sui)]
     } else if coin_type == token() {
         vec![
             coin("66", 10, 1_000_000),
@@ -51,9 +47,22 @@ async fn wallet() -> (
     MockServer,
     String,
 ) {
+    wallet_answering(4_000_000, [1_000_000, 2_000_000, 2_500_000]).await
+}
+
+/// The wallet, its SUI coins holding `sui` each, and a node whose
+/// simulation reports `simulated` (computation, storage and rebate).
+async fn wallet_answering(
+    sui: u64,
+    simulated: [u64; 3],
+) -> (
+    crate::service::loopback_service::OpenService,
+    MockServer,
+    String,
+) {
     let server = MockServer::start().await;
     Mock::given(any())
-        .respond_with(|request: &Request| {
+        .respond_with(move |request: &Request| {
             let (operation, variables) = node::operation(request);
             node::respond(match operation.as_str() {
                 "Chain" => node::chain(Chain::Sui),
@@ -63,19 +72,20 @@ async fn wallet() -> (
                     match variables["type"].as_str().unwrap() {
                         "0x2::coin::Coin" => [SUI.to_string(), token(), single()]
                             .iter()
-                            .flat_map(|kind| coins(kind))
+                            .flat_map(|kind| coins(kind, sui))
                             .collect(),
                         one => coins(
                             one.strip_prefix("0x2::coin::Coin<")
                                 .and_then(|kind| kind.strip_suffix('>'))
                                 .unwrap(),
+                            sui,
                         ),
                     },
                 ),
                 "Balance" => node::balance(12_000_000),
                 "CoinMetadata" => node::metadata(6),
                 "Epoch" => node::epoch(10, 1000),
-                "Simulate" => node::simulated(true, [1_000_000, 2_000_000, 2_500_000]),
+                "Simulate" => node::simulated(true, simulated),
                 other => panic!("unexpected Sui operation {other}"),
             })
         })
@@ -162,4 +172,23 @@ async fn a_merge_budgets_its_dry_run_cost_with_a_fifth_to_spare() {
         let prepared: Value = serde_json::from_str(&built.prepared_details).unwrap();
         assert_eq!(prepared["SuiMerge"]["transaction"]["gas_budget"], 3_600_000);
     }
+}
+
+/// SUI coins whose balances overflow their total, or a simulation whose
+/// costs overflow theirs, refuse the merge rather than panicking.
+#[tokio::test]
+async fn balances_or_costs_that_overflow_are_refused() {
+    let (service, _server, wallet) = wallet_answering(u64::MAX, [1, 2, 0]).await;
+    let merged = service.build_coin_merge(wallet, SUI.to_string()).await;
+    assert!(
+        matches!(merged, Err(SpectraBridgeError::Decode { .. })),
+        "{merged:?}"
+    );
+    let (service, _server, wallet) = wallet_answering(4_000_000, [u64::MAX, 1, 0]).await;
+    let merged = service.build_coin_merge(wallet, SUI.to_string()).await;
+    assert!(
+        matches!(merged, Err(SpectraBridgeError::Decode { .. })),
+        "{merged:?}"
+    );
+    assert!(service.list_sends().await.unwrap().is_empty());
 }

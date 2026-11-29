@@ -270,19 +270,18 @@ impl InsightClient {
             .txs
             .into_iter()
             .map(|tx| {
-                let owned_in: i64 = tx
+                let owned_in = tx
                     .vin
                     .iter()
                     .filter(|v| v.addr.as_deref().map(|a| a == address).unwrap_or(false))
                     .map(|v| {
                         if v.value_sat > 0 {
-                            v.value_sat as i64
+                            i128::from(v.value_sat)
                         } else {
-                            (v.value * 1e8).round() as i64
+                            i128::from((v.value * 1e8).round() as i64)
                         }
-                    })
-                    .sum();
-                let owned_out: i64 = tx
+                    });
+                let owned_out = tx
                     .vout
                     .iter()
                     .filter(|o| {
@@ -291,9 +290,9 @@ impl InsightClient {
                             .map(|s| s.addresses.iter().any(|a| a == address))
                             .unwrap_or(false)
                     })
-                    .map(|o| (o.value * 1e8).round() as i64)
-                    .sum();
-                let net = owned_out - owned_in;
+                    .map(|o| (o.value * 1e8).round() as i64);
+                let net =
+                    crate::api::history_page::net_change(owned_out, owned_in, "Insight history")?;
                 let fee_atoms = (tx.fees * 1e8).round() as u64;
                 let timestamp =
                     crate::api::time::history_time(tx.blockheight > 0, Some(tx.time), &tx.txid)?;
@@ -529,6 +528,36 @@ mod tests {
                 assert_eq!(outputs[0].input.value, listed);
                 assert!(outputs[0].confirmed);
             }
+        }
+    }
+
+    /// Amounts that overflow what they net to, or a negative one, are
+    /// refused rather than panicking: Decred's `value` is a float that
+    /// converts to atoms saturating.
+    #[tokio::test]
+    async fn amounts_that_overflow_or_go_negative_are_refused() {
+        let address = "DsYrXZYrqHsYF1SnzQYnpeJff23fTukHTV5";
+        for values in [[1e300, 1e300], [0.5, -0.1]] {
+            let server = MockServer::start().await;
+            Mock::given(method("GET"))
+                .and(path("/txs"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "pagesTotal": 1,
+                    "txs": [{
+                        "txid": "37".repeat(32), "blockheight": 1, "time": 1_764_000_000,
+                        "vin": [],
+                        "vout": [
+                            {"value": values[0], "scriptPubKey": {"addresses": [address]}},
+                            {"value": values[1], "scriptPubKey": {"addresses": [address]}},
+                        ],
+                    }],
+                })))
+                .mount(&server)
+                .await;
+            let page = InsightClient::new(std::sync::Arc::new(vec![server.uri()]))
+                .fetch_history_page(address, None)
+                .await;
+            assert!(page.is_err(), "{values:?}");
         }
     }
 }
