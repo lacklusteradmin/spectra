@@ -727,33 +727,22 @@ impl EvmClient {
         Ok((text(&answers[0]), text(&answers[1])))
     }
 
-    /// Resolve an ENS name to a checksummed Ethereum address via the ENS Ideas API.
+    /// The Ethereum address an ENS name resolves to, read from the ENS
+    /// registry on Ethereum through this client's nodes: the resolver the
+    /// registry names for the name, then that resolver's `addr(bytes32)`.
+    /// `None` where the name has no resolver of its own or its resolver
+    /// names no address. A name outside [`ens_normalized`]'s ASCII form is
+    /// refused rather than normalized by a guess; a name served through a
+    /// parent's resolver (ENSIP-10) has none of its own, and a resolver
+    /// that answers off-chain (EIP-3668) fails its call, so neither
+    /// resolves.
     pub async fn resolve_ens(&self, name: &str) -> Result<Option<String>, ApiError> {
-        let normalized = name.trim().to_lowercase();
-        if normalized.is_empty() || !normalized.ends_with(".eth") || normalized.contains(' ') {
-            return Ok(None);
-        }
-        let encoded = percent_encode(&normalized);
-        let url = format!("https://api.ensideas.com/ens/resolve/{encoded}");
-        let resp: Value = self
-            .client
-            .get_json(&url, RetryProfile::ChainRead)
-            .await
-            .map_err(|e| ApiError::Decode(format!("ENS resolve: {e}")))?;
-        let address = match resp.get("address").and_then(|v| v.as_str()) {
-            Some(a) if !a.is_empty() => a.to_string(),
-            _ => return Ok(None),
-        };
-        // Basic EVM address validation: 0x + 40 hex chars.
-        let norm = address.trim().to_lowercase();
-        if norm.len() == 42
-            && norm.starts_with("0x")
-            && norm[2..].chars().all(|c| c.is_ascii_hexdigit())
-        {
-            Ok(Some(norm))
-        } else {
-            Ok(None)
-        }
+        let name = ens_normalized(name.trim()).ok_or_else(|| {
+            ApiError::invalid(
+                "Only an ENS name of lowercase letters, digits, hyphens, $ and leading underscores resolves here",
+            )
+        })?;
+        self.ens_address(&ens_namehash(&name)).await
     }
 
     /// Fetch a transaction receipt by hash. Returns `None` when the
@@ -1014,29 +1003,37 @@ impl EvmClient {
         let Some(name) = name.as_str().and_then(decode_abi_string_or_bytes32) else {
             return Ok(None);
         };
-        let normalized = name.len() <= 255
-            && name.contains('.')
-            && name.split('.').all(|label| {
-                !label.is_empty()
-                    && label
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            });
-        if !normalized {
+        if !name.contains('.') || ens_normalized(&name).as_deref() != Some(name.as_str()) {
             return Ok(None);
         }
-        let forward = ens_namehash(&name);
-        let Some(resolver) = self.ens_resolver(&forward).await? else {
+        let resolved = self.ens_address(&ens_namehash(&name)).await?;
+        Ok((resolved == Some(format!("0x{address}"))).then_some(name))
+    }
+
+    /// The address the resolver of `node` names, lowercase: `None` where the
+    /// registry names no resolver, or the resolver answers nothing or the
+    /// zero address. An answer that is not one address word is refused.
+    async fn ens_address(&self, node: &[u8; 32]) -> Result<Option<String>, ApiError> {
+        let Some(resolver) = self.ens_resolver(node).await? else {
             return Ok(None);
         };
-        let resolved = self
+        let answer = self
             .call(
                 "eth_call",
-                json!([{"to": resolver, "data": format!("0x{}{}", hex::encode(SEL_ENS_ADDR), hex::encode(forward))}, "latest"]),
+                json!([{"to": resolver, "data": format!("0x{}{}", hex::encode(SEL_ENS_ADDR), hex::encode(node))}, "latest"]),
             )
             .await?;
-        let resolved = decode_hex(resolved.as_str().or_decode("addr: expected hex")?)?;
-        Ok((resolved.len() == 32 && hex::encode(&resolved[12..]) == address).then_some(name))
+        let word = decode_hex(answer.as_str().or_decode("addr: expected hex")?)?;
+        if word.is_empty() {
+            return Ok(None);
+        }
+        if word.len() != 32 || word[..12].iter().any(|b| *b != 0) {
+            return Err(ApiError::decode("ENS resolver answered no address"));
+        }
+        if word[12..].iter().all(|b| *b == 0) {
+            return Ok(None);
+        }
+        Ok(Some(format!("0x{}", hex::encode(&word[12..]))))
     }
 
     /// The resolver the ENS registry names for `node`, or `None` for none.
@@ -1053,6 +1050,27 @@ impl EvmClient {
         }
         Ok(Some(format!("0x{}", hex::encode(&bytes[12..]))))
     }
+}
+
+/// `name` as ENSIP-15 normalizes it, where that leaves it ASCII: capitals
+/// lowered, and every label lowercase letters, digits, hyphens and `$`
+/// after any leading underscores, with no `--` as its third and fourth
+/// characters (a label extension such as `xn--`). `None` for anything else,
+/// which includes every name normalization would map to or keep in another
+/// script, emoji and the apostrophe (mapped to U+2019) among them: Spectra
+/// carries no ENSIP-15 tables and does not guess.
+pub(crate) fn ens_normalized(name: &str) -> Option<String> {
+    let name = name.to_ascii_lowercase();
+    let normalized = name.is_ascii()
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .trim_start_matches('_')
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'$')
+                && label.get(2..4) != Some("--")
+        });
+    normalized.then_some(name)
 }
 
 /// EIP-137's namehash: from the root, each label's hash folded in, last
@@ -1124,21 +1142,6 @@ pub fn decode_abi_string_or_bytes32(hex_str: &str) -> Option<String> {
         .collect();
     let s = String::from_utf8(trimmed).ok()?;
     if s.is_empty() { None } else { Some(s) }
-}
-
-/// Percent-encode a string for use in a URL path component.
-/// Only encodes characters that are not safe in a path segment.
-fn percent_encode(s: &str) -> String {
-    s.chars()
-        .flat_map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') {
-                vec![c]
-            } else {
-                let byte = c as u8;
-                format!("%{:02X}", byte).chars().collect()
-            }
-        })
-        .collect()
 }
 
 impl EvmClient {
@@ -1395,5 +1398,130 @@ mod batch_limit_tests {
                 .iter()
                 .all(|r| serde_json::from_slice::<Vec<Value>>(&r.body).unwrap().len() <= 10)
         );
+    }
+}
+
+#[cfg(test)]
+mod ens_tests {
+    use super::*;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    /// ENSIP-15 and EIP-137 as viem and ethers.js apply them
+    /// (`ens-names.json`): a name is resolved only as they normalize it and
+    /// under their namehash; every ASCII name they leave ASCII is resolved,
+    /// and every other name is refused.
+    #[test]
+    fn names_normalize_and_hash_as_independent_sdks_do() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/ens-names.json")).unwrap();
+        let mut accepted = 0;
+        for vector in fixture["names"].as_array().unwrap() {
+            let input = vector["input"].as_str().unwrap();
+            let expected = vector["normalized"].as_str();
+            match ens_normalized(input) {
+                Some(ours) => {
+                    assert_eq!(Some(ours.as_str()), expected, "{input:?}");
+                    assert_eq!(
+                        format!("0x{}", hex::encode(ens_namehash(&ours))),
+                        vector["namehash"].as_str().unwrap(),
+                        "{input:?}"
+                    );
+                    accepted += 1;
+                }
+                None => assert!(
+                    expected
+                        .is_none_or(|expected| !expected.is_ascii()
+                            || expected != input.to_ascii_lowercase()),
+                    "{input:?} is ENSIP-15's {expected:?}"
+                ),
+            }
+        }
+        assert!(accepted > 100, "{accepted}");
+    }
+
+    const NODE_ADDRESS: &str = "d8da6bf26964af9d7eed9e03e53415d37aa96045";
+    const RESOLVER: &str = "231b0ee14048e9dccd1d247744d114a4eb5e8e63";
+
+    /// A node on which the registry names `resolver` for every name and the
+    /// resolver answers `addr` with `answer`, an `eth_call` result or a
+    /// JSON-RPC error.
+    async fn node(resolver: &'static str, answer: Value) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(wiremock::matchers::method("POST"))
+            .respond_with(move |request: &Request| {
+                let call: Value = serde_json::from_slice(&request.body).unwrap();
+                let to = call["params"][0]["to"]
+                    .as_str()
+                    .unwrap()
+                    .to_ascii_lowercase();
+                let data = call["params"][0]["data"].as_str().unwrap();
+                let node = &data[10..];
+                assert_eq!(node, hex::encode(ens_namehash("vitalik.eth")));
+                let body = if to == ENS_REGISTRY {
+                    assert!(data.starts_with(&format!("0x{}", hex::encode(SEL_ENS_RESOLVER))));
+                    json!({"jsonrpc": "2.0", "id": call["id"],
+                        "result": format!("0x{resolver:0>64}")})
+                } else {
+                    assert_eq!(to, format!("0x{RESOLVER}"));
+                    assert!(data.starts_with(&format!("0x{}", hex::encode(SEL_ENS_ADDR))));
+                    let mut body = json!({"jsonrpc": "2.0", "id": call["id"]});
+                    match &answer {
+                        Value::String(_) => body["result"] = answer.clone(),
+                        error => body["error"] = error.clone(),
+                    }
+                    body
+                };
+                ResponseTemplate::new(200).set_body_json(body)
+            })
+            .mount(&server)
+            .await;
+        server
+    }
+
+    /// A name resolves through the registry's resolver for it and that
+    /// resolver's `addr`: no resolver or no address is no answer, and a
+    /// resolver that answers off-chain, or with anything but an address
+    /// word, fails rather than resolves.
+    #[tokio::test]
+    async fn a_name_resolves_through_the_registry_and_its_own_resolver() {
+        let word = format!("0x{NODE_ADDRESS:0>64}");
+        for (resolver, answer, expected) in [
+            (RESOLVER, json!(word), Ok(Some(format!("0x{NODE_ADDRESS}")))),
+            ("", json!(word), Ok(None)),
+            (RESOLVER, json!(format!("0x{}", "0".repeat(64))), Ok(None)),
+            (RESOLVER, json!("0x"), Ok(None)),
+            (RESOLVER, json!(format!("0x{}", "ff".repeat(32))), Err(())),
+            (RESOLVER, json!("0x1234"), Err(())),
+            // EIP-3668's OffchainLookup revert.
+            (
+                RESOLVER,
+                json!({"code": 3, "message": "execution reverted", "data": "0x556f1830"}),
+                Err(()),
+            ),
+        ] {
+            let server = node(resolver, answer.clone()).await;
+            let client = EvmClient::new(std::sync::Arc::new(vec![server.uri()]), 1);
+            let resolved = client.resolve_ens("  Vitalik.ETH ").await.map_err(|_| ());
+            assert_eq!(resolved, expected, "{resolver:?} {answer}");
+        }
+    }
+
+    /// A name ENSIP-15 would map into another form, or that it refuses, is
+    /// refused before any node is asked.
+    #[tokio::test]
+    async fn a_name_outside_the_ascii_form_is_refused_unasked() {
+        let server = node(RESOLVER, json!("0x")).await;
+        let client = EvmClient::new(std::sync::Arc::new(vec![server.uri()]), 1);
+        for name in [
+            "caf\u{e9}.eth",
+            "\u{1f98a}.eth",
+            "a'b.eth",
+            "a_b.eth",
+            "xn--ls8h.eth",
+            "a..eth",
+        ] {
+            assert!(client.resolve_ens(name).await.is_err(), "{name}");
+        }
+        assert!(server.received_requests().await.unwrap().is_empty());
     }
 }

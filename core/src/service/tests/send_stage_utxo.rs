@@ -308,10 +308,19 @@ fn indexer_response(chain: Chain, ledger: &mut Ledger, request: &Request) -> Res
                 .set_body_bytes(crate::api::chronik::script_utxos_answer(script, &outputs))
         }
         (EndpointApi::Blockbook, ["api", "v2", "tx", txid]) => {
-            let (hex, confirmations) = &ledger.transactions[*txid];
-            ResponseTemplate::new(200).set_body_json(json!({
-                "txid": txid, "hex": hex, "confirmations": confirmations,
-            }))
+            let (hex, _) = &ledger.transactions[*txid];
+            ResponseTemplate::new(200).set_body_json(json!({"txid": txid, "hex": hex}))
+        }
+        (EndpointApi::Esplora, ["tx", txid, "hex"]) => {
+            ResponseTemplate::new(200).set_body_string(ledger.transactions[*txid].0.clone())
+        }
+        (EndpointApi::Blockcypher, ["txs", txid]) if *txid != "push" => {
+            let (hex, _) = &ledger.transactions[*txid];
+            ResponseTemplate::new(200).set_body_json(json!({"hash": txid, "hex": hex}))
+        }
+        (EndpointApi::Insight, ["rawtx", txid]) => {
+            let (hex, _) = &ledger.transactions[*txid];
+            ResponseTemplate::new(200).set_body_json(json!({"rawtx": hex}))
         }
         _ => ResponseTemplate::new(200).set_body_json(indexer_answer(chain, ledger, request)),
     }
@@ -338,17 +347,29 @@ fn indexer_answer(chain: Chain, ledger: &mut Ledger, request: &Request) -> Value
                 let branch = chain.zcash_consensus_branch(height).unwrap();
                 format!("{:08x}", ledger.claimed_branch.unwrap_or(branch))
             };
-            json!({"backend": {"blocks": height,
-                "consensus": {"chaintip": branch(height), "nextblock": branch(height + 1)}}})
+            let mut status = json!({
+                "blockbook": {"coin": chain.chain_display_name(),
+                    "decimals": chain.native_decimals(), "bestHeight": height},
+                "backend": {"blocks": height},
+            });
+            if chain.mainnet_counterpart() == Chain::Zcash {
+                status["backend"]["consensus"] =
+                    json!({"chaintip": branch(height), "nextblock": branch(height + 1)});
+            }
+            status
         }
         (EndpointApi::Blockbook, ["api", "v2", "utxo", address]) => json!(
             ledger
                 .held(chain, address)
                 .iter()
-                .map(|(txid, vout, value)| json!({
-                    "txid": txid, "vout": vout, "value": value.to_string(),
-                    "confirmations": 6, "height": 1,
-                }))
+                .map(|(txid, vout, value)| {
+                    let confirmations = ledger.transactions.get(txid).map_or(6, |(_, c)| *c);
+                    json!({
+                        "txid": txid, "vout": vout, "value": value.to_string(),
+                        "confirmations": confirmations,
+                        "height": u64::from(ledger.height) + 1 - confirmations,
+                    })
+                })
                 .collect::<Vec<_>>()
         ),
         (EndpointApi::Blockbook, ["api", "v2", "sendtx", ..]) => {
@@ -506,8 +527,10 @@ impl Account {
     /// One output of `value` at `address`, output 1 of its transaction:
     /// a real one where a send reads outputs from their transactions.
     fn fund(&self, address: &str, serial: u64, value: u64) {
-        let output = if self.chain.verifies_spent_outputs() {
-            let script = crate::send::account_utxo::source_script(self.chain, address).unwrap();
+        let script = crate::send::account_utxo::source_script(self.chain, address).unwrap();
+        let output = if self.chain.mainnet_counterpart() == Chain::Decred {
+            self.decred_transaction(serial, script, value)
+        } else if self.chain.reads_outputs_from_transactions(&script) {
             self.transaction(serial, (P2PKH.to_vec(), 1), (script, value), 6)
         } else {
             (format!("{serial:064x}"), 1, value)
@@ -557,6 +580,43 @@ impl Account {
                 confirmations,
             ),
         );
+        (txid, 1, value)
+    }
+
+    /// A Decred transaction whose second output pays `script` `value`, in
+    /// its full serialization, that the indexer serves; the outpoint of
+    /// that output. Its id is BLAKE-256 of its prefix.
+    fn decred_transaction(&self, serial: u64, script: Vec<u8>, value: u64) -> (String, u32, u64) {
+        let compact = |n: usize| bitcoin::consensus::serialize(&bitcoin::VarInt(n as u64));
+        let mut prefix = Vec::new();
+        prefix.extend(compact(1));
+        prefix.extend([serial as u8; 32]);
+        prefix.extend(0u32.to_le_bytes());
+        prefix.push(0);
+        prefix.extend(u32::MAX.to_le_bytes());
+        prefix.extend(compact(2));
+        for (script, value) in [(P2PKH.to_vec(), 1u64), (script, value)] {
+            prefix.extend(value.to_le_bytes());
+            prefix.extend(0u16.to_le_bytes());
+            prefix.extend(compact(script.len()));
+            prefix.extend(script);
+        }
+        prefix.extend([0; 8]);
+        let mut id = crate::derivation::decred::blake256(
+            &[&((1u32 << 16) | 1).to_le_bytes()[..], &prefix].concat(),
+        );
+        id.reverse();
+        let mut raw = 1u32.to_le_bytes().to_vec();
+        raw.extend(prefix);
+        raw.extend(compact(1));
+        raw.extend([0; 16]);
+        raw.extend(compact(0));
+        let txid = hex::encode(id);
+        self.ledger
+            .lock()
+            .unwrap()
+            .transactions
+            .insert(txid.clone(), (hex::encode(raw), 6));
         (txid, 1, value)
     }
 
@@ -720,6 +780,44 @@ async fn an_output_spent_after_review_is_refused_at_signing() {
             SendStage::Prepared,
             "{chain}"
         );
+    }
+}
+
+/// Where a signature would not commit to an input's amount, an output the
+/// indexer lists for less than its transaction pays is refused before
+/// anything is built: the amount is the transaction's, so a difference
+/// cannot go unseen to the fee.
+#[tokio::test]
+async fn an_understated_input_is_refused_where_signatures_commit_no_amount() {
+    let mut read = Vec::new();
+    for (chain, scale) in account_networks() {
+        let account = Account::new(chain).await;
+        let script = crate::send::account_utxo::source_script(chain, &account.root).unwrap();
+        if !chain.reads_outputs_from_transactions(&script) {
+            continue;
+        }
+        account.fund(&account.root, 1, 1_000_000 * scale);
+        account
+            .ledger
+            .lock()
+            .unwrap()
+            .outputs
+            .get_mut(&account.root)
+            .unwrap()[0]
+            .2 /= 10;
+        let refused = account
+            .service
+            .build_send(account.request(chain, 50_000 * scale))
+            .await
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("does not pay"),
+            "{chain}: {refused}"
+        );
+        read.push(chain.mainnet_counterpart());
+    }
+    for chain in [Chain::Dogecoin, Chain::Dash, Chain::Decred, Chain::Qtum] {
+        assert!(read.contains(&chain), "{chain}: {read:?}");
     }
 }
 

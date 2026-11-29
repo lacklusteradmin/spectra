@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 
 use crate::api::error::{ApiError, OrDecode};
 use crate::api::http::{HttpClient, RetryProfile, race};
-use crate::api::utxo::{Utxo, UtxoBalance, UtxoHistoryEntry, UtxoStatus, UtxoTxStatus};
+use crate::api::utxo::{Txid, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoStatus, UtxoTxStatus};
 use crate::registry::Chain;
 
 /// History rows per page; the API serves at most 64.
@@ -344,6 +344,13 @@ impl UnisatOpenApiClient {
 
     /// Submit a signed transaction: `POST /v1/indexer/local_pushtx`, which
     /// answers with its txid.
+    /// A transaction's bytes: `GET /rawtx/{txid}`, as hex.
+    pub(crate) async fn fetch_raw_transaction(&self, txid: Txid) -> Result<Vec<u8>, ApiError> {
+        Ok(hex::decode(
+            self.get::<String>(&format!("/rawtx/{txid}")).await?,
+        )?)
+    }
+
     pub(crate) async fn broadcast_raw_tx(&self, raw_tx_hex: &str) -> Result<String, ApiError> {
         let body = serde_json::json!({ "txHex": raw_tx_hex });
         race(&self.endpoints, |base| {

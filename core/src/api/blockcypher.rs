@@ -2,11 +2,13 @@
 //! `https://api.blockcypher.com/v1/doge/main`; the paths below it are the
 //! same for every coin. `api::utxo` decides which adapter serves a request.
 
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, OrDecode};
 use serde::Deserialize;
 
 use crate::api::http::{HttpClient, RetryProfile, race};
-use crate::api::utxo::{FeeRate, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoStatus, UtxoTxStatus};
+use crate::api::utxo::{
+    FeeRate, Txid, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoStatus, UtxoTxStatus,
+};
 
 // ── BlockCypher response types
 
@@ -230,6 +232,26 @@ impl BlockcypherClient {
             block_time: blockcypher_time(tx.confirmed.as_deref()),
             confirmations: tx.confirmations,
         })
+    }
+
+    /// A transaction's bytes: `GET /txs/{txid}?includeHex=true`, its hash
+    /// checked against the one asked for.
+    pub(crate) async fn fetch_raw_transaction(&self, txid: Txid) -> Result<Vec<u8>, ApiError> {
+        #[derive(Deserialize)]
+        struct Transaction {
+            hash: String,
+            hex: Option<String>,
+        }
+        let tx: Transaction = self
+            .get(&format!("/txs/{txid}?includeHex=true&limit=1"))
+            .await?;
+        if !tx.hash.eq_ignore_ascii_case(&txid.to_string()) {
+            return Err(ApiError::decode("BlockCypher answered another transaction"));
+        }
+        Ok(hex::decode(
+            tx.hex
+                .or_decode("BlockCypher transaction has no raw bytes")?,
+        )?)
     }
 
     /// Submit a signed transaction; BlockCypher answers with its hash.

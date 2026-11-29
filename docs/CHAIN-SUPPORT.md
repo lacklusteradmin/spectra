@@ -121,6 +121,19 @@ kept in the address book, and refused when the checksum fails; one written
 in a single case carries none. An XDC address is also read with the `xdc`
 prefix its wallets write, and stored and sent as `0x`.
 
+On Ethereum alone, a destination may be an ENS `.eth` name. It is resolved
+on chain through the network-checked Ethereum nodes: the resolver the ENS
+registry names for the name, then that resolver's `addr`. Only the form
+ENSIP-15 normalizes an ASCII name to is resolved, capitals lowered: labels of
+lowercase letters, digits, hyphens and `$` after any leading underscores,
+none with `--` as its third and fourth characters. A name in another script,
+with emoji, or with a character normalization maps elsewhere (an apostrophe)
+is refused rather than normalized. A name served through a parent's wildcard
+resolver (ENSIP-10) has no resolver of its own, and a resolver that answers
+off-chain (CCIP-read, EIP-3668) fails its call: neither resolves. A wallet's
+ENS primary name is shown only when it is in that form and resolves back to
+the wallet.
+
 Sui is read and written through Sui GraphQL, Mysten's and ZAN's public
 endpoints built in; Sui's JSON-RPC is not spoken. An endpoint is the network
 whose checkpoint-zero digest it answers as its chain identifier. A Sui
@@ -293,7 +306,17 @@ largest confirmed outputs it needs (on Litecoin, every confirmed output),
 across addresses, each signed with its own address's key derived along its
 stored path, and returns change to the
 wallet's own address; an output gone or changed after review is refused at
-signing. A phrase is imported only at a path its profile's account names: a
+signing. Where a signature would not commit to an output's amount — a P2PKH
+or P2SH output under Bitcoin's legacy signature hash on Bitcoin, Litecoin,
+Fractal Bitcoin and DigiByte, every output on Dogecoin, Dash, Peercoin and
+Decred — and on Qtum, the output is read from its transaction, whose bytes
+must hash to its txid (Decred's prefix under BLAKE-256), and an amount the
+indexer lists that the transaction does not pay is refused before a build
+and again at signing; an output whose transaction pays another script than
+its address's is not spent. A native witness output and every output under a
+fork id (Bitcoin Cash, Bitcoin SV, Bitcoin Gold, eCash), ZIP-244 (Zcash) or
+Kaspa's signature hash, which commit the amounts they spend, take the
+indexer's listing. A phrase is imported only at a path its profile's account names: a
 path no account of the network's profiles holds is refused. A private key or
 a watched address is the account's one address. The coin listing, address by
 address with confirmations, covers the networks whose indexer counts them,
@@ -352,8 +375,9 @@ BIP-84 native SegWit and BIP-86 Taproot accounts, raw scalar and watch-only impo
 discovery and receive rotation. Balances aggregate owned receive and change
 addresses, using six-decimal PPC amounts. Ordinary version-3 transfers retain
 the actual P2PK/P2PKH/SegWit/Taproot prevout script and derive each signing key from
-its owned source. Miner and coinstake rewards remain in the total balance but
-are excluded from spendable inputs until 500 mainnet or 60 testnet confirmations.
+its owned source. A transfer spends confirmed outputs only. Miner and coinstake
+rewards remain in the total balance but are excluded from spendable inputs
+until 500 mainnet or 60 testnet confirmations.
 Recipient and change outputs follow Peercoin Core's 0.01 PPC wallet minimum;
 smaller change joins the reviewed fee. Fees reserve the full serialized size,
 including witness bytes, at 0.01 PPC/kB with a 0.001 PPC floor. Transfers

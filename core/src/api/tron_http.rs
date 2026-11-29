@@ -113,7 +113,11 @@ fn trc10_metadata(value: &Value, id: &str) -> Result<Trc10Metadata, ApiError> {
     })
 }
 
-fn trc10_account(value: &Value, address: &str) -> Result<(u64, Vec<(String, u64)>), ApiError> {
+/// An account's TRX balance in sun, from a `getaccount` answer about
+/// `address`: an answer naming no owner is an account not yet on the network
+/// only while it is empty, and an error, another owner or a balance that is
+/// not a number is refused rather than read as nothing held.
+fn account_balance(value: &Value, address: &str) -> Result<u64, ApiError> {
     let object = value
         .as_object()
         .or_decode("Invalid Tron account response")?;
@@ -131,13 +135,20 @@ fn trc10_account(value: &Value, address: &str) -> Result<(u64, Vec<(String, u64)
             "Tron account response is missing its owner",
         ));
     }
-    let balance = match object.get("balance") {
-        None => 0,
+    match object.get("balance") {
+        None => Ok(0),
         Some(value) => value
             .as_u64()
             .filter(|n| *n <= i64::MAX as u64)
-            .or_decode("Invalid Tron native balance")?,
-    };
+            .or_decode("Invalid Tron native balance"),
+    }
+}
+
+fn trc10_account(value: &Value, address: &str) -> Result<(u64, Vec<(String, u64)>), ApiError> {
+    let balance = account_balance(value, address)?;
+    let object = value
+        .as_object()
+        .or_decode("Invalid Tron account response")?;
     let mut held = Vec::new();
     let mut seen = std::collections::HashSet::new();
     if let Some(assets) = object.get("assetV2") {
@@ -715,7 +726,7 @@ impl TronHttpClient {
             };
             Ok(TronAccountPolicy {
                 permissions: account_permissions(&account, address)?,
-                balance_sun: account.get("balance").and_then(Value::as_u64).unwrap_or(0),
+                balance_sun: account_balance(&account, address)?,
                 multi_sign_fee_sun,
             })
         })
@@ -824,14 +835,10 @@ impl TronHttpClient {
     }
 
     pub async fn fetch_balance(&self, address: &str) -> Result<TronBalance, ApiError> {
-        let resp = self
-            .post(
-                "/wallet/getaccount",
-                &json!({"address": address, "visible": true}),
-            )
-            .await?;
-        let sun = resp.get("balance").and_then(|v| v.as_u64()).unwrap_or(0);
-        Ok(TronBalance { sun })
+        let account = self.account_at(address).await?;
+        Ok(TronBalance {
+            sun: account_balance(&account, address)?,
+        })
     }
 
     /// Read the live balance and share cached symbol/decimals when this client
@@ -1191,6 +1198,44 @@ mod trc10_tests {
         }
         for id in ["", "0", "001002000", "1002a", "9223372036854775808"] {
             assert!(validate_asset_id(id).is_err());
+        }
+    }
+
+    /// A TRX balance is read as nothing held only from the empty answer a
+    /// node gives an account not yet on the network: an error, another
+    /// owner, a missing owner or a balance that is not a number is refused,
+    /// both for the balance and for the policy a send reads.
+    #[tokio::test]
+    async fn a_trx_balance_is_zero_only_for_an_account_not_on_the_network() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+        for (answer, balance) in [
+            (json!({"address": OWNER, "balance": 5}), Some(5)),
+            (json!({"address": OWNER}), Some(0)),
+            (json!({}), Some(0)),
+            (
+                json!({"Error": "class org.tron.core.exception.BadItemException"}),
+                None,
+            ),
+            (json!({"address": "TOther", "balance": 5}), None),
+            (json!({"balance": 5}), None),
+            (json!({"address": OWNER, "balance": "5"}), None),
+            (json!({"address": OWNER, "balance": -5}), None),
+            (json!([]), None),
+        ] {
+            let server = MockServer::start().await;
+            Mock::given(path("/wallet/getaccount"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(answer.clone()))
+                .mount(&server)
+                .await;
+            let client = TronHttpClient::new(std::sync::Arc::new(vec![server.uri()]));
+            let read = client.fetch_balance(OWNER).await.map(|balance| balance.sun);
+            assert_eq!(read.ok(), balance, "{answer}");
+            let policy = client.fetch_permissions(OWNER, false).await;
+            assert_eq!(
+                policy.map(|policy| policy.balance_sun).ok(),
+                balance,
+                "{answer}"
+            );
         }
     }
 }

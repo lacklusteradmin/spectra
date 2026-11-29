@@ -44,6 +44,62 @@ fn request(chain: Chain, recipient: String) -> SendExecutionRequest {
     }
 }
 
+/// A Blockbook indexer's answers for one output of each `(address,
+/// value)`: output 0 of a transaction of its own, which it also serves, as a
+/// send reads a legacy output from its transaction.
+struct Funding {
+    lists: std::collections::HashMap<String, Vec<serde_json::Value>>,
+    transactions: std::collections::HashMap<String, String>,
+}
+
+impl Funding {
+    fn new(chain: Chain, funded: &[(String, u64)]) -> Self {
+        use bitcoin::hashes::Hash as _;
+        let mut lists = std::collections::HashMap::<String, Vec<_>>::new();
+        let mut transactions = std::collections::HashMap::new();
+        for (serial, (address, value)) in funded.iter().enumerate() {
+            let script = crate::derivation::utxo_address::parse_utxo_address(chain, address)
+                .unwrap()
+                .script_pubkey();
+            let tx = bitcoin::Transaction {
+                version: bitcoin::transaction::Version::TWO,
+                lock_time: bitcoin::absolute::LockTime::ZERO,
+                input: vec![bitcoin::TxIn {
+                    previous_output: bitcoin::OutPoint {
+                        txid: bitcoin::Txid::from_byte_array([serial as u8 + 1; 32]),
+                        vout: 0,
+                    },
+                    ..Default::default()
+                }],
+                output: vec![bitcoin::TxOut {
+                    value: bitcoin::Amount::from_sat(*value),
+                    script_pubkey: bitcoin::ScriptBuf::from_bytes(script),
+                }],
+            };
+            let txid = tx.compute_txid().to_string();
+            lists.entry(address.clone()).or_default().push(json!({
+                "txid": txid, "vout": 0, "value": value.to_string(),
+                "confirmations": 1, "height": 1,
+            }));
+            transactions.insert(txid, bitcoin::consensus::encode::serialize_hex(&tx));
+        }
+        Self {
+            lists,
+            transactions,
+        }
+    }
+
+    /// The answer to a request for `path`: an address's outputs or a
+    /// transaction.
+    fn answer(&self, path: &str) -> Option<serde_json::Value> {
+        if let Some(address) = path.strip_prefix("/api/v2/utxo/") {
+            return Some(json!(self.lists.get(address).cloned().unwrap_or_default()));
+        }
+        let txid = path.strip_prefix("/api/v2/tx/")?;
+        Some(json!({"txid": txid, "hex": self.transactions.get(txid)?}))
+    }
+}
+
 async fn service(
     chain: Chain,
     endpoint: String,
@@ -109,14 +165,17 @@ async fn protected_litecoin_wallet_builds_and_signs_known_receive_and_change_aft
             let change_path = format!("m/{purpose}'/{coin}'/0'/1/3");
             let receive = address(chain, &receive_path);
             let change = address(chain, &change_path);
-            let known = [receive.clone(), change.clone()];
-            Mock::given(any()).respond_with(move |r: &Request| {
-                let path = r.url.path();
-                let body = known.iter().position(|a| path == format!("/api/v2/utxo/{a}"))
-                    .map(|i| json!([{"txid": format!("{:064x}", i + 1), "vout": 0, "value": "100000", "confirmations": 1, "height": 1}]))
-                    .unwrap_or(json!([]));
-                ResponseTemplate::new(200).set_body_json(body)
-            }).mount(&server).await;
+            let funding = Funding::new(
+                chain,
+                &[(receive.clone(), 100_000), (change.clone(), 100_000)],
+            );
+            Mock::given(any())
+                .respond_with(move |r: &Request| {
+                    let body = funding.answer(r.url.path()).unwrap_or(json!([]));
+                    ResponseTemplate::new(200).set_body_json(body)
+                })
+                .mount(&server)
+                .await;
             let (wallet, db, secrets) =
                 service(chain, server.uri(), &root_path, Some("secret")).await;
             for (a, path, branch, index) in [
@@ -254,7 +313,7 @@ async fn stale_and_duplicate_litecoin_inputs_are_refused() {
             .await
             .unwrap_err()
             .to_string()
-            .contains("Duplicate Litecoin outpoint")
+            .contains("Invalid or duplicate input")
     );
 }
 
@@ -349,7 +408,6 @@ async fn litecoin_private_key_wallet_uses_its_actual_network_and_needs_no_path()
     use crate::secrets::wallet::store_private_key;
     for chain in [Chain::Litecoin, Chain::LitecoinTestnet] {
         let server = MockServer::start().await;
-        Mock::given(any()).respond_with(ResponseTemplate::new(200).set_body_json(json!([{"txid": "01".repeat(32), "vout": 0, "value": "100000", "confirmations": 1}]))).mount(&server).await;
         let coin = if chain == Chain::Litecoin { 2 } else { 1 };
         let (wallet, _, secrets) =
             service(chain, server.uri(), &format!("m/44'/{coin}'/0'/0/0"), None).await;
@@ -361,6 +419,13 @@ async fn litecoin_private_key_wallet_uses_its_actual_network_and_needs_no_path()
             .unwrap()
             .address
             .unwrap();
+        let funding = Funding::new(chain, &[(derived.clone(), 100_000)]);
+        Mock::given(any())
+            .respond_with(move |r: &Request| {
+                ResponseTemplate::new(200).set_body_json(funding.answer(r.url.path()).unwrap())
+            })
+            .mount(&server)
+            .await;
         let mut state =
             WalletState::single_address("w", "Private", chain, derived.clone(), None, false);
         state.signing = WalletSigning::PrivateKey {
@@ -456,7 +521,7 @@ async fn unconfirmed_litecoin_inputs_are_excluded_and_zero_input_values_are_refu
             .await
             .unwrap_err()
             .to_string()
-            .contains("must be positive")
+            .contains("Invalid or duplicate input")
     );
 }
 
@@ -479,7 +544,7 @@ async fn litecoin_build_boundaries_reject_null_outpoints_before_storing() {
             .await
             .unwrap_err()
             .to_string()
-            .contains("Invalid Litecoin input outpoint")
+            .contains("Invalid or duplicate input")
     );
     assert!(wallet.list_sends().await.unwrap().is_empty());
 }
@@ -488,15 +553,12 @@ async fn litecoin_build_boundaries_reject_null_outpoints_before_storing() {
 async fn litecoin_build_boundaries_default_fee_covers_many_inputs_and_respects_explicit_fee() {
     for count in [1, 20] {
         let server = MockServer::start().await;
-        let utxos: Vec<_> = (1..=count)
-            .map(|i| {
-                json!({
-                    "txid": format!("{i:064x}"), "vout": 0, "value": "100000", "confirmations": 1,
-                })
-            })
-            .collect();
+        let holder = address(Chain::Litecoin, "m/44'/2'/0'/0/0");
+        let funding = Funding::new(Chain::Litecoin, &vec![(holder.clone(), 100_000); count]);
         Mock::given(any())
-            .respond_with(ResponseTemplate::new(200).set_body_json(utxos))
+            .respond_with(move |r: &Request| {
+                ResponseTemplate::new(200).set_body_json(funding.answer(r.url.path()).unwrap())
+            })
             .mount(&server)
             .await;
         let (wallet, _, _) = service(Chain::Litecoin, server.uri(), "m/44'/2'/0'/0/0", None).await;
@@ -532,7 +594,10 @@ async fn litecoin_build_boundaries_default_fee_covers_many_inputs_and_respects_e
                 .await
                 .unwrap()
                 .iter()
-                .all(|request| request.url.path().starts_with("/api/v2/utxo/"))
+                .all(|request| {
+                    let path = request.url.path();
+                    path.starts_with("/api/v2/utxo/") || path.starts_with("/api/v2/tx/")
+                })
         );
         req.fee_sat = Some(50);
         let explicit = wallet.build_send(req).await.unwrap();
@@ -591,19 +656,17 @@ async fn an_owned_litecoin_build_pays_the_fee_its_preview_quoted() {
             (address(chain, &change_path), 200_000),
         ];
         let server = MockServer::start().await;
+        let funding = Funding::new(chain, &funded);
         Mock::given(any())
             .respond_with(move |r: &Request| {
                 let path = r.url.path();
                 let body = if path.starts_with("/api/v2/estimatefee/") {
                     // Two litoshis a virtual byte.
                     json!({"result": "0.00002"})
-                } else if let Some(a) = path.strip_prefix("/api/v2/utxo/") {
-                    json!(funded.iter().enumerate().filter(|(_, (held, _))| held == a).map(|(i, (_, value))| json!({
-                        "txid": format!("{:064x}", i + 1), "vout": 0, "value": value.to_string(),
-                        "confirmations": 1, "height": 1,
-                    })).collect::<Vec<_>>())
                 } else {
-                    panic!("unexpected provider request {path}")
+                    funding
+                        .answer(path)
+                        .unwrap_or_else(|| panic!("unexpected provider request {path}"))
                 };
                 ResponseTemplate::new(200).set_body_json(body)
             })

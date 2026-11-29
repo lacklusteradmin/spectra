@@ -192,12 +192,12 @@ async fn protected_peercoin_account_quotes_and_signs_all_sources_after_restart()
             Mock::given(any()).respond_with(move |r: &Request| {
                 let path = r.url.path();
                 let body = if path == "/api/v2" {
-                    json!({"blockbook":{"coin": if chain.is_testnet() {"Peercoin Testnet"} else {"Peercoin"}, "decimals":6},
+                    json!({"blockbook":{"coin": if chain.is_testnet() {"Peercoin Testnet"} else {"Peercoin"}, "decimals":6,"bestHeight":900000},
                         "backend":{"chain": if chain.is_testnet() {"testnet"} else {"livenet"}, "blocks":900000}})
                 } else if let Some(a) = path.strip_prefix("/api/v2/utxo/") {
                     json!(fixture.iter().filter(|(address, _, _)| address == a).map(|(_, tx, vout)| {
                         let confirmations = if tx.input[0].previous_output.vout == 9 { 1 } else { 500 };
-                        json!({"txid":tx.compute_txid().to_string(),"vout":vout,"value":"1000000","confirmations":confirmations,"height":1})
+                        json!({"txid":tx.compute_txid().to_string(),"vout":vout,"value":"1000000","confirmations":confirmations,"height":900_001 - confirmations})
                     }).collect::<Vec<_>>())
                 } else if let Some(id) = path.strip_prefix("/api/v2/tx/") {
                     let (_, tx, _) = fixture.iter().find(|(_, tx, _)| tx.compute_txid().to_string() == id).unwrap();
@@ -382,11 +382,12 @@ async fn peercoin_custom_broadcast_endpoint_proves_network_before_submission() {
 }
 
 /// A Peercoin indexer holding an ordinary 1 PPC output at each of
-/// `addresses`, until `spent` says they are gone.
+/// `addresses` with `confirmations`, until `spent` says they are gone.
 async fn two_coin_indexer(
     chain: Chain,
     addresses: [String; 2],
     spent: Arc<std::sync::atomic::AtomicBool>,
+    confirmations: Arc<std::sync::atomic::AtomicU64>,
 ) -> MockServer {
     let parents: Vec<_> = addresses
         .iter()
@@ -403,16 +404,23 @@ async fn two_coin_indexer(
         .respond_with(move |r: &Request| {
             let path = r.url.path();
             let body = if path == "/api/v2" {
-                json!({"blockbook":{"coin":"Peercoin","decimals":6},
+                json!({"blockbook":{"coin":"Peercoin","decimals":6,"bestHeight":900000},
                     "backend":{"chain":"livenet","blocks":900000}})
             } else if let Some(a) = path.strip_prefix("/api/v2/utxo/") {
                 if spent.load(std::sync::atomic::Ordering::SeqCst) {
                     json!([])
                 } else {
-                    json!(parents.iter().filter(|(address, _)| address == a).map(|(_, tx)| json!({
-                        "txid": tx.compute_txid().to_string(), "vout": 0, "value": "1000000",
-                        "confirmations": 500, "height": 1,
-                    })).collect::<Vec<_>>())
+                    let confirmations = confirmations.load(std::sync::atomic::Ordering::SeqCst);
+                    json!(parents.iter().filter(|(address, _)| address == a).map(|(_, tx)| {
+                        let mut output = json!({
+                            "txid": tx.compute_txid().to_string(), "vout": 0, "value": "1000000",
+                            "confirmations": confirmations,
+                        });
+                        if confirmations > 0 {
+                            output["height"] = json!(900_001 - confirmations);
+                        }
+                        output
+                    }).collect::<Vec<_>>())
                 }
             } else if let Some(id) = path.strip_prefix("/api/v2/tx/") {
                 let (_, tx) = parents
@@ -441,6 +449,7 @@ async fn an_owned_peercoin_build_pays_the_fee_its_preview_quoted() {
         chain,
         [address(chain, root_path), address(chain, change_path)],
         Default::default(),
+        Arc::new(500.into()),
     )
     .await;
     let (wallet, _directory, _secrets) = service(chain, server.uri(), root_path).await;
@@ -500,6 +509,7 @@ async fn a_peercoin_input_spent_after_review_is_refused_at_signing() {
         chain,
         [address(chain, root_path), address(chain, "m/84'/6'/0'/0/1")],
         spent.clone(),
+        Arc::new(500.into()),
     )
     .await;
     let (wallet, _directory, _secrets) = service(chain, server.uri(), root_path).await;
@@ -521,4 +531,48 @@ async fn a_peercoin_input_spent_after_review_is_refused_at_signing() {
     let stored = wallet.inspect_send(built.id).await.unwrap();
     assert_eq!(stored.stage, SendStage::Prepared);
     assert!(stored.signed_payload.is_none());
+}
+
+/// An output still in the mempool is not spent, as on every account
+/// network: a build finds nothing to spend, and an input no longer in a
+/// block when the send is signed is not signed for.
+#[tokio::test]
+async fn an_unconfirmed_peercoin_output_is_not_spent() {
+    let chain = Chain::Peercoin;
+    let root_path = "m/84'/6'/0'/0/0";
+    let confirmations = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let server = two_coin_indexer(
+        chain,
+        [address(chain, root_path), address(chain, "m/84'/6'/0'/0/1")],
+        Default::default(),
+        confirmations.clone(),
+    )
+    .await;
+    let (wallet, _directory, _secrets) = service(chain, server.uri(), root_path).await;
+    let recipient = address(chain, "m/84'/6'/0'/0/9");
+    let refused = wallet
+        .build_send(request(chain, recipient.clone()))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("must have inputs"),
+        "{refused}"
+    );
+    confirmations.store(500, std::sync::atomic::Ordering::SeqCst);
+    let built = wallet.build_send(request(chain, recipient)).await.unwrap();
+    confirmations.store(0, std::sync::atomic::Ordering::SeqCst);
+    let refused = wallet
+        .sign_send(built.id.clone(), built.review_digest, Some("secret".into()))
+        .await
+        .unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("Peercoin input changed or was spent"),
+        "{refused}"
+    );
+    assert_eq!(
+        wallet.inspect_send(built.id).await.unwrap().stage,
+        SendStage::Prepared
+    );
 }

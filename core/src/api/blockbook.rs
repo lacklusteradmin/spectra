@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::api::http::{HttpClient, RetryProfile, race};
 use crate::api::utxo::{
-    FeeRate, Txid, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoInput, UtxoStatus, UtxoTxStatus,
+    FeeRate, Txid, Utxo, UtxoBalance, UtxoHistoryEntry, UtxoStatus, UtxoTxStatus,
 };
 
 // ── Wire shapes ───────────────────────────────────────────────────────────
@@ -21,16 +21,6 @@ struct BlockbookUtxo {
     #[serde(default)]
     confirmations: u32,
     height: Option<u64>,
-}
-
-/// An unspent output on a proof-of-stake network, verified against its
-/// transaction.
-pub(crate) struct VerifiedOutput {
-    pub(crate) input: UtxoInput,
-    pub(crate) confirmations: u64,
-    /// Whether a minting or coinstake reward is old enough to spend; any
-    /// other output always is.
-    pub(crate) mature: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -257,110 +247,22 @@ impl BlockbookClient {
             .collect::<Result<_, ApiError>>()
     }
 
-    /// The spendable outputs among [`Self::fetch_verified_outputs`]: the
-    /// mature ones.
-    pub(crate) async fn fetch_peercoin_inputs(
-        &self,
-        address: &str,
-    ) -> Result<Vec<UtxoInput>, ApiError> {
-        Ok(self
-            .fetch_verified_outputs(address)
-            .await?
-            .into_iter()
-            .filter(|output| output.mature)
-            .map(|output| output.input)
-            .collect())
-    }
-
-    /// Peercoin's and Qtum's reward outputs need maturity checks, and a
-    /// coinstake commonly pays P2PK rather than the P2PKH script represented
-    /// by its address. Derive each output's value and script from the
-    /// hash-verified transaction, and say whether a reward has matured
-    /// enough to spend.
-    pub(crate) async fn fetch_verified_outputs(
-        &self,
-        address: &str,
-    ) -> Result<Vec<VerifiedOutput>, ApiError> {
-        use futures::{StreamExt, TryStreamExt};
-        let maturity = self
-            .chain
-            .generated_output_maturity()
-            .map_err(|e| ApiError::InvalidInput(e.to_string()))?;
-        let address = self.normalize_address(address);
-        let outputs: Vec<BlockbookUtxo> = self.get(&format!("/api/v2/utxo/{address}")).await?;
-        let outputs = outputs
-            .into_iter()
-            .map(|output| {
-                let txid: Txid = output
-                    .txid
-                    .parse()
-                    .map_err(|e| ApiError::Decode(format!("Invalid outpoint: {e}")))?;
-                Ok((txid, output))
-            })
-            .collect::<Result<Vec<_>, ApiError>>()?;
-        let ids: std::collections::BTreeSet<_> =
-            outputs.iter().map(|(txid, _)| txid.to_string()).collect();
-        let transactions: std::collections::BTreeMap<_, _> = futures::stream::iter(ids)
-            .map(|id| async move {
-                let response: BlockbookTx = self.get(&format!("/api/v2/tx/{id}")).await?;
-                let raw = response
-                    .hex
-                    .as_deref()
-                    .or_decode("Blockbook transaction has no raw bytes")?;
-                let tx = match self.chain.mainnet_counterpart() {
-                    crate::registry::Chain::Peercoin => decode_peercoin_transaction(raw, &id)?,
-                    _ => decode_transaction(raw, &id)?,
-                };
-                if response.txid != id {
-                    return Err(ApiError::Decode(
-                        "Blockbook transaction identity changed".into(),
-                    ));
-                }
-                let confirmations = response
-                    .confirmations
-                    .or_decode("Blockbook transaction has no confirmation count")?;
-                Ok((id, (tx, confirmations)))
-            })
-            .buffer_unordered(8)
-            .try_collect()
-            .await?;
-        let mut inputs = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for (txid, output) in outputs {
-            if !seen.insert((txid, output.vout)) {
-                return Err(ApiError::Decode("Duplicate unspent output".into()));
-            }
-            let (tx, confirmations) = &transactions[&txid.to_string()];
-            let txout = tx
-                .output
-                .get(output.vout as usize)
-                .or_decode("Output index is invalid")?;
-            if txout.value.to_sat() != parse_units(&output.value)? {
-                return Err(ApiError::Decode(
-                    "Output amount does not match transaction".into(),
-                ));
-            }
-            // Historical Peercoin blocks contain zero-valued outputs that
-            // Blockbook still lists as unspent. They cannot fund a transfer.
-            if txout.value.to_sat() == 0 {
-                continue;
-            }
-            let coinstake = !tx.is_coinbase()
-                && tx.output.len() >= 2
-                && tx.output[0].value.to_sat() == 0
-                && tx.output[0].script_pubkey.is_empty();
-            inputs.push(VerifiedOutput {
-                input: UtxoInput {
-                    txid,
-                    vout: output.vout,
-                    value: txout.value.to_sat(),
-                    script_pubkey: txout.script_pubkey.to_bytes(),
-                },
-                confirmations: *confirmations,
-                mature: !(tx.is_coinbase() || coinstake) || *confirmations >= u64::from(maturity),
-            });
+    /// A transaction's bytes: `GET /api/v2/tx/{txid}`, its id checked
+    /// against the one asked for.
+    pub(crate) async fn fetch_raw_transaction(&self, txid: Txid) -> Result<Vec<u8>, ApiError> {
+        let id = txid.to_string();
+        let response: BlockbookTx = self.get(&format!("/api/v2/tx/{id}")).await?;
+        if response.txid != id {
+            return Err(ApiError::Decode(
+                "Blockbook transaction identity changed".into(),
+            ));
         }
-        Ok(inputs)
+        Ok(hex::decode(
+            response
+                .hex
+                .as_deref()
+                .or_decode("Blockbook transaction has no raw bytes")?,
+        )?)
     }
 
     /// The fee rate for a `blocks` confirmation target, in sat/vB.
@@ -578,69 +480,6 @@ fn parse_units(value: &str) -> Result<u64, ApiError> {
 
 /// A transaction in Bitcoin's layout, refused unless it hashes to
 /// `expected_id`.
-fn decode_transaction(raw: &str, expected_id: &str) -> Result<bitcoin::Transaction, ApiError> {
-    let bytes = hex::decode(raw).map_err(|e| ApiError::Decode(e.to_string()))?;
-    let tx: bitcoin::Transaction = bitcoin::consensus::deserialize(&bytes)
-        .map_err(|e| ApiError::Decode(format!("Invalid transaction: {e}")))?;
-    if tx.compute_txid().to_string() != expected_id {
-        return Err(ApiError::Decode(
-            "Transaction hash does not match its bytes".into(),
-        ));
-    }
-    Ok(tx)
-}
-
-/// Versions 1/2 serialize a timestamp after the version. Version 3 uses
-/// Bitcoin's transaction layout; remove only the old timestamp for decoding
-/// and restore it when deriving the non-witness transaction hash.
-fn decode_peercoin_transaction(
-    raw: &str,
-    expected_id: &str,
-) -> Result<bitcoin::Transaction, ApiError> {
-    use bitcoin::hashes::Hash;
-    let bytes = hex::decode(raw).map_err(|e| ApiError::Decode(e.to_string()))?;
-    let version = bytes.get(..4).or_decode("Truncated Peercoin transaction")?;
-    let version = i32::from_le_bytes(version.try_into().expect("four bytes"));
-    let timestamp = if version < 3 {
-        Some(bytes.get(4..8).or_decode("Truncated Peercoin timestamp")?)
-    } else {
-        None
-    };
-    if let Some(timestamp) = timestamp {
-        let timestamp = u32::from_le_bytes(timestamp.try_into().expect("four bytes"));
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| ApiError::InvalidInput(e.to_string()))?
-            .as_secs();
-        if u64::from(timestamp) > now {
-            return Err(ApiError::InvalidInput(
-                "Peercoin input transaction is dated in the future".into(),
-            ));
-        }
-    }
-    let mut normalized = bytes.clone();
-    if timestamp.is_some() {
-        normalized.drain(4..8);
-    }
-    let tx: bitcoin::Transaction = bitcoin::consensus::deserialize(&normalized)
-        .map_err(|e| ApiError::Decode(format!("Invalid Peercoin transaction: {e}")))?;
-    let mut stripped = tx.clone();
-    for input in &mut stripped.input {
-        input.witness = bitcoin::Witness::new();
-    }
-    let mut hash_bytes = bitcoin::consensus::serialize(&stripped);
-    if let Some(timestamp) = timestamp {
-        hash_bytes.splice(4..4, timestamp.iter().copied());
-    }
-    let id = bitcoin::Txid::from_raw_hash(bitcoin::hashes::sha256d::Hash::hash(&hash_bytes));
-    if id.to_string() != expected_id {
-        return Err(ApiError::Decode(
-            "Peercoin transaction hash does not match its bytes".into(),
-        ));
-    }
-    Ok(tx)
-}
-
 #[cfg(test)]
 #[path = "tests/blockbook.rs"]
 mod tests;

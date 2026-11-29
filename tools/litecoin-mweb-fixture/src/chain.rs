@@ -138,9 +138,11 @@ pub struct Block {
     leafset: Vec<u8>,
 }
 
-/// A transaction as the indexer lists it under the addresses it touches.
+/// A transaction as the indexer lists it under the addresses it touches,
+/// and serves its bytes.
 struct Indexed {
     txid: Txid,
+    raw: Vec<u8>,
     height: u32,
     time: u32,
     inputs: Vec<(Option<String>, u64)>,
@@ -468,6 +470,7 @@ impl Chain {
             let paid: u64 = outputs.iter().map(|(_, value)| value).sum();
             self.indexed.push(Indexed {
                 txid,
+                raw: litecoin::consensus::encode::serialize(tx),
                 height,
                 time,
                 inputs,
@@ -482,6 +485,7 @@ impl Chain {
             }
             self.indexed.push(Indexed {
                 txid: hogex_txid,
+                raw: litecoin::consensus::encode::serialize(&hogex),
                 height,
                 time,
                 inputs: Vec::new(),
@@ -866,6 +870,12 @@ impl Chain {
                 }))
                 .collect::<Vec<_>>()
         )
+    }
+
+    /// A transaction's bytes, as Esplora's `/tx/{txid}/hex` writes them.
+    pub fn raw_hex(&self, txid: &str) -> Option<String> {
+        let tx = self.indexed.iter().find(|tx| tx.txid.to_string() == txid)?;
+        Some(hex::encode(&tx.raw))
     }
 
     pub fn status_json(&self, txid: &str) -> Option<serde_json::Value> {

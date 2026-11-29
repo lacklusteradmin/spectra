@@ -16,10 +16,50 @@ type Funds = Arc<std::sync::Mutex<HashMap<String, Vec<(String, u32, u64)>>>>;
 /// What was posted to the indexer: broadcasts.
 type Posted = Arc<std::sync::Mutex<Vec<String>>>;
 
-/// A loopback indexer answering for `funds`, as Esplora at its root and as
-/// Blockbook under `/api/v2`, keeping whatever is posted to it.
-async fn indexer(funds: Funds, posted: Posted) -> MockServer {
+/// The transaction behind an output the indexer lists, its id and its
+/// bytes: outputs up to `vout`, the last paying `address` `value`, and an
+/// input named by `label`, so that each listed output's transaction hashes
+/// to the txid listed.
+fn funding(chain: Chain, address: &str, label: &str, vout: u32, value: u64) -> (String, String) {
+    use bitcoin::hashes::Hash as _;
+    let script = crate::derivation::utxo_address::parse_utxo_address(chain, address)
+        .unwrap()
+        .script_pubkey();
+    let tx = bitcoin::Transaction {
+        version: bitcoin::transaction::Version::ONE,
+        lock_time: bitcoin::absolute::LockTime::ZERO,
+        input: vec![bitcoin::TxIn {
+            previous_output: bitcoin::OutPoint {
+                txid: bitcoin::Txid::from_byte_array(
+                    hex::decode(label).unwrap().try_into().unwrap(),
+                ),
+                vout,
+            },
+            ..Default::default()
+        }],
+        output: (0..=vout)
+            .map(|index| bitcoin::TxOut {
+                value: bitcoin::Amount::from_sat(if index == vout { value } else { 1 }),
+                script_pubkey: bitcoin::ScriptBuf::from_bytes(if index == vout {
+                    script.clone()
+                } else {
+                    vec![0x6a]
+                }),
+            })
+            .collect(),
+    };
+    (
+        tx.compute_txid().to_string(),
+        bitcoin::consensus::encode::serialize_hex(&tx),
+    )
+}
+
+/// A loopback indexer on `chain` answering for `funds`, as Esplora at its
+/// root and as Blockbook under `/api/v2`, keeping whatever is posted to it.
+/// Each output's txid is its [`funding`] transaction's, which it serves.
+async fn indexer(chain: Chain, funds: Funds, posted: Posted) -> MockServer {
     let server = MockServer::start().await;
+    let served = Arc::new(std::sync::Mutex::new(HashMap::<String, String>::new()));
     Mock::given(any())
         .respond_with(move |request: &Request| {
             if request.method.as_str() == "POST" {
@@ -38,6 +78,13 @@ async fn indexer(funds: Funds, posted: Posted) -> MockServer {
                     .get(address)
                     .cloned()
                     .unwrap_or_default()
+                    .into_iter()
+                    .map(|(label, vout, value)| {
+                        let (txid, raw) = funding(chain, address, &label, vout, value);
+                        served.lock().unwrap().insert(txid.clone(), raw);
+                        (txid, vout, value)
+                    })
+                    .collect::<Vec<_>>()
             };
             let body = match parts.as_slice() {
                 ["fee-estimates"] => json!({"6": 2.5, "144": 1.0}),
@@ -76,6 +123,14 @@ async fn indexer(funds: Funds, posted: Posted) -> MockServer {
                         }))
                         .collect::<Vec<_>>()
                 ),
+                ["tx", txid, "hex"] => match served.lock().unwrap().get(*txid) {
+                    Some(raw) => return ResponseTemplate::new(200).set_body_string(raw.clone()),
+                    None => return ResponseTemplate::new(404),
+                },
+                ["api", "v2", "tx", txid] => match served.lock().unwrap().get(*txid) {
+                    Some(raw) => json!({"txid": txid, "hex": raw}),
+                    None => return ResponseTemplate::new(404),
+                },
                 _ => return ResponseTemplate::new(404),
             };
             ResponseTemplate::new(200).set_body_json(body)
@@ -273,7 +328,7 @@ fn signed_by(session: &MultisigSession) -> Vec<String> {
 #[tokio::test]
 async fn a_litecoin_psbt_cannot_pay_an_mweb_address() {
     let account = Account::psbt(Chain::Litecoin);
-    let server = indexer(Funds::default(), Posted::default()).await;
+    let server = indexer(Chain::Litecoin, Funds::default(), Posted::default()).await;
     let service = service(Chain::Litecoin, &server).await;
     let vault = account.watch(&service).await;
     let key = secp256k1::PublicKey::from_secret_key(
@@ -313,7 +368,7 @@ async fn a_psbt_spends_the_largest_free_coins_and_pays_change_to_the_next_change
         (account.at(0, 2), vec![("bb".repeat(32), 1, 300_000)]),
         (account.at(1, 0), vec![("cc".repeat(32), 2, 50_000)]),
     ]);
-    let server = indexer(funds, Posted::default()).await;
+    let server = indexer(Chain::Bitcoin, funds, Posted::default()).await;
     let service = service(Chain::Bitcoin, &server).await;
     let vault = account.watch(&service).await;
     service
@@ -376,7 +431,7 @@ async fn a_signature_needs_a_cosigners_key_and_the_reviewed_digest() {
         .lock()
         .unwrap()
         .insert(account.at(0, 0), vec![("aa".repeat(32), 0, 100_000)]);
-    let server = indexer(funds, Posted::default()).await;
+    let server = indexer(Chain::Bitcoin, funds, Posted::default()).await;
     let service = service(Chain::Bitcoin, &server).await;
     let vault = account.watch(&service).await;
     let created = service
@@ -431,7 +486,7 @@ async fn a_spent_or_changed_input_stops_the_signature() {
         (account.at(0, 0), vec![("aa".repeat(32), 0, 100_000)]),
         (account.at(0, 2), vec![("bb".repeat(32), 1, 300_000)]),
     ]);
-    let server = indexer(funds.clone(), Posted::default()).await;
+    let server = indexer(Chain::Bitcoin, funds.clone(), Posted::default()).await;
     let service = service(Chain::Bitcoin, &server).await;
     let vault = account.cosigner(&service, 0).await;
     service
@@ -488,7 +543,7 @@ async fn a_dogecoin_spend_without_a_rate_pays_the_static_fee_per_started_kilobyt
             .map(|vout| ("aa".repeat(32), vout, 100_000_000))
             .collect(),
     );
-    let server = indexer(funds, Posted::default()).await;
+    let server = indexer(Chain::Dogecoin, funds, Posted::default()).await;
     let service = service(Chain::Dogecoin, &server).await;
     let vault = account.watch(&service).await;
     for (amount, inputs, fee) in [("0.5", 1, "1000000"), ("4.5", 5, "2000000")] {
@@ -517,7 +572,7 @@ async fn dogecoin_cosigners_in_fresh_data_directories_find_the_coins_and_finish_
         (account.at(1, 0), vec![("cc".repeat(32), 2, coin / 2)]),
     ]);
     let posted = Posted::default();
-    let server = indexer(funds, posted.clone()).await;
+    let server = indexer(Chain::Dogecoin, funds, posted.clone()).await;
     let coordinator = service(Chain::Dogecoin, &server).await;
     let vault = account.watch(&coordinator).await;
     coordinator

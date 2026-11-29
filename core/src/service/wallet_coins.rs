@@ -103,7 +103,12 @@ impl WalletService {
             let client = this.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
             let tip_height = client.fetch_tip_height().await?;
             let decimals = u32::from(chain.native_decimals());
-            let verified = chain.verifies_spent_outputs();
+            let verified = chain.matures_staking_rewards();
+            let confirmations = |height: Option<u64>| {
+                height
+                    .filter(|height| *height <= tip_height)
+                    .map_or(0, |height| tip_height - height + 1)
+            };
             let reads = addresses.iter().map(|address| {
                 let client = &client;
                 async move {
@@ -121,7 +126,7 @@ impl WalletService {
                                     input.txid.to_string(),
                                     input.vout,
                                     input.value,
-                                    output.confirmations,
+                                    confirmations(output.block_height),
                                     output.mature && signed,
                                 )
                             })
@@ -132,13 +137,15 @@ impl WalletService {
                             .await?
                             .into_iter()
                             .map(|utxo| {
-                                let confirmations = utxo
-                                    .status
-                                    .block_height
-                                    .filter(|_| utxo.status.confirmed)
-                                    .filter(|height| *height <= tip_height)
-                                    .map_or(0, |height| tip_height - height + 1);
-                                (utxo.txid, utxo.vout, utxo.value, confirmations, true)
+                                let height =
+                                    utxo.status.block_height.filter(|_| utxo.status.confirmed);
+                                (
+                                    utxo.txid,
+                                    utxo.vout,
+                                    utxo.value,
+                                    confirmations(height),
+                                    true,
+                                )
                             })
                             .collect()
                     };
