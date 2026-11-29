@@ -792,9 +792,9 @@ mod evm_funds_tests {
         service.network_checks.forget();
         let prepared = service.build_send(request).await.unwrap();
         let crate::send::stages::PreparedPayload::Evm(transaction) =
-            serde_json::from_str(&prepared.prepared_details).unwrap()
+            service.prepared_payload(&prepared).await
         else {
-            panic!("an EVM payload: {}", prepared.prepared_details);
+            panic!("an EVM payload: {:?}", prepared.prepared_fields);
         };
         assert_eq!(
             (transaction.chain_id, transaction.value_wei),

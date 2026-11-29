@@ -10,6 +10,7 @@
 //! `cosmos`, `substrate`, `algorand`, `vechain`, `tezos`, `starknet`,
 //! `hedera`).
 
+mod accounts;
 mod address;
 mod algorand;
 mod cosmos;
@@ -43,6 +44,7 @@ pub(crate) use tezos::{TezosNetwork, TezosProtocol};
 mod tests;
 mod tokens;
 mod utxo;
+pub(crate) use utxo::UtxoTransfer;
 mod vechain;
 pub(crate) use vechain::THOR_EXPIRATION_BLOCKS;
 

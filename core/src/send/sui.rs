@@ -265,7 +265,7 @@ pub(crate) async fn select_coins(
         cursor = Some(next);
     }
     Err(SendError::InsufficientFunds(
-        format!("Insufficient {coin_type} coin objects").into(),
+        crate::error::LocalizableMessage::new("Insufficient %@ coin objects", [coin_type]),
     ))
 }
 

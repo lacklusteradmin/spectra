@@ -173,7 +173,7 @@ impl Report for MethodsReport {
             let formats: Vec<&str> = option
                 .formats
                 .iter()
-                .map(|format| format_name(*format, &account_key))
+                .map(|format| format_name(format.format, &account_key))
                 .collect();
             let fields: Vec<&str> = option.fields.iter().map(|field| flag_for(*field)).collect();
             println!(

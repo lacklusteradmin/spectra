@@ -531,14 +531,13 @@ pub(super) fn plan_import(
                 crate::derivation::import::validated_watch_addresses(chain, addresses);
             rejected_addresses.extend(rejected);
             if kept.is_empty() {
-                let message = "Enter at least one valid address to import.";
                 return Err(if rejected_addresses.is_empty() {
-                    SpectraBridgeError::invalid(message)
+                    SpectraBridgeError::invalid("Enter at least one valid address to import.")
                 } else {
-                    SpectraBridgeError::InvalidInput {
-                        reason: format!("{message} Rejected: {}", rejected_addresses.join(", "))
-                            .into(),
-                    }
+                    SpectraBridgeError::refused(
+                        "Enter at least one valid address to import. Rejected: %@",
+                        [rejected_addresses.join(", ")],
+                    )
                 });
             }
             kept.into_iter().map(ImportedAddress::Address).collect()

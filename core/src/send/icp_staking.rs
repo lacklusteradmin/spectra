@@ -450,10 +450,10 @@ pub(crate) fn validate_reply(kind: &IcpStakingCallKind, bytes: &[u8]) -> Result<
             .result
         {
             Some(ClaimResult::NeuronId(id)) if id.id > 0 => Ok(()),
-            Some(ClaimResult::Error(e)) => Err(SendError::invalid(format!(
-                "Neuron claim refused ({}): {}",
-                e.error_type, e.error_message
-            ))),
+            Some(ClaimResult::Error(e)) => Err(SendError::refused(
+                "Neuron claim refused (%@): %@",
+                [e.error_type.to_string(), e.error_message],
+            )),
             _ => Err(refuse("Missing certified neuron claim result")),
         };
     }
@@ -461,10 +461,10 @@ pub(crate) fn validate_reply(kind: &IcpStakingCallKind, bytes: &[u8]) -> Result<
         .map_err(SendError::invalid)?
         .command;
     match (kind, command) {
-        (_, Some(ManageReply::Error(e))) => Err(SendError::invalid(format!(
-            "Neuron operation refused ({}): {}",
-            e.error_type, e.error_message
-        ))),
+        (_, Some(ManageReply::Error(e))) => Err(SendError::refused(
+            "Neuron operation refused (%@): %@",
+            [e.error_type.to_string(), e.error_message],
+        )),
         (IcpStakingCallKind::Configure, Some(ManageReply::Configure(_)))
         | (IcpStakingCallKind::Follow, Some(ManageReply::Follow(_)))
         | (IcpStakingCallKind::Disburse, Some(ManageReply::Disburse(_))) => Ok(()),

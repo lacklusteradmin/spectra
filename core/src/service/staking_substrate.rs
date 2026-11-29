@@ -426,7 +426,7 @@ mod tests {
                 created_at: 0.0,
                 review_digest: String::new(),
                 review: SendArtifactReview::default(),
-                prepared_details: String::new(),
+                prepared_fields: Vec::new(),
                 signing_payload_hex: String::new(),
                 signed_payload: None,
                 transaction_hash: None,

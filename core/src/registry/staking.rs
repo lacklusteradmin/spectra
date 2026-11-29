@@ -37,6 +37,15 @@ impl Chain {
         self.staking_model().is_some()
     }
 
+    /// Whether a staking position is the wallet's stake in one pool and is
+    /// named by it, so the pools a wallet has staked with are where its
+    /// positions are read: Aptos's delegation pools and NEAR's staking
+    /// pools. Solana's stake accounts and Sui's staked objects have ids of
+    /// their own. Exact, as [`Chain::staking_model`] is.
+    pub(crate) fn names_positions_by_pool(self) -> bool {
+        matches!(self, Chain::Aptos | Chain::Near)
+    }
+
     pub(crate) fn solana_stake_program(self) -> Result<&'static str, RegistryError> {
         match self.mainnet_counterpart() {
             Self::Solana => Ok("Stake11111111111111111111111111111111111111"),

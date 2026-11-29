@@ -113,6 +113,63 @@ pub enum WalletSecretFormat {
     SubstrateMultisig,
 }
 
+impl WalletSecretFormat {
+    /// What the format looks like, in the words every front end shows. The
+    /// text is the key a front end translates it by.
+    pub fn note(self) -> &'static str {
+        match self {
+            Self::Bip39Phrase => "BIP-39 phrase, 12 to 24 words",
+            Self::MoneroPhrase => "Monero seed, 25 words",
+            Self::Polyseed => "Polyseed, 16 words",
+            Self::TonMnemonic => "TON mnemonic, 24 words",
+            Self::AlgorandMnemonic => "Algorand mnemonic, 25 words",
+            Self::HexSecret32 => "32-byte key in hex",
+            Self::CardanoExtendedKey => "64-byte extended key in hex",
+            Self::Wif => "WIF",
+            Self::SolanaKeypair => "Base58 or JSON keypair",
+            Self::StellarSecretSeed => "Secret seed (S…)",
+            Self::SuiPrivateKey => "suiprivkey1…",
+            Self::AptosPrivateKey => "AIP-80 key (ed25519-priv-0x…)",
+            Self::NearSecretKey => "Key string (ed25519:…)",
+            Self::TezosSecretKey => "Secret key (edsk…)",
+            Self::StarknetPrivateKey => "Stark key in hex",
+            Self::HederaPrivateKey => "DER key in hex (302e… or 3030…)",
+            Self::Address => "Addresses, one per line",
+            Self::AccountXpub => "Account public key",
+            Self::MoneroViewKey => "Private view key, 64 hex digits",
+            Self::MultisigDescriptor => "Output descriptor, sortedmulti(…)",
+            Self::SuiMultisigPublicKey => {
+                "Threshold and weighted public keys, as Sui's SDK takes them"
+            }
+            Self::AptosMultiKey => "Signatures required and public keys, as Aptos's SDK takes them",
+            Self::CardanoNativeScript => "Native script, as cardano-cli writes it",
+            Self::SubstrateMultisig => "Threshold and signatory addresses",
+        }
+    }
+}
+
+/// A format, with the words that describe it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
+pub struct WalletSecretFormatNote {
+    pub format: WalletSecretFormat,
+    /// [`WalletSecretFormat::note`].
+    pub note: String,
+}
+
+impl From<WalletSecretFormat> for WalletSecretFormatNote {
+    fn from(format: WalletSecretFormat) -> Self {
+        Self {
+            format,
+            note: format.note().to_string(),
+        }
+    }
+}
+
+fn noted(formats: Vec<WalletSecretFormat>) -> Vec<WalletSecretFormatNote> {
+    formats.into_iter().map(Into::into).collect()
+}
+
 /// A value a method asks for beside its secret or addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
@@ -141,7 +198,7 @@ pub enum WalletSetupField {
 #[serde(rename_all = "camelCase")]
 pub struct WalletSetupOption {
     pub method: WalletSetupMethod,
-    pub formats: Vec<WalletSecretFormat>,
+    pub formats: Vec<WalletSecretFormatNote>,
     /// The phrase methods' derivation profiles, default first, each with an
     /// account index; empty for every other method and on a chain that
     /// derives without a path.
@@ -197,14 +254,14 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if !chain.finds_accounts_by_key() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::CreatePhrase,
-            formats: vec![chain.created_phrase_format()],
+            formats: noted(vec![chain.created_phrase_format()]),
             profiles: chain.derivation_profiles(),
             fields: path_fields.clone(),
         });
     }
     options.push(WalletSetupOption {
         method: WalletSetupMethod::ImportPhrase,
-        formats: chain.phrase_formats(),
+        formats: noted(chain.phrase_formats()),
         profiles: chain.derivation_profiles(),
         fields: [path_fields, restore_fields, key_fields.clone()].concat(),
     });
@@ -212,7 +269,7 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if !key_formats.is_empty() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::ImportPrivateKey,
-            formats: key_formats,
+            formats: noted(key_formats),
             profiles: Vec::new(),
             fields: key_fields,
         });
@@ -220,7 +277,7 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if chain.supports_watch_only_import() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchAddresses,
-            formats: vec![WalletSecretFormat::Address],
+            formats: noted(vec![WalletSecretFormat::Address]),
             profiles: Vec::new(),
             fields: Vec::new(),
         });
@@ -228,7 +285,7 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if chain.accepts_account_xpub() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchAccountXpub,
-            formats: vec![WalletSecretFormat::AccountXpub],
+            formats: noted(vec![WalletSecretFormat::AccountXpub]),
             profiles: Vec::new(),
             fields: Vec::new(),
         });
@@ -236,7 +293,7 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if let Some(format) = chain.multisig_policy_format() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchMultisig,
-            formats: vec![format],
+            formats: noted(vec![format]),
             profiles: Vec::new(),
             fields: Vec::new(),
         });
@@ -244,10 +301,10 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if chain.watches_with_view_key() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchViewKey,
-            formats: vec![
+            formats: noted(vec![
                 WalletSecretFormat::Address,
                 WalletSecretFormat::MoneroViewKey,
-            ],
+            ]),
             profiles: Vec::new(),
             fields: vec![WalletSetupField::RestoreHeight],
         });
@@ -649,6 +706,40 @@ pub(crate) mod tests {
                 assert!(!option.formats.is_empty(), "{chain} {:?}", option.method);
             }
         }
+    }
+
+    /// A phrase format's note names the fewest and most words it takes, and
+    /// a hex key's its length: the facts the reader checks a secret against
+    /// are core's own.
+    #[test]
+    fn a_format_note_states_the_format_s_own_lengths() {
+        for chain in Chain::all() {
+            for option in wallet_setup_descriptor(chain).options {
+                for noted in option.formats {
+                    assert_eq!(noted.note, noted.format.note());
+                    let counts = crate::derivation::phrase::word_counts(noted.format);
+                    if let (Some(fewest), Some(most)) = (counts.first(), counts.last()) {
+                        assert!(
+                            noted.note.contains(&format!("{fewest} "))
+                                && noted.note.contains(&format!("{most} words")),
+                            "{:?}: {}",
+                            noted.format,
+                            noted.note
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            WalletSecretFormat::HexSecret32
+                .note()
+                .starts_with("32-byte")
+        );
+        assert!(
+            WalletSecretFormat::CardanoExtendedKey
+                .note()
+                .starts_with("64-byte")
+        );
     }
 
     #[test]

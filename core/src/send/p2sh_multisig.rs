@@ -91,14 +91,8 @@ mod transaction_hex {
     }
 }
 
-/// The network's signature form: Bitcoin Cash's fork id, or `None` for the
-/// legacy digest.
-fn fork_id(chain: Chain) -> Option<u32> {
-    chain.sighash_fork_id().ok()
-}
-
 fn hash_type(chain: Chain) -> u8 {
-    if fork_id(chain).is_some() {
+    if chain.sighash_fork_id().is_some() {
         SIGHASH_ALL_FORKID
     } else {
         SIGHASH_ALL
@@ -107,7 +101,7 @@ fn hash_type(chain: Chain) -> u8 {
 
 /// The transaction version each network's own wallet writes.
 fn version(chain: Chain) -> bitcoin::transaction::Version {
-    if fork_id(chain).is_some() {
+    if chain.sighash_fork_id().is_some() {
         bitcoin::transaction::Version::TWO
     } else {
         bitcoin::transaction::Version::ONE
@@ -138,7 +132,7 @@ fn sighash(
     redeem: &ScriptBuf,
     value: u64,
 ) -> Result<[u8; 32], SendError> {
-    match fork_id(chain) {
+    match chain.sighash_fork_id() {
         Some(fork) => {
             let mut prevouts = Vec::new();
             let mut sequences = Vec::new();
@@ -550,7 +544,7 @@ pub(crate) fn encode(
     chain: Chain,
     spend: &P2shSpend,
 ) -> Result<String, SendError> {
-    if fork_id(chain).is_some() {
+    if chain.sighash_fork_id().is_some() {
         return bch_psbt::encode(policy, spend);
     }
     let mut tx = spend.transaction.clone();
@@ -577,7 +571,7 @@ pub(crate) fn decode(
     holdings: &Holdings<'_>,
 ) -> Result<P2shSpend, SendError> {
     require_p2sh(policy)?;
-    let spend = if fork_id(chain).is_some() {
+    let spend = if chain.sighash_fork_id().is_some() {
         bch_psbt::decode(policy, chain, text)?
     } else {
         decode_partial(policy, chain, text, holdings)?

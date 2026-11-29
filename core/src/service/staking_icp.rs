@@ -1037,7 +1037,8 @@ impl WalletService {
         stored.view.stage = crate::send::stages::SendStage::Prepared;
         stored.view.signed_payload = None;
         stored.view.transaction_hash = None;
-        stored.view.prepared_details = serde_json::to_string_pretty(&stored.prepared)?;
+        stored.view.prepared_fields =
+            crate::send::prepared_fields::prepared_fields(&stored.prepared)?;
         if let PreparedPayload::IcpStaking(p) = &stored.prepared {
             stored.view.signing_payload_hex = hex::encode(serde_json::to_vec(&p.calls)?);
         }
@@ -1101,9 +1102,10 @@ impl WalletService {
                     self.save_icp_reply(artifact_id, call, &certified).await?
                 }
                 IngressStatus::Rejected(message) => {
-                    return Err(SpectraBridgeError::failure(format!(
-                        "Certified ICP staking rejection: {message}; earlier steps may have completed"
-                    )));
+                    return Err(SpectraBridgeError::failed(
+                        "ICP refused this staking step: %@. The steps before it may have completed.",
+                        [message],
+                    ));
                 }
                 IngressStatus::Pending
                 | IngressStatus::Processing

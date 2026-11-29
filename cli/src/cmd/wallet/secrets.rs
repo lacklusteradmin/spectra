@@ -126,7 +126,7 @@ pub fn export(ctx: &Ctx, out: Out, args: ExportArgs) -> CliResult<()> {
             spend_key: named(Kind::MoneroSpendKey),
             view_key: named(Kind::MoneroViewKey),
             account_key: named(Kind::AccountPublicKey),
-            format: export.format,
+            format: export.format.format,
             value: export.value,
         });
     }

@@ -126,14 +126,11 @@ pub struct WalletNetworkAccount {
 /// stake credential, which a raw key's enterprise address does not.
 pub(crate) fn has_network_account(wallet: &crate::store::state::WalletState) -> bool {
     let chain = wallet.chain_id;
-    match chain.mainnet_counterpart() {
-        Chain::Tron | Chain::Xrp | Chain::Stellar | Chain::Ton | Chain::Near => true,
-        _ if chain.is_substrate() => true,
-        Chain::Cardano => wallet
-            .address_on(chain)
-            .is_some_and(|address| matches!(cardano_stake_address(address), Ok(Some(_)))),
-        _ => false,
-    }
+    chain.keeps_network_account()
+        && (chain.mainnet_counterpart() != Chain::Cardano
+            || wallet
+                .address_on(chain)
+                .is_some_and(|address| matches!(cardano_stake_address(address), Ok(Some(_)))))
 }
 
 fn cardano_stake_address(address: &str) -> Result<Option<String>, SpectraBridgeError> {
@@ -320,12 +317,12 @@ impl WalletService {
                         delegated_drep: account.delegated_drep,
                     }
                 }
-                _ => unreachable!("has_network_account names these networks"),
+                _ => unreachable!("Chain::keeps_network_account names these networks"),
             };
             Ok(WalletNetworkAccount {
                 chain,
                 symbol: chain.coin_symbol().to_string(),
-                closable: super::wallet_closing::closes_accounts(chain)
+                closable: chain.closes_accounts()
                     && !wallet.is_watch_only()
                     && matches!(account, NetworkAccount::Reserve { exists: true, .. }),
                 account,

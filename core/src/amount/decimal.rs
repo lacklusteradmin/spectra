@@ -71,19 +71,6 @@ pub fn from_unit_digits(digits: &str, decimals: u32) -> Option<String> {
     canonical(&text)
 }
 
-/// A value that arrived as a float, in its shortest round-trip spelling.
-///
-/// For sources that only ever had a float: this is exactly what they said,
-/// not more precise than that. Negative and non-finite values are refused.
-pub fn from_f64(value: f64) -> Option<String> {
-    if !value.is_finite() || value < 0.0 {
-        return None;
-    }
-    // `{}` never uses an exponent for f64, and prints the shortest string
-    // that reads back as the same value.
-    canonical(&format!("{value}"))
-}
-
 /// `text` cut to at most `places` fractional digits, never rounded up: a
 /// figure shown as spendable must not exceed what is.
 pub fn truncate(text: &str, places: u32) -> Option<String> {
@@ -236,13 +223,5 @@ mod tests {
         assert_eq!(truncate("0.30000000000000004", 8).as_deref(), Some("0.3"));
         assert_eq!(truncate("1.999", 2).as_deref(), Some("1.99"));
         assert_eq!(truncate("5", 2).as_deref(), Some("5"));
-    }
-
-    #[test]
-    fn floats_arrive_in_their_shortest_spelling() {
-        assert_eq!(from_f64(0.1).as_deref(), Some("0.1"));
-        assert_eq!(from_f64(1e-7).as_deref(), Some("0.0000001"));
-        assert_eq!(from_f64(-1.0), None);
-        assert_eq!(from_f64(f64::NAN), None);
     }
 }

@@ -232,13 +232,10 @@ pub(super) fn destination_probe_asset(
         crate::send::SendAssetKind::Native => return Ok((chain, None)),
         crate::send::SendAssetKind::Token(identity) => identity,
         crate::send::SendAssetKind::UntrackedToken => {
-            return Err(SpectraBridgeError::InvalidInput {
-                reason: format!(
-                    "{} on {} is not a token this wallet tracks",
-                    holding.symbol, holding.chain_id
-                )
-                .into(),
-            });
+            return Err(SpectraBridgeError::refused(
+                "%@ on %@ is not a token this wallet tracks",
+                [&holding.symbol, holding.chain_id.chain_display_name()],
+            ));
         }
     };
     // The catalog's precision, not a clamp of it: clamping would turn an
@@ -281,19 +278,16 @@ where
         });
     }
     if !chain.resolves_ens_names() || !crate::send::flow::is_ens_name_candidate(&typed) {
-        return Err(SpectraBridgeError::InvalidInput {
-            reason: format!(
-                "enter a valid {} destination address",
-                chain.chain_display_name()
-            )
-            .into(),
-        });
+        return Err(SpectraBridgeError::refused(
+            "Enter a valid %@ destination address.",
+            [chain.chain_display_name()],
+        ));
     }
     let address = lookup(typed.clone())
         .await?
         .filter(|a| crate::send::flow::is_valid_send_address(id, a.clone()))
-        .ok_or_else(|| SpectraBridgeError::InvalidInput {
-            reason: format!("unable to resolve ENS name '{typed}'").into(),
+        .ok_or_else(|| {
+            SpectraBridgeError::refused("Unable to resolve the ENS name %@.", [&typed])
         })?;
     Ok(SendDestinationResolution {
         address: crate::send::flow::normalize_address(id, &address),
@@ -309,13 +303,10 @@ pub(super) fn verify_reviewed_destination(
     if !crate::send::flow::is_valid_send_address(chain, expected.into())
         || crate::send::flow::normalize_address(chain, expected) != resolved.address
     {
-        return Err(SpectraBridgeError::InvalidInput {
-            reason: format!(
-                "Destination changed to {}. Review the recipient again before sending.",
-                resolved.address
-            )
-            .into(),
-        });
+        return Err(SpectraBridgeError::refused(
+            "Destination changed to %@. Review the recipient again before sending.",
+            [&resolved.address],
+        ));
     }
     Ok(resolved)
 }

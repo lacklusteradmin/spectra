@@ -57,7 +57,11 @@ struct RestTx {
     blockheight: Option<i64>,
     blocktime: Option<u64>,
     confirmations: Option<u64>,
-    fees: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "crate::api::coin_amount::optional_satoshis"
+    )]
+    fees: Option<u64>,
     #[serde(default)]
     vin: Vec<RestInput>,
     #[serde(default)]
@@ -69,14 +73,20 @@ struct RestTx {
 struct RestInput {
     cash_address: Option<String>,
     /// BCH, despite the name. `/transaction/details` calls it `value`.
-    #[serde(alias = "value")]
-    value_sat: Option<f64>,
+    #[serde(
+        alias = "value",
+        default,
+        deserialize_with = "crate::api::coin_amount::optional_satoshis"
+    )]
+    value_sat: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RestOutput {
-    value: f64,
+    /// BCH.
+    #[serde(deserialize_with = "crate::api::coin_amount::satoshis")]
+    value: u64,
     script_pub_key: Option<RestScript>,
 }
 
@@ -84,16 +94,6 @@ struct RestOutput {
 struct RestScript {
     #[serde(default)]
     addresses: Vec<String>,
-}
-
-/// A BCH amount as satoshis. Every BCH amount fits an `f64` exactly to the
-/// satoshi, so rounding is exact; a negative or non-finite one is refused.
-fn satoshis(bch: f64) -> Result<i64, ApiError> {
-    let sats = (bch * 100_000_000.0).round();
-    if !sats.is_finite() || sats < 0.0 || sats > 21e14 {
-        return Err(ApiError::Decode(format!("BCH REST: invalid amount {bch}")));
-    }
-    Ok(sats as i64)
 }
 
 pub struct BchRestClient {
@@ -184,23 +184,27 @@ impl BchRestClient {
         };
         let mut entries = Vec::new();
         for (tx, _) in &page.txs {
-            let mut net = 0i64;
-            for output in &tx.vout {
-                if output
-                    .script_pub_key
-                    .as_ref()
-                    .is_some_and(|s| s.addresses.iter().any(|a| ours(a)))
-                {
-                    net += satoshis(output.value)?;
-                }
-            }
-            for input in &tx.vin {
-                if input.cash_address.as_deref().is_some_and(ours) {
-                    net -= satoshis(input.value_sat.ok_or_else(|| {
+            let received = tx
+                .vout
+                .iter()
+                .filter(|output| {
+                    output
+                        .script_pub_key
+                        .as_ref()
+                        .is_some_and(|s| s.addresses.iter().any(|a| ours(a)))
+                })
+                .map(|output| output.value);
+            let spent = tx
+                .vin
+                .iter()
+                .filter(|input| input.cash_address.as_deref().is_some_and(ours))
+                .map(|input| {
+                    input.value_sat.ok_or_else(|| {
                         ApiError::decode(format!("BCH REST: input of {} has no value", tx.txid))
-                    })?)?;
-                }
-            }
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let net = crate::api::history_page::net_change(received, spent, "BCH REST history")?;
             if net == 0 {
                 continue;
             }
@@ -218,7 +222,7 @@ impl BchRestClient {
                     &tx.txid,
                 )?,
                 net_sats: net,
-                fee_sats: tx.fees.map(satoshis).transpose()?.map(|fee| fee as u64),
+                fee_sats: tx.fees,
             });
         }
         Ok(crate::api::HistoryPage {

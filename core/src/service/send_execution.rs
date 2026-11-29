@@ -16,9 +16,10 @@ pub(super) fn validate_execution_amount(
             )?;
             crate::catalog::tokens::validate_protocol_identifier(chain, standard, identifier)?;
             if !chain.sends_token_standard(standard) {
-                return Err(SpectraBridgeError::invalid(format!(
-                    "{standard} transfers are not supported"
-                )));
+                return Err(SpectraBridgeError::refused(
+                    "Sending %@ tokens is not supported on %@.",
+                    [standard.to_string(), chain.chain_display_name().to_string()],
+                ));
             }
         }
         None if request.token_standard.is_some() => {

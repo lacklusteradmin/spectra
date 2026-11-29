@@ -234,7 +234,7 @@ async fn an_export_needs_the_wallets_password() {
         )
         .await
         .unwrap();
-    assert_eq!(export.format, WalletSecretFormat::SolanaKeypair);
+    assert_eq!(export.format.format, WalletSecretFormat::SolanaKeypair);
     drop(service);
     std::fs::remove_dir_all(directory).unwrap();
 }

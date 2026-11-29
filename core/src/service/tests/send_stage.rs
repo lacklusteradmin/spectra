@@ -24,7 +24,7 @@ fn artifact(stage: SendStage, outcomes: &[SubmissionOutcome]) -> SendArtifact {
         created_at: 1.0,
         review_digest: "digest".into(),
         review: SendArtifactReview::default(),
-        prepared_details: String::new(),
+        prepared_fields: Vec::new(),
         signing_payload_hex: String::new(),
         signed_payload: None,
         transaction_hash: None,

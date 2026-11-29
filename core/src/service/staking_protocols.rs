@@ -37,11 +37,13 @@ fn staking_public_key(
     hex_key: Option<&str>,
     network: &str,
 ) -> Result<[u8; 32], SpectraBridgeError> {
-    hex::decode(hex_key.ok_or_else(|| {
-        SpectraBridgeError::invalid(format!("Missing {network} staking public key"))
-    })?)?
+    hex::decode(
+        hex_key.ok_or_else(|| {
+            SpectraBridgeError::refused("Missing %@ staking public key", [network])
+        })?,
+    )?
     .try_into()
-    .map_err(|_| SpectraBridgeError::invalid(format!("Invalid {network} public key")))
+    .map_err(|_| SpectraBridgeError::refused("Invalid %@ public key", [network]))
 }
 
 /// The staking-pool call an action makes on NEAR: its method, its JSON

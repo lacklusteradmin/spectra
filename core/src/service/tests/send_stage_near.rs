@@ -197,8 +197,8 @@ fn token_budget(register: bool) -> u128 {
     burnt * price + remaining * purchase + 1
 }
 
-fn prepared(artifact: &crate::send::stages::SendArtifact) -> Value {
-    serde_json::from_str::<Value>(&artifact.prepared_details).unwrap()["Near"].clone()
+async fn prepared(wallet: &Wallet, artifact: &crate::send::stages::SendArtifact) -> Value {
+    wallet.service.prepared_json(artifact).await["Near"].clone()
 }
 
 /// The token's preview quotes the prepayment its calls cost, and the build
@@ -223,7 +223,7 @@ async fn a_near_token_send_reviews_the_prepayment_its_calls_cost() {
         crate::amount::decimal::from_units(budget, 24)
     );
     let built = wallet.build(token(&wallet)).await.unwrap();
-    let near = prepared(&built);
+    let near = prepared(&wallet, &built).await;
     assert_eq!(near["fee_budget"], budget.to_string());
     assert_eq!(near["registration_deposit"], Value::Null);
     assert_eq!(
@@ -311,7 +311,7 @@ async fn a_recipient_the_token_has_not_registered_is_registered_at_the_reviewed_
 
     account.lock().unwrap().balance = 100 * NEAR;
     let built = wallet.build(token(&wallet)).await.unwrap();
-    let near = prepared(&built);
+    let near = prepared(&wallet, &built).await;
     assert_eq!(near["fee_budget"], budget.to_string());
     assert_eq!(near["registration_deposit"], REGISTRATION.to_string());
     assert_eq!(

@@ -23,11 +23,6 @@ const XRP_DELETABLE_OBJECTS: u64 = 1000;
 /// `lsfDepositAuth`: the account takes only payments it has authorized.
 const XRP_DEPOSIT_AUTH: u32 = 0x0100_0000;
 
-/// Whether core closes accounts on `chain`.
-pub(crate) fn closes_accounts(chain: Chain) -> bool {
-    matches!(chain.mainnet_counterpart(), Chain::Xrp | Chain::Stellar)
-}
-
 /// The deletion an XRP account allows, or the network's reason to refuse
 /// it: `(balance, sequence, objects deleted with it, total reserve, fee)`,
 /// in drops. `tagged`: the deletion carries a destination tag.
@@ -178,7 +173,7 @@ impl WalletService {
         crate::service::worker::run(async move {
             let wallet = this.stored_wallet(&wallet_id).await?;
             let chain = wallet.chain_id;
-            if !closes_accounts(chain) {
+            if !chain.closes_accounts() {
                 return Err(SpectraBridgeError::refused(
                     "A %@ account cannot be closed.",
                     [chain.chain_display_name()],

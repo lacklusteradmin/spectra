@@ -13,7 +13,7 @@ pub(crate) fn send_load(database: &WalletDatabase, id: &str) -> Result<StoredSen
                 |r| r.get(0),
             )
             .map_err(|e| DbError::Invalid(format!("Transaction artifact not found: {e}")))?;
-        let stored: StoredSend = serde_json::from_str(&payload).map_err(DbError::from)?;
+        let stored = StoredSend::decode(&payload).map_err(DbError::from)?;
         stored
             .validate()
             .map_err(|e| DbError::Corrupt(e.to_string()))?;
@@ -48,7 +48,7 @@ pub(crate) fn send_save(
             .optional()
             .map_err(DbError::from)?;
         if let Some(previous) = previous {
-            let previous: StoredSend = serde_json::from_str(&previous).map_err(DbError::from)?;
+            let previous = StoredSend::decode(&previous).map_err(DbError::from)?;
             merge_receipts(
                 &mut stored.icp_staking_receipts,
                 &previous.icp_staking_receipts,
@@ -88,7 +88,7 @@ pub(crate) fn send_save(
                 "SELECT a.payload FROM send_reservations r JOIN send_artifacts a ON a.id=r.artifact_id WHERE r.resource=?1",
                 [&resource], |row| row.get(0)).optional().map_err(DbError::from)?;
             if let Some(prior) = prior {
-                let previous: StoredSend = serde_json::from_str(&prior).map_err(DbError::from)?;
+                let previous = StoredSend::decode(&prior).map_err(DbError::from)?;
                 previous
                     .validate()
                     .map_err(|e| DbError::Corrupt(e.to_string()))?;
@@ -136,7 +136,7 @@ pub(crate) fn send_record_icp_receipt(
                 |r| r.get(0),
             )
             .map_err(DbError::from)?;
-        let mut stored: StoredSend = serde_json::from_str(&payload).map_err(DbError::from)?;
+        let mut stored = StoredSend::decode(&payload).map_err(DbError::from)?;
         merge_receipts(&mut stored.icp_staking_receipts, &[receipt])?;
         stored
             .validate()
@@ -187,8 +187,7 @@ pub(crate) fn send_list(database: &WalletDatabase) -> Result<Vec<StoredSend>, Db
             .map_err(DbError::from)?;
         let mut sends = Vec::new();
         for row in rows {
-            let Ok(stored) = serde_json::from_str::<StoredSend>(&row.map_err(DbError::from)?)
-            else {
+            let Ok(stored) = StoredSend::decode(&row.map_err(DbError::from)?) else {
                 continue;
             };
             if stored.validate().is_ok() {
@@ -239,8 +238,7 @@ fn signed_sends_where(
             .query_map(params![chain, owner], |r| r.get::<_, String>(0))
             .map_err(DbError::from)?;
         rows.map(|row| {
-            let stored: StoredSend =
-                serde_json::from_str(&row.map_err(DbError::from)?).map_err(DbError::from)?;
+            let stored = StoredSend::decode(&row.map_err(DbError::from)?).map_err(DbError::from)?;
             stored
                 .validate()
                 .map_err(|e| DbError::Corrupt(e.to_string()))?;
@@ -339,7 +337,7 @@ mod query_tests {
                 created_at: 1.0,
                 review_digest: String::new(),
                 review: SendArtifactReview::default(),
-                prepared_details: String::new(),
+                prepared_fields: Vec::new(),
                 signing_payload_hex: String::new(),
                 signed_payload: None,
                 transaction_hash: None,
@@ -370,7 +368,8 @@ mod query_tests {
             icp_staking_receipts: vec![],
         };
         fn refresh(stored: &mut StoredSend) {
-            stored.view.prepared_details = serde_json::to_string_pretty(&stored.prepared).unwrap();
+            stored.view.prepared_fields =
+                crate::send::prepared_fields::prepared_fields(&stored.prepared).unwrap();
             stored.view.review_digest = stored.digest().unwrap();
             stored.signed_digest = stored.submission_digest().unwrap();
         }

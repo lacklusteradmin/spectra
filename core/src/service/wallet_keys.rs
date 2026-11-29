@@ -33,7 +33,7 @@ pub enum WalletKeyKind {
 #[serde(rename_all = "camelCase")]
 pub struct WalletKeyExport {
     pub kind: WalletKeyKind,
-    pub format: WalletSecretFormat,
+    pub format: crate::derivation::setup::WalletSecretFormatNote,
     pub value: String,
 }
 
@@ -214,7 +214,7 @@ impl WalletService {
         };
         Ok(WalletKeyExport {
             kind,
-            format,
+            format: format.into(),
             value: value.to_string(),
         })
     }

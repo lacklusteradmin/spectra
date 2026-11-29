@@ -21,9 +21,8 @@ address, pegs out to a transparent one and pegs its transparent funds in; a
 second data directory restored from the same phrase, at another path, finds
 what is left. A testnet wallet refuses a mainnet node. What a payment or a
 scan refuses before any node is read is tested in core."""
-import json
 
-from harness import ABANDON, ChainFixture, Spectra, scratch
+from harness import ABANDON, ChainFixture, Spectra, prepared, scratch
 
 INDEXER_CAPABILITIES = 'balance,history,utxo,fee,broadcast,verification'
 
@@ -108,9 +107,9 @@ class Mweb:
             (outsider['mweb'], '0.4', {'kind': 'shielded_payment', 'memo': None}), built
         assert built['review']['network_fee'] == {'amount': '0.000039', 'bound': 'exact', 'value': None}, built['review']
         assert [w['warning']['code'] for w in built['review']['warnings']] == ['new_address'], built['review']
-        prepared = json.loads(built['prepared_details'])['LitecoinMweb']
-        assert ([i['value'] for i in prepared['inputs']], prepared['change'], prepared['fee']) == \
-            ([150_000_000], 109_996_100, 3_900), prepared
+        fields = prepared(built)
+        inputs = [value for name, value in fields.items() if name.startswith('inputs.') and name.endswith('.value')]
+        assert (inputs, fields['change'], fields['fee']) == (['150000000'], '109996100', '3900'), fields
         mined = self.send(data, built)
         assert (mined['canonical_fee'], mined['kernel_fee'], mined['mweb_inputs'], mined['pegouts']) == \
             (0, 3_900, 1, []), mined

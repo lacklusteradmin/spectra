@@ -41,17 +41,18 @@ impl AccountProtocol {
     /// The protocol `chain`'s account transfers use, with what is fixed for
     /// the network; Zcash's expiry and upgrade come from the network at build.
     pub(crate) fn for_chain(chain: Chain) -> Result<Self, SendError> {
-        Ok(match chain.mainnet_counterpart() {
-            Chain::Bitcoin | Chain::Qtum | Chain::FractalBitcoin | Chain::Digibyte => Self::Bitcoin,
-            Chain::Dogecoin | Chain::Dash => Self::LegacyP2pkh { fork_id: None },
-            Chain::BitcoinCash | Chain::BitcoinSV | Chain::BitcoinGold | Chain::Ecash => {
-                Self::LegacyP2pkh {
-                    fork_id: Some(chain.sighash_fork_id()?),
-                }
-            }
-            Chain::Decred => Self::Decred,
-            Chain::Kaspa => Self::Kaspa,
-            _ => {
+        use crate::registry::UtxoTransfer;
+        Ok(match chain.utxo_transfer() {
+            Some(UtxoTransfer::Bitcoin) => Self::Bitcoin,
+            Some(UtxoTransfer::LegacyP2pkh) => Self::LegacyP2pkh { fork_id: None },
+            Some(UtxoTransfer::ForkId(fork_id)) => Self::LegacyP2pkh {
+                fork_id: Some(fork_id),
+            },
+            Some(UtxoTransfer::Decred) => Self::Decred,
+            Some(UtxoTransfer::Kaspa) => Self::Kaspa,
+            // Zcash's comes from the network at build; Litecoin and Peercoin
+            // build with stages of their own.
+            Some(UtxoTransfer::Zcash | UtxoTransfer::Litecoin | UtxoTransfer::Peercoin) | None => {
                 return Err(SendError::Invalid(
                     "This network has no account transfer protocol".into(),
                 ));

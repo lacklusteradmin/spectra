@@ -99,7 +99,7 @@ async fn ton_prepared_expiry_matches_the_signed_deployment_and_active_wallet_mes
             })
             .await
             .unwrap();
-        let details: Value = serde_json::from_str(&artifact.prepared_details).unwrap();
+        let details = service.prepared_json(&artifact).await;
         let declared = details["Ton"]["valid_until"].as_u64().unwrap() as u32;
         if seqno == 0 {
             assert_eq!(declared, u32::MAX);
@@ -287,7 +287,7 @@ async fn expired_uncertain_submission_queries_execution_before_refusing_rebroadc
                 created_at: f64::from(expiry) - 60.0,
                 review_digest: String::new(),
                 review: SendArtifactReview::default(),
-                prepared_details: serde_json::to_string_pretty(&prepared).unwrap(),
+                prepared_fields: crate::send::prepared_fields::prepared_fields(&prepared).unwrap(),
                 signing_payload_hex: String::new(),
                 signed_payload: Some(payload.to_string()),
                 transaction_hash: Some(hash.clone()),

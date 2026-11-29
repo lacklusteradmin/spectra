@@ -45,7 +45,7 @@ fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> St
             created_at: 1.0,
             review_digest: String::new(),
             review: SendArtifactReview::default(),
-            prepared_details: serde_json::to_string_pretty(&prepared).unwrap(),
+            prepared_fields: crate::send::prepared_fields::prepared_fields(&prepared).unwrap(),
             signing_payload_hex: String::new(),
             signed_payload: Some(payload.clone()),
             transaction_hash: None,

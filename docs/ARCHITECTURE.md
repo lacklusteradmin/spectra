@@ -230,8 +230,8 @@ its group calls is private to the group's `mod.rs` or `pub(super)` in a child;
 one the rest of the domain calls is `pub(in crate::<domain>)`. `lib.rs` declares the
 domains and `error.rs` holds `SpectraBridgeError` and `LocalizableMessage`, and
 nothing else sits at the root. `registry/` is `Chain` with one `impl Chain` sibling per topic
-(`keys`, `address`, `endpoints`, `tokens`, `send`, `staking`, `utxo`,
-`networks`, `evm`, and one per protocol family: `substrate`, `cosmos`,
+(`keys`, `address`, `accounts`, `endpoints`, `tokens`, `send`, `staking`,
+`utxo`, `networks`, `evm`, and one per protocol family: `substrate`, `cosmos`,
 `algorand`, `vechain`, `tezos`, `starknet`, `hedera`), and the asset identities a token is named by
 (`NftStandard` in `tokens`, `xrpl_amount`, `stellar_asset`,
 `cardano_asset`), which `catalog/`, `api/` and `send/` share; `catalog/` parses the embedded `core/data/` files (chains
@@ -295,9 +295,12 @@ build defect.
   …), plus `utxo` (the UTXO family's client over several of them), the `http`
   and `json_rpc` transport, `tcp` (the connection `lightwalletd`'s `grpc`
   channel and Litecoin's peer-to-peer protocol `litecoin_p2p` dial, under the
-  same Tor, proxy, loopback and connection-timeout rules as `http`) and provider `time` parsing. `endpoint` defines `EndpointApi` and
-  the capabilities an adapter offers on each network; `tor` is the embedded
-  Tor client every transport routes through when it is on.
+  same Tor, proxy, loopback and connection-timeout rules as `http`), provider
+  `time` parsing and `coin_amount`, which reads a coin amount an indexer
+  writes as a JSON number from the number's text, never through a float.
+  `endpoint` defines `EndpointApi` and the capabilities an adapter offers on
+  each network; `tor` is the embedded Tor client every transport routes
+  through when it is on.
   `litecoin_p2p::wire` holds MWEB's wire format, which `send::litecoin_mweb`
   builds with. `price` reads market quotes and fiat rates from their
   keyless providers, and `zcash_parameters` downloads the Sapling proving

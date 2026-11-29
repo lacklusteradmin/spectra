@@ -272,9 +272,10 @@ impl WalletService {
                 &contract_address,
             )?;
             if !chain.sends_token_standard(standard) {
-                return Err(SpectraBridgeError::invalid(format!(
-                    "{standard} transfers are not supported"
-                )));
+                return Err(SpectraBridgeError::refused(
+                    "Sending %@ tokens is not supported on %@.",
+                    [standard.to_string(), chain.chain_display_name().to_string()],
+                ));
             }
         }
         let eps = self
