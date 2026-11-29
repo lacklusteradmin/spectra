@@ -245,7 +245,11 @@ where
             .iter()
             .any(|s| !s.exhausted || !s.rows.is_empty());
     let next_cursor = more.then(|| serde_json::to_string(&cursor)).transpose()?;
-    Ok(HistoryPage { items, next_cursor })
+    Ok(HistoryPage {
+        items,
+        next_cursor,
+        truncated_before: None,
+    })
 }
 
 #[cfg(test)]
@@ -273,7 +277,11 @@ mod tests {
             .unwrap_or(0);
         let items = all.into_iter().skip(start).take(25).collect::<Vec<_>>();
         let next_cursor = (items.len() == 25).then(|| items.last().unwrap().txid.clone());
-        crate::api::HistoryPage { items, next_cursor }
+        crate::api::HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        }
     }
     #[tokio::test]
     async fn pages_do_not_repeat_or_drop_rows_at_provider_boundaries() {
@@ -426,7 +434,8 @@ mod tests {
                 10,
                 |_, _| std::future::ready(Ok(crate::api::HistoryPage {
                     items: vec![],
-                    next_cursor: None
+                    next_cursor: None,
+                    truncated_before: None,
                 }))
             )
             .await

@@ -565,7 +565,11 @@ impl SuiClient {
                 );
             }
         }
-        Ok(crate::api::HistoryPage { items, next_cursor })
+        Ok(crate::api::HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        })
     }
 
     /// A transaction's balance changes beyond the first page, read into its

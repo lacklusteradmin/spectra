@@ -269,6 +269,7 @@ impl WhatsonchainClient {
         Ok(crate::api::HistoryPage {
             items: bsv_history_from_details(details, address)?,
             next_cursor,
+            truncated_before: None,
         })
     }
 

@@ -283,6 +283,7 @@ impl UnisatOpenApiClient {
         Ok(crate::api::HistoryPage {
             items: items.into_iter().flatten().collect(),
             next_cursor,
+            truncated_before: None,
         })
     }
 

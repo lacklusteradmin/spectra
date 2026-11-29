@@ -14,6 +14,9 @@ struct PaginationEntry {
     cursor: Option<String>,
     page: u32,
     exhausted: bool,
+    /// Where the source cut the history: the unix time from which what was
+    /// read is complete.
+    truncated_before: Option<f64>,
 }
 
 #[derive(Default)]
@@ -45,16 +48,19 @@ impl HistoryPaginationStore {
         let rows = crate::wallet_db::history_pagination_load(&database)?;
         state.entries = rows
             .into_iter()
-            .map(|(chain, wallet, cursor, page, exhausted)| {
-                (
-                    (chain, wallet),
-                    PaginationEntry {
-                        cursor,
-                        page,
-                        exhausted,
-                    },
-                )
-            })
+            .map(
+                |(chain, wallet, cursor, page, exhausted, truncated_before)| {
+                    (
+                        (chain, wallet),
+                        PaginationEntry {
+                            cursor,
+                            page,
+                            exhausted,
+                            truncated_before,
+                        },
+                    )
+                },
+            )
             .collect();
         state.database = Some(database);
         Ok(())
@@ -92,6 +98,16 @@ impl HistoryPaginationStore {
             })
             .unwrap_or(false)
     }
+    /// Where the source cut this history, if it did: the unix time from
+    /// which what was read is complete.
+    pub fn truncated_before(&self, chain: Chain, wallet: &str) -> Option<f64> {
+        self.inner
+            .read()
+            .ok()?
+            .entries
+            .get(&(chain, wallet.to_string()))
+            .and_then(|entry| entry.truncated_before)
+    }
     /// Whether a page has been read and pages remain. A wallet with no page
     /// read has nothing to load more of: its first page is a refresh's.
     pub fn has_more(&self, chain: Chain, wallet: &str) -> bool {
@@ -128,20 +144,29 @@ impl HistoryPaginationStore {
                     entry.cursor.clone(),
                     entry.page,
                     entry.exhausted,
+                    entry.truncated_before,
                 ),
             )?;
         }
         state.entries.insert(key, entry);
         Ok(())
     }
+    /// Record a page read: where the next starts, and where the source cut
+    /// the history if it did. A cut holds over later pages and refreshes
+    /// that do not reach it, until a read reaches the end of the history
+    /// without one.
     pub(crate) fn advance_cursor_checked(
         &self,
         chain: Chain,
         wallet: &str,
         cursor: Option<String>,
+        truncated_before: Option<f64>,
     ) -> Result<(), DbError> {
         self.update(chain, wallet, |entry| {
             entry.exhausted = cursor.is_none();
+            if truncated_before.is_some() || cursor.is_none() {
+                entry.truncated_before = truncated_before;
+            }
             entry.cursor = cursor;
         })
     }
@@ -211,7 +236,12 @@ mod tests {
         let first = HistoryPaginationStore::new();
         first.bind(database.clone()).unwrap();
         first
-            .advance_cursor_checked(Chain::Solana, "wallet", Some("older-signature".into()))
+            .advance_cursor_checked(
+                Chain::Solana,
+                "wallet",
+                Some("older-signature".into()),
+                None,
+            )
             .unwrap();
         first
             .set_page_checked(Chain::Ethereum, "wallet", 2, false)
@@ -228,7 +258,7 @@ mod tests {
         );
         assert_eq!(second.page(Chain::Ethereum, "wallet"), 2);
         second
-            .advance_cursor_checked(Chain::Solana, "wallet", None)
+            .advance_cursor_checked(Chain::Solana, "wallet", None, None)
             .unwrap();
         second.reset_chain(Chain::Ethereum);
         drop(second);
@@ -240,6 +270,44 @@ mod tests {
         assert!(third.cursor(Chain::Solana, "wallet").is_none());
         assert_eq!(third.page(Chain::Ethereum, "wallet"), 0);
         drop(third);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// A cut holds over pages that do not reach it, a later one replaces
+    /// it, it survives reopening, and it goes once a read reaches the end
+    /// of the history without one.
+    #[test]
+    fn a_cut_holds_until_a_read_reaches_the_end_without_one() {
+        let path = std::env::temp_dir().join(format!(
+            "spectra-history-cut-{}.sqlite",
+            crate::store::new_id()
+        ));
+        let first = HistoryPaginationStore::new();
+        first
+            .bind(WalletDatabase::new(path.to_str().unwrap()))
+            .unwrap();
+        let cut = |store: &HistoryPaginationStore| store.truncated_before(Chain::Injective, "w");
+        first
+            .advance_cursor_checked(Chain::Injective, "w", Some("2".into()), Some(100.0))
+            .unwrap();
+        first
+            .advance_cursor_checked(Chain::Injective, "w", Some("3".into()), None)
+            .unwrap();
+        assert_eq!(cut(&first), Some(100.0));
+        first
+            .advance_cursor_checked(Chain::Injective, "w", None, Some(200.0))
+            .unwrap();
+        drop(first);
+        let second = HistoryPaginationStore::new();
+        second
+            .bind(WalletDatabase::new(path.to_str().unwrap()))
+            .unwrap();
+        assert_eq!(cut(&second), Some(200.0));
+        second
+            .advance_cursor_checked(Chain::Injective, "w", None, None)
+            .unwrap();
+        assert_eq!(cut(&second), None);
+        drop(second);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -263,6 +331,7 @@ mod tests {
                 crate::registry::Chain::Bitcoin,
                 "wallet-1",
                 Some("abc123".to_string()),
+                None,
             )
             .unwrap();
         assert_eq!(
@@ -275,7 +344,7 @@ mod tests {
 
         // Terminal: no next cursor → exhausted.
         store
-            .advance_cursor_checked(crate::registry::Chain::Bitcoin, "wallet-1", None)
+            .advance_cursor_checked(crate::registry::Chain::Bitcoin, "wallet-1", None, None)
             .unwrap();
         assert!(store.is_exhausted(crate::registry::Chain::Bitcoin, "wallet-1"));
     }
@@ -288,6 +357,7 @@ mod tests {
                 crate::registry::Chain::Bitcoin,
                 "wallet-1",
                 Some("tx1".to_string()),
+                None,
             )
             .unwrap();
         store
@@ -295,6 +365,7 @@ mod tests {
                 crate::registry::Chain::Bitcoin,
                 "wallet-2",
                 Some("tx2".to_string()),
+                None,
             )
             .unwrap();
         store
@@ -302,6 +373,7 @@ mod tests {
                 crate::registry::Chain::Ethereum,
                 "wallet-1",
                 Some("eth-tx".to_string()),
+                None,
             )
             .unwrap();
 

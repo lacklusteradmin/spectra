@@ -409,7 +409,11 @@ impl UtxoClient {
                                     .rev()
                                     .find(|row| row.confirmed)
                                     .map(|row| row.txid.clone());
-                                crate::api::HistoryPage { items, next_cursor }
+                                crate::api::HistoryPage {
+                                    items,
+                                    next_cursor,
+                                    truncated_before: None,
+                                }
                             }
                             Adapter::Blockbook(client) => {
                                 client.fetch_history_page(address, after).await?

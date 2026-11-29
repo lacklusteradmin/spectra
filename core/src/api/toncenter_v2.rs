@@ -277,6 +277,7 @@ impl ToncenterV2Client {
         Ok(crate::api::HistoryPage {
             items: ton_history_from_transactions(resp.result)?,
             next_cursor,
+            truncated_before: None,
         })
     }
 }

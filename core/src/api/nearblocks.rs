@@ -185,6 +185,7 @@ impl NearblocksClient {
         Ok(crate::api::HistoryPage {
             items,
             next_cursor: next_page(&response)?,
+            truncated_before: None,
         })
     }
 
@@ -245,7 +246,11 @@ impl NearblocksClient {
                 items.push(entry);
             }
         }
-        Ok(crate::api::HistoryPage { items, next_cursor })
+        Ok(crate::api::HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        })
     }
 }
 

@@ -472,6 +472,7 @@ impl KoiosClient {
             return Ok(crate::api::HistoryPage {
                 items: vec![],
                 next_cursor: None,
+                truncated_before: None,
             });
         }
 
@@ -501,6 +502,7 @@ impl KoiosClient {
         Ok(crate::api::HistoryPage {
             items: cardano_history_from_transactions(tx_infos, address, &decimals)?,
             next_cursor,
+            truncated_before: None,
         })
     }
 

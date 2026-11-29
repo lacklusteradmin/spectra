@@ -252,6 +252,7 @@ impl InsightClient {
         Ok(crate::api::HistoryPage {
             items: entries?.into_iter().flatten().collect(),
             next_cursor,
+            truncated_before: None,
         })
     }
 

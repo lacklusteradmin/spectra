@@ -775,6 +775,7 @@ impl HorizonClient {
         Ok(crate::api::HistoryPage {
             items: stellar_history_from_payments(records, address)?,
             next_cursor,
+            truncated_before: None,
         })
     }
 }

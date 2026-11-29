@@ -3,15 +3,19 @@ use super::{WalletDatabase, error::DbError, with_conn};
 use crate::registry::Chain;
 use rusqlite::params;
 
-pub(crate) type StoredHistoryPage = (Chain, String, Option<String>, u32, bool);
+pub(crate) type StoredHistoryPage = (Chain, String, Option<String>, u32, bool, Option<f64>);
 
 pub(crate) fn history_pagination_load(
     database: &WalletDatabase,
 ) -> Result<Vec<StoredHistoryPage>, DbError> {
     with_conn(database, |connection| {
-        let mut statement = connection.prepare(
-            "SELECT chain_id, wallet_id, cursor, page, exhausted FROM history_pagination",
-        )?;
+        // A table without the columns this build reads is a store it cannot
+        // decode, which opening reports as unreadable.
+        let mut statement = connection
+            .prepare(
+                "SELECT chain_id, wallet_id, cursor, page, exhausted, truncated_before FROM history_pagination",
+            )
+            .map_err(|error| DbError::Corrupt(format!("history_pagination: {error}")))?;
         statement
             .query_map([], |row| {
                 Ok((
@@ -20,6 +24,7 @@ pub(crate) fn history_pagination_load(
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()
@@ -32,7 +37,7 @@ pub(crate) fn history_pagination_save(
     row: &StoredHistoryPage,
 ) -> Result<(), DbError> {
     with_conn(database, |connection| {
-        connection.execute("INSERT INTO history_pagination (chain_id, wallet_id, cursor, page, exhausted) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(chain_id,wallet_id) DO UPDATE SET cursor=excluded.cursor,page=excluded.page,exhausted=excluded.exhausted", params![row.0,row.1,row.2,row.3,row.4])?;
+        connection.execute("INSERT INTO history_pagination (chain_id, wallet_id, cursor, page, exhausted, truncated_before) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(chain_id,wallet_id) DO UPDATE SET cursor=excluded.cursor,page=excluded.page,exhausted=excluded.exhausted,truncated_before=excluded.truncated_before", params![row.0,row.1,row.2,row.3,row.4,row.5])?;
         Ok(())
     })
 }

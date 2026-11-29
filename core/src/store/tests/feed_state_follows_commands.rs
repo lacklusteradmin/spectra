@@ -46,7 +46,12 @@ async fn removing_a_wallet_forgets_its_pagination_and_diagnostics() {
         .await
         .expect("upsert");
     service
-        .advance_history_cursor(crate::registry::Chain::Bitcoin, wallet_id.clone(), None)
+        .advance_history_cursor(
+            crate::registry::Chain::Bitcoin,
+            wallet_id.clone(),
+            None,
+            None,
+        )
         .unwrap();
     service
         .diagnostic_runs
@@ -85,7 +90,7 @@ async fn an_esplora_change_restarts_the_bitcoin_feed() {
     service.opened(path.clone()).await.expect("open");
 
     service
-        .advance_history_cursor(crate::registry::Chain::Bitcoin, "w".into(), None)
+        .advance_history_cursor(crate::registry::Chain::Bitcoin, "w".into(), None, None)
         .unwrap();
     service
         .apply_state_command(StateCommand::SetAppSetting {
@@ -109,7 +114,7 @@ async fn an_esplora_change_restarts_the_bitcoin_feed() {
 
     // A change that is not about the feed leaves it where it was.
     service
-        .advance_history_cursor(crate::registry::Chain::Bitcoin, "w".into(), None)
+        .advance_history_cursor(crate::registry::Chain::Bitcoin, "w".into(), None, None)
         .unwrap();
     service
         .apply_state_command(StateCommand::SetAppSetting {

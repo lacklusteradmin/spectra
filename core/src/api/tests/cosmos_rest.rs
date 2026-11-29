@@ -162,3 +162,214 @@ fn a_missing_account_or_transaction_is_not_found_and_nothing_else_is() {
     }));
     assert!(!is_not_found(&ApiError::Transport("timed out".into())));
 }
+
+/// A transaction search's terms, joined as the node joins them, and the
+/// page asked for.
+fn search_terms(request: &wiremock::Request) -> (String, u32) {
+    let pairs: Vec<(String, String)> = request.url.query_pairs().into_owned().collect();
+    let terms = pairs
+        .iter()
+        .filter(|(key, _)| key == "query" || key == "events")
+        .map(|(_, value)| value.as_str())
+        .collect::<Vec<_>>()
+        .join(" AND ");
+    let page = pairs
+        .iter()
+        .find(|(key, _)| key == "page")
+        .and_then(|(_, value)| value.parse().ok())
+        .unwrap();
+    (terms, page)
+}
+
+fn sent_at(hash: &str, height: u64, denom: &str) -> Value {
+    json!({
+        "txhash": hash.repeat(32), "height": height.to_string(), "code": 0,
+        "timestamp": "2026-11-28T18:00:00Z",
+        "events": [{"type": "transfer", "attributes": [
+            attribute("recipient", OTHER), attribute("sender", ADDRESS),
+            attribute("amount", &format!("7{denom}")), attribute("msg_index", "0"),
+        ]}],
+    })
+}
+
+fn received_at(hash: &str, height: u64, denom: &str) -> Value {
+    json!({
+        "txhash": hash.repeat(32), "height": height.to_string(), "code": 0,
+        "timestamp": "2026-11-28T19:00:00Z",
+        "events": [{"type": "transfer", "attributes": [
+            attribute("recipient", ADDRESS), attribute("sender", OTHER),
+            attribute("amount", &format!("9{denom}")), attribute("msg_index", "0"),
+        ]}],
+    })
+}
+
+fn txs(list: Vec<Value>) -> wiremock::ResponseTemplate {
+    let total = list.len().to_string();
+    wiremock::ResponseTemplate::new(200)
+        .set_body_json(json!({"tx_responses": list, "total": total}))
+}
+
+fn refusal(code: u32, message: &str) -> wiremock::ResponseTemplate {
+    wiremock::ResponseTemplate::new(500)
+        .set_body_json(json!({"code": code, "message": message, "details": []}))
+}
+
+/// A node that keeps blocks from 101 on and still indexes a sent
+/// transaction at 90, as Injective's own did on 2026-11-26: it refuses a
+/// page holding that one, naming its lowest block, and answers the page
+/// from that block on. By the time its lowest block is read it has pruned
+/// it too. `code` is the refusal's: 13 on SDK 0.50, 2 on Kava's 0.47;
+/// `denom` the network's coin.
+async fn pruned_node(code: u32, denom: &'static str) -> wiremock::MockServer {
+    use wiremock::{Mock, MockServer, Request, matchers::any};
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(move |request: &Request| {
+            let path = request.url.path();
+            if path.ends_with("/blocks/100") {
+                return refusal(code, "height 100 is not available, lowest height is 101");
+            }
+            if path.ends_with("/blocks/101") {
+                return wiremock::ResponseTemplate::new(200).set_body_json(json!({
+                    "sdk_block": {"header": {"height": "101", "time": "2026-11-28T16:08:58.842017266Z"}},
+                }));
+            }
+            let (terms, page) = search_terms(request);
+            match (terms.contains("message.sender"), terms.contains("tx.height>=100"), page) {
+                (true, false, _) => refusal(code, "height 90 is not available, lowest height is 100"),
+                (true, true, 1) => txs(vec![sent_at("aa", 120, denom)]),
+                (false, _, 1) => txs(vec![received_at("bb", 130, denom)]),
+                _ => refusal(code, &format!("page should be within [1, 1] range, given {page}")),
+            }
+        })
+        .mount(&server)
+        .await;
+    server
+}
+
+/// A pruned node answers the history from its lowest block, says where the
+/// history is cut, and the cut holds while the other direction pages on.
+/// Kava's SDK 0.47 node takes the bound as a second `events`.
+#[tokio::test]
+async fn a_pruned_node_answers_from_its_lowest_block_and_says_where_history_is_cut() {
+    for (chain, code) in [(Chain::CosmosHub, 13), (Chain::Kava, 2)] {
+        let server = pruned_node(code, chain.cosmos_network().unwrap().denom).await;
+        let client = CosmosClient::new(Arc::new(vec![server.uri()]));
+        let kept_since =
+            crate::api::time::parse_iso8601_timestamp("2026-11-28T16:08:58.842017266Z");
+
+        let first = client
+            .fetch_history_page(chain, ADDRESS, None)
+            .await
+            .unwrap();
+        let hashes: Vec<_> = first.items.iter().map(|item| item.txid.clone()).collect();
+        assert_eq!(hashes, ["AA".repeat(32), "BB".repeat(32)], "{chain:?}");
+        assert_eq!(first.truncated_before, kept_since, "{chain:?}");
+        let cursor = first.next_cursor.expect("the received direction pages on");
+
+        let last = client
+            .fetch_history_page(chain, ADDRESS, Some(&cursor))
+            .await
+            .unwrap();
+        assert!(last.items.is_empty());
+        assert_eq!(
+            last.next_cursor, None,
+            "{chain:?}: a page past the last ends it"
+        );
+        assert_eq!(last.truncated_before, kept_since, "{chain:?}");
+
+        let bounded: Vec<Vec<(String, String)>> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .map(|request| request.url.query_pairs().into_owned().collect())
+            .filter(|pairs: &Vec<(String, String)>| {
+                pairs.iter().any(|(_, value)| value.contains("tx.height"))
+            })
+            .collect();
+        let expected: Vec<(String, String)> = match chain {
+            Chain::Kava => vec![
+                ("events".into(), format!("message.sender='{ADDRESS}'")),
+                ("events".into(), "tx.height>=100".into()),
+            ],
+            _ => vec![(
+                "query".into(),
+                format!("message.sender='{ADDRESS}' AND tx.height>=100"),
+            )],
+        };
+        assert_eq!(
+            bounded.len(),
+            1,
+            "{chain:?}: one page is asked from the lowest block"
+        );
+        assert_eq!(
+            bounded[0]
+                .iter()
+                .filter(|(key, _)| key == "query" || key == "events")
+                .cloned()
+                .collect::<Vec<_>>(),
+            expected,
+            "{chain:?}"
+        );
+    }
+}
+
+/// A node that answers in full wins over one that can only answer from
+/// its lowest block, however much sooner that one refuses.
+#[tokio::test]
+async fn a_full_answer_wins_over_a_cut_one() {
+    use wiremock::{Mock, MockServer, Request, matchers::any};
+    let pruned = pruned_node(13, "uatom").await;
+    let archive = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| {
+            let (terms, _) = search_terms(request);
+            if terms.contains("message.sender") {
+                txs(vec![
+                    sent_at("aa", 120, "uatom"),
+                    sent_at("cc", 90, "uatom"),
+                ])
+                .set_delay(std::time::Duration::from_millis(300))
+            } else {
+                txs(Vec::new())
+            }
+        })
+        .mount(&archive)
+        .await;
+    let client = CosmosClient::new(Arc::new(vec![pruned.uri(), archive.uri()]));
+    let page = client
+        .fetch_history_page(Chain::CosmosHub, ADDRESS, None)
+        .await
+        .unwrap();
+    assert!(page.items.iter().any(|item| item.txid == "CC".repeat(32)));
+    assert_eq!(page.truncated_before, None);
+}
+
+/// A node that refuses a pruned height without naming its lowest block
+/// gives core nothing to bound the search by: the page fails, as the node
+/// said, and nothing is asked from a guessed height.
+#[tokio::test]
+async fn a_refusal_naming_no_lowest_block_fails_the_page() {
+    use wiremock::{Mock, MockServer, matchers::any};
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(refusal(13, "height 90 is not available"))
+        .mount(&server)
+        .await;
+    let client = CosmosClient::new(Arc::new(vec![server.uri()]));
+    let error = client
+        .fetch_history_page(Chain::CosmosHub, ADDRESS, None)
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("height 90 is not available"),
+        "{error}"
+    );
+    let requests = server.received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.url.as_str().contains("tx.height")),
+    );
+}

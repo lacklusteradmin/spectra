@@ -743,8 +743,18 @@ A Cosmos network's history is its nodes' transaction search, newest first,
 over the transactions the address signed and the transfers it received
 (Kava's SDK 0.47 node takes the search as `events=`, the others as `query=`),
 each shown as what its messages moved in the network's coin, the fee aside.
-Nodes keep only recent blocks: days on Osmosis, BandChain and Injective,
-months to years elsewhere, and all of it at Kava Labs' and Numia's (Celestia).
+Nodes keep only recent blocks: hours to days on Osmosis, BandChain and
+Injective, months to years elsewhere, and all of it at Kava Labs' and Numia's
+(Celestia). A node that still indexes transactions older than the blocks it
+keeps refuses a page holding one and names its lowest block; when no node
+answers the page in full, core asks those nodes again, lowest block first, for
+the page's transactions from that block on (`tx.height>=`; PublicNode's Saga
+gateway refuses any such range). That page ends the direction, and the wallet's
+history is marked cut at the time of the node's lowest block: the apps say
+history before that date is not kept. The mark holds until a read reaches the
+end of the history without one. A page past a node's last ends a direction. A
+node whose index starts at its lowest block, as BandChain's own did on
+2026-11-29, answers older history as nothing, which is not marked.
 
 BCH, DOGE, ZEC (transparent), DCR and DASH test networks have no
 verified built-in keyless provider; Zcash testnet's shielded funds read a

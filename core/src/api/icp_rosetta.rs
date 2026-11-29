@@ -179,6 +179,7 @@ impl IcpClient {
         Ok(crate::api::HistoryPage {
             items: icp_history_from_transactions(&txs, account_address)?,
             next_cursor,
+            truncated_before: None,
         })
     }
 }

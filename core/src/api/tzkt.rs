@@ -141,7 +141,11 @@ fn history_page(
             items.push(entry);
         }
     }
-    Ok(HistoryPage { items, next_cursor })
+    Ok(HistoryPage {
+        items,
+        next_cursor,
+        truncated_before: None,
+    })
 }
 
 /// What one operation group did to `address`'s balance: the tez its

@@ -312,6 +312,7 @@ impl HederaMirrorClient {
                     return Ok(HistoryPage {
                         items,
                         next_cursor: next,
+                        truncated_before: None,
                     });
                 }
             }
@@ -319,6 +320,7 @@ impl HederaMirrorClient {
         Ok(HistoryPage {
             items,
             next_cursor: Some(path),
+            truncated_before: None,
         })
     }
 }

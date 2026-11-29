@@ -392,7 +392,11 @@ impl ThorClient {
             .then(|| serde_json::to_string(&position))
             .transpose()
             .map_err(ApiError::invalid)?;
-        Ok(HistoryPage { items, next_cursor })
+        Ok(HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        })
     }
 }
 

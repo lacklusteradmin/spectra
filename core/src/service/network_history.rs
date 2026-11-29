@@ -114,17 +114,15 @@ impl WalletService {
 }
 impl WalletService {
     /// Whether `address` has any history on `chain`: the first page holds a
-    /// transfer, whatever it is.
+    /// transfer, whatever it is, or the source cut the history there, which
+    /// it does only for an address with older transactions.
     pub(crate) async fn has_history(
         &self,
         chain: Chain,
         address: &str,
     ) -> Result<bool, SpectraBridgeError> {
-        Ok(!self
-            .fetch_history_entries(chain, address, None)
-            .await?
-            .items
-            .is_empty())
+        let page = self.fetch_history_entries(chain, address, None).await?;
+        Ok(!page.items.is_empty() || page.truncated_before.is_some())
     }
     pub(crate) async fn fetch_normalized_history_page(
         &self,
@@ -147,6 +145,7 @@ impl WalletService {
             return Ok(crate::api::HistoryPage {
                 items: self.monero_history(chain, address).await?,
                 next_cursor: None,
+                truncated_before: None,
             });
         }
         fetch_history_page(address, chain, cursor, self).await
@@ -394,8 +393,12 @@ async fn fetch_history_page(
         })
         .await?;
         let next_cursor = (items.len() == 50).then(|| (page + 1).to_string());
-        return Ok(crate::api::HistoryPage { items, next_cursor }
-            .filter_map(crate::api::blockscout::EvmHistoryEntry::history_entry));
+        return Ok(crate::api::HistoryPage {
+            items,
+            next_cursor,
+            truncated_before: None,
+        }
+        .filter_map(crate::api::blockscout::EvmHistoryEntry::history_entry));
     }
     if chain.mainnet_counterpart() == Chain::Aptos {
         let endpoints = service
@@ -543,6 +546,7 @@ async fn fetch_history_page(
             Ok(crate::api::HistoryPage {
                 items,
                 next_cursor: position.next()?,
+                truncated_before: None,
             })
         }
         Api::NearJsonRpc => {
@@ -577,6 +581,7 @@ async fn fetch_history_page(
             Ok(crate::api::HistoryPage {
                 items,
                 next_cursor: position.next()?,
+                truncated_before: None,
             })
         }
         Api::IcpRosetta => Ok(IcpClient::new(endpoints)

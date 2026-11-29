@@ -29,9 +29,9 @@ pub struct CosmosClient {
     client: Arc<HttpClient>,
 }
 
-/// The header of a `blocks/latest` answer: `sdk_block`'s where the SDK
-/// writes one (0.47 and later), else `block`'s.
-fn latest_header(block: &Value) -> &Value {
+/// The header of a `blocks/latest` or `blocks/{height}` answer:
+/// `sdk_block`'s where the SDK writes one (0.47 and later), else `block`'s.
+fn block_header(block: &Value) -> &Value {
     if block["sdk_block"]["header"].is_object() {
         &block["sdk_block"]["header"]
     } else {
@@ -89,7 +89,7 @@ impl CosmosClient {
                         RetryProfile::GatewayRead,
                     )
                     .await?;
-                let network = latest_header(&block)["chain_id"]
+                let network = block_header(&block)["chain_id"]
                     .as_str()
                     .or_decode("Cosmos block: missing chain id")?;
                 if network != expected {
@@ -108,7 +108,7 @@ impl CosmosClient {
         let block = self
             .get("/cosmos/base/tendermint/v1beta1/blocks/latest")
             .await?;
-        latest_header(&block)["height"]
+        block_header(&block)["height"]
             .as_str()
             .and_then(|height| height.parse().ok())
             .or_decode("Cosmos block: missing height")
@@ -315,6 +315,7 @@ impl CosmosClient {
             .map_err(|_| ApiError::InvalidInput("invalid history cursor".into()))?
             .unwrap_or_default();
         let mut items: Vec<HistoryEntry> = Vec::new();
+        let mut truncated_before = position.truncated_before;
         for (query, done, page) in [
             (
                 format!("message.sender='{address}'"),
@@ -331,23 +332,8 @@ impl CosmosClient {
                 continue;
             }
             let next = page.saturating_add(1);
-            // Newest first: a node that indexes transactions older than the
-            // blocks it keeps fails a search that starts from the oldest.
-            let parameter = match network.tx_search {
-                CosmosTxSearch::Query => "query",
-                CosmosTxSearch::Events => "events",
-            };
-            let response = self
-                .get(&format!(
-                    "/cosmos/tx/v1beta1/txs?{parameter}={}&page={next}&limit={HISTORY_PAGE_SIZE}&order_by=ORDER_BY_DESC",
-                    crate::api::history_page::query_value(&query)
-                ))
-                .await?;
-            let responses = response["tx_responses"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            for tx in &responses {
+            let answer = self.search(network.tx_search, &query, next).await?;
+            for tx in &answer.txs {
                 if let Some(entry) = history_entry(tx, address, network.denom)?
                     && !items.iter().any(|item| item.txid == entry.txid)
                 {
@@ -355,26 +341,190 @@ impl CosmosClient {
                 }
             }
             *page = next;
-            // Some nodes answer pages shorter than asked for and count index
-            // hits rather than transactions in `total`: only an empty page
-            // ends a direction.
-            *done = responses.is_empty();
+            // A node pages over index hits, which `total` counts, and may
+            // answer fewer transactions than a page holds: a direction ends
+            // on an empty page, or on a page cut where the node's blocks
+            // start, since everything after it is older.
+            *done = answer.txs.is_empty() || answer.truncated_before.is_some();
+            truncated_before = truncated_before
+                .into_iter()
+                .chain(answer.truncated_before)
+                .reduce(f64::max);
         }
+        position.truncated_before = truncated_before;
         let next_cursor = (!(position.sent_done && position.received_done))
             .then(|| serde_json::to_string(&position))
             .transpose()
             .map_err(ApiError::invalid)?;
-        Ok(HistoryPage { items, next_cursor })
+        Ok(HistoryPage {
+            items,
+            next_cursor,
+            truncated_before,
+        })
+    }
+
+    /// One page of a transaction search, newest first.
+    ///
+    /// Every node is asked at once and the first answer wins; a page past a
+    /// node's last is an empty one. A node that indexes transactions older
+    /// than the blocks it keeps refuses a page holding one, naming the
+    /// lowest block it keeps. When no node answers, those that refused so
+    /// are asked again, lowest block first, for the page's transactions from
+    /// their lowest block on, and the history is cut at that block's time.
+    async fn search(
+        &self,
+        form: CosmosTxSearch,
+        query: &str,
+        page: u32,
+    ) -> Result<SearchPage, ApiError> {
+        let mut pending: futures::stream::FuturesUnordered<_> = self
+            .endpoints
+            .iter()
+            .map(|base| async move { (base, self.search_on(base, form, query, page, None).await) })
+            .collect();
+        let mut pruned = Vec::new();
+        let mut last_error = None;
+        while let Some((base, answer)) = futures::StreamExt::next(&mut pending).await {
+            match answer {
+                Ok(txs) => {
+                    return Ok(SearchPage {
+                        txs,
+                        truncated_before: None,
+                    });
+                }
+                Err(error) => {
+                    if let Some(lowest) = lowest_kept_height(&error) {
+                        pruned.push((lowest, base));
+                    }
+                    last_error = Some(error);
+                }
+            }
+        }
+        pruned.sort_unstable();
+        for (lowest, base) in pruned {
+            match futures::try_join!(
+                self.search_on(base, form, query, page, Some(lowest)),
+                self.kept_block_time(base, lowest)
+            ) {
+                Ok((txs, kept_since)) => {
+                    return Ok(SearchPage {
+                        txs,
+                        truncated_before: Some(kept_since),
+                    });
+                }
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or(ApiError::NoEndpoint))
+    }
+
+    /// Page `page` of the search `query` on the node at `base`, from block
+    /// `from_height` on when one is given.
+    async fn search_on(
+        &self,
+        base: &str,
+        form: CosmosTxSearch,
+        query: &str,
+        page: u32,
+        from_height: Option<u64>,
+    ) -> Result<Vec<Value>, ApiError> {
+        use crate::api::history_page::query_value;
+        let search = match (form, from_height) {
+            (CosmosTxSearch::Query, None) => format!("query={}", query_value(query)),
+            (CosmosTxSearch::Query, Some(height)) => format!(
+                "query={}",
+                query_value(&format!("{query} AND tx.height>={height}"))
+            ),
+            (CosmosTxSearch::Events, None) => format!("events={}", query_value(query)),
+            // SDK 0.47 joins its `events` with AND.
+            (CosmosTxSearch::Events, Some(height)) => format!(
+                "events={}&events={}",
+                query_value(query),
+                query_value(&format!("tx.height>={height}"))
+            ),
+        };
+        let url = format!(
+            "{}/cosmos/tx/v1beta1/txs?{search}&page={page}&limit={HISTORY_PAGE_SIZE}&order_by=ORDER_BY_DESC",
+            base.trim_end_matches('/')
+        );
+        match self
+            .client
+            .get_json::<Value>(&url, RetryProfile::GatewayRead)
+            .await
+        {
+            Ok(response) => Ok(response["tx_responses"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()),
+            Err(error) if is_past_last_page(&error) => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The time of block `height` on the node at `base`, or of the lowest
+    /// block the node keeps if it has pruned `height` since.
+    async fn kept_block_time(&self, base: &str, height: u64) -> Result<f64, ApiError> {
+        let block = |height: u64| {
+            let url = format!(
+                "{}/cosmos/base/tendermint/v1beta1/blocks/{height}",
+                base.trim_end_matches('/')
+            );
+            async move {
+                self.client
+                    .get_json::<Value>(&url, RetryProfile::GatewayRead)
+                    .await
+            }
+        };
+        let answer = match block(height).await {
+            Ok(answer) => answer,
+            Err(error) => match lowest_kept_height(&error) {
+                Some(lowest) if lowest > height => block(lowest).await?,
+                _ => return Err(error),
+            },
+        };
+        block_header(&answer)["time"]
+            .as_str()
+            .and_then(crate::api::time::parse_iso8601_timestamp)
+            .or_decode("Cosmos block: missing time")
     }
 }
 
-/// Where an address's history has been read to, in each direction.
+/// Where an address's history has been read to, in each direction, and
+/// where a node cut it.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct HistoryCursor {
     sent_page: u32,
     sent_done: bool,
     received_page: u32,
     received_done: bool,
+    truncated_before: Option<f64>,
+}
+
+/// A page of a transaction search, and the time of the lowest block the
+/// node that answered keeps when it cut the page there.
+struct SearchPage {
+    txs: Vec<Value>,
+    truncated_before: Option<f64>,
+}
+
+/// The lowest block a node keeps, as it names it refusing a block it no
+/// longer keeps: "height 5 is not available, lowest height is 9".
+fn lowest_kept_height(error: &ApiError) -> Option<u64> {
+    let ApiError::Status { body, .. } = error else {
+        return None;
+    };
+    let message = node_message(body);
+    let (_, rest) = message.split_once("is not available, lowest height is ")?;
+    rest.split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// Whether a node refused a search page past its last: "page should be
+/// within [1, 4] range, given 5".
+fn is_past_last_page(error: &ApiError) -> bool {
+    matches!(error, ApiError::Status { body, .. } if node_message(body).contains("page should be within"))
 }
 
 /// Whether a node answered that what was asked for does not exist: an

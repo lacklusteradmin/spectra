@@ -224,6 +224,7 @@ impl BchRestClient {
         Ok(crate::api::HistoryPage {
             items: entries,
             next_cursor,
+            truncated_before: None,
         })
     }
 

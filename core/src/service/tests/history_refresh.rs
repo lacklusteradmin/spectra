@@ -1047,3 +1047,166 @@ async fn a_solana_page_that_stores_nothing_still_pages_on_from_its_last_signatur
         ["0.0000001"]
     );
 }
+
+/// Injective's own node keeps only its newest blocks. While it still indexes
+/// a sent transaction from before them, the refresh stores the newer
+/// history and the transaction snapshot says from when the wallet's history
+/// is complete. The cut holds over pages and refreshes that do not reach it,
+/// and goes once a read reaches the end of the history without one: here,
+/// once the node has dropped the old transaction from its index too.
+#[tokio::test]
+async fn a_pruned_cosmos_node_stores_the_newer_history_and_says_where_it_is_cut() {
+    use serde_json::json;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
+    const OWNER: &str = "inj1lhgy5ndrfamdtart7u4ula254njj4slydv30qy";
+    const OTHER: &str = "inj1g2xq36j0svaqktyss57uw85m89c39ee9jveudx";
+    let transfer = |hash: &str, height: u64, from: &str, to: &str| {
+        json!({
+            "txhash": hash.repeat(32), "height": height.to_string(), "code": 0,
+            "timestamp": "2026-11-28T18:00:00Z",
+            "events": [{"type": "transfer", "attributes": [
+                {"key": "recipient", "value": to}, {"key": "sender", "value": from},
+                {"key": "amount", "value": "5000inj"}, {"key": "msg_index", "value": "0"},
+            ]}],
+        })
+    };
+    let refusal = |message: String| {
+        ResponseTemplate::new(500)
+            .set_body_json(json!({"code": 13, "message": message, "details": []}))
+    };
+    let reindexed = std::sync::Arc::new(AtomicBool::new(false));
+    let server = MockServer::start().await;
+    {
+        let reindexed = reindexed.clone();
+        Mock::given(any())
+            .respond_with(move |request: &Request| {
+                if request.url.path().ends_with("/blocks/193725267") {
+                    return ResponseTemplate::new(200).set_body_json(json!({
+                        "sdk_block": {"header": {"time": "2026-11-28T16:08:58Z"}},
+                    }));
+                }
+                let pairs: Vec<(String, String)> =
+                    request.url.query_pairs().into_owned().collect();
+                let value = |name: &str| {
+                    pairs
+                        .iter()
+                        .find(|(key, _)| key == name)
+                        .map(|(_, value)| value.clone())
+                        .unwrap_or_default()
+                };
+                let (query, page) = (value("query"), value("page"));
+                let past = || refusal(format!("page should be within [1, 1] range, given {page}"));
+                if query.starts_with("message.sender") {
+                    match (reindexed.load(Ordering::SeqCst), query.contains("tx.height>=193725267"), page.as_str()) {
+                        (false, false, _) => refusal(
+                            "height 193723414 is not available, lowest height is 193725267".into(),
+                        ),
+                        (_, _, "1") => ResponseTemplate::new(200).set_body_json(json!({
+                            "tx_responses": [transfer("aa", 193_800_000, OWNER, OTHER)], "total": "1",
+                        })),
+                        _ => past(),
+                    }
+                } else if page == "1" {
+                    ResponseTemplate::new(200).set_body_json(json!({
+                        "tx_responses": [transfer("bb", 193_810_000, OTHER, OWNER)], "total": "1",
+                    }))
+                } else {
+                    past()
+                }
+            })
+            .mount(&server)
+            .await;
+    }
+    let service = opened(vec![crate::service::ChainEndpoints {
+        capabilities: EndpointCapability::ALL.to_vec(),
+        chain_id: Chain::Injective,
+        endpoints: vec![server.uri()],
+    }])
+    .await;
+    service
+        .upsert_wallet(wallet("w1", Chain::Injective, Some(OWNER)))
+        .await
+        .expect("wallet");
+    let cut = || async {
+        service
+            .transaction_snapshot()
+            .await
+            .unwrap()
+            .truncated_history
+    };
+    let kept_since = vec![crate::service::TruncatedHistory {
+        wallet_id: "w1".into(),
+        kept_since_unix: crate::api::time::parse_iso8601_timestamp("2026-11-28T16:08:58Z").unwrap(),
+    }];
+
+    let first = service
+        .refresh_chain_history_page(Chain::Injective, Vec::new(), false)
+        .await
+        .expect("first page");
+    assert_eq!(
+        (first.wallets_failed, first.added, first.exhausted),
+        (0, 2, false)
+    );
+    assert_eq!(cut().await, kept_since);
+    let last = service
+        .refresh_chain_history_page(Chain::Injective, Vec::new(), true)
+        .await
+        .expect("last page");
+    assert_eq!((last.wallets_failed, last.exhausted), (0, true));
+    assert_eq!(cut().await, kept_since);
+
+    reindexed.store(true, Ordering::SeqCst);
+    let refreshed = service
+        .refresh_chain_history_page(Chain::Injective, Vec::new(), false)
+        .await
+        .expect("refresh");
+    assert!(!refreshed.exhausted);
+    assert_eq!(
+        cut().await,
+        kept_since,
+        "a refresh that stops short keeps the cut"
+    );
+    let end = service
+        .refresh_chain_history_page(Chain::Injective, Vec::new(), true)
+        .await
+        .expect("end");
+    assert!(end.exhausted);
+    assert_eq!(cut().await, Vec::new());
+}
+
+/// An address whose only transactions are older than the blocks its node
+/// keeps has history: the node cut it, which it does only for such an
+/// address, though the page it answers from its lowest block is empty.
+#[tokio::test]
+async fn an_address_with_only_cut_history_has_history() {
+    use serde_json::json;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
+    const OWNER: &str = "inj1lhgy5ndrfamdtart7u4ula254njj4slydv30qy";
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(|request: &Request| {
+            if request.url.path().ends_with("/blocks/193725267") {
+                return ResponseTemplate::new(200).set_body_json(json!({
+                    "sdk_block": {"header": {"time": "2026-11-28T16:08:58Z"}},
+                }));
+            }
+            if request.url.as_str().contains("tx.height") {
+                return ResponseTemplate::new(200)
+                    .set_body_json(json!({"tx_responses": [], "total": "0"}));
+            }
+            ResponseTemplate::new(500).set_body_json(json!({
+                "code": 13,
+                "message": "height 193723414 is not available, lowest height is 193725267",
+            }))
+        })
+        .mount(&server)
+        .await;
+    let service = opened(vec![crate::service::ChainEndpoints {
+        capabilities: EndpointCapability::ALL.to_vec(),
+        chain_id: Chain::Injective,
+        endpoints: vec![server.uri()],
+    }])
+    .await;
+    assert!(service.has_history(Chain::Injective, OWNER).await.unwrap());
+}
