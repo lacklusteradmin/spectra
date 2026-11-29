@@ -106,11 +106,12 @@ An EVM transfer is an EIP-1559 transaction priced from the network's fee
 history, asked for with its block count as a hex quantity, which XDC and
 Somnia nodes require: the max fee is twice the next base fee plus the last
 block's lowest sampled tip, raised to the network's floor where it has one
-(1 gwei on Chiliz, 4 gwei on 0G, whose blocks fill with transactions that tip
-nothing). Ethereum Classic (and Mordor), Kava EVM, Merlin and Metis nodes
-take only legacy transactions: a
-send there is an EIP-155 transaction at the node's `eth_gasPrice`, which fills
-both reviewed fee fields, and carries no access list. Rollup data fees follow
+(1 gwei on Chiliz, 4 gwei on 0G, 1,001 wei on opBNB and 0.1 gwei on BNB
+testnet, whose blocks fill with transactions that tip nothing). Ethereum
+Classic (and Mordor), Kava EVM, Merlin and Metis nodes take only legacy
+transactions: a send there is an EIP-155 transaction at the node's
+`eth_gasPrice`, which fills both reviewed fee fields, and carries no access
+list. Rollup data fees follow
 each network's oracle: Manta Pacific, Katana and MegaETH read Fjord's upper
 bound and the operator fee, Metis Bedrock's `getL1Fee`, and Robinhood Chain,
 an Arbitrum Orbit chain, folds its L1 cost into gas. Every new EVM network

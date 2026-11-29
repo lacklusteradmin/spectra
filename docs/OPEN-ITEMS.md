@@ -13,12 +13,6 @@ Engineering work that remains. Delete an item once it is done. Rule 0 and
   built-in ones. Ask each endpoint once per process through
   `api::network::verify_network`, before any read is raced to it, and drop
   the per-read checks.
-- [ ] **Price opBNB and BNB testnet transfers when the fee history says
-  zero.** Their nodes' fee history sometimes gives a zero base fee and a zero
-  lowest tip (2026-11-26), and core refuses the zero fee, so a send fails
-  until a block holds a tipping transaction. Give each network the tip floor
-  its nodes include, from the network's own documentation, as Chiliz and 0G
-  have.
 - [ ] **Read Cosmos history from pruned nodes.** A transaction search on a
   node that no longer keeps the blocks of some matching transactions fails
   whole (HTTP 500 "height … is not available") instead of answering the newer
