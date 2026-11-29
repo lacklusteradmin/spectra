@@ -5,14 +5,22 @@
 
 use std::path::{Path, PathBuf};
 
-use rand::rngs::OsRng;
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use zcash_client_sqlite::{WalletDb, util::SystemClock};
 use zcash_protocol::consensus::Network;
 
 use crate::wallet_db::WalletDatabase;
 use crate::wallet_db::error::DbError;
 
-pub(crate) type ZcashDb = WalletDb<rusqlite::Connection, Network, SystemClock, OsRng>;
+pub(crate) type ZcashDb = WalletDb<rusqlite::Connection, Network, SystemClock, ZcashRng>;
+
+/// The operating system's RNG, which librustzcash builds, proves and signs
+/// with.
+pub(crate) type ZcashRng = UnwrapErr<SysRng>;
+
+pub(crate) fn zcash_rng() -> ZcashRng {
+    UnwrapErr(SysRng)
+}
 
 /// Where `wallet_id`'s shielded database lives.
 pub(crate) fn zcash_db_path(
@@ -39,11 +47,12 @@ pub(crate) fn open_zcash_db(path: &Path, network: Network) -> Result<ZcashDb, Db
         std::fs::create_dir_all(directory)
             .map_err(|error| DbError::Invalid(format!("zcash database directory: {error}")))?;
     }
-    let mut db =
-        WalletDb::for_path(path, network, SystemClock, OsRng).map_err(|source| DbError::Open {
+    let mut db = WalletDb::for_path(path, network, SystemClock, zcash_rng()).map_err(|source| {
+        DbError::Open {
             path: path.display().to_string(),
             source,
-        })?;
+        }
+    })?;
     zcash_client_sqlite::wallet::init::init_wallet_db(&mut db, None)
         .map_err(|error| DbError::Corrupt(format!("zcash database migration: {error}")))?;
     Ok(db)

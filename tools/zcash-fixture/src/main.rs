@@ -64,7 +64,7 @@ fn args() -> Args {
             .map_or(default, |value| value.parse().expect("a number"))
     };
     Args {
-        start: number("start", 3_430_000) as u32,
+        start: number("start", 3_620_000) as u32,
         blocks: number("blocks", 30) as u32,
         wallet: phrase("wallet-phrase-env"),
         outsider: phrase("outsider-phrase-env"),
@@ -99,7 +99,7 @@ fn shielded_address(
 /// The account's transparent address at index 0: `m/44'/coin'/0'/0/0`.
 fn transparent_address(usk: &UnifiedSpendingKey) -> TransparentAddress {
     usk.to_unified_full_viewing_key()
-        .transparent()
+        .p2pkh()
         .expect("a transparent key")
         .derive_external_ivk()
         .expect("an external key")
@@ -127,7 +127,7 @@ impl sapling_crypto::prover::SpendProver for PlaceholderProver {
             proof_generation_key, diversifier, rseed, value, alpha, rcv, anchor, merkle_path,
         )
     }
-    fn create_proof<R: rand::RngCore>(&self, _: sapling_crypto::circuit::Spend, _: &mut R) {}
+    fn create_proof<R: rand::Rng>(&self, _: sapling_crypto::circuit::Spend, _: &mut R) {}
     fn encode_proof(_: ()) -> sapling_crypto::bundle::GrothProofBytes {
         [0u8; 192]
     }
@@ -146,7 +146,7 @@ impl sapling_crypto::prover::OutputProver for PlaceholderProver {
             esk, payment_address, rcm, value, rcv,
         )
     }
-    fn create_proof<R: rand::RngCore>(&self, _: sapling_crypto::circuit::Output, _: &mut R) {}
+    fn create_proof<R: rand::Rng>(&self, _: sapling_crypto::circuit::Output, _: &mut R) {}
     fn encode_proof(_: ()) -> sapling_crypto::bundle::GrothProofBytes {
         [0u8; 192]
     }
@@ -172,9 +172,9 @@ fn config() -> BuildConfig {
 impl Faucet {
     fn new() -> Self {
         let mut bytes = [0u8; 32];
-        rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut bytes);
-        let key = secp256k1::SecretKey::from_slice(&bytes).expect("a key");
-        let pubkey = secp256k1::PublicKey::from_secret_key(secp256k1::SECP256K1, &key);
+        rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
+        let key = secp256k1::SecretKey::from_secret_bytes(bytes).expect("a key");
+        let pubkey = secp256k1::PublicKey::from_secret_key(&key);
         Self {
             key,
             address: TransparentAddress::from_pubkey(&pubkey),
@@ -195,7 +195,7 @@ impl Faucet {
         self.next += 1;
         let coin = Zatoshis::const_from_u64(1_000_000_000);
         let outpoint = OutPoint::new([self.next; 32], 0);
-        let pubkey = secp256k1::PublicKey::from_secret_key(secp256k1::SECP256K1, &self.key);
+        let pubkey = secp256k1::PublicKey::from_secret_key(&self.key);
         let builder = |change: Zatoshis| {
             let mut builder = Builder::new(network, BlockHeight::from_u32(height), config());
             builder
@@ -223,7 +223,7 @@ impl Faucet {
                 &signing,
                 &[],
                 &[],
-                rand::rngs::OsRng,
+                rand::rng(),
                 &PlaceholderProver,
                 &PlaceholderProver,
                 &FeeRule::standard(),
@@ -322,6 +322,8 @@ async fn main() {
             // that recovers the payment from the chain can know it.
             "outsider_orchard": zcash_keys::address::UnifiedAddress::from_receivers(
                 outsider_ua.orchard().copied(),
+                None,
+                None,
                 None,
                 None,
             )

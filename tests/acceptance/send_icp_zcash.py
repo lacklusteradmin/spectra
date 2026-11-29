@@ -48,8 +48,8 @@ class Node(Handler):
 
 
 if __name__ == '__main__':
-    # NU6.3 (Ironwood) is the network's upgrade since block 3,428,143.
-    with serve(Node, submitted=[], expected='', branch='37a5165b', height=3500000,
+    # NU7 is the network's upgrade since block 3,543,405.
+    with serve(Node, submitted=[], expected='', branch='77190ad9', height=3620000,
                genesis='00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08') as node, \
             scratch('icp-zec') as directory:
         state, url = node.state, node.url

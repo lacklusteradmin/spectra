@@ -176,11 +176,8 @@ pub(crate) fn sign_transaction(
     // Empty Orchard bundle: 0 actions.
     raw.push(0x00);
 
-    let mut transparent = Vec::new();
-    transparent.extend(prevouts_digest);
-    transparent.extend(sequence_digest);
-    transparent.extend(outputs_digest);
-    let transparent = blake2b_personalized(PERSONAL_TX_TRANSPARENT, &transparent);
+    let transparent =
+        compute_transparent_txid_digest(&prevouts_digest, &sequence_digest, &outputs_digest);
     let mut txid = compute_zip244_txid_digest(
         &header_digest,
         &transparent,
@@ -190,6 +187,18 @@ pub(crate) fn sign_transaction(
     );
     txid.reverse();
     Ok((raw, hex::encode(txid)))
+}
+
+fn compute_transparent_txid_digest(
+    prevouts: &[u8; 32],
+    sequence: &[u8; 32],
+    outputs: &[u8; 32],
+) -> [u8; 32] {
+    let mut transparent = Vec::with_capacity(96);
+    transparent.extend(prevouts);
+    transparent.extend(sequence);
+    transparent.extend(outputs);
+    blake2b_personalized(PERSONAL_TX_TRANSPARENT, &transparent)
 }
 
 // ── Sub-digests ───────────────────────────────────────────────────────────
@@ -310,25 +319,6 @@ fn compute_zip244_txid_digest(
     buf.extend_from_slice(sapling);
     buf.extend_from_slice(orchard);
     blake2b_personalized(&personal, &buf)
-}
-
-pub(crate) fn expiry_height(tip: u64) -> Result<u32, SendError> {
-    let height = tip
-        .checked_add(40)
-        .ok_or_else(|| SendError::Invalid("expiry height overflow".into()))?;
-    u32::try_from(height).map_err(|_| SendError::Invalid("expiry height out of range".into()))
-}
-
-#[cfg(test)]
-mod expiry_tests {
-    use super::*;
-    #[test]
-    fn expiry_is_checked() {
-        assert_eq!(expiry_height(2000000).unwrap(), 2000040);
-        assert_eq!(expiry_height(u64::from(u32::MAX) - 40).unwrap(), u32::MAX);
-        assert!(expiry_height(u64::from(u32::MAX) - 39).is_err());
-        assert!(expiry_height(u64::MAX).is_err());
-    }
 }
 
 #[cfg(test)]
@@ -468,5 +458,110 @@ mod zip244_tests {
             )
             .is_err()
         );
+    }
+
+    /// A transparent payment mined under NU7 (`zcash-nu7-transactions.json`):
+    /// core's ZIP-244 digests of what its bytes say give the network's txid,
+    /// and its signature verifies over core's digest of its input.
+    #[test]
+    fn a_mainnet_nu7_transfer_hashes_and_verifies_under_core_s_digests() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/zcash-nu7-transactions.json"
+        ))
+        .unwrap();
+        let vector = &fixture["transparent"];
+        let raw = hex::decode(vector["hex"].as_str().unwrap()).unwrap();
+        let word = |at: usize| u32::from_le_bytes(raw[at..at + 4].try_into().unwrap());
+        assert_eq!(word(0), TX_VERSION_V5 | TX_VERSION_OVERWINTERED);
+        let upgrade = ZcashNetworkUpgrade {
+            version_group_id: word(4),
+            consensus_branch_id: word(8),
+        };
+        assert_eq!(upgrade.version_group_id, 0x26a7_270a);
+        assert_eq!(upgrade.consensus_branch_id, 0x7719_0ad9);
+        let height = u32::try_from(vector["height"].as_u64().unwrap()).unwrap();
+        assert_eq!(
+            crate::registry::Chain::Zcash.zcash_consensus_branch(height),
+            Ok(upgrade.consensus_branch_id)
+        );
+        assert_eq!(word(12), 0, "lock time");
+        let expiry = word(16);
+        assert_eq!(u64::from(expiry), vector["expiry_height"].as_u64().unwrap());
+        // Single-byte counts and lengths: what this payment has.
+        let spent = vector["spent"].as_array().unwrap();
+        assert_eq!(usize::from(raw[20]), spent.len());
+        let mut at = 21;
+        let mut inputs = Vec::new();
+        let mut script_sigs = Vec::new();
+        for output in spent {
+            let mut txid = raw[at..at + 32].to_vec();
+            txid.reverse();
+            let vout = word(at + 32);
+            let length = usize::from(raw[at + 36]);
+            script_sigs.push(raw[at + 37..at + 37 + length].to_vec());
+            at += 37 + length;
+            assert_eq!(word(at), 0xffff_ffff, "sequence");
+            at += 4;
+            inputs.push(UtxoInput::fixture(
+                &hex::encode(txid),
+                vout,
+                output["value"].as_u64().unwrap(),
+                hex::decode(output["script_pubkey"].as_str().unwrap()).unwrap(),
+            ));
+        }
+        let mut outputs = Vec::new();
+        for _ in 0..raw[at] {
+            let value = u64::from_le_bytes(raw[at + 1..at + 9].try_into().unwrap());
+            let length = usize::from(raw[at + 9]);
+            outputs.push((raw[at + 10..at + 10 + length].to_vec(), value));
+            at += 9 + length;
+        }
+        // No Sapling spends or outputs, no Orchard actions.
+        assert_eq!(&raw[at + 1..], [0, 0, 0]);
+
+        let header = compute_header_digest(expiry, upgrade);
+        let (prevouts, sequence, outputs_digest) = (
+            compute_prevouts_digest(&inputs),
+            compute_sequence_digest(inputs.len()),
+            compute_outputs_digest(&outputs),
+        );
+        let mut txid = compute_zip244_txid_digest(
+            &header,
+            &compute_transparent_txid_digest(&prevouts, &sequence, &outputs_digest),
+            &compute_empty_sapling_digest(),
+            &compute_empty_orchard_digest(),
+            upgrade,
+        );
+        txid.reverse();
+        assert_eq!(hex::encode(txid), vector["txid"].as_str().unwrap());
+
+        let secp = secp256k1::Secp256k1::verification_only();
+        for (input, script_sig) in inputs.iter().zip(&script_sigs) {
+            let signature_length = usize::from(script_sig[0]);
+            let (signature, sighash_type) =
+                script_sig[1..1 + signature_length].split_at(signature_length - 1);
+            assert_eq!(sighash_type, [SIGHASH_ALL as u8]);
+            let public = &script_sig[2 + signature_length..];
+            let digest = compute_zip244_txid_digest(
+                &header,
+                &compute_transparent_sig_digest(
+                    &prevouts,
+                    &compute_amounts_digest(&inputs),
+                    &compute_scripts_digest(&inputs),
+                    &sequence,
+                    &outputs_digest,
+                    &compute_txin_sig_digest(input),
+                ),
+                &compute_empty_sapling_digest(),
+                &compute_empty_orchard_digest(),
+                upgrade,
+            );
+            secp.verify_ecdsa(
+                &secp256k1::Message::from_digest(digest),
+                &secp256k1::ecdsa::Signature::from_der(signature).unwrap(),
+                &secp256k1::PublicKey::from_slice(public).unwrap(),
+            )
+            .unwrap();
+        }
     }
 }

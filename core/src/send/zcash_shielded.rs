@@ -30,7 +30,7 @@ use zcash_protocol::value::Zatoshis;
 use zcash_protocol::{PoolType, ShieldedPool};
 
 use crate::send::error::SendError;
-use crate::wallet_db::zcash::ZcashDb;
+use crate::wallet_db::zcash::{ZcashDb, zcash_rng};
 
 /// One payment a proposal makes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,6 +378,8 @@ pub(crate) fn sign(
             >(
                 db,
                 network,
+                &zcash_client_sqlite::util::SystemClock,
+                &mut zcash_rng(),
                 &prover,
                 &prover,
                 &keys,
@@ -402,6 +404,8 @@ pub(crate) fn sign(
             >(
                 db,
                 network,
+                &zcash_client_sqlite::util::SystemClock,
+                &mut zcash_rng(),
                 &NoSapling,
                 &NoSapling,
                 &keys,
@@ -443,7 +447,11 @@ impl sapling_crypto::prover::SpendProver for NoSapling {
     ) -> Option<sapling_crypto::circuit::Spend> {
         None
     }
-    fn create_proof<R: rand::RngCore>(&self, _: sapling_crypto::circuit::Spend, _: &mut R) {
+    fn create_proof<R: getrandom::rand_core::Rng>(
+        &self,
+        _: sapling_crypto::circuit::Spend,
+        _: &mut R,
+    ) {
         unreachable!("a Sapling spend is proved with the Sapling parameters")
     }
     fn encode_proof(_: ()) -> sapling_crypto::bundle::GrothProofBytes {
@@ -462,7 +470,11 @@ impl sapling_crypto::prover::OutputProver for NoSapling {
     ) -> sapling_crypto::circuit::Output {
         unreachable!("a Sapling output is proved with the Sapling parameters")
     }
-    fn create_proof<R: rand::RngCore>(&self, _: sapling_crypto::circuit::Output, _: &mut R) {
+    fn create_proof<R: getrandom::rand_core::Rng>(
+        &self,
+        _: sapling_crypto::circuit::Output,
+        _: &mut R,
+    ) {
         unreachable!("a Sapling output is proved with the Sapling parameters")
     }
     fn encode_proof(_: ()) -> sapling_crypto::bundle::GrothProofBytes {

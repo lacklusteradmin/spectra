@@ -363,6 +363,31 @@ impl Chain {
         )))
     }
 
+    /// The height a transaction built on `tip` expires at, as librustzcash
+    /// sets one: the next block's height plus its branch's default expiry
+    /// delta (40 blocks, 120 from NU7), brought back below a later upgrade,
+    /// under which a transaction signed for this branch is invalid.
+    pub(crate) fn zcash_expiry_height(self, tip: u32) -> Result<u32, RegistryError> {
+        use zcash_primitives::transaction::builder::default_tx_expiry_delta;
+        use zcash_protocol::consensus::{BlockHeight, BranchId};
+        /// ZIP 203's bound on `nExpiryHeight`.
+        const MAX_EXPIRY_HEIGHT: u32 = 499_999_999;
+        let network = self.zcash_network()?;
+        let next = tip.saturating_add(1);
+        let branch = self.zcash_consensus_branch(next)?;
+        let mut expiry = next.saturating_add(default_tx_expiry_delta(BranchId::for_height(
+            &network,
+            BlockHeight::from_u32(next),
+        )));
+        if expiry > MAX_EXPIRY_HEIGHT {
+            return Err(RegistryError::ZcashExpiryOutOfRange(tip));
+        }
+        while self.zcash_consensus_branch(expiry)? != branch {
+            expiry -= 1;
+        }
+        Ok(expiry)
+    }
+
     pub(crate) fn zcash_genesis(self) -> Result<&'static str, RegistryError> {
         match self {
             Self::Zcash => Ok("00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08"),

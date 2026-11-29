@@ -1062,8 +1062,8 @@ mod history_family {
 mod zcash_schedule {
     use super::*;
 
-    /// The branch at each upgrade's first block, NU6.3 (Ironwood) included,
-    /// and nothing to build for before NU5.
+    /// The branch at each upgrade's first block, NU6.3 (Ironwood) and NU7
+    /// included, and nothing to build for before NU5.
     #[test]
     fn branches_follow_librustzcash() {
         for (chain, height, branch) in [
@@ -1071,7 +1071,11 @@ mod zcash_schedule {
             (Chain::Zcash, 3_364_600, 0x5437_f330),
             (Chain::Zcash, 3_428_142, 0x5437_f330),
             (Chain::Zcash, 3_428_143, 0x37a5_165b),
+            (Chain::Zcash, 3_543_404, 0x37a5_165b),
+            (Chain::Zcash, 3_543_405, 0x7719_0ad9),
             (Chain::ZcashTestnet, 4_134_000, 0x37a5_165b),
+            (Chain::ZcashTestnet, 4_465_025, 0x37a5_165b),
+            (Chain::ZcashTestnet, 4_465_026, 0x7719_0ad9),
         ] {
             assert_eq!(
                 chain.zcash_consensus_branch(height),
@@ -1084,5 +1088,27 @@ mod zcash_schedule {
             Err(RegistryError::ZcashV5Inactive(1_687_103))
         );
         assert!(Chain::Bitcoin.zcash_consensus_branch(1).is_err());
+    }
+
+    /// A transaction expires 40 blocks past the next one, 120 from NU7, and
+    /// never under a later upgrade than the one it was built for.
+    #[test]
+    fn expiry_follows_the_next_block_s_branch() {
+        for (chain, tip, expiry) in [
+            (Chain::Zcash, 3_500_000, 3_500_041),
+            (Chain::Zcash, 3_543_380, 3_543_404),
+            (Chain::Zcash, 3_543_404, 3_543_525),
+            (Chain::Zcash, 3_620_000, 3_620_121),
+            (Chain::ZcashTestnet, 4_465_000, 4_465_025),
+            (Chain::ZcashTestnet, 4_677_002, 4_677_123),
+        ] {
+            assert_eq!(chain.zcash_expiry_height(tip), Ok(expiry), "{chain} {tip}");
+        }
+        assert_eq!(
+            Chain::Zcash.zcash_expiry_height(499_999_879),
+            Err(RegistryError::ZcashExpiryOutOfRange(499_999_879))
+        );
+        assert!(Chain::Zcash.zcash_expiry_height(499_999_878).is_ok());
+        assert!(Chain::Bitcoin.zcash_expiry_height(3_500_000).is_err());
     }
 }

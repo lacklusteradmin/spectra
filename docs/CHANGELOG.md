@@ -1,5 +1,81 @@
 # Changelog
 
+## Beta Commit 272
+
+- **Zcash sends sign under NU7** (`core/Cargo.toml`: zcash_client_backend
+  0.24 → 0.25, zcash_client_sqlite 0.22 → 0.23, zcash_keys 0.16 → 0.17,
+  zcash_protocol 0.10 → 0.11, zcash_primitives and zcash_proofs 0.30 → 0.31,
+  zcash_transparent 0.10 → 0.11, zcash_script 0.4 → 0.6, zip32 0.2 → 0.3,
+  sapling-crypto 0.7 → 0.9, orchard 0.15 → 0.16, jubjub 0.10 → 0.11,
+  bls12_381 0.8 → 0.9)
+  - Consensus branch `0x77190ad9`, NU7's from block 3,543,405 (testnet
+    4,465,026), is one librustzcash names, so transparent and shielded sends
+    pass the branch check again (before: both refused, "update before
+    sending", since NU7's activation).
+  - librustzcash builds, proves and signs with the operating system's RNG
+    through `getrandom::SysRng` (`wallet_db::zcash::zcash_rng`), in the
+    rand_core 0.10 traits it now takes (before: rand 0.8's `OsRng`).
+- **A transparent Zcash send expires 120 blocks past the next block under
+  NU7** (`Chain::zcash_expiry_height` replaces `send::zcash::expiry_height`;
+  before: 40 blocks past the tip under every upgrade, while librustzcash's
+  shielded transactions moved to 120)
+  - The delta is librustzcash's `default_tx_expiry_delta` for the next
+    block's branch, counted from the next block (before: from the tip), and
+    the expiry is still brought back below a later upgrade.
+  - A tip whose expiry would pass ZIP 203's 499,999,999 is refused (before:
+    only one past `u32::MAX`).
+- **A created Zcash wallet's restore height follows NU7's 25-second blocks**
+  (`catalog/restore_heights.rs`)
+  - The estimate runs along librustzcash's `target_time_between`, 75 seconds
+    a block and 25 from NU7 (before: 75 throughout, which on 2026-11-29 fell
+    53,137 blocks short of the mainnet tip and 139,935 short of testnet's,
+    before the margin).
+  - The margin is a week of time (before: 8,064 blocks).
+  - The reference blocks are mainnet 3,623,363 and testnet 4,677,002, read on
+    2026-11-29 (before: 3,510,167 and 4,477,002, 2026-10-07).
+- **The Zcash fixture's blocks follow a real chain's** (`tools/zcash-fixture/`)
+  - Each block's transactions start at index 1, after the coinbase slot
+    (before: from 0, which zcash_client_sqlite 0.23 reads as a coinbase whose
+    outputs mature after 100 blocks, so the wallet could not shield its
+    transparent funding).
+  - Block times step by librustzcash's target spacing (before: 75 seconds).
+  - The chain starts at block 3,620,000 by default, under NU7 (before:
+    3,430,000).
+- **Zcash acceptance runs under NU7** (`tests/acceptance/zcash_shielded.py`
+  from block 3,620,000, `send_icp_zcash.py` at block 3,620,000 on branch
+  `77190ad9`; before: from 3,430,000, and at 3,500,000 on NU6.3's
+  `37a5165b`)
+- Measured: 2026-11-29, read-only, Zebra 7.0.0 through the built-in Blockbook
+  and all four built-in lightwalletd servers: branch `77190ad9` at mainnet
+  3,623,418 and testnet 4,677,051; blocks since NU7 25.06 s apart on mainnet
+  and 22.64 s on testnet; the new estimate from the old reference ran 619
+  blocks ahead on mainnet and 19,707 behind on testnet, both inside the
+  week's margin ([record](audits/zcash-nu7-2026-11-29.json)).
+- Tests: 3 new, 1 removed
+  - Zcash expiry 1: a transaction outliving the upgrade it was signed for,
+    or keeping 40 blocks under NU7.
+  - Zcash NU7 vectors 2 (`core/tests/fixtures/zcash-nu7-transactions.json`,
+    from `tests/vectors/generate-zcash-nu7-vectors.py`): core's own ZIP-244
+    digests, or librustzcash's V6 reading and signing digest, drifting from
+    what mainnet accepted under NU7.
+  - Updated: the branch schedule test also guards against NU7's branch
+    missing on either network, and the transparent stage test against signing
+    on NU6.3's branch under NU7.
+  - Removed 1: `expiry_is_checked`, with the function it tested.
+- Docs: `CHAIN-SUPPORT.md` restore heights, UTXO sends and "Zcash shielded
+  funds"; `OPEN-ITEMS.md` Zcash upgrade item removed; `tests/README.md` the
+  new generator.
+- Total: 14 .rs files changed, +446 −97 lines; data and config files:
+  `core/tests/fixtures/zcash-nu7-transactions.json` (new),
+  `docs/audits/zcash-nu7-2026-11-29.json` (new),
+  `tests/vectors/generate-zcash-nu7-vectors.py` (new),
+  `tests/acceptance/{send_icp_zcash,zcash_shielded}.py`, `Cargo.lock`,
+  `core/Cargo.toml`, `tools/zcash-fixture/Cargo.toml`; dependencies: the
+  Zcash crates above, in core and those it uses in the fixture, with
+  incrementalmerkletree 0.8 → 0.9, secp256k1 0.29 → 0.33 and rand 0.8 → 0.10
+  in the fixture; getrandom 0.4 added to core; `cargo test` 1700 → 1702
+  passing; `make test-cli` 62 → 62 passing; `make lint` passing.
+
 ## Beta Commit 271
 
 - **Core lists the user's other wallets on a send's network, each at the

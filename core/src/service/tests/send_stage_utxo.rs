@@ -433,7 +433,7 @@ struct Account {
 impl Account {
     async fn new(chain: Chain) -> Self {
         let ledger = Arc::new(Mutex::new(Ledger {
-            height: 3_500_000,
+            height: 3_620_000,
             accepted_hash: "00".repeat(32),
             ..Default::default()
         }));
@@ -807,13 +807,15 @@ async fn a_zcash_transfer_is_signed_and_sent_only_on_its_branch_before_its_expir
     let AccountProtocol::Zcash { expiry_height, .. } = prepared.protocol else {
         panic!("not a Zcash transfer")
     };
+    // NU7's 120 blocks past the next one.
+    assert_eq!(expiry_height, 3_620_121);
     let sign = || {
         account
             .service
             .sign_send(built.id.clone(), built.review_digest.clone(), None)
     };
-    // NU5's branch, and NU6.2's, which NU6.3 replaced.
-    for stale in [0xc2d6_d0b4, 0x5437_f330] {
+    // NU5's branch, NU6.2's, and NU6.3's, which NU7 replaced.
+    for stale in [0xc2d6_d0b4, 0x5437_f330, 0x37a5_165b] {
         account.ledger.lock().unwrap().claimed_branch = Some(stale);
         let refused = sign().await.unwrap_err();
         assert!(
@@ -842,7 +844,7 @@ async fn a_zcash_transfer_is_signed_and_sent_only_on_its_branch_before_its_expir
         SendStage::Prepared
     );
 
-    account.ledger.lock().unwrap().height = 3_500_000;
+    account.ledger.lock().unwrap().height = 3_620_000;
     let signed = sign().await.unwrap();
     account.ledger.lock().unwrap().accepted_hash = signed.transaction_hash.clone().unwrap();
     let sent = account

@@ -563,12 +563,12 @@ mod tests {
             zip32::AccountId::ZERO,
         )
         .unwrap();
-        let sapling = Address::Sapling(
+        let sapling = Address::Sapling(Box::new(
             usk.sapling()
                 .to_diversifiable_full_viewing_key()
                 .default_address()
                 .1,
-        )
+        ))
         .encode(&Network::MainNetwork);
         let p2sh = Address::Transparent(
             zcash_transparent::address::TransparentAddress::ScriptHash([2; 20]),

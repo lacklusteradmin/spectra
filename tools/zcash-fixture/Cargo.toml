@@ -14,20 +14,20 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-zcash_client_backend = { version = "0.24", default-features = false, features = ["lightwalletd-tonic-transport", "orchard", "transparent-inputs"] }
-zcash_keys = { version = "0.16", features = ["orchard", "sapling", "transparent-inputs"] }
-zcash_protocol = "0.10"
-zcash_primitives = { version = "0.30", features = ["transparent-inputs"] }
-zcash_transparent = { version = "0.10", features = ["transparent-inputs"] }
-zcash_script = "0.4"
-sapling-crypto = "0.7"
-orchard = { version = "0.15", default-features = false, features = ["std"] }
-incrementalmerkletree = { version = "0.8", features = ["legacy-api"] }
-zip32 = "0.2"
-jubjub = "0.10"
-bls12_381 = "0.8"
+zcash_client_backend = { version = "0.25", default-features = false, features = ["lightwalletd-tonic-transport", "orchard", "transparent-inputs"] }
+zcash_keys = { version = "0.17", features = ["orchard", "sapling", "transparent-inputs"] }
+zcash_protocol = "0.11"
+zcash_primitives = { version = "0.31", features = ["transparent-inputs"] }
+zcash_transparent = { version = "0.11", features = ["transparent-inputs"] }
+zcash_script = "0.6"
+sapling-crypto = "0.9"
+orchard = { version = "0.16", default-features = false, features = ["std"] }
+incrementalmerkletree = { version = "0.9", features = ["legacy-api"] }
+zip32 = "0.3"
+jubjub = "0.11"
+bls12_381 = "0.9"
 bip39 = "2"
-secp256k1 = { version = "0.29", features = ["global-context"] }
+secp256k1 = { version = "0.33", features = ["global-context"] }
 tonic = "0.14"
 tonic-prost = "0.14"
 http = "1"
@@ -35,6 +35,6 @@ tower = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync"] }
 tokio-stream = { version = "0.1", features = ["net"] }
 futures = "0.3"
-rand = "0.8"
+rand = "0.10"
 hex = "0.4"
 serde_json = "1"

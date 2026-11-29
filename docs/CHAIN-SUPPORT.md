@@ -44,9 +44,9 @@ Lute derive it); a 25-word mnemonic takes no path or passphrase. A Monero wallet
 Polyseed's birthday, near now for a created wallet (from monthly checkpoints
 read off two public daemons), or the start of the chain. A Zcash wallet
 restored from a phrase has one too, where its scan for shielded funds starts:
-typed, near now for a created wallet (a recent block of each network and the
-75-second target spacing, less a week), or Sapling's activation, the first
-block a ZIP-32 key could receive at.
+typed, near now for a created wallet (a recent block of each network and
+librustzcash's target spacing, 75 seconds and 25 from NU7, less a week), or
+Sapling's activation, the first block a ZIP-32 key could receive at.
 
 A phrase wallet derives along one of its network's derivation profiles at an
 account index, or a custom path. Bitcoin and its test networks offer native
@@ -299,7 +299,10 @@ address with confirmations, covers the networks whose indexer counts them,
 all but Decred and Kaspa. A Kaspa coinbase output is not spent, since the
 indexer does not say when it matures. Zcash shields transparent funds at the
 addresses librustzcash's own gap window tracks; transparent sends spend
-every address the scan found.
+every address the scan found. A transparent Zcash send expires when
+librustzcash would have a shielded one expire, its branch's default delta
+past the next block (120 blocks under NU7), and before a later upgrade
+activates.
 
 A custom indexer on Bitcoin, Litecoin, Qtum, Fractal Bitcoin, eCash, DigiByte
 or Zcash broadcasts only once it names its network's identity block: its genesis, or a
@@ -618,7 +621,7 @@ is reviewed: its encoding and what it pays, its memo and fee are bound into
 the review digest, and signing decodes it against the database again and
 refuses it if anything changed. Before signing, the server's consensus branch
 must be the one librustzcash gives for the next block; a network past the
-upgrades this build knows (the test network's NU7) scans but does not sign. A
+upgrades this build knows, NU7 the last, scans but does not sign. A
 TEX address (ZIP-320) takes only transparent funds, so the transparent send
 pays it, the P2PKH script of its key hash, and the shielded one refuses it;
 the transparent send refuses a Sapling or unified address. Every Zcash address
@@ -633,7 +636,9 @@ refused. lightwalletd learns the restore height, which transactions the
 wallet reads whole, and the transparent address it asks about. Every gRPC
 connection goes through the same Tor kill switch, SOCKS5 proxy and
 loopback-only guard as HTTP. [Dated read-only checks](audits/zcash-shielded-endpoints-2026-10-07.json)
-of the built-in servers record their network, branch, trees and subtree roots.
+of the built-in servers record their network, branch, trees and subtree roots,
+and [a later one](audits/zcash-nu7-2026-11-29.json) their branch under NU7
+and the blocks a created wallet's restore height is estimated from.
 
 ## Litecoin MWEB funds
 

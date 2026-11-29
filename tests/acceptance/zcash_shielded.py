@@ -20,7 +20,8 @@ import json
 
 from harness import ABANDON, ChainFixture, Spectra, scratch
 
-START = 3_430_000
+# NU7, the network's upgrade since block 3,543,405.
+START = 3_620_000
 # The guard journals the origin it refused.
 PARAMETERS = 'https://download.z.cash/'
 
