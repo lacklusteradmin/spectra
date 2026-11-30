@@ -3,7 +3,7 @@
 // wallet's ArgentSigner derives them, their counterfactual addresses as
 // @argent/x-shared computes them for account class 0.4.0, and STRK and ETH
 // transfers signed by starknet.js as an INVOKE v3, with the DEPLOY_ACCOUNT v3
-// an undeployed account sends first.
+// an undeployed account sends first, on mainnet and on Sepolia.
 // node tests/vectors/generate-starknet-vectors.cjs
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -22,7 +22,11 @@ const READY_PATH = "m/44'/9004'/0'/0";
 const ACCOUNT_CLASS_HASH = '0x036078334509b514626504edc9fb252328d1a240e4e948bef8d0c08dff45927f';
 const STRK = '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d';
 const ETH = '0x049d36570d4e46f48e99674bd3fcc84644ddd6b96f7c741b1562b82f9e004dc7';
-const CHAIN_ID = constants.StarknetChainId.SN_MAIN;
+// The chain id each network's transaction hashes bind.
+const CHAIN_IDS = {
+  starknet: constants.StarknetChainId.SN_MAIN,
+  'starknet-sepolia': constants.StarknetChainId.SN_SEPOLIA,
+};
 
 const hex = (value) => num.toHex(value);
 const padded = (value) => encode.addHexPrefix(encode.removeHexPrefix(num.toHex(value)).padStart(64, '0'));
@@ -93,6 +97,8 @@ const v3 = {
 };
 
 async function transfer(sender, terms) {
+  const chain = terms.chain || 'starknet';
+  const CHAIN_ID = CHAIN_IDS[chain];
   const signer = new Signer(sender.private_key);
   const calls = [{
     contractAddress: terms.token,
@@ -112,6 +118,8 @@ async function transfer(sender, terms) {
   const invokeSignature = [hex(signature.r), hex(signature.s)];
   const result = {
     name: terms.name,
+    chain,
+    chain_id: CHAIN_ID,
     private_key: sender.private_key,
     public_key: sender.public_key,
     sender: sender.address,
@@ -189,12 +197,22 @@ async function transfer(sender, terms) {
       name: 'the-largest-amount-to-a-short-address', token: STRK, recipient: '0x1234', amount: '340282366920938463463374607431768211455', nonce: 4294967296,
       bounds: bounds([10, 1], [1, 1], [1, 1]),
     }),
+    // The first two transfers' terms on Sepolia, whose chain id both the
+    // invoke and the deployment hash bind.
+    await transfer(first, {
+      chain: 'starknet-sepolia', name: 'strk-on-sepolia', token: STRK, recipient: second.address, amount: '1500000000000000000', nonce: 7,
+      bounds: bounds([0, '0x5af3107a4000'], [1302848, '0x2cb417800'], [384, '0x1b2']),
+    }),
+    await transfer(second, {
+      chain: 'starknet-sepolia', name: 'eth-from-an-undeployed-account-on-sepolia', token: ETH, recipient: '0x' + 'ab'.repeat(31), amount: '250000000000000', nonce: 1,
+      bounds: bounds([0, '0x5af3107a4000'], [1450000, '0x2cb417800'], [256, '0x1b2']),
+      deploy: bounds([0, '0x5af3107a4000'], [900000, '0x2cb417800'], [480, '0x1b2']),
+    }),
   ];
   const selectors = Object.fromEntries(['transfer', 'balanceOf', 'balance_of', '__execute__', 'decimals'].map((name) => [name, hash.getSelectorFromName(name)]));
   const fixture = {
     provenance: 'starknet 11.6.1 (@scure/starknet 2.4.0), ethers 6.17.0, @scure/bip32 1.7.0; derivation after argent-x '
       + 'ArgentSigner and the address after @argent/x-shared 1.79.4 getAccountDeploymentPayload',
-    chain_id: CHAIN_ID,
     account_class_hash: ACCOUNT_CLASS_HASH,
     strk: STRK,
     eth: ETH,

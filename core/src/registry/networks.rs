@@ -77,6 +77,7 @@ impl Chain {
     pub(crate) fn filecoin_network_name(self) -> Result<&'static str, RegistryError> {
         match self {
             Self::Filecoin => Ok("mainnet"),
+            Self::FilecoinCalibration => Ok("calibrationnet"),
             _ => Err(self.not_in("Filecoin")),
         }
     }
@@ -87,6 +88,9 @@ impl Chain {
     pub(crate) fn filecoin_genesis_cid(self) -> Result<&'static str, RegistryError> {
         match self {
             Self::Filecoin => Ok("bafy2bzacecnamqgqmifpluoeldx7zzglxcljo6oja4vrmtj7432rphldpdmm2"),
+            Self::FilecoinCalibration => {
+                Ok("bafy2bzacecyaggy24wol5ruvs6qm73gjibs2l2iyhcqmvi7r7a4ph7zx3yqd4")
+            }
             _ => Err(self.not_in("Filecoin")),
         }
     }
@@ -96,6 +100,7 @@ impl Chain {
     pub(crate) fn filecoin_address_network(self) -> Result<char, RegistryError> {
         match self {
             Self::Filecoin => Ok('f'),
+            Self::FilecoinCalibration => Ok('t'),
             _ => Err(self.not_in("Filecoin")),
         }
     }

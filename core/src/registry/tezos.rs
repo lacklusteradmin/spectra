@@ -95,11 +95,20 @@ const MAINNET: TezosNetwork = TezosNetwork {
     branch_depth: 2,
 };
 
+/// Shadownet, the long-running test network that replaced Ghostnet, runs
+/// mainnet's protocol and fee rule; only its chain id differs
+/// (docs/audits/tezos-shadownet-2026-11-30.md).
+const SHADOWNET: TezosNetwork = TezosNetwork {
+    chain_id: "NetXsqzbfFenSTS",
+    ..MAINNET
+};
+
 impl Chain {
     /// This network's Tezos facts, or `None` elsewhere.
     pub(crate) fn tezos(self) -> Option<&'static TezosNetwork> {
         match self {
             Self::Tezos => Some(&MAINNET),
+            Self::TezosShadownet => Some(&SHADOWNET),
             _ => None,
         }
     }

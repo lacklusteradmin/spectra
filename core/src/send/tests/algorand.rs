@@ -41,7 +41,8 @@ fn key(vector: &serde_json::Value) -> AlgorandKey {
 fn payments_encode_sign_and_name_as_algosdk_does() {
     for vector in vectors() {
         let txid = vector["txid"].as_str().unwrap();
-        let payment = prepare_payment(Chain::Algorand, terms(&vector)).unwrap();
+        let chain = Chain::parse(vector["chain"].as_str().unwrap()).unwrap();
+        let payment = prepare_payment(chain, terms(&vector)).unwrap();
         assert_eq!(payment.genesis_id, vector["genesis_id"].as_str().unwrap());
         assert_eq!(
             hex::encode(payment.transaction_bytes()),
@@ -53,7 +54,7 @@ fn payments_encode_sign_and_name_as_algosdk_does() {
             vector["bytes_to_sign"].as_str().unwrap()
         );
         assert_eq!(payment.txid(), txid);
-        let (signed, signed_txid) = payment.sign(Chain::Algorand, &key(&vector)).unwrap();
+        let (signed, signed_txid) = payment.sign(chain, &key(&vector)).unwrap();
         assert_eq!(
             hex::encode(signed),
             vector["signed"].as_str().unwrap(),
@@ -159,4 +160,15 @@ fn a_key_for_another_account_or_network_is_refused() {
     let mut renamed = payment.clone();
     renamed.genesis_id = "testnet-v1.0".into();
     assert!(renamed.sign(Chain::Algorand, &key(&vectors[0])).is_err());
+    // The same terms on TestNet bind TestNet's genesis, and sign only there.
+    let testnet = prepare_payment(Chain::AlgorandTestnet, terms(&vectors[0])).unwrap();
+    assert!(testnet.sign(Chain::Algorand, &key(&vectors[0])).is_err());
+    assert!(
+        payment
+            .sign(Chain::AlgorandTestnet, &key(&vectors[0]))
+            .is_err()
+    );
+    testnet
+        .sign(Chain::AlgorandTestnet, &key(&vectors[0]))
+        .unwrap();
 }

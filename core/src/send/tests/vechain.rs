@@ -27,7 +27,7 @@ fn prepared(vector: &serde_json::Value, sender: &str) -> PreparedVechainTransfer
         text(vector, "block_ref").trim_start_matches("0x")
     );
     prepare_transfer(
-        Chain::Vechain,
+        Chain::parse(vector["chain"].as_str().unwrap_or("vechain")).unwrap(),
         VechainTransferTerms {
             sender,
             recipient: text(vector, "recipient"),
@@ -51,12 +51,14 @@ fn key(vector: &serde_json::Value) -> SecretKey {
 #[test]
 fn transfers_sign_to_the_bytes_and_id_the_vechain_sdk_signs() {
     let fixture = fixture();
-    assert_eq!(
-        fixture["chain_tag"].as_u64(),
-        Some(u64::from(Chain::Vechain.thor().unwrap().chain_tag()))
-    );
     for vector in fixture["transfers"].as_array().unwrap() {
         let name = text(vector, "name");
+        let chain = Chain::parse(text(vector, "chain")).unwrap();
+        assert_eq!(
+            vector["chain_tag"].as_u64(),
+            Some(u64::from(chain.thor().unwrap().chain_tag())),
+            "{name}"
+        );
         let transfer = prepared(vector, text(vector, "sender"));
         let (to, value, data) = transfer.clause().unwrap();
         assert_eq!(to, text(vector, "to"), "{name}");
@@ -81,7 +83,7 @@ fn transfers_sign_to_the_bytes_and_id_the_vechain_sdk_signs() {
             text(vector, "signing_hash"),
             "{name}"
         );
-        let (raw, id) = transfer.sign(Chain::Vechain, &key(vector)).unwrap();
+        let (raw, id) = transfer.sign(chain, &key(vector)).unwrap();
         assert_eq!(hex::encode(&raw), text(vector, "raw"), "{name}");
         assert!(
             raw.ends_with(&hex::decode(text(vector, "signature")).unwrap()),
@@ -91,13 +93,13 @@ fn transfers_sign_to_the_bytes_and_id_the_vechain_sdk_signs() {
     }
 }
 
-/// Two transactions as a mainnet node served them, rebuilt from their
+/// Transactions as each network's node served them, rebuilt from their
 /// fields and their own signatures: the same bytes, a signature that
 /// recovers their origin over the same signing hash, and the same id.
 #[test]
-fn mainnet_transactions_are_rebuilt_byte_for_byte() {
+fn served_transactions_are_rebuilt_byte_for_byte() {
     use secp256k1::ecdsa::{RecoverableSignature, RecoveryId};
-    for vector in fixture()["mainnet"].as_array().unwrap() {
+    for vector in fixture()["captured"].as_array().unwrap() {
         let origin = text(vector, "origin");
         let transfer = prepared(vector, origin);
         assert_eq!(
@@ -140,9 +142,13 @@ fn a_key_for_another_account_or_network_is_refused() {
     let other = SecretKey::from_slice(&[7; 32]).unwrap();
     assert!(transfer.sign(Chain::Vechain, &other).is_err());
     assert!(transfer.sign(Chain::Ethereum, &key(vector)).is_err());
+    // The testnet's chain tag signs only as the testnet's, and mainnet's
+    // only as mainnet's.
     let mut moved = transfer.clone();
     moved.chain_tag = 0x27;
     assert!(moved.sign(Chain::Vechain, &key(vector)).is_err());
+    moved.sign(Chain::VechainTestnet, &key(vector)).unwrap();
+    assert!(transfer.sign(Chain::VechainTestnet, &key(vector)).is_err());
 }
 
 #[test]
@@ -210,7 +216,7 @@ fn a_transfer_the_network_would_refuse_is_not_built() {
 #[test]
 fn a_transfer_lives_until_its_reference_block_plus_its_expiration() {
     let fixture = fixture();
-    let vector = &fixture["mainnet"][0];
+    let vector = &fixture["captured"][0];
     let transfer = prepared(vector, text(vector, "origin"));
     // `0x019457ba…` is block 26,499,002; 32 blocks after it.
     assert_eq!(transfer.last_block(), 26_499_002 + 32);

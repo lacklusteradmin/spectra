@@ -25,6 +25,16 @@ const MAINNET: HederaNetwork = HederaNetwork {
     genesis_block_hash: "0x420fffe68fcd2a1eadcce589fdf9565bcf5a269d02232fe07cdc565b3b6f76ce46a9418ddc1bbe051d4894e04d091f8e",
 };
 
+/// Testnet, whose ledger id is `0x01` and whose first record file is the
+/// one its last reset, on 2024-02-01, began (record file
+/// 2024-02-01T18_35_20.644859297Z.rcd.gz). A reset gives it a new first
+/// block, and this hash then refuses its mirror nodes until it is updated
+/// (docs/audits/account-testnets-2026-11-30.md).
+const TESTNET: HederaNetwork = HederaNetwork {
+    ledger_id: &[0x01],
+    genesis_block_hash: "0x5699954170cc8177692691d15368cad54f1e7a90c9e16b782f989de1b8d193583ed6ea19eb3290f59b85891eb23e8883",
+};
+
 /// How long a signed transaction stays valid after its valid start: the
 /// `transactionValidDuration` every transfer carries (the network takes 15
 /// to 180 seconds).
@@ -53,6 +63,7 @@ impl Chain {
     pub(crate) fn hedera(self) -> Option<&'static HederaNetwork> {
         match self {
             Self::Hedera => Some(&MAINNET),
+            Self::HederaTestnet => Some(&TESTNET),
             _ => None,
         }
     }

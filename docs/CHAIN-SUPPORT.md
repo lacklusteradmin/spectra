@@ -1,6 +1,6 @@
 # Supported chain scope
 
-Spectra has 90 mainnets and 40 test networks. A chain entry identifies a network;
+Spectra has 90 mainnets and 50 test networks. A chain entry identifies a network;
 it does not promise every asset protocol or an address indexer. Chain facts live
 in `registry::Chain`, provider claims in `core/data/endpoints.toml`, and every
 operation refuses missing capabilities before signing or changing holdings.
@@ -90,8 +90,8 @@ tag, a Stellar payment or merge a text memo of up to 28 bytes or an ID
 memo, of XRP and issued assets alike, and a TON transfer or multisig order
 a text comment of up to 123 bytes, one cell; a jetton transfer forwards it
 to the recipient as its forward payload; a Cosmos transfer a text memo of up
-to the network's `max_memo_characters` bytes (512 on Cosmos Hub, Terra, Kava
-and BandChain, 256 elsewhere); and a Hedera transfer a memo of up to 100
+to the network's `max_memo_characters` bytes (512 on Cosmos Hub and its test
+network, Terra, Kava and BandChain, 256 elsewhere); and a Hedera transfer a memo of up to 100
 bytes, with no zero byte. It is reviewed with the transaction and
 bound into its review digest. A destination that asks for one — XRP's
 `lsfRequireDestTag`, Stellar's SEP-29 `config.memo_required` — is refused
@@ -107,7 +107,9 @@ history, asked for with its block count as a hex quantity, which XDC and
 Somnia nodes require: the max fee is twice the next base fee plus the last
 block's lowest sampled tip, raised to the network's floor where it has one
 (1 gwei on Chiliz, 4 gwei on 0G, 1,001 wei on opBNB and 0.1 gwei on BNB
-testnet, whose blocks fill with transactions that tip nothing). Ethereum
+testnet, whose blocks fill with transactions that tip nothing, and 2,000 gwei
+on 0G Galileo, where nodes quote from 4 to 4,000 gwei and the network
+includes nothing under 2,000). Ethereum
 Classic (and Mordor), Kava EVM, Merlin and Metis nodes take only legacy
 transactions: a send there is an EIP-155 transaction at the node's
 `eth_gasPrice`, which fills both reviewed fee fields, and carries no access
@@ -143,8 +145,10 @@ pays gas with SUI coin objects, so what the address balance holds is shown
 but cannot be sent from Spectra.
 
 A Cosmos SDK network (Cosmos Hub, Celestia, dYdX Chain, Terra, Kava, Injective,
-Akash, Babylon Genesis, Osmosis, Dymension, Saga, Allora and BandChain) sends
-its own coin with one bank `MsgSend`, signed in `SIGN_MODE_DIRECT`. Its keys
+Akash, Babylon Genesis, Osmosis, Dymension, Saga, Allora and BandChain, and
+the Hub's, Osmosis's and Injective's test networks `provider`, `osmo-test-5`
+and `injective-888`, each with its mainnet's keys, fee coin and gas price)
+sends its own coin with one bank `MsgSend`, signed in `SIGN_MODE_DIRECT`. Its keys
 are BIP-32 secp256k1 along `m/44'/{coin}'/{account}'/0/0`, at coin type 118,
 Terra's 330, Kava's 459, BandChain's 494 and 60 on Injective and Dymension,
 whose Ethermint keys take the key's Ethereum address as the account and sign
@@ -162,7 +166,8 @@ excluded); each is read again before signing. The sign document binds the
 chain id a verified node's newest block names. The public key in its
 `AuthInfo` is the signing key's, written at signing: a wallet stores none.
 Tokens (IBC denominations, CW-20s), staking and multisig are not offered.
-Evidence is in [the 2026-11-24 audit](audits/cosmos-2026-11-24/README.md).
+Evidence is in [the 2026-11-24 audit](audits/cosmos-2026-11-24/README.md),
+and for the test networks [the 2026-11-30 one](audits/cosmos-testnets-2026-11-30/README.md).
 
 Kusama is its Asset Hub, where KSM balances now live, and Astar its own
 chain; each sends its coin with `Balances.transfer_keep_alive`, encoded from
@@ -177,8 +182,8 @@ offered. Evidence is in [the 2026-11-24 audit](audits/substrate-mainnets-2026-11
 An Algorand send is one `pay` transaction in canonical msgpack, signed with
 Ed25519 over `TX` and its bytes. Its fee is the network's minimum or its
 per-byte fee for the signed size, whichever is more, and it is valid for
-1,000 rounds from the node's last round; the genesis id and hash the node
-names beside that round are bound in. Refused before signing: a rekeyed
+1,000 rounds from the node's last round; the network's genesis id and hash,
+which the node must name beside that round, are bound in. Refused before signing: a rekeyed
 sender, an amount and fee more than the balance above the account's minimum
 balance, a recipient left below 0.1 ALGO, the least an account holds, and
 assets or notes.
@@ -196,13 +201,15 @@ blocks later. A mixed-case address needs its EIP-55 checksum. Fee delegation
 A Filecoin wallet is an `f1` secp256k1 account at `m/44'/461'/{account}'/0/0`
 and pays `f0`, `f1`, `f2`, `f3` and `f410f` addresses: an `f410f` address, or
 an `f0` or `f2` actor a verified node resolves to one, with `InvokeEVM`,
-anything else with method 0. A `t…`, `0x…`, mixed-case or non-canonical
-address is refused. The message is DAG-CBOR, signed with recoverable
+anything else with method 0. On Calibration the same are written under `t`,
+and its wallet is a `t1` account at `m/44'/1'/{account}'/0/0`, as Glif and
+Zondax derive it. The other network's prefix, `0x…`, mixed case or a
+non-canonical address is refused. The message is DAG-CBOR, signed with recoverable
 secp256k1 over BLAKE2b-256 of its CID. Gas is the node's estimate, its gas
 limit times fee cap, the reviewed fee, at most 0.07 FIL; the nonce is the
 node's next, read again before signing and broadcasting. The node must name
-the mainnet and its genesis before a build, a signature, a status read or a
-broadcast.
+the wallet's network and its genesis before a build, a signature, a status
+read or a broadcast.
 
 A Tezos wallet is a `tz1` Ed25519 account at SLIP-10
 `m/44'/1729'/{account}'/0'`, as Temple, Kukai and Umami derive it. A send is
@@ -238,6 +245,17 @@ from a start set at signing, signed for three nodes of the address book and
 sent over gRPC TLS pinned to each node's certificate hash. A deleted
 recipient, or one requiring its own signature, is refused. HTS tokens,
 staking, contracts and account creation are not offered.
+
+Each of these six networks has a test network that sends as its mainnet does,
+bound to its own: Algorand TestNet (`testnet-v1.0` and its genesis hash),
+VeChainThor's testnet (chain tag `0x27`), Filecoin Calibration
+(`calibrationnet`), Tezos Shadownet (chain id `NetXsqzbfFenSTS`, on mainnet's
+protocol; Ghostnet is shut down), Starknet Sepolia (`SN_SEPOLIA`, with
+mainnet's STRK contract and account class) and Hedera Testnet (ledger id
+`0x01` in account checksums, and the first record file of its 2024-02-01
+reset, which a later reset replaces until Spectra's is updated). Evidence is
+in [the 2026-11-30 audit](audits/account-testnets-2026-11-30.md), and
+Shadownet's in [its own](audits/tezos-shadownet-2026-11-30.md).
 
 Raw private-key import covers every mainnet but Monero, 90 in all, and their
 corresponding test networks.
@@ -748,15 +766,16 @@ confirmed execution outcome.
 Only verified keyless public indexers are built in. Arbitrum, Base, Polygon,
 Arbitrum Sepolia, Plasma, BNB, HyperEVM, Linea, Sei, Cronos, opBNB, Sonic,
 Berachain, X Layer, Monad, Kaia, XDC Network, Robinhood Chain, Kava EVM, Stable,
-Arc, Katana, peaq and 0G require a compatible custom address indexer for
+Arc, Katana, peaq, 0G and 0G Galileo require a compatible custom address indexer for
 history and automatic token discovery. A Blockscout-compatible
 source can be configured on any EVM network. RPC-only access still supports
 native transfers, tracked ERC-20 balances/transfers and submitted receipts.
-Polkadot/Westend, Kusama Asset Hub, Astar, Bittensor and Starknet have no
-built-in keyless address-history indexer; their verified RPCs support balances,
+Polkadot/Westend, Kusama Asset Hub, Astar, Bittensor, Starknet and Starknet
+Sepolia have no built-in keyless address-history indexer; their verified RPCs support balances,
 transfers and finality.
 Algorand's history is its indexer's payments and close-outs, inner
-transactions included; VeChainThor's the node's transfer logs for VET and
+transactions included, each known by its genesis hash and by its genesis id
+where it names one (a transaction may leave it out); VeChainThor's the node's transfer logs for VET and
 `Transfer` events for VTHO and tracked tokens; Filecoin's Filfox's transfer
 list; Tezos's TzKT's transactions, one row per operation group; Hedera's the
 mirror node's crypto transfers net of the fee and staking rewards. Each leaves
@@ -769,7 +788,10 @@ each shown as what its messages moved in the network's coin, the fee aside.
 Nodes keep only recent blocks: on 2026-11-29 the node that kept the most kept
 two to three weeks on Osmosis, BandChain and Injective, one to seven months
 elsewhere, and every block at Kava Labs' and Numia's (Celestia)
-([audit](audits/cosmos-history-retention-2026-11-29.md)). A read starts by
+([audit](audits/cosmos-history-retention-2026-11-29.md)); on 2026-11-30, about
+15 months on the Hub's test network, 6 weeks on Osmosis's and 18 days on
+Injective's, whose PublicNode gateway searches by block height alone and
+serves no history ([audit](audits/cosmos-testnets-2026-11-30/README.md)). A read starts by
 asking every node, once each one's network check has ended, for block 1,
 which a pruned node refuses naming its lowest block; a node synced from a
 snapshot names a block it holds no block for, and keeps the next. The read

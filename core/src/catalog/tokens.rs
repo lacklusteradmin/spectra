@@ -706,12 +706,10 @@ pub fn normalize_token_identifier(
         return None;
     }
     use crate::registry::Chain;
-    match chain {
-        Chain::Sui | Chain::SuiTestnet => Some(normalize_sui_token_identifier(trimmed.to_string())),
-        Chain::Aptos | Chain::AptosTestnet => {
-            Some(normalize_aptos_token_identifier(trimmed.to_string()))
-        }
-        Chain::Ton | Chain::TonTestnet => {
+    match chain.mainnet_counterpart() {
+        Chain::Sui => Some(normalize_sui_token_identifier(trimmed.to_string())),
+        Chain::Aptos => Some(normalize_aptos_token_identifier(trimmed.to_string())),
+        Chain::Ton => {
             let address = crate::derivation::ton::parse_ton_address(trimmed)
                 .ok()?
                 .for_network(chain.is_testnet())
@@ -722,9 +720,7 @@ pub fn normalize_token_identifier(
                 hex::encode(address.account_id)
             ))
         }
-        Chain::Solana | Chain::SolanaDevnet | Chain::Tron | Chain::TronNile => {
-            Some(trimmed.to_string())
-        }
+        Chain::Solana | Chain::Tron => Some(trimmed.to_string()),
         // A contract address is one felt, however many leading zeros it
         // was written with.
         Chain::Starknet => Some(
@@ -735,17 +731,17 @@ pub fn normalize_token_identifier(
         ),
         // Currency and asset codes are case-sensitive, and so is an XRP
         // issuer's base58; each has one canonical spelling when it parses.
-        Chain::Xrp | Chain::XrpTestnet => Some(
+        Chain::Xrp => Some(
             crate::registry::xrpl_amount::XrplIssue::parse(trimmed)
                 .map(|issue| issue.identifier())
                 .unwrap_or_else(|_| trimmed.to_string()),
         ),
-        Chain::Stellar | Chain::StellarTestnet => Some(
+        Chain::Stellar => Some(
             crate::registry::stellar_asset::StellarAsset::parse(trimmed)
                 .map(|asset| asset.identifier())
                 .unwrap_or_else(|_| trimmed.to_string()),
         ),
-        Chain::Cardano | Chain::CardanoPreprod => Some(
+        Chain::Cardano => Some(
             crate::registry::cardano_asset::CardanoAssetId::parse(trimmed)
                 .map(|asset| asset.identifier())
                 .unwrap_or_else(|_| trimmed.to_lowercase()),

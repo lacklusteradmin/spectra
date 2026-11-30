@@ -1,0 +1,494 @@
+[
+ {
+  "chain": "cosmos-hub-testnet",
+  "name": "Cosmos Hub provider testnet",
+  "mainnet": "cosmos-hub",
+  "chain_id": "provider",
+  "software": "gaiad v29.1.0-rc0 (Polkachu v29.1.0), Cosmos SDK v0.53.8; the Hub mainnet ran v29.1.0 on the same SDK on 2026-11-24",
+  "status_source": "cosmos/testnets provider/README.md: Chain-ID provider, denom uatom, the Hub analogue. chain-registry testnets/cosmosicsprovidertestnet: status live. testnets/cosmoshubtestnet (theta-testnet-001): status killed",
+  "bech32_prefix": "cosmos",
+  "coin_type": 118,
+  "key": "secp256k1, /cosmos.crypto.secp256k1.PubKey, SIGN_MODE_DIRECT (a live MsgSend, tx 2D67CEAC…9905)",
+  "denom": "uatom",
+  "decimals": 6,
+  "gas_price": {
+   "chain_registry": {
+    "fixed_min": 0.005,
+    "low": 0.01,
+    "average": 0.02,
+    "high": 0.03
+   },
+   "chosen": "0.01, the low price, as on the mainnet",
+   "fee_market": "Skip x/feemarket: min_base_gas_price 0.005, live price 0.005"
+  },
+  "block_ms": 6300,
+  "tx_search": "query= (SDK 0.53)",
+  "endpoints": [
+   {
+    "endpoint": "https://rest.provider-sentry-01.hub-testnet.polypore.xyz",
+    "checked_at": "2026-11-30T04:39:23Z",
+    "network": "provider",
+    "app_version": "v29.1.0-rc0",
+    "sdk_version": "v0.53.8",
+    "latest_block": {
+     "height": 20057520,
+     "time": "2026-11-30T04:39:13.705963448Z",
+     "chain_id": "provider"
+    },
+    "block_time_secs": {
+     "value": 6.3087,
+     "from_height": 20056520,
+     "from_time": "2026-11-30T02:54:05.028481190Z",
+     "to_height": 20057520,
+     "to_time": "2026-11-30T04:39:13.705963448Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 17470001",
+    "max_memo_characters": "512",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "0.002500000000000000uatom",
+    "fee_market": {
+     "/feemarket/v1/gas_price/uatom": {
+      "price": {
+       "denom": "uatom",
+       "amount": "0.005000000000000000"
+      }
+     },
+     "/feemarket/v1/params": {
+      "params": {
+       "alpha": "0.000000000000000000",
+       "beta": "1.000000000000000000",
+       "gamma": "0.000000000000000000",
+       "delta": "0.000000000000000000",
+       "min_base_gas_price": "0.005000000000000000",
+       "min_learning_rate": "0.125000000000000000",
+       "max_learning_rate": "0.125000000000000000",
+       "max_block_utilization": "75000000",
+       "window": "1",
+       "fee_denom": "uatom",
+       "enabled": true,
+       "distribute_fees": false
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://rest.provider-sentry-02.hub-testnet.polypore.xyz",
+    "checked_at": "2026-11-30T04:39:24Z",
+    "network": "provider",
+    "app_version": "v29.1.0-rc0",
+    "sdk_version": "v0.53.8",
+    "latest_block": {
+     "height": 20057520,
+     "time": "2026-11-30T04:39:13.705963448Z",
+     "chain_id": "provider"
+    },
+    "block_time_secs": {
+     "value": 6.3087,
+     "from_height": 20056520,
+     "from_time": "2026-11-30T02:54:05.028481190Z",
+     "to_height": 20057520,
+     "to_time": "2026-11-30T04:39:13.705963448Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 17470001",
+    "max_memo_characters": "512",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "0.002500000000000000uatom",
+    "fee_market": {
+     "/feemarket/v1/gas_price/uatom": {
+      "price": {
+       "denom": "uatom",
+       "amount": "0.005000000000000000"
+      }
+     },
+     "/feemarket/v1/params": {
+      "params": {
+       "alpha": "0.000000000000000000",
+       "beta": "1.000000000000000000",
+       "gamma": "0.000000000000000000",
+       "delta": "0.000000000000000000",
+       "min_base_gas_price": "0.005000000000000000",
+       "min_learning_rate": "0.125000000000000000",
+       "max_learning_rate": "0.125000000000000000",
+       "max_block_utilization": "75000000",
+       "window": "1",
+       "fee_denom": "uatom",
+       "enabled": true,
+       "distribute_fees": false
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://cosmos-testnet-api.polkachu.com",
+    "checked_at": "2026-11-30T04:39:25Z",
+    "network": "provider",
+    "app_version": "v29.1.0",
+    "sdk_version": "v0.53.8",
+    "latest_block": {
+     "height": 20057520,
+     "time": "2026-11-30T04:39:13.705963448Z",
+     "chain_id": "provider"
+    },
+    "block_time_secs": {
+     "value": 6.3087,
+     "from_height": 20056520,
+     "from_time": "2026-11-30T02:54:05.028481190Z",
+     "to_height": 20057520,
+     "to_time": "2026-11-30T04:39:13.705963448Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 19784000",
+    "max_memo_characters": "512",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "",
+    "fee_market": {
+     "/feemarket/v1/gas_price/uatom": {
+      "price": {
+       "denom": "uatom",
+       "amount": "0.005000000000000000"
+      }
+     },
+     "/feemarket/v1/params": {
+      "params": {
+       "alpha": "0.000000000000000000",
+       "beta": "1.000000000000000000",
+       "gamma": "0.000000000000000000",
+       "delta": "0.000000000000000000",
+       "min_base_gas_price": "0.005000000000000000",
+       "min_learning_rate": "0.125000000000000000",
+       "max_learning_rate": "0.125000000000000000",
+       "max_block_utilization": "75000000",
+       "window": "1",
+       "fee_denom": "uatom",
+       "enabled": true,
+       "distribute_fees": false
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://cosmos-testnet-api.itrocket.net",
+    "checked_at": "2026-11-30T04:39:27Z",
+    "network": "provider",
+    "app_version": "v29.1.0-rc0",
+    "sdk_version": "v0.53.8",
+    "latest_block": {
+     "height": 20057521,
+     "time": "2026-11-30T04:39:19.635508379Z",
+     "chain_id": "provider"
+    },
+    "block_time_secs": {
+     "value": 6.3087,
+     "from_height": 20056521,
+     "from_time": "2026-11-30T02:54:10.973404521Z",
+     "to_height": 20057521,
+     "to_time": "2026-11-30T04:39:19.635508379Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 13605950",
+    "max_memo_characters": "512",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "0.005000000000000000uatom",
+    "fee_market": {
+     "/feemarket/v1/gas_price/uatom": {
+      "price": {
+       "denom": "uatom",
+       "amount": "0.005000000000000000"
+      }
+     },
+     "/feemarket/v1/params": {
+      "params": {
+       "alpha": "0.000000000000000000",
+       "beta": "1.000000000000000000",
+       "gamma": "0.000000000000000000",
+       "delta": "0.000000000000000000",
+       "min_base_gas_price": "0.005000000000000000",
+       "min_learning_rate": "0.125000000000000000",
+       "max_learning_rate": "0.125000000000000000",
+       "max_block_utilization": "75000000",
+       "window": "1",
+       "fee_denom": "uatom",
+       "enabled": true,
+       "distribute_fees": false
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://cosmos.api.testnet.cumulo.me",
+    "checked_at": "2026-11-30T04:39:30Z",
+    "network": "provider",
+    "app_version": "v29.1.0-rc0",
+    "sdk_version": "v0.53.8",
+    "latest_block": {
+     "height": 20057521,
+     "time": "2026-11-30T04:39:19.635508379Z",
+     "chain_id": "provider"
+    },
+    "block_time_secs": {
+     "value": 6.3087,
+     "from_height": 20056521,
+     "from_time": "2026-11-30T02:54:10.973404521Z",
+     "to_height": 20057521,
+     "to_time": "2026-11-30T04:39:19.635508379Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 19708747",
+    "max_memo_characters": "512",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "0.002500000000000000uatom",
+    "fee_market": {
+     "/feemarket/v1/gas_price/uatom": {
+      "price": {
+       "denom": "uatom",
+       "amount": "0.005000000000000000"
+      }
+     },
+     "/feemarket/v1/params": {
+      "params": {
+       "alpha": "0.000000000000000000",
+       "beta": "1.000000000000000000",
+       "gamma": "0.000000000000000000",
+       "delta": "0.000000000000000000",
+       "min_base_gas_price": "0.005000000000000000",
+       "min_learning_rate": "0.125000000000000000",
+       "max_learning_rate": "0.125000000000000000",
+       "max_block_utilization": "75000000",
+       "window": "1",
+       "fee_denom": "uatom",
+       "enabled": true,
+       "distribute_fees": false
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "chain": "osmosis-testnet",
+  "name": "Osmosis testnet",
+  "mainnet": "osmosis",
+  "chain_id": "osmo-test-5",
+  "software": "osmosisd v32.0.0-rc2, Cosmos SDK v0.50.14-v30-osmo",
+  "status_source": "chain-registry testnets/osmosistestnet: chain_id osmo-test-5, status live; osmosistestnet4 is the retired osmo-test-4",
+  "bech32_prefix": "osmo",
+  "coin_type": 118,
+  "key": "secp256k1, /cosmos.crypto.secp256k1.PubKey, SIGN_MODE_DIRECT (tx 9278F3C8…C73D)",
+  "denom": "uosmo",
+  "decimals": 6,
+  "gas_price": {
+   "chain_registry": {
+    "fixed_min": 0,
+    "low": 0.0025,
+    "average": 0.025,
+    "high": 0.04
+   },
+   "chosen": "0.03: osmosis v32.0.0-rc2 x/txfees/types/constants.go:13, ConsensusMinFee = NewDecWithPrec(3, 2), enforced always, as on the mainnet. chain-registry's testnet low (0.0025) is below it",
+   "fee_market": "Osmosis x/txfees EIP-1559 base fee, live 0.03"
+  },
+  "block_ms": 690,
+  "tx_search": "query= (SDK 0.50)",
+  "endpoints": [
+   {
+    "endpoint": "https://lcd.osmotest5.osmosis.zone",
+    "checked_at": "2026-11-30T04:39:33Z",
+    "network": "osmo-test-5",
+    "app_version": "v32.0.0-rc2",
+    "sdk_version": "v0.50.14-v30-osmo",
+    "latest_block": {
+     "height": 81952349,
+     "time": "2026-11-30T04:39:32.977583207Z",
+     "chain_id": "osmo-test-5"
+    },
+    "block_time_secs": {
+     "value": 0.6938,
+     "from_height": 81951349,
+     "from_time": "2026-11-30T04:27:59.204673345Z",
+     "to_height": 81952349,
+     "to_time": "2026-11-30T04:39:32.977583207Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 76747955",
+    "max_memo_characters": "256",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "",
+    "fee_market": {
+     "/osmosis/txfees/v1beta1/cur_eip_base_fee": {
+      "base_fee": "0.030000000000000000"
+     }
+    }
+   },
+   {
+    "endpoint": "https://lcd.testnet.osmosis.zone",
+    "checked_at": "2026-11-30T05:05:16Z",
+    "network": "osmo-test-5",
+    "app_version": "v32.0.0-rc2",
+    "sdk_version": "v0.50.14-v30-osmo",
+    "latest_block": {
+     "height": 81954575,
+     "time": "2026-11-30T05:05:15.213047433Z",
+     "chain_id": "osmo-test-5"
+    },
+    "block_time_secs": {
+     "value": 0.6956,
+     "from_height": 81953575,
+     "from_time": "2026-11-30T04:53:39.613790087Z",
+     "to_height": 81954575,
+     "to_time": "2026-11-30T05:05:15.213047433Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 78565733",
+    "max_memo_characters": "256",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "",
+    "fee_market": {
+     "/osmosis/txfees/v1beta1/cur_eip_base_fee": {
+      "base_fee": "0.030000000000000000"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "chain": "injective-testnet",
+  "name": "Injective testnet",
+  "mainnet": "injective",
+  "chain_id": "injective-888",
+  "software": "injectived v1.21.0-beta.2, Cosmos SDK v0.50.15-inj.4",
+  "status_source": "chain-registry testnets/injectivetestnet: chain_id injective-888, status live; the faucet page's script names ChainId Testnet 'injective-888'",
+  "bech32_prefix": "inj",
+  "coin_type": 60,
+  "key": "Ethermint eth_secp256k1, /injective.crypto.v1beta1.ethsecp256k1.PubKey, SIGN_MODE_DIRECT: 36 of the 50 newest MsgSends (tx 5F92AE06…2A8F). The other 14 carry /cosmos.crypto.secp256k1.PubKey (tx 37759056…F6B6), which this testnet's v1.21 beta accepts as well",
+  "denom": "inj",
+  "decimals": 18,
+  "gas_price": {
+   "chain_registry": {
+    "fixed_min": 160000000,
+    "low": 500000000,
+    "average": 700000000,
+    "high": 900000000
+   },
+   "chosen": "500000000, the low price, as on the mainnet",
+   "fee_market": "Injective x/txfees base fee, live 160000000"
+  },
+  "block_ms": 560,
+  "tx_search": "query= (SDK 0.50)",
+  "endpoints": [
+   {
+    "endpoint": "https://testnet.sentry.lcd.injective.network",
+    "checked_at": "2026-11-30T04:39:36Z",
+    "network": "injective-888",
+    "app_version": "v1.21.0-beta.2",
+    "sdk_version": "v0.50.15-inj.4",
+    "latest_block": {
+     "height": 150979463,
+     "time": "2026-11-30T04:39:35.963223834Z",
+     "chain_id": "injective-888"
+    },
+    "block_time_secs": {
+     "value": 0.5624,
+     "from_height": 150978463,
+     "from_time": "2026-11-30T04:30:13.545755926Z",
+     "to_height": 150979463,
+     "to_time": "2026-11-30T04:39:35.963223834Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 150879454",
+    "max_memo_characters": "256",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "160000000.000000000000000000inj",
+    "fee_market": {
+     "/injective/txfees/v1beta1/cur_eip_base_fee": {
+      "base_fee": {
+       "base_fee": "160000000.000000000000000000"
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://injective-testnet-rest.publicnode.com",
+    "checked_at": "2026-11-30T04:39:38Z",
+    "network": "injective-888",
+    "app_version": "v1.21.0-beta.2",
+    "sdk_version": "v0.50.15-inj.4",
+    "latest_block": {
+     "height": 150979467,
+     "time": "2026-11-30T04:39:38.196852945Z",
+     "chain_id": "injective-888"
+    },
+    "block_time_secs": {
+     "value": 0.5624,
+     "from_height": 150978467,
+     "from_time": "2026-11-30T04:30:15.834771657Z",
+     "to_height": 150979467,
+     "to_time": "2026-11-30T04:39:38.196852945Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 146979452",
+    "max_memo_characters": "256",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "160000000.000000000000000000inj",
+    "fee_market": {
+     "/injective/txfees/v1beta1/cur_eip_base_fee": {
+      "base_fee": {
+       "base_fee": "160000000.000000000000000000"
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://injective-testnet-api.polkachu.com",
+    "checked_at": "2026-11-30T04:39:40Z",
+    "network": "injective-888",
+    "app_version": "v1.21.0-beta.2",
+    "sdk_version": "v0.50.15-inj.4",
+    "latest_block": {
+     "height": 150979470,
+     "time": "2026-11-30T04:39:39.908050635Z",
+     "chain_id": "injective-888"
+    },
+    "block_time_secs": {
+     "value": 0.5624,
+     "from_height": 150978470,
+     "from_time": "2026-11-30T04:30:17.496816248Z",
+     "to_height": 150979470,
+     "to_time": "2026-11-30T04:39:39.908050635Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 148214997",
+    "max_memo_characters": "256",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "500000000.000000000000000000inj",
+    "fee_market": {
+     "/injective/txfees/v1beta1/cur_eip_base_fee": {
+      "base_fee": {
+       "base_fee": "160000000.000000000000000000"
+      }
+     }
+    }
+   },
+   {
+    "endpoint": "https://k8s.testnet.lcd.injective.network",
+    "checked_at": "2026-11-30T04:39:42Z",
+    "network": "injective-888",
+    "app_version": "v1.21.0-beta.2",
+    "sdk_version": "v0.50.15-inj.4",
+    "latest_block": {
+     "height": 150979473,
+     "time": "2026-11-30T04:39:41.616082341Z",
+     "chain_id": "injective-888"
+    },
+    "block_time_secs": {
+     "value": 0.5624,
+     "from_height": 150978473,
+     "from_time": "2026-11-30T04:30:19.182657213Z",
+     "to_height": 150979473,
+     "to_time": "2026-11-30T04:39:41.616082341Z"
+    },
+    "lowest_block_kept": "height 1 is not available, lowest height is 150879472",
+    "max_memo_characters": "256",
+    "bank_default_send_enabled": true,
+    "node_minimum_gas_price": "160000000.000000000000000000inj",
+    "fee_market": {
+     "/injective/txfees/v1beta1/cur_eip_base_fee": {
+      "base_fee": {
+       "base_fee": "160000000.000000000000000000"
+      }
+     }
+    }
+   }
+  ]
+ }
+]

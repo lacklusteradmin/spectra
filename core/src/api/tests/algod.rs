@@ -52,9 +52,13 @@ fn parameters_are_read_only_from_mainnet() {
     let mut renamed = params();
     renamed["genesis-hash"] = json!("SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=");
     assert!(params_from(Chain::Algorand, &renamed).is_err());
+    // The hash alone names the network; without it nothing does.
     let mut unnamed = params();
     unnamed.as_object_mut().unwrap().remove("genesis-id");
-    assert!(params_from(Chain::Algorand, &unnamed).is_err());
+    params_from(Chain::Algorand, &unnamed).unwrap();
+    let mut unhashed = params();
+    unhashed.as_object_mut().unwrap().remove("genesis-hash");
+    assert!(params_from(Chain::Algorand, &unhashed).is_err());
     let mut no_fee = params();
     no_fee.as_object_mut().unwrap().remove("min-fee");
     assert!(params_from(Chain::Algorand, &no_fee).is_err());

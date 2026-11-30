@@ -1,0 +1,105 @@
+{
+  "checked": "2026-11-30",
+  "method": "Each page loaded live in a browser and read for the text, and where the page names none the script, naming its network; nothing submitted, no wallet connected. The Cosmos Hub and Osmosis test networks take the network's own faucet, as testnet-faucets-2026-10-07.json prefers. Celo Sepolia, Injective's test network and 0G Galileo take Google Cloud Web3's faucet, which lists all three in its network selector and serves each at its own page; requesting there needs a Google sign-in. The account test networks (Tezos Shadownet, Algorand TestNet, Hedera Testnet, Starknet Sepolia, Filecoin Calibration, VeChain testnet) take the faucet their docs link, read as each row says.",
+  "faucets": [
+    {
+      "chain": "cosmos-hub-testnet",
+      "network": "Cosmos Hub provider testnet (chain id provider)",
+      "url": "https://faucet.polypore.xyz/",
+      "operator": "Hypha (polypore.xyz), the testnet's coordinators",
+      "authority": "official (cosmos/testnets provider/README.md, Faucet section)",
+      "confirmed_by": "Page lists 'Chains supported: provider, gaia-devnet' and the endpoints /balance?address=_&chain=_ and /request?address=_&chain=_",
+      "notes": "An HTTP endpoint rather than a form: a request is a GET of /request?address=<cosmos1…>&chain=provider. The same README names a Discord channel and a form for larger amounts."
+    },
+    {
+      "chain": "osmosis-testnet",
+      "network": "Osmosis testnet (chain id osmo-test-5)",
+      "url": "https://faucet.testnet.osmosis.zone/",
+      "operator": "Osmosis",
+      "authority": "official (Osmosis's own domain; the only live Osmosis testnet)",
+      "confirmed_by": "Heading 'Osmosis Testnet Faucet'; placeholder 'Enter your Osmosis address'",
+      "notes": "Behind a Cloudflare Turnstile check. faucet.osmotest5.osmosis.zone redirects here."
+    },
+    {
+      "chain": "injective-testnet",
+      "network": "Injective testnet (chain id injective-888)",
+      "url": "https://cloud.google.com/application/web3/faucet/injective/testnet",
+      "operator": "Google Cloud Web3",
+      "authority": "chosen over the network's own",
+      "confirmed_by": "Title 'Injective Testnet Faucet'; 'Get free Testnet INJ sent directly to your wallet'; the selector lists 'Injective Testnet (10 INJ)'",
+      "notes": "Injective Labs' own faucet, testnet.faucet.injective.network, also serves injective-888: its script names ChainId Testnet 'injective-888'."
+    },
+    {
+      "chain": "celo-sepolia",
+      "network": "Celo Sepolia (chain id 11142220)",
+      "url": "https://cloud.google.com/application/web3/faucet/celo/sepolia",
+      "operator": "Google Cloud Web3",
+      "authority": "chosen over the network's own",
+      "confirmed_by": "Title 'Celo Sepolia Faucet'; 'Get free Sepolia CELO sent directly to your wallet'; the selector lists 'Celo Sepolia (1 CELO)'",
+      "notes": "Replaces faucet.celo.org/celo-sepolia (testnet-faucets-2026-10-07.json)."
+    },
+    {
+      "chain": "0g-galileo",
+      "network": "0G Galileo (chain id 16602)",
+      "url": "https://cloud.google.com/application/web3/faucet/0g/galileo",
+      "operator": "Google Cloud Web3",
+      "authority": "docs-linked (docs.0g.ai Galileo testnet overview: 'Faucet (Google Cloud)')",
+      "confirmed_by": "Title '0g Galileo Faucet'; 'Get free Galileo OG sent directly to your wallet'; the selector lists '0g Galileo (0.1 OG)'",
+      "notes": "The same 0G page names its own faucet, faucet.0g.ai, as well."
+    },
+    {
+      "chain": "tezos-shadownet",
+      "network": "Tezos Shadownet (chain id NetXsqzbfFenSTS)",
+      "url": "https://faucet.shadownet.teztnets.com/",
+      "operator": "tacoinfra, for teztnets.com",
+      "authority": "official (teztnets.com lists it for Shadownet)",
+      "confirmed_by": "The page's config.json names it 'Tezos Shadownet Faucet', network 'Shadownet'",
+      "notes": "JS-rendered; reCAPTCHA and proof-of-work challenges, no login. Ghostnet, which it replaced, is shut down."
+    },
+    {
+      "chain": "algorand-testnet",
+      "network": "Algorand TestNet (genesis testnet-v1.0)",
+      "url": "https://lora.algokit.io/testnet/fund",
+      "operator": "Algorand Foundation (AlgoKit Lora)",
+      "authority": "official (dev.algorand.co's dispenser link redirects here)",
+      "confirmed_by": "Title 'Lora Fund testnet'; 'Active network TestNet'",
+      "notes": "JS-rendered; 'Please log in to fund your account'. dispenser.testnet.aws.algodev.network and bank.testnet.algorand.network both redirect here."
+    },
+    {
+      "chain": "hedera-testnet",
+      "network": "Hedera Testnet (ledger id 0x01)",
+      "url": "https://portal.hedera.com/faucet",
+      "operator": "Hedera",
+      "authority": "official (docs.hedera.com testnet faucet)",
+      "confirmed_by": "'Testnet'; 'Receive 10 testnet HBAR per day'; 'Enter wallet address'",
+      "notes": "Read in a browser (curl gets a Cloudflare 403). No login for 10 HBAR a day. An EVM address it funds becomes a hollow account with no key, which Spectra cannot find by key; a Portal account comes with its own key."
+    },
+    {
+      "chain": "starknet-sepolia",
+      "network": "Starknet Sepolia (chain id SN_SEPOLIA)",
+      "url": "https://faucet.starknet.io/",
+      "operator": "Starknet Foundation",
+      "authority": "official (docs.starknet.io Sepolia quickstart links starknet-faucet.vercel.app, the same page)",
+      "confirmed_by": "'Sepolia Faucet by the Starknet Foundation'; 'Testnet STRK for Starknet Sepolia'",
+      "notes": "100 STRK a day without login; Cloudflare Turnstile."
+    },
+    {
+      "chain": "filecoin-calibration",
+      "network": "Filecoin Calibration (calibrationnet)",
+      "url": "https://beryx.io/faucet",
+      "operator": "Zondax (Beryx)",
+      "authority": "docs-linked (docs.filecoin.io Get test tokens)",
+      "confirmed_by": "Server-rendered: 'receive calibration test FIL'; 5 TFIL every 12 hours",
+      "notes": "No login. The docs' ChainSafe/Forest faucet is behind a Cloudflare challenge that refused the read."
+    },
+    {
+      "chain": "vechain-testnet",
+      "network": "VeChainThor testnet (chain tag 0x27)",
+      "url": "https://faucet.vecha.in/",
+      "operator": "vecha.in",
+      "authority": "docs-linked (docs.vechain.org testnet: 'use our faucet')",
+      "confirmed_by": "Title 'VeChain TestNet Faucet'",
+      "notes": "JS-rendered; a claim needs a wallet-signed certificate (VeWorld or Sync2) and reCAPTCHA. Its balance display reads a dead node and shows '--'."
+    }
+  ]
+}

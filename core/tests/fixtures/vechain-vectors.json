@@ -1,7 +1,6 @@
 {
-  "provenance": "@vechain/sdk-core 2.1.0; mainnet transactions from mainnet.vechain.org 2026-11-24",
+  "provenance": "@vechain/sdk-core 2.1.0; transactions from mainnet.vechain.org 2026-11-24 and testnet.vechain.org 2026-11-30",
   "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-  "chain_tag": 74,
   "accounts": [
     {
       "index": 0,
@@ -28,6 +27,8 @@
   "transfers": [
     {
       "name": "vet",
+      "chain": "vechain",
+      "chain_tag": 74,
       "private_key": "307f098332f41fe361243bcfb6b5605bf7c31052c3cde7a57434cd3199c7f6c0",
       "sender": "0xE5d846748409dF0b23D5bd47CEB14afc1CBbbcB3",
       "token": null,
@@ -51,6 +52,8 @@
     },
     {
       "name": "vtho",
+      "chain": "vechain",
+      "chain_tag": 74,
       "private_key": "307f098332f41fe361243bcfb6b5605bf7c31052c3cde7a57434cd3199c7f6c0",
       "sender": "0xE5d846748409dF0b23D5bd47CEB14afc1CBbbcB3",
       "token": "0x0000000000000000000000000000456e65726779",
@@ -74,6 +77,8 @@
     },
     {
       "name": "vip180",
+      "chain": "vechain",
+      "chain_tag": 74,
       "private_key": "004af3334cfb59d0fd5a57a6c20abed1de873a9a4b341596ca3ed204ec114d69",
       "sender": "0xE1695De2C14Bd840D111EE45Dc4d9b7D9Baddf3D",
       "token": "0x5ef79995fe8a89e0812330e4378eb2660cede699",
@@ -94,10 +99,36 @@
       "signature": "820682c8614e0921ded2bb608829bd005e9b0d2346934cf9fad7a9fb020889732e0c6ac5934006559306bade975ab5cac846ad5974f82dcb2a7518abaa758b4a01",
       "raw": "51f8ca4a880194579646030c958202d0f85ef85c945ef79995fe8a89e0812330e4378eb2660cede69980b844a9059cbb000000000000000000000000e5d846748409df0b23d5bd47ceb14afc1cbbbcb300000000000000000000000000000000000000000000000000000000000000018090ffffffffffffffffffffffffffffffff84010000008080c0b841820682c8614e0921ded2bb608829bd005e9b0d2346934cf9fad7a9fb020889732e0c6ac5934006559306bade975ab5cac846ad5974f82dcb2a7518abaa758b4a01",
       "id": "0xba99008e09ea64695209c29725dbabb457c0bac217a3dc2114e473060cfcbee3"
+    },
+    {
+      "name": "vet on the testnet",
+      "chain": "vechain-testnet",
+      "chain_tag": 39,
+      "private_key": "307f098332f41fe361243bcfb6b5605bf7c31052c3cde7a57434cd3199c7f6c0",
+      "sender": "0xE5d846748409dF0b23D5bd47CEB14afc1CBbbcB3",
+      "token": null,
+      "recipient": "0xdb62fe39887b1b3b80a05e16596150ccdb12199e",
+      "amount": "1234500000000000000000",
+      "to": "0xdb62fe39887b1b3b80a05e16596150ccdb12199e",
+      "value": "1234500000000000000000",
+      "data": "0x",
+      "block_ref": "0x019457ba019860dd",
+      "expiration": 60,
+      "max_priority_fee_per_gas": "500000000000",
+      "max_fee_per_gas": "20500000000000",
+      "gas": 21000,
+      "nonce": "14134328910213411550",
+      "intrinsic_gas": "21000",
+      "unsigned": "51f8482788019457ba019860dd3ce1e094db62fe39887b1b3b80a05e16596150ccdb12199e8942ec210956b3ba00008085746a5288008612a50737c8008252088088c4273941c7cdf2dec0",
+      "signing_hash": "0562084f56479837786f71d30d096ac98a915416ba1d56c58287092eaa6eed69",
+      "signature": "8d17d12d697a876b04443d9df1c1bfbd549089dd2f12bae4b6f509497f7c4b0070f3b9df2734bcdfd60021af4ad92c237b07697f919fe3ce857577f1b28806e501",
+      "raw": "51f88b2788019457ba019860dd3ce1e094db62fe39887b1b3b80a05e16596150ccdb12199e8942ec210956b3ba00008085746a5288008612a50737c8008252088088c4273941c7cdf2dec0b8418d17d12d697a876b04443d9df1c1bfbd549089dd2f12bae4b6f509497f7c4b0070f3b9df2734bcdfd60021af4ad92c237b07697f919fe3ce857577f1b28806e501",
+      "id": "0x9eba5ad384ae92410910e53e303927940058f0e7ffd3a2b467cc77d3aa202b67"
     }
   ],
-  "mainnet": [
+  "captured": [
     {
+      "chain": "vechain",
       "id": "0x20939143610e38593cc6a1c251c9211fdac13d84a019e007df4b5f9f66782d65",
       "origin": "0x5f7a231df8b27159dd5e4599bafb102f8b3ad136",
       "token": null,
@@ -118,6 +149,7 @@
       "signature": "ca5986c54398084864fe62a019f9f4594218f56f13ee9881392f714373755a123978b22ca9cc7593a22b07c67943ba73ca145f21780ef6dcf6429f76c703d4e601"
     },
     {
+      "chain": "vechain",
       "id": "0x5078aa3705cc4c20da1ad84a0dcaad9324619d9c1400583edc587b387c3a0b0f",
       "origin": "0x3f6400f0edd707827b9220e75dc2f97d175e1ea2",
       "token": "0x0000000000000000000000000000456e65726779",
@@ -136,6 +168,48 @@
       "gas": 51646,
       "nonce": "2628112526",
       "signature": "f68ad4c578b2a76aa59260015f06bc3767537f2b8f0f439497d8c1c80ed7edde504840342cef4a46af3baaa22fa927353b0697b7b72c7b1c946648ecd2d9f4a000"
+    },
+    {
+      "chain": "vechain-testnet",
+      "id": "0x3fa3f396564025d97155f15407120791e464909f8fce00320dedbc68d137e739",
+      "origin": "0x4e506ee842ba8ccce88e424522506f5b860e5c9b",
+      "token": null,
+      "recipient": "0x2222222222222222222222222222222222222222",
+      "amount": "10000000000",
+      "raw": "51f885278801950092cc856d4220dddc9422222222222222222222222222222222222222228502540be4008085037e11d60086091bcc847600825208808654aca5ffd36fc0b8411d7df548caad1341d8976f26e66f32f99572d55b7d0f5c68dd5d17340abc43f0461cfc87d86cb406f6b329099b63327cb00640b62a064fdad2a09e08c141bc0801",
+      "signing_hash": "92cd56cc0afbd2f3498940db196ad33811824484fa394cc7f16326e63ca51c27",
+      "chain_tag": 39,
+      "block_ref": "0x01950092cc856d42",
+      "expiration": 32,
+      "to": "0x2222222222222222222222222222222222222222",
+      "value": "10000000000",
+      "data": "0x",
+      "max_priority_fee_per_gas": "15000000000",
+      "max_fee_per_gas": "10015000000000",
+      "gas": 21000,
+      "nonce": "93100496114543",
+      "signature": "1d7df548caad1341d8976f26e66f32f99572d55b7d0f5c68dd5d17340abc43f0461cfc87d86cb406f6b329099b63327cb00640b62a064fdad2a09e08c141bc0801"
+    },
+    {
+      "chain": "vechain-testnet",
+      "id": "0x1160bb8c8aa1d2391a1edd2d60662254b2e7c041ccb563fa2c6efd71e4794ae6",
+      "origin": "0x0d55d15c8773cc7dbac1030de141bea5bcf5616f",
+      "token": "0x0000000000000000000000000000456e65726779",
+      "recipient": "0x09b989e7d3e82a3f2f18779074358fba8e190b0a",
+      "amount": "48439500000000000000",
+      "raw": "51f8c527880194fa50b150dd9164f85ef85c940000000000000000000000000000456e6572677980b844a9059cbb00000000000000000000000009b989e7d3e82a3f2f18779074358fba8e190b0a000000000000000000000000000000000000000000000002a03bac9b4588c00085746a528800860ae9f7bcc00082c9be8084459af841c0b8418f64b05783bbb3e529391b7eb5a7cead90f6aba931ff56944d5bc0bedc78dc7b3c465ef06214205ac9c1304e145d6852b585f79beb87b5de6255ba7081edd24c00",
+      "signing_hash": "fec451a6f52554914252cda1c28362dc2bcbeb7c3ad6924f899de5cb189cf3dd",
+      "chain_tag": 39,
+      "block_ref": "0x0194fa50b150dd91",
+      "expiration": 100,
+      "to": "0x0000000000000000000000000000456e65726779",
+      "value": "0",
+      "data": "0xa9059cbb00000000000000000000000009b989e7d3e82a3f2f18779074358fba8e190b0a000000000000000000000000000000000000000000000002a03bac9b4588c000",
+      "max_priority_fee_per_gas": "500000000000",
+      "max_fee_per_gas": "12000000000000",
+      "gas": 51646,
+      "nonce": "1167784001",
+      "signature": "8f64b05783bbb3e529391b7eb5a7cead90f6aba931ff56944d5bc0bedc78dc7b3c465ef06214205ac9c1304e145d6852b585f79beb87b5de6255ba7081edd24c00"
     }
   ]
 }

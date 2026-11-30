@@ -2,7 +2,8 @@
 // pay transactions encoded, named and signed by algosdk; BIP-39 accounts
 // along Pera's Universal Wallet derivation (ARC-52, BIP32-Ed25519 with
 // Peikert's amendment, m/44'/283'/{account}'/0/0) derived and signed by the
-// Algorand Foundation's xhd-wallet-api.
+// Algorand Foundation's xhd-wallet-api. Most pay on mainnet; two pay on
+// TestNet, whose genesis id and hash every transaction binds instead.
 // node tests/vectors/generate-algorand-vectors.cjs
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -11,8 +12,11 @@ const bip39 = require('bip39');
 const PHRASE = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 // The ARC-52 reference vector, from xhd-wallet-api's README.
 const README_PHRASE = 'salon zoo engage submit smile frost later decide wing sight chaos renew lizard rely canal coral scene hobby scare step bus leaf tobacco slice';
-const GENESIS_ID = 'mainnet-v1.0';
-const GENESIS_HASH = 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=';
+// Each network's genesis id and hash, from Algorand's network docs.
+const GENESIS = {
+  algorand: ['mainnet-v1.0', 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='],
+  'algorand-testnet': ['testnet-v1.0', 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI='],
+};
 
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 const seedOf = (label) => crypto.createHash('sha256').update(label).digest();
@@ -84,14 +88,15 @@ const seedOf = (label) => crypto.createHash('sha256').update(label).digest();
   }
 
   // ── Pay transactions ───────────────────────────────────────────────────
-  const params = (fee, flatFee, minFee, firstValid) => ({
+  const params = (fee, flatFee, minFee, firstValid, chain = 'algorand') => ({
     fee: BigInt(fee), flatFee, minFee: BigInt(minFee), firstValid: BigInt(firstValid), lastValid: BigInt(firstValid) + 1000n,
-    genesisID: GENESIS_ID, genesisHash: algosdk.base64ToBytes(GENESIS_HASH),
+    genesisID: GENESIS[chain][0], genesisHash: algosdk.base64ToBytes(GENESIS[chain][1]),
   });
   const pay = (sender, receiver, amount, suggestedParams) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({
     sender, receiver, amount: BigInt(amount), suggestedParams,
   });
   const record = (txn, signed, extra) => ({
+    chain: Object.keys(GENESIS).find((chain) => GENESIS[chain][0] === txn.genesisID),
     ...extra,
     sender: txn.sender.toString(),
     receiver: txn.payment.receiver.toString(),
@@ -100,7 +105,7 @@ const seedOf = (label) => crypto.createHash('sha256').update(label).digest();
     first_valid: txn.firstValid.toString(),
     last_valid: txn.lastValid.toString(),
     genesis_id: txn.genesisID,
-    genesis_hash: GENESIS_HASH,
+    genesis_hash: algosdk.bytesToBase64(txn.genesisHash),
     transaction: hex(txn.toByte()),
     bytes_to_sign: hex(txn.bytesToSign()),
     txid: txn.txID(),
@@ -141,12 +146,24 @@ const seedOf = (label) => crypto.createHash('sha256').update(label).digest();
       kind: 'bip39', phrase: PHRASE, account, path: row.path, extended_key: row.extended_key,
     }));
   }
+  {
+    // TestNet: the same terms as the first payment, bound to its genesis.
+    const from = mnemonicAccount(2);
+    const txn = pay(from.addr, mnemonics[3].address, 1234567, params(1000, true, 1000, 69750000, 'algorand-testnet'));
+    transfers.push(record(txn, txn.signTxn(from.sk), { kind: 'mnemonic', mnemonic: mnemonics[2].mnemonic }));
+  }
+  {
+    const { root, row } = await arc52(PHRASE, '', 0);
+    const txn = pay(row.address, mnemonics[2].address, 250000, params(1000, true, 1000, 69750001, 'algorand-testnet'));
+    const signature = await api.signAlgoTransaction(root, xhd.KeyContext.Address, 0, 0, txn.bytesToSign(), PEIKERT);
+    transfers.push(record(txn, txn.attachSignature(row.address, signature), {
+      kind: 'bip39', phrase: PHRASE, account: 0, path: row.path, extended_key: row.extended_key,
+    }));
+  }
 
   const versions = (name) => JSON.parse(fs.readFileSync(`${__dirname}/node_modules/${name}/package.json`, 'utf8')).version;
   const fixture = {
     provenance: `algosdk ${versions('algosdk')}, @algorandfoundation/xhd-wallet-api ${versions('@algorandfoundation/xhd-wallet-api')}, bip39 ${versions('bip39')}`,
-    genesis_id: GENESIS_ID,
-    genesis_hash: GENESIS_HASH,
     mnemonics,
     refused_mnemonics: refused,
     bip39_accounts: bip39Accounts,

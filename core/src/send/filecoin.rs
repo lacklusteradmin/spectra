@@ -83,7 +83,7 @@ pub(crate) fn prepare_transfer(
 ) -> Result<PreparedFilecoinMessage, SendError> {
     if decode_address(chain, terms.sender)?.protocol() != FilecoinProtocol::Secp256k1 {
         return Err(SendError::invalid(
-            "A Filecoin transfer is signed from an f1 account",
+            "A Filecoin transfer is signed from a secp256k1 (f1 or t1) account",
         ));
     }
     let recipient = decode_address(chain, terms.recipient)?;

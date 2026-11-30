@@ -1,7 +1,5 @@
 {
   "provenance": "algosdk 3.9.0, @algorandfoundation/xhd-wallet-api 2.0.0-canary.1, bip39 3.1.0",
-  "genesis_id": "mainnet-v1.0",
-  "genesis_hash": "wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=",
   "mnemonics": [
     {
       "seed": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -108,6 +106,7 @@
   ],
   "transfers": [
     {
+      "chain": "algorand",
       "kind": "mnemonic",
       "mnemonic": "pluck impulse gesture kangaroo mechanic fan harsh friend kidney siege mandate average wise during rescue moral sign manual number boost between omit reopen absent series",
       "sender": "JA2PBBITKPRF6J3DPSOS65GLXRZTOMYVJ6DK3GSDYWYRQJKIZVSRESQ5WY",
@@ -124,6 +123,7 @@
       "signed": "82a3736967c440bf670c7e2b17362f50a238800f6973f640c9591fa47431a559d791d4ef8d13d9583c172b107e801ce6ce4d42f91166df993e1b2ee5ed7914ec0bf9d69f21300ca374786e89a3616d74ce0012d687a3666565cd03e8a26676ce04024503a367656eac6d61696e6e65742d76312e30a26768c420c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adfa26c76ce040248eba3726376c42009f1203ebfb70b27b14eacb91ae04088500696038184e993656eb9339191279ca3736e64c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a474797065a3706179"
     },
     {
+      "chain": "algorand",
       "kind": "mnemonic",
       "mnemonic": "praise use rose candy marine transfer deliver aware city cost inch remind slush fetch rose rigid grit object hat ethics coconut caught window ability web",
       "fee_per_byte": "25",
@@ -142,6 +142,7 @@
       "signed": "82a3736967c440b78996181dbac3694a7c0e4b170f8dd7c760f864f6d0f7f2fbff6bc8b0173fd0de90cced4e895bd0cc18b337c502e87268099c37a41d893ada14e5a52ddf8605a374786e89a3616d74cf7ce66c50e2840000a3666565cd1851a26676ceee6b2800a367656eac6d61696e6e65742d76312e30a26768c420c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adfa26c76ceee6b2be8a3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c42009f1203ebfb70b27b14eacb91ae04088500696038184e993656eb9339191279ca474797065a3706179"
     },
     {
+      "chain": "algorand",
       "kind": "mnemonic",
       "mnemonic": "pluck impulse gesture kangaroo mechanic fan harsh friend kidney siege mandate average wise during rescue moral sign manual number boost between omit reopen absent series",
       "fee_per_byte": "0",
@@ -160,6 +161,7 @@
       "signed": "82a3736967c4401cd440f703cfc788b3a8e1e54607eeaa20fb7b9fd5941a447f16ebc0438f5b88c33fceb5d1dae51f5005ccb11c574e68a6ab989dc07ec804f202deca8db47509a374786e89a3616d7401a3666565cd03e8a2667664a367656eac6d61696e6e65742d76312e30a26768c420c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adfa26c76cd044ca3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a474797065a3706179"
     },
     {
+      "chain": "algorand",
       "kind": "bip39",
       "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
       "account": 0,
@@ -179,6 +181,7 @@
       "signed": "82a3736967c440bf79f50ccb87a1630314d4dd8053870f552b62def25c5e3cae00d713e2a6714724683cb6604cc53dab6b17097a60cc3834547bdab08a4aa4925466c630700903a374786e89a3616d74ce000186a0a3666565cd03e8a26676ce04024503a367656eac6d61696e6e65742d76312e30a26768c420c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adfa26c76ce040248eba3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c420009234d99f3598a4962ecbf5595b217f4ab9498c616ebeb1ebcc22f81411a295a474797065a3706179"
     },
     {
+      "chain": "algorand",
       "kind": "bip39",
       "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
       "account": 1,
@@ -196,6 +199,43 @@
       "bytes_to_sign": "545889a3616d74ce000186a1a3666565cd03e8a26676ce04024504a367656eac6d61696e6e65742d76312e30a26768c420c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adfa26c76ce040248eca3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c4208f1f842f3ccdfc08f740ca58f836ed77df4da91bd54de6dd1e8d323dd94258a5a474797065a3706179",
       "txid": "WS53CMG3MCREW2MLU22YPYDCJFYI22LS5OS2NZ2ER52VBUPJ3LUA",
       "signed": "82a3736967c44069def06f6bc226c4c8c067694bbb5dca707332eef07a1be6ff6577522dd248989113a178e60f4471be28db2477201acdf74cb66e4d3b2e0dd79ec93fe9d6c50fa374786e89a3616d74ce000186a1a3666565cd03e8a26676ce04024504a367656eac6d61696e6e65742d76312e30a26768c420c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adfa26c76ce040248eca3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c4208f1f842f3ccdfc08f740ca58f836ed77df4da91bd54de6dd1e8d323dd94258a5a474797065a3706179"
+    },
+    {
+      "chain": "algorand-testnet",
+      "kind": "mnemonic",
+      "mnemonic": "pluck impulse gesture kangaroo mechanic fan harsh friend kidney siege mandate average wise during rescue moral sign manual number boost between omit reopen absent series",
+      "sender": "JA2PBBITKPRF6J3DPSOS65GLXRZTOMYVJ6DK3GSDYWYRQJKIZVSRESQ5WY",
+      "receiver": "BHYSAPV7W4FSPMKOVS4RVYCARBIANFQDQGCOTE3FN24THEMRE6OFLCUCYE",
+      "amount": "1234567",
+      "fee": "1000",
+      "first_valid": "69750000",
+      "last_valid": "69751000",
+      "genesis_id": "testnet-v1.0",
+      "genesis_hash": "SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=",
+      "transaction": "89a3616d74ce0012d687a3666565cd03e8a26676ce04284cf0a367656eac746573746e65742d76312e30a26768c4204863b518a4b3c84ec810f22d4f1081cb0f71f059a7ac20dec62f7f70e5093a22a26c76ce042850d8a3726376c42009f1203ebfb70b27b14eacb91ae04088500696038184e993656eb9339191279ca3736e64c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a474797065a3706179",
+      "bytes_to_sign": "545889a3616d74ce0012d687a3666565cd03e8a26676ce04284cf0a367656eac746573746e65742d76312e30a26768c4204863b518a4b3c84ec810f22d4f1081cb0f71f059a7ac20dec62f7f70e5093a22a26c76ce042850d8a3726376c42009f1203ebfb70b27b14eacb91ae04088500696038184e993656eb9339191279ca3736e64c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a474797065a3706179",
+      "txid": "GLMML3WAKLTDHGDXJFHTNEPOWUI7AKBBAXGU5BPN474JIWPFVV7Q",
+      "signed": "82a3736967c4404a995671e9189ca108bbcb25a6e39042d30eec0f0a93b5c257e1f6619990177bc6ffd77aa83d2caa157ab6a38e3ea3f9dc774e16ff9edb5122b561772e2cc601a374786e89a3616d74ce0012d687a3666565cd03e8a26676ce04284cf0a367656eac746573746e65742d76312e30a26768c4204863b518a4b3c84ec810f22d4f1081cb0f71f059a7ac20dec62f7f70e5093a22a26c76ce042850d8a3726376c42009f1203ebfb70b27b14eacb91ae04088500696038184e993656eb9339191279ca3736e64c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a474797065a3706179"
+    },
+    {
+      "chain": "algorand-testnet",
+      "kind": "bip39",
+      "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "account": 0,
+      "path": "m/44'/283'/0'/0/0",
+      "extended_key": "30eea1ebcfa10444b5ec00acb81f229ae7ae7bb639099f0e393203334c68b5619240cf3c596ba3e78723c6005f245e88e28ac68de9c84103031ef838613fcb91",
+      "sender": "ACJDJWM7GWMKJFROZP2VSWZBP5FLSSMMMFXL5MPLZQRPQFARUKKRLAZ53E",
+      "receiver": "JA2PBBITKPRF6J3DPSOS65GLXRZTOMYVJ6DK3GSDYWYRQJKIZVSRESQ5WY",
+      "amount": "250000",
+      "fee": "1000",
+      "first_valid": "69750001",
+      "last_valid": "69751001",
+      "genesis_id": "testnet-v1.0",
+      "genesis_hash": "SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=",
+      "transaction": "89a3616d74ce0003d090a3666565cd03e8a26676ce04284cf1a367656eac746573746e65742d76312e30a26768c4204863b518a4b3c84ec810f22d4f1081cb0f71f059a7ac20dec62f7f70e5093a22a26c76ce042850d9a3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c420009234d99f3598a4962ecbf5595b217f4ab9498c616ebeb1ebcc22f81411a295a474797065a3706179",
+      "bytes_to_sign": "545889a3616d74ce0003d090a3666565cd03e8a26676ce04284cf1a367656eac746573746e65742d76312e30a26768c4204863b518a4b3c84ec810f22d4f1081cb0f71f059a7ac20dec62f7f70e5093a22a26c76ce042850d9a3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c420009234d99f3598a4962ecbf5595b217f4ab9498c616ebeb1ebcc22f81411a295a474797065a3706179",
+      "txid": "RCHVB66NGRFENOSRPAQ2GSFPFO2PEYQM332QGSJOMVUPKA6TRTDA",
+      "signed": "82a3736967c44018b0101a22620b463a973aa4fff9fab1eeb5f64db2067926e07ff3779141ccc07bca978ec84a90db3b45c4478869b8a57e026c12dd32523bc3d914e78ba8cf05a374786e89a3616d74ce0003d090a3666565cd03e8a26676ce04284cf1a367656eac746573746e65742d76312e30a26768c4204863b518a4b3c84ec810f22d4f1081cb0f71f059a7ac20dec62f7f70e5093a22a26c76ce042850d9a3726376c4204834f0851353e25f27637c9d2f74cbbc733733154f86ad9a43c5b1182548cd65a3736e64c420009234d99f3598a4962ecbf5595b217f4ab9498c616ebeb1ebcc22f81411a295a474797065a3706179"
     }
   ]
 }

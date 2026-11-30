@@ -163,7 +163,7 @@ mod dispatch_export_tests {
             // An Algorand BIP-39 account's key is an ARC-52 extended key,
             // which no Algorand key format holds; a raw key is the one a
             // 25-word mnemonic holds (algosdk, `algorand-vectors.json`).
-            let (phrase, path) = if chain == Chain::Algorand {
+            let (phrase, path) = if chain.mainnet_counterpart() == Chain::Algorand {
                 (
                     "pluck impulse gesture kangaroo mechanic fan harsh friend kidney siege \
                      mandate average wise during rescue moral sign manual number boost between \

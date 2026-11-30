@@ -33,6 +33,13 @@ const MAINNET: ThorNetwork = ThorNetwork {
     energy: "0x0000000000000000000000000000456e65726779",
 };
 
+/// The testnet, chain tag `0x27`, with the same built-in VTHO contract
+/// (docs/audits/account-testnets-2026-11-30.md).
+const TESTNET: ThorNetwork = ThorNetwork {
+    genesis_id: "0x000000000b2bce3c70bc649a02749e8687721b09ed2e15997f466536b20bb127",
+    ..MAINNET
+};
+
 /// How many blocks past its block reference a signed transaction stays
 /// valid: about ten minutes of ten-second blocks, as thor's own client
 /// signs them.
@@ -43,6 +50,7 @@ impl Chain {
     pub(crate) fn thor(self) -> Option<&'static ThorNetwork> {
         match self {
             Self::Vechain => Some(&MAINNET),
+            Self::VechainTestnet => Some(&TESTNET),
             _ => None,
         }
     }

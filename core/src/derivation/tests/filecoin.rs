@@ -11,18 +11,17 @@ fn vectors() -> serde_json::Value {
 fn a_phrase_derives_the_key_and_address_filecoin_signing_tools_derives() {
     let vectors = vectors();
     let mnemonic = vectors["mnemonic"].as_str().unwrap();
-    let profile = Chain::Filecoin.derivation_profiles()[0];
     for row in vectors["accounts"].as_array().unwrap() {
+        // Calibration's account derives at its own coin type, under `t`.
+        let chain = Chain::parse(row["chain"].as_str().unwrap()).unwrap();
+        let profile = chain.derivation_profiles()[0];
         let path = row["path"].as_str().unwrap();
         let account = row["account"].as_u64().unwrap() as u32;
         assert_eq!(
-            Chain::Filecoin
-                .derivation_profile_path(profile, account)
-                .as_deref(),
+            chain.derivation_profile_path(profile, account).as_deref(),
             Some(path)
         );
-        let derived =
-            derive_from_seed_phrase(Chain::Filecoin, mnemonic, path, None, Wants::ALL).unwrap();
+        let derived = derive_from_seed_phrase(chain, mnemonic, path, None, Wants::ALL).unwrap();
         assert_eq!(derived.address.as_deref(), row["address"].as_str());
         assert_eq!(
             derived.public_key_hex.as_deref(),
@@ -34,7 +33,7 @@ fn a_phrase_derives_the_key_and_address_filecoin_signing_tools_derives() {
         );
         // A raw key holds the account its phrase holds.
         let raw = crate::derivation::dispatch::derive_from_private_key(
-            Chain::Filecoin,
+            chain,
             row["private_key"].as_str().unwrap().into(),
             true,
             true,

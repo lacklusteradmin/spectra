@@ -143,12 +143,12 @@ state_model = "UTXO set"
 
 [[chains]]
 id = "tron"
-name = "Tron"
+name = "TRON"
 token_standards = ["TRC-10", "TRC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/195'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Tron", "TRX"]
+search_keywords = ["TRON", "Tron", "TRX"]
 popular_rank = 6
 tags = ["payments"]
 color = "red"
@@ -194,10 +194,10 @@ state_model = "eUTXO"
 
 [[chains]]
 id = "polkadot"
-name = "Polkadot"
+name = "Polkadot Asset Hub"
 token_standards = ["Asset Hub Asset"]
 derivation_path = []
-search_keywords = ["Polkadot", "DOT"]
+search_keywords = ["Polkadot Asset Hub", "Polkadot", "DOT"]
 popular_rank = 18
 color = "pink"
 address_prefix_hint = "1…"
@@ -225,12 +225,12 @@ state_model = "Account state + contract storage"
 
 [[chains]]
 id = "optimism"
-name = "Optimism"
+name = "OP Mainnet"
 token_standards = ["ERC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Optimism", "OP"]
+search_keywords = ["OP Mainnet", "Optimism", "OP"]
 popular_rank = 31
 tags = ["layer-2"]
 color = "red"
@@ -242,12 +242,12 @@ state_model = "Account state + contract storage"
 
 [[chains]]
 id = "avalanche"
-name = "Avalanche C"
+name = "Avalanche C-Chain"
 token_standards = ["ERC-20", "ARC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Avalanche", "AVAX"]
+search_keywords = ["Avalanche C-Chain", "Avalanche", "AVAX"]
 popular_rank = 14
 color = "red"
 address_prefix_hint = "0x…"
@@ -387,7 +387,7 @@ state_model = "Account state + contract storage"
 
 [[chains]]
 id = "bitcoin-sv"
-name = "Bitcoin SV"
+name = "BSV"
 token_standards = []
 derivation_path = [
   { tag = "standard", path = "m/44'/236'/{account}'/0/0", is_default = true },
@@ -970,7 +970,7 @@ state_model = "EVM account state"
 
 [[chains]]
 id = "metis"
-name = "Metis"
+name = "Metis Andromeda"
 token_standards = ["ERC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
@@ -1310,7 +1310,7 @@ state_model = "Account state (Cosmos SDK modules)"
 
 [[chains]]
 id = "kusama"
-name = "Kusama"
+name = "Kusama Asset Hub"
 token_standards = []
 derivation_path = []
 search_keywords = ["Kusama", "KSM", "Kusama Asset Hub"]
@@ -1430,7 +1430,7 @@ state_model = "UTXO set"
 
 [[chains]]
 id = "vechain"
-name = "VeChain"
+name = "VeChainThor"
 token_standards = ["VIP-180"]
 derivation_path = [
   { tag = "standard", path = "m/44'/818'/0'/0/{account}", is_default = true },
@@ -1579,27 +1579,27 @@ address_prefix_hint = "tltc1… / m… / n…"
 
 [[chains]]
 id = "bitcoin-cash-testnet"
-name = "Bitcoin Cash Testnet"
+name = "Bitcoin Cash Testnet 3"
 mainnet = "bitcoin-cash"
 faucet = "https://tbch.googol.cash/"
 token_standards = []
 derivation_path = [
   { tag = "standard", path = "m/44'/1'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Bitcoin Cash Testnet", "tBCH"]
+search_keywords = ["Bitcoin Cash Testnet", "testnet3", "tBCH"]
 color = "orange"
 address_prefix_hint = "m… / n…"
 
 [[chains]]
 id = "bitcoin-sv-testnet"
-name = "Bitcoin SV Testnet"
+name = "BSV Testnet"
 mainnet = "bitcoin-sv"
 faucet = "https://bsvfaucet.com/"
 token_standards = []
 derivation_path = [
   { tag = "standard", path = "m/44'/1'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Bitcoin SV Testnet", "tBSV"]
+search_keywords = ["BSV Testnet", "Bitcoin SV Testnet", "tBSV"]
 color = "orange"
 address_prefix_hint = "m… / n…"
 
@@ -1722,14 +1722,14 @@ address_prefix_hint = "0x…"
 
 [[chains]]
 id = "optimism-sepolia"
-name = "Optimism Sepolia"
+name = "OP Sepolia"
 mainnet = "optimism"
 faucet = "https://console.optimism.io/faucet"
 token_standards = ["ERC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Optimism Sepolia", "Sepolia", "tETH"]
+search_keywords = ["OP Sepolia", "Optimism Sepolia", "Sepolia", "tETH"]
 color = "red"
 address_prefix_hint = "0x…"
 
@@ -1761,27 +1761,27 @@ address_prefix_hint = "0x…"
 
 [[chains]]
 id = "avalanche-fuji"
-name = "Avalanche Fuji C"
+name = "Avalanche Fuji C-Chain"
 mainnet = "avalanche"
 faucet = "https://core.app/tools/testnet-faucet/?subnet=c&token=c"
 token_standards = ["ERC-20", "ARC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Avalanche Fuji", "Fuji", "tAVAX"]
+search_keywords = ["Avalanche Fuji C-Chain", "Avalanche Fuji", "Fuji", "tAVAX"]
 color = "red"
 address_prefix_hint = "0x…"
 
 [[chains]]
 id = "polygon-amoy"
-name = "Polygon Amoy"
+name = "Polygon PoS Amoy"
 mainnet = "polygon"
 faucet = "https://www.alchemy.com/faucets/polygon-amoy"
 token_standards = ["ERC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Polygon Amoy", "Amoy", "tPOL"]
+search_keywords = ["Polygon PoS Amoy", "Polygon Amoy", "Amoy", "tPOL"]
 color = "purple"
 address_prefix_hint = "0x…"
 
@@ -1815,7 +1815,7 @@ address_prefix_hint = "0x…"
 id = "celo-sepolia"
 name = "Celo Sepolia"
 mainnet = "celo"
-faucet = "https://faucet.celo.org/celo-sepolia"
+faucet = "https://cloud.google.com/application/web3/faucet/celo/sepolia"
 token_standards = ["ERC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
@@ -1904,14 +1904,14 @@ address_prefix_hint = "0x…"
 
 [[chains]]
 id = "tron-nile"
-name = "Tron Nile"
+name = "TRON Nile"
 mainnet = "tron"
 faucet = "https://nileex.io/join/getJoinPage"
 token_standards = ["TRC-10", "TRC-20"]
 derivation_path = [
   { tag = "standard", path = "m/44'/195'/{account}'/0/0", is_default = true },
 ]
-search_keywords = ["Tron Nile", "Nile", "tTRX"]
+search_keywords = ["TRON Nile", "Nile", "tTRX"]
 color = "red"
 address_prefix_hint = "T…"
 
@@ -2020,12 +2020,12 @@ address_prefix_hint = "alice.testnet / 64-char hex"
 
 [[chains]]
 id = "polkadot-westend"
-name = "Polkadot Westend"
+name = "Westend Asset Hub"
 mainnet = "polkadot"
 faucet = "https://faucet.polkadot.io/westend?parachain=1000"
 token_standards = ["Asset Hub Asset"]
 derivation_path = []
-search_keywords = ["Polkadot Westend", "Westend", "tDOT"]
+search_keywords = ["Westend Asset Hub", "Westend", "Polkadot Westend", "tDOT"]
 color = "pink"
 address_prefix_hint = "5…"
 
@@ -2039,3 +2039,135 @@ derivation_path = []
 search_keywords = ["Monero Stagenet", "Stagenet", "tXMR"]
 color = "orange"
 address_prefix_hint = "5… / 7…"
+
+[[chains]]
+id = "cosmos-hub-testnet"
+name = "Cosmos Hub Testnet"
+mainnet = "cosmos-hub"
+faucet = "https://faucet.polypore.xyz/"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/118'/{account}'/0/0", is_default = true },
+]
+search_keywords = ["Cosmos Hub Testnet", "provider", "tATOM"]
+color = "indigo"
+address_prefix_hint = "cosmos1…"
+
+[[chains]]
+id = "osmosis-testnet"
+name = "Osmosis Testnet"
+mainnet = "osmosis"
+faucet = "https://faucet.testnet.osmosis.zone/"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/118'/{account}'/0/0", is_default = true },
+]
+search_keywords = ["Osmosis Testnet", "osmo-test-5", "tOSMO"]
+color = "purple"
+address_prefix_hint = "osmo1…"
+
+[[chains]]
+id = "injective-testnet"
+name = "Injective Testnet"
+mainnet = "injective"
+faucet = "https://cloud.google.com/application/web3/faucet/injective/testnet"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
+]
+search_keywords = ["Injective Testnet", "injective-888", "tINJ"]
+color = "cyan"
+address_prefix_hint = "inj1…"
+
+[[chains]]
+id = "0g-galileo"
+name = "0G Galileo"
+mainnet = "0g"
+faucet = "https://cloud.google.com/application/web3/faucet/0g/galileo"
+token_standards = ["ERC-20"]
+derivation_path = [
+  { tag = "standard", path = "m/44'/60'/{account}'/0/0", is_default = true },
+]
+search_keywords = ["0G Galileo", "Galileo", "t0G"]
+color = "gray"
+address_prefix_hint = "0x…"
+
+[[chains]]
+id = "tezos-shadownet"
+name = "Tezos Shadownet"
+mainnet = "tezos"
+faucet = "https://faucet.shadownet.teztnets.com/"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/1729'/{account}'/0'", is_default = true },
+]
+search_keywords = ["Tezos Shadownet", "Shadownet", "tXTZ"]
+color = "blue"
+address_prefix_hint = "tz1…"
+
+[[chains]]
+id = "algorand-testnet"
+name = "Algorand TestNet"
+mainnet = "algorand"
+faucet = "https://lora.algokit.io/testnet/fund"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/283'/{account}'/0/0", is_default = true },
+]
+search_keywords = ["Algorand TestNet", "TestNet", "tALGO"]
+color = "gray"
+address_prefix_hint = "58-char base32"
+
+[[chains]]
+id = "hedera-testnet"
+name = "Hedera Testnet"
+mainnet = "hedera"
+faucet = "https://portal.hedera.com/faucet"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/3030'/0'/0'/{account}'", is_default = true },
+  { tag = "ecdsa", path = "m/44'/3030'/0'/0/{account}" },
+  { tag = "evm", path = "m/44'/60'/0'/0/{account}" },
+]
+search_keywords = ["Hedera Testnet", "tHBAR"]
+color = "gray"
+address_prefix_hint = "0.0.…"
+
+[[chains]]
+id = "starknet-sepolia"
+name = "Starknet Sepolia"
+mainnet = "starknet"
+faucet = "https://faucet.starknet.io/"
+token_standards = ["ERC-20"]
+derivation_path = [
+  { tag = "standard", path = "m/44'/9004'/0'/0/{account}", is_default = true },
+]
+search_keywords = ["Starknet Sepolia", "Sepolia", "tSTRK"]
+color = "indigo"
+address_prefix_hint = "0x…"
+
+[[chains]]
+id = "filecoin-calibration"
+name = "Filecoin Calibration"
+mainnet = "filecoin"
+faucet = "https://beryx.io/faucet"
+token_standards = []
+derivation_path = [
+  { tag = "standard", path = "m/44'/1'/{account}'/0/0", is_default = true },
+]
+search_keywords = ["Filecoin Calibration", "Calibration", "calibnet", "tFIL"]
+color = "blue"
+address_prefix_hint = "t1…"
+
+[[chains]]
+id = "vechain-testnet"
+name = "VeChainThor Testnet"
+mainnet = "vechain"
+faucet = "https://faucet.vecha.in/"
+token_standards = ["VIP-180"]
+derivation_path = [
+  { tag = "standard", path = "m/44'/818'/0'/0/{account}", is_default = true },
+]
+search_keywords = ["VeChainThor Testnet", "VeChain Testnet", "tVET", "tVTHO"]
+color = "blue"
+address_prefix_hint = "0x…"

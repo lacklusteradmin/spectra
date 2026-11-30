@@ -5,7 +5,9 @@
 //! fee denomination, the public key's type) or decides what an address is
 //! (the prefix, the key type), so a network is known by its variant rather
 //! than by anything a node answers. The sources and the dated readings that
-//! confirm each value are in `docs/audits/cosmos-2026-11-24/`.
+//! confirm each value are in `docs/audits/cosmos-2026-11-24/`, and the test
+//! networks' in `docs/audits/cosmos-testnets-2026-11-30/`. Each test network
+//! has its mainnet's facts but for its chain id and measured block time.
 
 use super::*;
 
@@ -262,6 +264,24 @@ const BAND: CosmosNetwork = CosmosNetwork {
     block_ms: 1_000,
 };
 
+const COSMOS_HUB_TESTNET: CosmosNetwork = CosmosNetwork {
+    chain_id: "provider",
+    block_ms: 6_300,
+    ..COSMOS_HUB
+};
+
+const OSMOSIS_TESTNET: CosmosNetwork = CosmosNetwork {
+    chain_id: "osmo-test-5",
+    block_ms: 690,
+    ..OSMOSIS
+};
+
+const INJECTIVE_TESTNET: CosmosNetwork = CosmosNetwork {
+    chain_id: "injective-888",
+    block_ms: 560,
+    ..INJECTIVE
+};
+
 /// The gas a transfer of a network's own coin is assumed to use where no
 /// node has simulated it: what a quote prices before an account exists.
 pub(crate) const TRANSFER_GAS_ESTIMATE: u64 = 100_000;
@@ -287,6 +307,9 @@ impl Chain {
             Self::Saga => &SAGA,
             Self::Allora => &ALLORA,
             Self::Band => &BAND,
+            Self::CosmosHubTestnet => &COSMOS_HUB_TESTNET,
+            Self::OsmosisTestnet => &OSMOSIS_TESTNET,
+            Self::InjectiveTestnet => &INJECTIVE_TESTNET,
             _ => return None,
         })
     }

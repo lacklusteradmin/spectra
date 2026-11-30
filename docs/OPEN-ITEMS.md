@@ -107,6 +107,24 @@ cosigners as data, as PSBTs do. What remains:
   CLI checks must distinguish missing configuration from provider failure;
   retain no failed endpoint as a fallback.
 
+### Test networks
+
+- [ ] **Add test networks for the EVM chains whose own code no test network
+  exercises.** Today's EVM test networks run paths the Sepolia networks
+  already cover. Stable's and Arc's coin is the balance behind a 6-place
+  ERC-20, peaq's behind its balances precompile and Metis's behind
+  `0xdead…0000` (`Chain::evm_native_coin_contract`, a fact of one concrete
+  network: each test network names its own address or none). Metis also
+  takes only legacy transactions and prices its rollup fee with Bedrock's
+  oracle (`evm_legacy_transactions`, `evm_rollup_fee_model`, which a test
+  network takes from its mainnet). Monad's gas buffer is 750 basis points
+  rather than 2,000 (`evm_gas_buffer_bps`, which names Monad alone). opBNB
+  has a documented tip floor (`evm_min_priority_fee_wei`, measured on each
+  concrete network) and Fjord's fee oracle. For each test network, verify
+  its chain id, keyless RPC nodes, fee behaviour and the fact above live,
+  and its faucet, as [the 0G Galileo audit](audits/zerog-galileo-2026-11-30.md)
+  did.
+
 ### Staking coverage
 
 - [ ] **Extend staking beyond the six supported mainnets and enable supported

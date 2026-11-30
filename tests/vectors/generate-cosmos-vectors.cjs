@@ -1,5 +1,6 @@
 // Independent Cosmos SDK references: phrase addresses on every Cosmos network
-// Spectra lists, and bank MsgSend transfers built, signed and hashed by CosmJS
+// Spectra lists, test networks included, and bank MsgSend transfers, three of
+// them under a test network's chain id, built, signed and hashed by CosmJS
 // (SDK secp256k1) and by CosmJS's protobuf with ethers.js's signing key
 // (Ethermint eth_secp256k1, as Injective and Dymension take it).
 // node tests/vectors/generate-cosmos-vectors.cjs
@@ -28,6 +29,9 @@ const NETWORKS = [
   { chain: 'saga', hrp: 'saga', coinType: 118 },
   { chain: 'allora', hrp: 'allo', coinType: 118 },
   { chain: 'band', hrp: 'band', coinType: 494 },
+  { chain: 'cosmos-hub-testnet', hrp: 'cosmos', coinType: 118 },
+  { chain: 'osmosis-testnet', hrp: 'osmo', coinType: 118 },
+  { chain: 'injective-testnet', hrp: 'inj', coinType: 60, eth: '/injective.crypto.v1beta1.ethsecp256k1.PubKey' },
 ];
 
 async function keyAt(path) {
@@ -129,6 +133,18 @@ async function transfer(network, terms) {
     await transfer(byChain.dymension, {
       chain_id: 'dymension_1100-1', denom: 'adym', amount: '25000000000000000000', memo: '', account_number: 4, sequence: 1,
       gas_limit: 140000, fee: '2800000000000000', timeout_height: '9000000',
+    }),
+    await transfer(byChain['cosmos-hub-testnet'], {
+      chain_id: 'provider', denom: 'uatom', amount: '250000', memo: 'faucet return', account_number: 1204, sequence: 3,
+      gas_limit: 121693, fee: '1217', timeout_height: '20058000',
+    }),
+    await transfer(byChain['osmosis-testnet'], {
+      chain_id: 'osmo-test-5', denom: 'uosmo', amount: '1000000', memo: '', account_number: 93695, sequence: 690,
+      gas_limit: 119157, fee: '4290', timeout_height: '81954466',
+    }),
+    await transfer(byChain['injective-testnet'], {
+      chain_id: 'injective-888', denom: 'inj', amount: '10000000000000000', memo: 'probe', account_number: 52, sequence: 0,
+      gas_limit: 128805, fee: '64402500000000', timeout_height: '150982073',
     }),
   ];
   const fixture = {

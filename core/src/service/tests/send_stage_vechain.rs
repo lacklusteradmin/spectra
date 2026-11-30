@@ -306,7 +306,7 @@ async fn what_the_network_would_refuse_is_refused_before_signing() {
     ledger.lock().unwrap().vtho = VTHO / 10;
     assert!(
         refusal(wallet.build(wallet.request(RECIPIENT, "1")).await)
-            .contains("Insufficient VTHO for the VeChain network fee")
+            .contains("Insufficient VTHO for the VeChainThor network fee")
     );
     assert!(wallet.built_nothing().await);
 

@@ -67,9 +67,14 @@ fn derive_one(chain: crate::registry::Chain, path: &str) -> Option<String> {
     .address
 }
 
-/// Hedera's fee collection account with its mainnet HIP-15 checksum, as
+/// Hedera's fee collection account with each network's HIP-15 checksum, as
 /// `@hashgraph/sdk` writes it (`hedera-vectors.json`).
-const HEDERA_ACCOUNT: &str = "0.0.98-oljor";
+fn hedera_account(chain: crate::registry::Chain) -> &'static str {
+    match chain {
+        crate::registry::Chain::HederaTestnet => "0.0.98-xyuwa",
+        _ => "0.0.98-oljor",
+    }
+}
 
 /// `@` is outside every address alphabet. Truncation is insufficient because
 /// short Aptos addresses and NEAR account names can still be valid.
@@ -112,7 +117,7 @@ fn run_for_chain(chain: crate::registry::Chain) -> Vec<ChainSelfTestResult> {
     let (derived_valid, address) = if chain.finds_accounts_by_key() {
         (
             crate::derivation::hedera::HederaPublicKey::from_der_hex(&derived).is_some(),
-            HEDERA_ACCOUNT.to_string(),
+            hedera_account(chain).to_string(),
         )
     } else {
         (validate(chain, &derived), derived)
@@ -135,7 +140,10 @@ fn run_for_chain(chain: crate::registry::Chain) -> Vec<ChainSelfTestResult> {
     ));
 
     if chain.finds_accounts_by_key() {
-        let mutated = HEDERA_ACCOUNT.replace("oljor", "oljos");
+        // The checksum's last letter changed.
+        let account = hedera_account(chain);
+        let last = if account.ends_with('s') { 't' } else { 's' };
+        let mutated = format!("{}{last}", &account[..account.len() - 1]);
         results.push(result(
             chain,
             "Checksum Mutation",

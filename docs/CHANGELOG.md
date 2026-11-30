@@ -1,5 +1,135 @@
 # Changelog
 
+## Beta Commit 281
+
+- **Cosmos Hub, Osmosis and Injective test networks**
+  (`Chain::CosmosHubTestnet`, `OsmosisTestnet`, `InjectiveTestnet`;
+  `registry/cosmos.rs`, `core/data/chains.toml`; before: no Cosmos SDK
+  network had a test network)
+  - `cosmos-hub-testnet` is the Hub's `provider` network, `osmosis-testnet`
+    `osmo-test-5` and `injective-testnet` `injective-888`, each with its
+    mainnet's prefix, coin type, key, fee coin, gas price, fee market and memo
+    limit, and block times of 6,300, 690 and 560 ms.
+  - Their coins are tATOM, tOSMO and tINJ, at 6, 6 and 18 places and
+    unpriced (`testnet-tokens.toml`).
+  - Eleven keyless REST endpoints: five on the Hub's network, two on
+    Osmosis's and four on Injective's, where PublicNode's claims no history
+    (`endpoints.toml`).
+  - Mintscan links transactions and addresses (`explorers.toml`). The
+    faucets are Hypha's HTTP faucet for `provider`, Osmosis's page and
+    Google Cloud Web3's Injective page.
+- **0G Galileo test network** (`Chain::ZeroGGalileo`, `0g-galileo`, chain id
+  16602; `registry/evm.rs`, `core/data/chains.toml`)
+  - Its transfers tip at least 2,000 gwei (`evm_min_priority_fee_wei`), the
+    least the network includes (nodes quote 4 to 4,000 gwei).
+  - Its coin is t0G, at 18 places and unpriced (`testnet-tokens.toml`).
+  - Three RPC nodes: 0G's and dRPC's for every read, thirdweb's for all but
+    fees, whose 4,000 gwei quote is twice the floor; no history indexer, as
+    on 0G (`endpoints.toml`).
+  - 0G Chainscan links transactions and addresses (`explorers.toml`), and
+    the faucet is Google Cloud Web3's.
+- **Celo Sepolia's faucet is Google Cloud Web3's** (`chains.toml`; before:
+  faucet.celo.org).
+- **Test networks for Tezos, Algorand, Hedera, Starknet, Filecoin and
+  VeChainThor** (`Chain::TezosShadownet`, `AlgorandTestnet`, `HederaTestnet`,
+  `StarknetSepolia`, `FilecoinCalibration`, `VechainTestnet`; their
+  `registry/` modules, `core/data/chains.toml`; before: none of these
+  families had one)
+  - Each binds its own network and otherwise has its mainnet's facts:
+    Shadownet's chain id `NetXsqzbfFenSTS` under Ushuaia, TestNet's
+    `testnet-v1.0` and genesis hash, ledger id `0x01` and testnet's first
+    record file, `SN_SEPOLIA`, `calibrationnet` with its genesis CID and `t`
+    addresses, and chain tag `0x27`.
+  - Filecoin Calibration derives at `m/44'/1'/{account}'/0/0`, as Glif and
+    Zondax do; the others at their mainnet's path.
+  - Their coins are tXTZ, tALGO, tHBAR, tSTRK, tFIL and tVET, unpriced, and
+    the VeChain testnet's VTHO is tVTHO at the built-in Energy contract
+    (`testnet-tokens.toml`).
+  - Keyless endpoints: three Tezos RPC nodes and TzKT; two algod and two
+    indexer hosts; Hedera's public mirror and its address book; three
+    Starknet RPC nodes; three Lotus nodes and Filfox; two thor nodes
+    (`endpoints.toml`).
+  - Explorers are TzKT, Lora, HashScan, Voyager, Filfox and VeChain's with
+    `?network=testnet` (`explorers.toml`); each faucet is the one its
+    network's docs link.
+  - Core's self-tests check each Hedera network's account with that
+    network's checksum (`diagnostics::self_tests`; before: mainnet's alone).
+- **An Algorand transaction is known by its genesis hash, and by its genesis
+  id where it names one** (`api::algod::check_genesis`; before: an indexer
+  transaction without `genesis-id`, which the network allows, refused its
+  history page)
+- **A Filecoin transfer from another account kind is refused naming `f1` and
+  `t1`** (`send::filecoin::prepare_transfer`; before: `f1` alone)
+- **Network names are each network's own** (`core/data/chains.toml`; the
+  old names stay search keywords)
+  - OP Mainnet and OP Sepolia (before: Optimism, Optimism Sepolia), Avalanche
+    C-Chain and Avalanche Fuji C-Chain (before: Avalanche C, Avalanche Fuji
+    C), TRON and TRON Nile (before: Tron, Tron Nile), and BSV and BSV Testnet
+    (before: Bitcoin SV, Bitcoin SV Testnet), as the networks write them.
+  - Polygon PoS Amoy, Bitcoin Cash Testnet 3 and Westend Asset Hub (before:
+    Polygon Amoy, Bitcoin Cash Testnet, Polkadot Westend), the concrete test
+    network.
+  - Metis Andromeda, Polkadot Asset Hub, Kusama Asset Hub and VeChainThor
+    (before: Metis, Polkadot, Kusama, VeChain), and VeChainThor Testnet
+    (before: VeChain Testnet), the concrete network beside the project's
+    others.
+- **A token identifier's standard and canonical form resolve through the
+  mainnet counterpart** (`Chain::token_standard_for_identifier`,
+  `catalog::tokens`' normalization; before: each listed a test network beside
+  its mainnet)
+- Measured: 2026-11-30, read-only:
+  - Every new Cosmos endpoint through the CLI (`history`, and an unsigned
+    `send build` reading the chain id, account, spendable balance, a
+    simulation and the fee market) and by direct reads: all 11 passed the
+    network check, balance and build, 10 served history
+    ([record](audits/cosmos-testnets-2026-11-30/README.md)).
+  - 0G Galileo's three nodes: chain id 16602 at each; the 150 sampled
+    included transactions of its three busiest senders paid 2,000 or 2,200
+    gwei over a 7 wei base fee; `send build` priced at 2,000 gwei at 0G's
+    node and at dRPC's, which quotes 4
+    ([record](audits/zerog-galileo-2026-11-30.md)).
+  - Tezos Shadownet: chain id at three nodes, Ushuaia and mainnet's
+    constants, a reveal-and-transfer forged byte for byte as on mainnet;
+    through the CLI, balance, TzKT history and `send build` at each node
+    ([record](audits/tezos-shadownet-2026-11-30.md)).
+  - The five other account test networks: every endpoint passed the CLI's
+    network check, `balance`, `history` where claimed and an unsigned
+    `send build`; 10 of 322 recent Algorand TestNet payments carried no
+    genesis id ([record](audits/account-testnets-2026-11-30.md)).
+  - Each faucet read for the network it names
+    ([record](audits/testnet-faucets-2026-11-30.json)).
+- Tests: 0 new (four renamed)
+  - Updated: the Cosmos, Algorand, Starknet, VeChainThor and Filecoin
+    transfer tests, the Hedera checksum test and the derivation profile test
+    guard against a test network's address, checksum, signature or hash
+    differing from its SDK's (`tests/vectors/`, 8 generators); the Cosmos,
+    Algorand, Starknet, VeChainThor and Tezos ones also against a transfer
+    built for one network signing on the other, the same prefix and key
+    notwithstanding.
+  - Updated: the Tezos, VeChainThor and Filecoin tests guard against an
+    operation, transaction or message a test network included not rebuilding
+    to its own hash.
+  - Updated: the Algorand genesis tests guard against a transaction without
+    a genesis id being refused, or a params answer without a genesis hash
+    accepted; the EVM tests against Galileo's chain id or tip floor
+    drifting; the faucet test against a faucet no record checked.
+- Docs: `CHAIN-SUPPORT.md` (network count; "Wallets and transfers": Cosmos
+  SDK networks and memo limits, EVM tip floors, Algorand's genesis,
+  Filecoin's prefixes and path, the six account test networks; "History and
+  confirmation": Cosmos history reach, the EVM and Starknet networks without
+  a built-in indexer, Algorand's genesis check), `OPEN-ITEMS.md` ("Test
+  networks", new: Stable, Arc, peaq, Metis, Monad and opBNB),
+  `tests/README.md` (seven generators), `audits/cosmos-testnets-2026-11-30/`,
+  `audits/zerog-galileo-2026-11-30.md`, `audits/tezos-shadownet-2026-11-30.md`,
+  `audits/account-testnets-2026-11-30.md` and
+  `audits/testnet-faucets-2026-11-30.json` (new).
+- Total: 32 .rs files changed (0 new), +332 −132 lines; data and config
+  files: `core/data/chains.toml`, `endpoints.toml`, `explorers.toml`,
+  `testnet-tokens.toml`, `core/tests/fixtures/` (8 vector files),
+  `tests/vectors/` (8 generators); dependencies unchanged; `cargo test` 1762
+  → 1762 passing; `make test-cli` 63 → 63 passing; `make lint` and
+  `make check-icons` passing.
+
 ## Beta Commit 280
 
 - **A `u128` amount's decimal-string serde form is `amount`'s**

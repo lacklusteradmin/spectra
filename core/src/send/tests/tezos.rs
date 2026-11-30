@@ -83,11 +83,11 @@ fn operations_forge_sign_and_hash_as_taquito_does() {
     }
 }
 
-/// Operations the network included: forged again with the signature they
-/// carry, each hashes to its own operation hash, and the Ed25519 one
-/// verifies over the watermarked digest this module signs.
+/// Operations mainnet and Shadownet included: forged again with the
+/// signature they carry, each hashes to its own operation hash, and the
+/// Ed25519 ones verify over the watermarked digest this module signs.
 #[test]
-fn mainnet_operations_forge_to_their_own_hashes() {
+fn included_operations_forge_to_their_own_hashes() {
     let fixture = fixture();
     for operation in fixture["onchain"].as_array().unwrap() {
         let expected = operation["hash"].as_str().unwrap();
@@ -223,9 +223,13 @@ fn a_key_for_another_account_or_network_is_refused() {
     let other = Ed25519Seed::from_hex(&"07".repeat(32)).unwrap();
     assert!(transfer.sign(Chain::Tezos, &other).is_err());
     assert!(transfer.sign(Chain::Solana, &key).is_err());
+    // The same operation bound to Shadownet signs only as Shadownet's: an
+    // operation's signature names no chain, so the chain id is the check.
     let mut moved = transfer.clone();
-    moved.chain_id = "NetXnHfVqm9iesp".into();
+    moved.chain_id = "NetXsqzbfFenSTS".into();
     assert!(moved.sign(Chain::Tezos, &key).is_err());
+    assert!(moved.sign(Chain::TezosShadownet, &key).is_ok());
+    assert!(transfer.sign(Chain::TezosShadownet, &key).is_err());
     let mut underpaid = transfer.clone();
     underpaid.transaction.fee = 100;
     assert!(underpaid.sign(Chain::Tezos, &key).is_err());
