@@ -16,9 +16,9 @@ use alloy_rlp::{Encodable, Header};
 use secp256k1::{Message, PublicKey, Secp256k1, SecretKey};
 use serde::{Deserialize, Serialize};
 
+use crate::amount::units_u128;
 use crate::registry::Chain;
 use crate::send::error::SendError;
-use crate::send::stages::units_u128;
 
 /// VIP-251's dynamic-fee transaction type.
 pub(crate) const TYPE_DYNAMIC_FEE: u8 = 0x51;

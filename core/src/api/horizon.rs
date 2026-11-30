@@ -68,7 +68,44 @@ pub(crate) struct StellarReserveState {
     pub subentries: u64,
     pub sponsoring: u64,
     pub sponsored: u64,
+    /// Another account sponsors the account's own entry, whose two base
+    /// reserves `sponsored` then counts.
+    pub account_sponsored: bool,
     pub base_reserve: u64,
+}
+
+impl StellarReserveState {
+    /// The XLM the account must keep, in stroops, as [`minimum_balance`].
+    pub fn minimum_balance(&self) -> Result<i64, ApiError> {
+        minimum_balance(
+            self.subentries,
+            self.sponsoring,
+            self.sponsored,
+            self.base_reserve,
+        )
+    }
+
+    /// The minimum balance in base reserves, split as `(the account's own
+    /// entry's, its subentries' and sponsorships' net of those sponsored for
+    /// it)`: the first two, or none when its entry is sponsored. A sponsored
+    /// entry whose two reserves are not among the sponsored ones, or an
+    /// account with more sponsored entries than it has, is refused as
+    /// undecodable.
+    pub fn reserves(&self) -> Result<(u64, u64), ApiError> {
+        let entry: u64 = if !self.account_sponsored {
+            2
+        } else if self.sponsored >= 2 {
+            0
+        } else {
+            return Err(ApiError::decode(
+                "Stellar account sponsored without its entry's reserves",
+            ));
+        };
+        let objects = reserve_count(self.subentries, self.sponsoring, self.sponsored)?
+            .checked_sub(u128::from(entry))
+            .or_decode("Stellar account sponsored for more entries than it has")?;
+        Ok((entry, u64::try_from(objects).map_err(ApiError::decode)?))
+    }
 }
 
 /// What merging an account depends on, from one node's latest ledger.
@@ -92,6 +129,18 @@ pub(crate) struct StellarMergeableAccount {
     pub sponsoring: u64,
     pub sponsored: u64,
     pub auth_immutable: bool,
+}
+
+impl StellarMergeableAccount {
+    /// The XLM the account must keep, in stroops, as [`minimum_balance`].
+    pub fn minimum_balance(&self, base_reserve: u64) -> Result<i64, ApiError> {
+        minimum_balance(
+            self.subentries,
+            self.sponsoring,
+            self.sponsored,
+            base_reserve,
+        )
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,18 +201,41 @@ impl StellarAccountState {
         self.trustlines.iter().find(|line| line.asset == *asset)
     }
 
-    /// The XLM the account must keep, in stroops: two base reserves, one
-    /// more for each subentry and each entry it sponsors, one fewer for each
-    /// entry sponsored for it (CAP-33). A minimum beyond the `i64` a Stellar
-    /// amount is, which no ledger holds, is refused as undecodable.
+    /// The XLM the account must keep, in stroops, as [`minimum_balance`].
     pub fn minimum_balance(&self, base_reserve: u64) -> Result<i64, ApiError> {
-        // Each count fits in 64 bits, so their `u128` total cannot overflow.
-        (2 + u128::from(self.subentries) + u128::from(self.sponsoring))
-            .saturating_sub(u128::from(self.sponsored))
-            .checked_mul(u128::from(base_reserve))
-            .and_then(|stroops| i64::try_from(stroops).ok())
-            .or_decode("Stellar minimum balance out of range")
+        minimum_balance(
+            self.subentries,
+            self.sponsoring,
+            self.sponsored,
+            base_reserve,
+        )
     }
+}
+
+/// The base reserves a Stellar account must keep (CAP-33): two, one more for
+/// each subentry and each entry it sponsors, one fewer for each entry
+/// sponsored for it. More entries sponsored for it than it has, which no
+/// ledger holds, is refused as undecodable.
+fn reserve_count(subentries: u64, sponsoring: u64, sponsored: u64) -> Result<u128, ApiError> {
+    // Each count fits in 64 bits, so their `u128` total cannot overflow.
+    (2 + u128::from(subentries) + u128::from(sponsoring))
+        .checked_sub(u128::from(sponsored))
+        .or_decode("Stellar account sponsored for more entries than it has")
+}
+
+/// The XLM a Stellar account must keep, in stroops: [`reserve_count`] base
+/// reserves. A minimum beyond the `i64` a Stellar amount is, which no ledger
+/// holds, is refused as undecodable.
+fn minimum_balance(
+    subentries: u64,
+    sponsoring: u64,
+    sponsored: u64,
+    base_reserve: u64,
+) -> Result<i64, ApiError> {
+    reserve_count(subentries, sponsoring, sponsored)?
+        .checked_mul(u128::from(base_reserve))
+        .and_then(|stroops| i64::try_from(stroops).ok())
+        .or_decode("Stellar minimum balance out of range")
 }
 
 /// A ledger's base reserve, in stroops: UInt32 in its header, so a larger one
@@ -535,7 +607,8 @@ impl HorizonClient {
 
     /// An account's reserve as the latest ledger holds it, from one verified
     /// node: whether it exists, its native balance, the subentries and
-    /// sponsorships its minimum balance counts, and the base reserve.
+    /// sponsorships its minimum balance counts, whether another account
+    /// sponsors its entry, and the base reserve.
     pub(crate) async fn fetch_reserve_state(
         &self,
         address: &str,
@@ -549,6 +622,9 @@ impl HorizonClient {
             num_sponsoring: u32,
             #[serde(default)]
             num_sponsored: u32,
+            /// The account sponsoring this one's entry, when one does.
+            #[serde(default)]
+            sponsor: Option<String>,
         }
         crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint]));
@@ -564,6 +640,7 @@ impl HorizonClient {
                     subentries: 0,
                     sponsoring: 0,
                     sponsored: 0,
+                    account_sponsored: false,
                     base_reserve,
                 },
                 Some(account) => StellarReserveState {
@@ -580,6 +657,7 @@ impl HorizonClient {
                     subentries: u64::from(account.subentry_count),
                     sponsoring: u64::from(account.num_sponsoring),
                     sponsored: u64::from(account.num_sponsored),
+                    account_sponsored: account.sponsor.is_some(),
                     base_reserve,
                 },
             })
@@ -895,6 +973,116 @@ impl HorizonClient {
             }
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod reserve_tests {
+    use super::*;
+
+    const BASE: u64 = 5_000_000;
+
+    fn reserve_state(
+        subentries: u64,
+        sponsoring: u64,
+        sponsored: u64,
+        account_sponsored: bool,
+    ) -> StellarReserveState {
+        StellarReserveState {
+            exists: true,
+            balance_stroops: 0,
+            subentries,
+            sponsoring,
+            sponsored,
+            account_sponsored,
+            base_reserve: BASE,
+        }
+    }
+
+    /// Every account state's minimum balance, from one count.
+    fn minimums(subentries: u64, sponsoring: u64, sponsored: u64) -> [Result<i64, ApiError>; 3] {
+        let account = StellarAccountState {
+            native_stroops: 0,
+            native_selling_liabilities: 0,
+            sequence: 1,
+            subentries,
+            sponsoring,
+            sponsored,
+            trustlines: Vec::new(),
+        };
+        let mergeable = StellarMergeableAccount {
+            balance_stroops: 0,
+            sequence: 1,
+            subentries,
+            sponsoring,
+            sponsored,
+            auth_immutable: false,
+        };
+        [
+            account.minimum_balance(BASE),
+            mergeable.minimum_balance(BASE),
+            reserve_state(subentries, sponsoring, sponsored, false).minimum_balance(),
+        ]
+    }
+
+    /// CAP-33's minimum, down to zero for an account whose every entry is
+    /// sponsored, for a payment, a merge and the account page alike; a node
+    /// claiming more sponsored entries than the account has is not believed
+    /// to have freed its reserve.
+    #[test]
+    fn sponsorship_lowers_the_minimum_balance_no_further_than_zero() {
+        for (counts, stroops) in [
+            ((0, 0, 0), 10_000_000),
+            ((3, 1, 2), 20_000_000),
+            ((1, 0, 3), 0),
+        ] {
+            for minimum in minimums(counts.0, counts.1, counts.2) {
+                assert_eq!(minimum.unwrap(), stroops, "{counts:?}");
+            }
+        }
+        for (subentries, sponsoring, sponsored) in [(0, 0, 3), (1, 1, 5), (0, 0, u64::MAX)] {
+            for minimum in minimums(subentries, sponsoring, sponsored) {
+                assert!(
+                    matches!(minimum, Err(ApiError::Decode(_))),
+                    "{subentries} {sponsoring} {sponsored}"
+                );
+            }
+        }
+    }
+
+    /// The account's own entry holds two base reserves unless it is
+    /// sponsored, and the split always adds up to the minimum balance.
+    #[test]
+    fn a_sponsored_entry_holds_no_base_reserve_of_its_own() {
+        for (state, split) in [
+            // Two trust lines, sponsoring one entry, one sponsored for it.
+            (reserve_state(2, 1, 1, false), (2, 2)),
+            // A sponsored account, nothing else.
+            (reserve_state(0, 0, 2, true), (0, 0)),
+            // A sponsored account paying for its own two trust lines.
+            (reserve_state(2, 0, 2, true), (0, 2)),
+            // A sponsored account whose trust line is sponsored too.
+            (reserve_state(1, 0, 3, true), (0, 0)),
+        ] {
+            let (entry, objects) = state.reserves().unwrap();
+            assert_eq!((entry, objects), split, "{state:?}");
+            assert_eq!(
+                i64::try_from((entry + objects) * BASE).unwrap(),
+                state.minimum_balance().unwrap()
+            );
+        }
+        // An entry sponsored without its two reserves counted, and more
+        // sponsored entries than the account has.
+        for state in [
+            reserve_state(0, 0, 1, true),
+            reserve_state(0, 0, 1, false),
+            reserve_state(0, 0, 3, false),
+        ] {
+            assert!(
+                matches!(state.reserves(), Err(ApiError::Decode(_))),
+                "{state:?}"
+            );
+        }
     }
 }
 

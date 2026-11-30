@@ -280,11 +280,11 @@ pub(crate) struct PreparedNearFunctionCall {
     pub method: String,
     pub args: Vec<u8>,
     pub gas: u64,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub deposit: u128,
     pub block_hash: [u8; 32],
     pub message: Vec<u8>,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub fee_budget: u128,
 }
 impl PreparedNearFunctionCall {
@@ -403,7 +403,7 @@ pub(crate) struct PreparedNearDeleteKey {
     pub block_hash: [u8; 32],
     pub message: Vec<u8>,
     /// The most the transaction costs, in yoctoNEAR.
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub fee_budget: u128,
 }
 

@@ -24,7 +24,8 @@ pub fn eip55_checksum(addr_bytes: &[u8]) -> String {
     result
 }
 
-// Keccak-256 hash; used for EVM address derivation and EIP-55 checksum computation.
+/// Keccak-256 (Ethereum's, not SHA3-256), the hash of EVM and Tron
+/// addresses and EIP-55 checksums.
 pub(crate) fn keccak256(data: &[u8]) -> [u8; 32] {
     use sha3::{Digest, Keccak256};
     Keccak256::digest(data).into()

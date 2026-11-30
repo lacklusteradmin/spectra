@@ -20,11 +20,11 @@ pub struct PreparedPolkadotTransaction {
     pub call_data: Vec<u8>,
     pub nonce: u32,
     /// What leaves the account of the network's coin, beside the fee.
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub amount: u128,
     /// The asset an `Assets.transfer` moves, checked again before signing.
     pub asset: Option<PreparedAssetTransfer>,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub fee: u128,
     /// Polling starts after this finalized head, then persists progress.
     pub finalized_number: u64,
@@ -36,7 +36,7 @@ pub struct PreparedPolkadotTransaction {
 pub struct PreparedAssetTransfer {
     pub id: u32,
     pub recipient: [u8; 32],
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub amount: u128,
     pub decimals: u8,
 }

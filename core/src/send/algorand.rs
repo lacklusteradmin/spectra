@@ -14,9 +14,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512_256};
 use zeroize::Zeroizing;
 
+use crate::amount::units_u128;
 use crate::registry::Chain;
 use crate::send::error::SendError;
-use crate::send::stages::units_u128;
 
 /// What signing adds to a transaction's msgpack: the outer map's header,
 /// the `sig` and `txn` keys and the 64-byte signature with its header.

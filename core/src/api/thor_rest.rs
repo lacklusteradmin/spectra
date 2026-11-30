@@ -464,7 +464,7 @@ fn block_from(block: &Value) -> Result<ThorBlock, ApiError> {
         .as_u64()
         .and_then(|number| u32::try_from(number).ok())
         .or_decode("VeChainThor block: missing number")?;
-    let id: [u8; 32] = crate::api::evm_json_rpc::decode_hex(
+    let id: [u8; 32] = crate::api::json_rpc::decode_hex(
         block["id"]
             .as_str()
             .or_decode("VeChainThor block: missing id")?,
@@ -511,7 +511,7 @@ fn call_results(response: &Value) -> Result<Vec<ThorCallResult>, ApiError> {
         .iter()
         .map(|result| {
             Ok(ThorCallResult {
-                data: crate::api::evm_json_rpc::decode_hex(
+                data: crate::api::json_rpc::decode_hex(
                     result["data"]
                         .as_str()
                         .or_decode("VeChainThor call: missing data")?,
@@ -537,7 +537,7 @@ fn balance_of_call(holder: &str) -> Result<Vec<u8>, ApiError> {
 }
 
 fn address_bytes(address: &str) -> Result<[u8; 20], ApiError> {
-    crate::api::evm_json_rpc::decode_hex(address)?
+    crate::api::json_rpc::decode_hex(address)?
         .try_into()
         .map_err(|_| ApiError::invalid("Not a VeChainThor address"))
 }
@@ -562,7 +562,7 @@ fn decimals_word(word: &[u8]) -> Result<u8, ApiError> {
 
 /// The address a topic holds: its last 20 bytes, under 12 zero bytes.
 fn topic_address(topic: &str) -> Result<String, ApiError> {
-    let bytes = crate::api::evm_json_rpc::decode_hex(topic)?;
+    let bytes = crate::api::json_rpc::decode_hex(topic)?;
     if bytes.len() != 32 || bytes[..12].iter().any(|b| *b != 0) {
         return Err(ApiError::decode(
             "VeChainThor event: topic is not an address",
@@ -768,7 +768,7 @@ fn token_transfers(
                     "VeChainThor event: another address's transfer",
                 ));
             }
-            let data = crate::api::evm_json_rpc::decode_hex(
+            let data = crate::api::json_rpc::decode_hex(
                 log["data"]
                     .as_str()
                     .or_decode("VeChainThor event: missing data")?,

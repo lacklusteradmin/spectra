@@ -149,10 +149,8 @@ fn stellar_merge(
         }
         Some(_) => {}
     }
-    let reserve = (2 + u128::from(source.subentries) + u128::from(source.sponsoring))
-        .saturating_sub(u128::from(source.sponsored))
-        * u128::from(state.base_reserve);
-    Ok((source.balance_stroops, sequence, reserve))
+    let reserve = source.minimum_balance(state.base_reserve)?.unsigned_abs();
+    Ok((source.balance_stroops, sequence, u128::from(reserve)))
 }
 
 #[uniffi::export(async_runtime = "tokio")]

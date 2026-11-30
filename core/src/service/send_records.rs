@@ -1,7 +1,7 @@
 //! Outgoing records are written before submission and completed by core.
 use super::*;
-use crate::store::persistence_models::TransactionRecord;
-use crate::store::wallet_domain::TransactionStatus;
+use crate::store::persistence_models::{TransactionFailure, TransactionRecord};
+use crate::store::wallet_domain::{TransactionKind, TransactionStatus};
 
 /// The symbol and name a send's asset is shown by: the chain's coin, or the
 /// known token at `contract`. A contract no known token claims is named by
@@ -58,17 +58,42 @@ impl WalletService {
             }),
         }
         .ok_or_else(|| SpectraBridgeError::failure("token identifier missing"))?;
-        let record: TransactionRecord = serde_json::from_value(json!({
-            "deploymentId": deployment_id,
-            "id": crate::store::new_id(), "walletId": wallet.id, "kind": "send", "status": "pending",
-            "walletName": wallet.name, "assetDisplayName": display_name, "symbol": symbol,
-            "chainId": chain.str_id(), "amount": crate::amount::decimal::canonical(&request.amount_str).ok_or_else(|| SpectraBridgeError::failure("invalid amount"))?,
-            "address": request.to_address, "sourceAddress": source,
-            "failureReason": {"kind": "submissionOutcomeUnknown"},
-            "createdAtUnix": crate::store::now_unix()
-        }))?;
+        let amount = crate::amount::decimal::canonical(&request.amount_str)
+            .ok_or_else(|| SpectraBridgeError::failure("invalid amount"))?;
         // This is only a draft. Signing failures must not leave pending rows.
-        Ok(record)
+        Ok(TransactionRecord {
+            actions: Default::default(),
+            direction: Default::default(),
+            submitted: false,
+            deployment_id: Some(deployment_id),
+            id: crate::store::new_id(),
+            wallet_id: Some(wallet.id.clone()),
+            kind: TransactionKind::Send,
+            status: TransactionStatus::Pending,
+            wallet_name: wallet.name.clone(),
+            asset_display_name: display_name,
+            symbol,
+            chain_id: chain,
+            amount,
+            address: request.to_address.clone(),
+            transaction_hash: None,
+            nonce: None,
+            receipt_block_number: None,
+            receipt_gas_used: None,
+            receipt_effective_gas_price_gwei: None,
+            receipt_network_fee: None,
+            fee_rate_description: None,
+            confirmation_count: None,
+            confirmed_network_fee: None,
+            used_change_output: None,
+            source_derivation_path: None,
+            change_derivation_path: None,
+            source_address: Some(source.to_string()),
+            change_address: None,
+            failure_reason: Some(TransactionFailure::SubmissionOutcomeUnknown),
+            history_source: None,
+            created_at_unix: crate::store::now_unix(),
+        })
     }
     pub(super) async fn save_send_record(
         &self,
