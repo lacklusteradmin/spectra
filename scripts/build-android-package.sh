@@ -3,7 +3,7 @@
 #
 #   make android    # into target/core-android/, for spectra-android's minimum
 #
-#   ANDROID_MIN_SDK=33 scripts/build-android-package.sh <package-dir>
+#   ANDROID_MIN_SDK=34 scripts/build-android-package.sh <package-dir>
 #
 # The package is core as a shared library per Android ABI, in `jniLibs/<abi>/`,
 # and the UniFFI Kotlin bindings generated from that same library, in
@@ -36,7 +36,7 @@ if [[ $# -ne 1 ]]; then
 fi
 
 if [[ ! "${ANDROID_MIN_SDK:-}" =~ ^[0-9]+$ ]]; then
-  echo "error: ANDROID_MIN_SDK must be one API level, such as 33; got '${ANDROID_MIN_SDK:-}'" >&2
+  echo "error: ANDROID_MIN_SDK must be one API level, such as 34; got '${ANDROID_MIN_SDK:-}'" >&2
   exit 2
 fi
 

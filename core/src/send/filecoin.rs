@@ -9,11 +9,11 @@
 use secp256k1::{Message, PublicKey, Secp256k1, SecretKey};
 use serde::{Deserialize, Serialize};
 
+use crate::amount::units_u128;
 use crate::api::lotus_json_rpc::{FilecoinGas, FilecoinMessage, FilecoinSignedMessage};
 use crate::derivation::filecoin::{FilecoinAddress, FilecoinProtocol, decode_address};
 use crate::registry::Chain;
 use crate::send::error::SendError;
-use crate::send::stages::units_u128;
 
 /// A bare value transfer: the recipient's code does not run.
 pub(crate) const METHOD_SEND: u64 = 0;

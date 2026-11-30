@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::api::endpoint::EndpointApi;
 use crate::api::http::HttpClient;
+use crate::api::json_rpc::decode_hex;
 use crate::registry::Chain;
 
 pub mod assets;
@@ -386,14 +387,6 @@ fn decode_runtime_version(value: &Value) -> Result<(u32, u32), ApiError> {
         u32::try_from(value).map_err(ApiError::decode)
     };
     Ok((number("specVersion")?, number("transactionVersion")?))
-}
-
-fn decode_hex(value: &str) -> Result<Vec<u8>, ApiError> {
-    Ok(hex::decode(
-        value
-            .strip_prefix("0x")
-            .or_decode("Missing SCALE hex prefix")?,
-    )?)
 }
 
 fn decode_hash(value: &Value) -> Result<String, ApiError> {

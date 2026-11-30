@@ -14,6 +14,7 @@
 use serde::{Deserialize, Serialize};
 use starknet_crypto::Felt;
 
+use crate::amount::units_u128;
 use crate::api::starknet_json_rpc::{
     ResourceBounds, StarknetDeployAccount, StarknetInvoke, StarknetSignedDeployment,
     StarknetSignedTransfer,
@@ -21,7 +22,6 @@ use crate::api::starknet_json_rpc::{
 use crate::derivation::starknet::{felt_serde, parse_felt};
 use crate::registry::Chain;
 use crate::send::error::SendError;
-use crate::send::stages::units_u128;
 
 /// The deployment a transfer from an undeployed account sends first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

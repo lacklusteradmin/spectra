@@ -46,7 +46,7 @@ pub(crate) fn uint256_word(value: &BigUint) -> [u8; 32] {
 
 /// An address as its left-padded ABI word.
 pub(crate) fn address_word(address: &str) -> Result<[u8; 32], ApiError> {
-    let bytes = crate::api::evm_json_rpc::decode_hex(address)?;
+    let bytes = crate::api::json_rpc::decode_hex(address)?;
     if bytes.len() != 20 {
         return Err(ApiError::invalid("invalid EVM address length"));
     }

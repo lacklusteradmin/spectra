@@ -48,7 +48,7 @@ apple:
 # spectra-android's minSdk. PROFILE (dev or release) and ABIS (a subset of
 # `arm64-v8a x86_64`) pass through to the script, which finds the NDK through
 # ANDROID_NDK_HOME or ANDROID_HOME.
-ANDROID_MIN_SDK ?= 33
+ANDROID_MIN_SDK ?= 34
 
 android:
 	ANDROID_MIN_SDK="$(ANDROID_MIN_SDK)" scripts/build-android-package.sh target/core-android

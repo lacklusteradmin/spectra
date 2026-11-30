@@ -1,5 +1,70 @@
 # Changelog
 
+## Beta Commit 280
+
+- **A `u128` amount's decimal-string serde form is `amount`'s**
+  (`amount::units_u128`; before: `send::stages::units_u128`, which
+  `api::starknet_json_rpc::ResourceBound` read, so `api` called `send`)
+- **One Keccak-256** (`derivation::evm::keccak256`; before: a second copy in
+  `derivation::tron`)
+- **One reader of `0x` hex bytes, which requires the prefix**
+  (`api::json_rpc::decode_hex`; before: `api::evm_json_rpc::decode_hex` and
+  `api::substrate_json_rpc`'s own)
+  - Hex without `0x` from an EVM JSON-RPC or VeChainThor node, or an address
+    without it, is refused as undecodable (before: the EVM reader read it
+    as hex; Substrate's already refused it).
+- **A send's draft history record is a struct literal**
+  (`WalletService::begin_send_record`; before: a `json!` document read back
+  as a `TransactionRecord`, where a misspelled key of an optional field
+  became `None`)
+- **A Stellar account's minimum balance is one formula, which refuses an
+  account sponsored for more entries than it has as undecodable**
+  (`api::horizon`'s `minimum_balance`, behind `StellarAccountState`,
+  `StellarMergeableAccount` and `StellarReserveState`; before: four copies,
+  each saturating)
+  - A credit-asset payment, a trustline change, a Stellar multisig payment
+    and an account merge refuse such an answer (before: a minimum of 0, so a
+    payment could spend the reserve and a merge reported none freed).
+  - The network-account page's base reserve is none for an account whose
+    own entry another account sponsors (Horizon's `sponsor`, read into
+    `StellarReserveState::account_sponsored`), and its total reserve and
+    spendable amount are CAP-33's (`StellarReserveState::reserves`; before:
+    two base reserves always, so a sponsored account's reserve was
+    overstated by up to two).
+- **String tables** (`strings/`, which both apps show)
+  - A degraded network or exchange rates, and preparing a speed-up or
+    cancel, are worded plainly: "%@ May Be Out of Date", "Exchange Rates May
+    Be Out of Date", "Preparing to speed up or cancel the transaction…" and
+    "Could not prepare to speed up or cancel the transaction: %@" (before:
+    "%@ Degraded Mode", "Fiat Rates Degraded Mode", "Preparing
+    replacement/cancel context..." and "Unable to prepare replacement
+    context: %@").
+  - A degraded notice's last update reads "Last updated: %@." or "Not
+    updated yet." (before: "Last good sync: %@." and "No prior successful
+    sync yet."), and "Last known healthy sync: %@", which its card added, is
+    removed.
+  - "No Endpoints", "Endpoints you add are listed here.", "No endpoints
+    match the selected filter." and "Search network or endpoint" are new,
+    for the endpoints page.
+  - Twenty chain names, which only a chain picker looked up, and "Show Seed
+    Phrase (Password)" and "Reveal Seed Phrase", which nothing shows, are
+    removed.
+- **spectra-android's package is linked for Android 14** (`make android`'s
+  `ANDROID_MIN_SDK` is 34; before: 33), the app's new minimum.
+- Tests: 3 new
+  - hex 1: hex without its `0x` prefix, or not hex, read as bytes.
+  - Stellar reserve 2: more sponsored entries than an account has lowering
+    a payment's, a merge's or the page's minimum balance to 0; a sponsored
+    account's own entry holding two base reserves, or the page's split not
+    adding up to the minimum.
+  - account page and merge (2 updated): a sponsored account shown two base
+    reserves, and an impossible count read as a reserve.
+- Docs: `ARCHITECTURE.md` ("Core module boundaries": `amount/`).
+- Total: 29 .rs files changed (1 new), +400 −148 lines; data and config
+  files: `strings/` (3 tables), `Makefile`,
+  `scripts/build-android-package.sh`; dependencies unchanged; `cargo test` 1759 → 1762 passing;
+  `make test-cli` 63 → 63 passing; `make lint` passing.
+
 ## Beta Commit 279
 
 - **A staged transaction carries its prepared fields**

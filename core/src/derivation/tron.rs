@@ -44,14 +44,8 @@ pub fn tron_hex_to_base58(hex_address: &str) -> Result<String, DerivationError> 
     Ok(bs58::encode(&payload).with_check().into_string())
 }
 
-// Keccak-256 hash; used for Tron address derivation.
-fn keccak256(data: &[u8]) -> [u8; 32] {
-    use sha3::{Digest, Keccak256};
-    Keccak256::digest(data).into()
-}
-
 pub(crate) fn address_from_public_key(key: &PublicKey) -> String {
-    let hash = keccak256(&key.serialize_uncompressed()[1..]);
+    let hash = crate::derivation::evm::keccak256(&key.serialize_uncompressed()[1..]);
     let mut payload = vec![0x41];
     payload.extend_from_slice(&hash[12..]);
     bs58::encode(&payload).with_check().into_string()

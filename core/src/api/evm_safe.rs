@@ -7,7 +7,8 @@
 use serde_json::{Value, json};
 
 use crate::api::error::ApiError;
-use crate::api::evm_json_rpc::{EvmClient, decode_hex, parse_hex_u128};
+use crate::api::evm_json_rpc::{EvmClient, parse_hex_u128};
+use crate::api::json_rpc::decode_hex;
 use crate::derivation::evm::keccak256;
 
 pub(crate) type EvmAddress = [u8; 20];

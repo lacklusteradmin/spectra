@@ -23,23 +23,47 @@ fn an_xrp_reserve_is_its_base_and_an_increment_per_object() {
 
 /// Stellar: two base reserves, then one per subentry and sponsoring, less
 /// one per sponsored entry (CAP-33); an account below its reserve spends
-/// nothing rather than a negative amount.
+/// nothing rather than a negative amount, and a sponsored account's own
+/// entry holds none of its reserve.
 #[test]
 fn a_stellar_reserve_counts_sponsorships() {
-    let base = 5_000_000; // 0.5 XLM
-    let objects = (2u64 + 1).saturating_sub(1); // two trust lines, sponsoring one, one sponsored
-    let NetworkAccount::Reserve {
-        base_reserve,
-        total_reserve,
-        spendable,
-        ..
-    } = reserve_account(true, 15_000_000, 2 * u128::from(base), objects, base, 7)
-    else {
-        unreachable!()
+    let state = |balance_stroops, subentries, sponsoring, sponsored, account_sponsored| {
+        crate::api::horizon::StellarReserveState {
+            exists: true,
+            balance_stroops,
+            subentries,
+            sponsoring,
+            sponsored,
+            account_sponsored,
+            base_reserve: 5_000_000, // 0.5 XLM
+        }
     };
-    assert_eq!(base_reserve, "1");
-    assert_eq!(total_reserve, "2");
-    assert_eq!(spendable, "0");
+    let reserve = |state| match stellar_reserve_account(&state, 7).unwrap() {
+        NetworkAccount::Reserve {
+            base_reserve,
+            owned_objects,
+            total_reserve,
+            spendable,
+            ..
+        } => (base_reserve, owned_objects, total_reserve, spendable),
+        _ => unreachable!(),
+    };
+    // Two trust lines, sponsoring one entry, one sponsored for it.
+    assert_eq!(
+        reserve(state(15_000_000, 2, 1, 1, false)),
+        ("1".into(), 2, "2".into(), "0".into())
+    );
+    // A sponsored account with nothing else spends all it holds.
+    assert_eq!(
+        reserve(state(15_000_000, 0, 0, 2, true)),
+        ("0".into(), 0, "0".into(), "1.5".into())
+    );
+    // A node claiming more sponsored entries than the account has is
+    // refused rather than read as a smaller reserve.
+    assert!(matches!(
+        stellar_reserve_account(&state(15_000_000, 0, 0, 3, true), 7),
+        Err(crate::api::error::ApiError::Decode(_))
+    ));
 }
 
 /// An account the network has not created holds nothing and is still told

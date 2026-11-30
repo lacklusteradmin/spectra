@@ -23,6 +23,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::amount::units_u128;
 use crate::api::tezos_rpc::TezosContent;
 use crate::derivation::primitives::blake2b;
 use crate::derivation::tezos::{
@@ -32,7 +33,6 @@ use crate::derivation::tezos::{
 use crate::registry::{Chain, TezosNetwork, TezosProtocol};
 use crate::send::error::SendError;
 use crate::send::keys::Ed25519Seed;
-use crate::send::stages::units_u128;
 
 const REVEAL_TAG: u8 = 0x6b;
 const TRANSACTION_TAG: u8 = 0x6c;

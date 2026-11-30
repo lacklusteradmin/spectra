@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::api::endpoint::EndpointApi;
 use crate::api::http::{HttpClient, RetryProfile, race};
+use crate::api::json_rpc::decode_hex;
 use crate::registry::NftStandard;
 
 /// The ERC-165 calls that ask whether `contract` is an NFT collection: does
@@ -70,12 +71,6 @@ const SEL_ENS_NAME: [u8; 4] = [0x69, 0x1f, 0x34, 0x31]; // name(bytes32)
 const SEL_ENS_ADDR: [u8; 4] = [0x3b, 0x3b, 0x57, 0xde]; // addr(bytes32)
 
 // ── Internal helpers shared by derive/fetch/send
-
-/// Strip the `0x` prefix from a hex string and decode to bytes.
-pub(crate) fn decode_hex(s: &str) -> Result<Vec<u8>, ApiError> {
-    let stripped = s.strip_prefix("0x").unwrap_or(s);
-    hex::decode(stripped).map_err(|e| ApiError::Decode(format!("hex decode: {e}")))
-}
 
 /// Parse a `0x`-prefixed hex integer (as returned by JSON-RPC) into u128.
 pub(crate) fn parse_hex_u128(s: &str) -> Result<u128, ApiError> {

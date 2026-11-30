@@ -6,25 +6,26 @@ use crate::send::error::SendError;
 
 use serde_json::json;
 
-use crate::api::evm_json_rpc::{EvmClient, SEL_TRANSFER, decode_hex};
+use crate::api::evm_json_rpc::{EvmClient, SEL_TRANSFER};
+use crate::api::json_rpc::decode_hex;
 
 /// The exact EIP-1559 fields reviewed before signing. Contains no key material.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PreparedEvmTransaction {
     pub chain_id: u64,
     pub nonce: u64,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub max_fee_per_gas: u128,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub max_priority_fee_per_gas: u128,
     pub gas_limit: u64,
     pub to: String,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub value_wei: u128,
     pub data: Vec<u8>,
     pub access_list: Vec<AccessListEntry>,
     /// Budget for network charges outside EIP-1559 execution gas (OP Stack L1/operator fees).
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub additional_fee_wei: u128,
 }
 

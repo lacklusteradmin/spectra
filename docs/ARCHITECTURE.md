@@ -237,7 +237,9 @@ nothing else sits at the root. `registry/` is `Chain` with one `impl Chain` sibl
 `cardano_asset`), which `catalog/`, `api/` and `send/` share; `catalog/` parses the embedded `core/data/` files (chains
 with their staking copy, tokens and test-network tokens, endpoints,
 explorers, donations and restore heights);
-`amount/` holds exact decimals, typed input and optional presentation;
+`amount/` holds exact decimals, typed input, optional presentation and
+`units_u128`, the decimal string a serialized `u128` amount is written as,
+which `api/` and `send/` share;
 `secrets/` holds the `SecretStore`, its backends, the device key, envelopes
 and password stretching. Chain names and topic prefixes identify siblings:
 `derivation/ton_cell.rs`, `api/tron_metadata_cache.rs`, `service/refresh_engine.rs`

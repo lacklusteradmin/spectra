@@ -37,7 +37,7 @@ const QUERY_VERSION: &str = "0x100000000000000000000000000000003";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ResourceBound {
     pub max_amount: u64,
-    #[serde(with = "crate::send::stages::units_u128")]
+    #[serde(with = "crate::amount::units_u128")]
     pub max_price_per_unit: u128,
 }
 

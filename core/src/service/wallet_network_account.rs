@@ -241,21 +241,12 @@ impl WalletService {
                         decimals,
                     )
                 }
-                Chain::Stellar => {
-                    let state = HorizonClient::new(endpoints)
+                Chain::Stellar => stellar_reserve_account(
+                    &HorizonClient::new(endpoints)
                         .fetch_reserve_state(&address)
-                        .await?;
-                    // CAP-33: an account holds two base reserves, one more per
-                    // subentry and per sponsoring, one fewer per sponsored.
-                    reserve_account(
-                        state.exists,
-                        state.balance_stroops,
-                        2 * u128::from(state.base_reserve),
-                        (state.subentries + state.sponsoring).saturating_sub(state.sponsored),
-                        state.base_reserve,
-                        decimals,
-                    )
-                }
+                        .await?,
+                    decimals,
+                )?,
                 Chain::Ton => {
                     let (state, wallet_type) = ToncenterV2Client::new(endpoints)
                         .fetch_wallet_state(&address)
@@ -355,6 +346,24 @@ fn reserve_account(
         total_reserve: coin(total),
         spendable: coin(u128::from(balance).saturating_sub(total)),
     }
+}
+
+/// A Stellar account's reserve (CAP-33): its own entry's two base reserves,
+/// or none when another account sponsors it, then one per subentry and per
+/// sponsoring, less one per other entry sponsored for it.
+fn stellar_reserve_account(
+    state: &crate::api::horizon::StellarReserveState,
+    decimals: u32,
+) -> Result<NetworkAccount, crate::api::error::ApiError> {
+    let (entry, objects) = state.reserves()?;
+    Ok(reserve_account(
+        state.exists,
+        state.balance_stroops,
+        u128::from(entry) * u128::from(state.base_reserve),
+        objects,
+        state.base_reserve,
+        decimals,
+    ))
 }
 
 /// A toncenter `getWalletInformation` account state.

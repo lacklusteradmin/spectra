@@ -103,6 +103,12 @@ fn a_bare_stellar_account_merges_with_the_next_sequence() {
     let mut sponsored = stellar_state();
     sponsored.source.as_mut().unwrap().sponsored = 2;
     assert_eq!(stellar_merge(&sponsored, DESTINATION, false).unwrap().2, 0);
+    // More sponsored entries than the account has is not a reserve of 0.
+    sponsored.source.as_mut().unwrap().sponsored = 3;
+    assert!(matches!(
+        stellar_merge(&sponsored, DESTINATION, false),
+        Err(SpectraBridgeError::Decode { .. })
+    ));
 }
 
 #[test]

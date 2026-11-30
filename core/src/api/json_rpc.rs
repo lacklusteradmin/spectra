@@ -2,7 +2,7 @@
 use std::sync::Arc;
 
 use crate::api::endpoint::EndpointApi;
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, OrDecode};
 use crate::api::http::{HttpClient, RetryProfile, race};
 use serde_json::{Value, json};
 
@@ -69,6 +69,15 @@ fn decode(api: EndpointApi, response: Value) -> Result<Value, ApiError> {
     Ok(result.clone())
 }
 
+/// Bytes as the EVM and Substrate JSON-RPC, and VeChainThor's REST API,
+/// write them: hex behind `0x`. Hex without the prefix is not their answer.
+pub(crate) fn decode_hex(text: &str) -> Result<Vec<u8>, ApiError> {
+    Ok(hex::decode(
+        text.strip_prefix("0x")
+            .or_decode("hex: missing 0x prefix")?,
+    )?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +85,15 @@ mod tests {
         Mock, MockServer, ResponseTemplate,
         matchers::{body_json, method},
     };
+
+    #[test]
+    fn hex_is_read_only_behind_its_prefix() {
+        assert_eq!(decode_hex("0x00ff").unwrap(), [0x00, 0xff]);
+        assert_eq!(decode_hex("0x").unwrap(), [] as [u8; 0]);
+        for bad in ["00ff", "0x0", "0xzz", "0X00ff", ""] {
+            assert!(matches!(decode_hex(bad), Err(ApiError::Decode(_))), "{bad}");
+        }
+    }
 
     #[tokio::test]
     async fn retries_protocol_errors_and_preserves_rpc_dialects() {

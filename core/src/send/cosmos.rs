@@ -13,9 +13,9 @@ use secp256k1::{Message, PublicKey, Secp256k1, SecretKey};
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 
+use crate::amount::units_u128;
 use crate::registry::{Chain, CosmosKey};
 use crate::send::error::SendError;
-use crate::send::stages::units_u128;
 
 /// The SDK's protobuf messages a transfer is written in, field for field.
 /// prost leaves out a field at its default, as the SDK's own encoder and

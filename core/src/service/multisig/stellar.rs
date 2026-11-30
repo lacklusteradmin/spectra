@@ -249,9 +249,7 @@ impl WalletService {
         }
         let fee = horizon.fetch_base_fee().await?;
         let reserve = horizon.fetch_reserve_state(&address).await?;
-        let held = (2 + u128::from(reserve.subentries) + u128::from(reserve.sponsoring))
-            .saturating_sub(u128::from(reserve.sponsored))
-            * u128::from(reserve.base_reserve);
+        let held = u128::from(reserve.minimum_balance()?.unsigned_abs());
         if u128::from(reserve.balance_stroops) < stroops as u128 + u128::from(fee) + held {
             return Err(crate::send::error::SendError::insufficient_funds().into());
         }
