@@ -175,7 +175,7 @@ const EVM_CHAINS = [
   'cronos', 'cronos-testnet', 'opbnb', 'zksync-era', 'zksync-era-sepolia', 'sonic', 'sonic-testnet', 'berachain',
   'unichain', 'ink', 'ink-sepolia', 'x-layer', 'x-layer-testnet', 'plasma', 'monad', 'world-chain',
   'kaia', 'xdc', 'robinhood-chain', 'kava-evm', 'chiliz', 'stable', 'arc', 'manta-pacific', 'metis', 'flare',
-  'katana', 'megaeth', 'merlin', 'peaq', 'somnia', '0g',
+  'katana', 'megaeth', 'merlin', 'peaq', 'somnia', '0g', '0g-galileo',
 ];
 const PROFILES = {
   'bitcoin': BTC_PROFILES(0, 'bitcoin'),
@@ -256,7 +256,13 @@ const PROFILES = {
   'cardano': [['standard', "m/1852'/1815'/{account}'/0/0", cardano(true)]],
   'cardano-preprod': [['standard', "m/1852'/1815'/{account}'/0/0", cardano(false)]],
   'tezos': [['standard', "m/44'/1729'/{account}'/0'", tezos]],
+  'tezos-shadownet': [['standard', "m/44'/1729'/{account}'/0'", tezos]],
   'hedera': [
+    ['standard', "m/44'/3030'/0'/0'/{account}'", hederaEd25519],
+    ['ecdsa', "m/44'/3030'/0'/0/{account}", hederaEcdsa],
+    ['evm', "m/44'/60'/0'/0/{account}", hederaEcdsa],
+  ],
+  'hedera-testnet': [
     ['standard', "m/44'/3030'/0'/0'/{account}'", hederaEd25519],
     ['ecdsa', "m/44'/3030'/0'/0/{account}", hederaEcdsa],
     ['evm', "m/44'/60'/0'/0/{account}", hederaEcdsa],
@@ -273,6 +279,8 @@ const COSMOS_CHAINS = [
   ['akash', 118, cosmos('akash')], ['babylon', 118, cosmos('bbn')], ['osmosis', 118, cosmos('osmo')],
   ['dymension', 60, cosmosEth('dym')], ['saga', 118, cosmos('saga')], ['allora', 118, cosmos('allo')],
   ['band', 494, cosmos('band')],
+  ['cosmos-hub-testnet', 118, cosmos('cosmos')], ['osmosis-testnet', 118, cosmos('osmo')],
+  ['injective-testnet', 60, cosmosEth('inj')],
 ];
 for (const [chain, coin, encode] of COSMOS_CHAINS) PROFILES[chain] = [['standard', `m/44'/${coin}'/{account}'/0/0`, encode]];
 // A Filecoin f1 address hashes the 65-byte uncompressed key. Ledger Live's
@@ -280,6 +288,10 @@ for (const [chain, coin, encode] of COSMOS_CHAINS) PROFILES[chain] = [['standard
 // the two agree at account 0.
 const filecoin = (path) => newSecp256k1Address(ecc.pointCompress(secpKey(path).publicKey, false)).toString();
 PROFILES['filecoin'] = [['standard', "m/44'/461'/{account}'/0/0", filecoin]];
+// Calibration's wallets (Glif, Zondax's signing tools) derive at coin type 1
+// and write the address under the test networks' `t`.
+const filecoinTest = (path) => newSecp256k1Address(ecc.pointCompress(secpKey(path).publicKey, false), 't').toString();
+PROFILES['filecoin-calibration'] = [['standard', "m/44'/1'/{account}'/0/0", filecoinTest]];
 // Ready (formerly Argent X): the phrase's Ethereum key, its leading zero
 // bytes dropped, seeds a second BIP-32 tree whose child at the path is ground
 // into a Stark key; the account is Argent 0.4.0 owned by it, salted with it.
@@ -294,11 +306,13 @@ const starknet = (path) => {
   return '0x' + BigInt(address).toString(16).padStart(64, '0');
 };
 PROFILES.starknet = [['standard', "m/44'/9004'/0'/0/{account}", starknet]];
+PROFILES['starknet-sepolia'] = PROFILES.starknet;
 
 // VeWorld and Sync2 derive VeChainThor accounts as addresses under
 // `m/44'/818'/0'/0`, the account index being the last, unhardened segment.
 const vechain = (path) => VechainAddress.ofPublicKey(VechainHDKey.fromMnemonic(PHRASE.split(' '), path).publicKey).toString();
 PROFILES.vechain = [['standard', "m/44'/818'/0'/0/{account}", vechain]];
+PROFILES['vechain-testnet'] = PROFILES.vechain;
 
 (async () => {
   // Pera's Universal Wallet: ARC-52 (BIP32-Ed25519, Peikert) through the
@@ -313,6 +327,7 @@ PROFILES.vechain = [['standard', "m/44'/818'/0'/0/{account}", vechain]];
     algorandAddresses[`m/44'/283'/${account}'/0/0`] = algosdk.encodeAddress(key);
   }
   PROFILES['algorand'] = [['standard', "m/44'/283'/{account}'/0/0", (path) => algorandAddresses[path]]];
+  PROFILES['algorand-testnet'] = PROFILES.algorand;
 
   const vectors = [];
   for (const [chain, profiles] of Object.entries(PROFILES)) {

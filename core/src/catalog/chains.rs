@@ -841,18 +841,21 @@ mod explicit_network_catalog {
         ));
     }
 
-    /// Every test network's faucet is the one the audit checked live, and
-    /// only test networks have one.
+    /// Every test network's faucet is the one an audit checked live, the
+    /// newest record answering for a network, and only test networks have
+    /// one.
     #[test]
     fn faucets_are_the_audited_ones() {
-        let audit: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../docs/audits/testnet-faucets-2026-10-07.json"
-        ))
-        .unwrap();
-        let audited: std::collections::HashMap<&str, Option<&str>> = audit["faucets"]
-            .as_array()
-            .unwrap()
+        let audits: Vec<serde_json::Value> = [
+            include_str!("../../../docs/audits/testnet-faucets-2026-10-07.json"),
+            include_str!("../../../docs/audits/testnet-faucets-2026-11-30.json"),
+        ]
+        .iter()
+        .map(|text| serde_json::from_str(text).unwrap())
+        .collect();
+        let audited: std::collections::HashMap<&str, Option<&str>> = audits
             .iter()
+            .flat_map(|audit| audit["faucets"].as_array().unwrap())
             .map(|row| (row["chain"].as_str().unwrap(), row["url"].as_str()))
             .collect();
         for chain in crate::registry::Chain::all() {

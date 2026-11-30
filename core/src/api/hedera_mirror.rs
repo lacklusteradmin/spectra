@@ -560,9 +560,10 @@ fn history_entry(
     }))
 }
 
-/// A mirror node for the tests that import on every network: it serves
-/// mainnet's block 0 and holds one account for any key it is asked about,
-/// numbered from the key, so a phrase or key imports without the network.
+/// A mirror node for the tests that import on every network: it serves each
+/// Hedera network's block 0, testnet's under `/testnet`, and holds one
+/// account for any key it is asked about, numbered from the key, so a phrase
+/// or key imports without the network.
 #[cfg(test)]
 pub(crate) mod test_mirror {
     use serde_json::json;
@@ -573,8 +574,17 @@ pub(crate) mod test_mirror {
         format!("0.0.{}", 1001 + u64::from(prefix % 1_000_000))
     }
 
-    /// The test mirror's URL, started once for the whole run.
-    pub(crate) async fn url() -> String {
+    /// The test mirror's URL for `chain`, started once for the whole run.
+    pub(crate) async fn url(chain: crate::registry::Chain) -> String {
+        let base = server().await;
+        if chain.is_testnet() {
+            format!("{base}/testnet")
+        } else {
+            base
+        }
+    }
+
+    async fn server() -> String {
         static SERVER: tokio::sync::OnceCell<wiremock::MockServer> =
             tokio::sync::OnceCell::const_new();
         SERVER
@@ -584,12 +594,13 @@ pub(crate) mod test_mirror {
                     .respond_with(|request: &wiremock::Request| {
                         let query: std::collections::HashMap<_, _> =
                             request.url.query_pairs().into_owned().collect();
-                        let body = match request.url.path() {
+                        let (chain, path) = match request.url.path().strip_prefix("/testnet") {
+                            Some(path) => (crate::registry::Chain::HederaTestnet, path),
+                            None => (crate::registry::Chain::Hedera, request.url.path()),
+                        };
+                        let body = match path {
                             "/api/v1/blocks/0" => json!({
-                                "hash": crate::registry::Chain::Hedera
-                                    .hedera_network()
-                                    .unwrap()
-                                    .genesis_block_hash,
+                                "hash": chain.hedera_network().unwrap().genesis_block_hash,
                             }),
                             "/api/v1/accounts" => {
                                 let key = query.get("account.publickey").cloned().unwrap_or_default();

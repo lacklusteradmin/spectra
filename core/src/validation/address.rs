@@ -81,14 +81,16 @@ pub fn validate_address(chain: Chain, value: &str) -> AddressValidationResult {
         Chain::Monero => validate_monero_address(value, false),
         Chain::MoneroStagenet => validate_monero_address(value, true),
         Chain::Cardano | Chain::CardanoPreprod => validate_cardano_address(value),
-        Chain::Algorand => validate_algorand_address(value),
-        Chain::Filecoin => match crate::derivation::filecoin::decode_address(chain, value) {
-            Ok(_) => make_result(value.to_string()),
-            Err(_) => invalid_result(),
-        },
-        Chain::Tezos => validate_tezos_address(value),
-        Chain::Starknet => validate_starknet_address(chain, value),
-        Chain::Hedera => validate_hedera_address(chain, value),
+        Chain::Algorand | Chain::AlgorandTestnet => validate_algorand_address(value),
+        Chain::Filecoin | Chain::FilecoinCalibration => {
+            match crate::derivation::filecoin::decode_address(chain, value) {
+                Ok(_) => make_result(value.to_string()),
+                Err(_) => invalid_result(),
+            }
+        }
+        Chain::Tezos | Chain::TezosShadownet => validate_tezos_address(value),
+        Chain::Starknet | Chain::StarknetSepolia => validate_starknet_address(chain, value),
+        Chain::Hedera | Chain::HederaTestnet => validate_hedera_address(chain, value),
         // Every EVM network returned above; `a_derived_address_passes_its_own_validator`
         // catches a new network missing here.
         _ => invalid_result(),

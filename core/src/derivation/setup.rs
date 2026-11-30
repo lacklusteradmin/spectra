@@ -364,22 +364,29 @@ pub(crate) mod tests {
         }
     }
 
+    /// A Hedera import reads its key's account from a mirror node: the test
+    /// one holds an account for every key, on each network.
+    pub(crate) async fn test_mirrors() -> Vec<crate::service::ChainEndpoints> {
+        let mut mirrors = Vec::new();
+        for chain in [Chain::Hedera, Chain::HederaTestnet] {
+            mirrors.push(crate::service::ChainEndpoints {
+                chain_id: chain,
+                endpoints: vec![crate::api::hedera_mirror::test_mirror::url(chain).await],
+                capabilities: vec![
+                    crate::api::endpoint::EndpointCapability::Balance,
+                    crate::api::endpoint::EndpointCapability::History,
+                    crate::api::endpoint::EndpointCapability::Fee,
+                    crate::api::endpoint::EndpointCapability::Verification,
+                ],
+            });
+        }
+        mirrors
+    }
+
     pub(crate) async fn service() -> (std::sync::Arc<WalletService>, std::path::PathBuf) {
         let directory = std::env::temp_dir().join(crate::store::new_id());
         std::fs::create_dir_all(&directory).unwrap();
-        // A Hedera import reads its key's account from a mirror node: the
-        // test one holds an account for every key.
-        let service = WalletService::serving(vec![crate::service::ChainEndpoints {
-            chain_id: Chain::Hedera,
-            endpoints: vec![crate::api::hedera_mirror::test_mirror::url().await],
-            capabilities: vec![
-                crate::api::endpoint::EndpointCapability::Balance,
-                crate::api::endpoint::EndpointCapability::History,
-                crate::api::endpoint::EndpointCapability::Fee,
-                crate::api::endpoint::EndpointCapability::Verification,
-            ],
-        }])
-        .unwrap();
+        let service = WalletService::serving(test_mirrors().await).unwrap();
         service.set_secret_store(std::sync::Arc::new(
             crate::secrets::backends::InMemorySecretStore::new(),
         ));

@@ -64,6 +64,7 @@ impl Chain {
             Chain::InkSepolia => 763373,
             Chain::XLayerTestnet => 1952,
             Chain::EthereumClassicMordor => 63,
+            Chain::ZeroGGalileo => 16602,
             _ => return Err(self.not_in("EVM")),
         })
     }
@@ -99,13 +100,17 @@ impl Chain {
     /// BNB Chain documents 1,001 wei on opBNB and 0.1 gwei on BNB testnet,
     /// whose base fee is zero (docs/audits/bnb-tip-floors-2026-11-29.md). BNB
     /// Chain, which documents 0.05 gwei, needs none: its blocks' lowest tip
-    /// is not under it. A floor is a fact of one concrete network.
+    /// is not under it. 0G Galileo includes no transaction tipping under
+    /// 2,000 gwei, where 0G's own node quotes it, while another node quotes
+    /// 4 gwei (docs/audits/zerog-galileo-2026-11-30.md). A floor is a fact of
+    /// one concrete network.
     pub(crate) fn evm_min_priority_fee_wei(self) -> u128 {
         match self {
             Self::OpBnb => 1_001,
             Self::Chiliz => 1_000_000_000,
             Self::ZeroG => 4_000_000_000,
             Self::BnbChainTestnet => 100_000_000,
+            Self::ZeroGGalileo => 2_000_000_000_000,
             _ => 0,
         }
     }

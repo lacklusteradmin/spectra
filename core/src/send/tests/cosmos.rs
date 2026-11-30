@@ -68,8 +68,14 @@ fn a_key_for_another_account_or_network_is_refused() {
     let (chain, transfer) = prepared(&vectors[0]);
     let other = SecretKey::from_slice(&[7; 32]).unwrap();
     assert!(transfer.sign(chain, &other).is_err());
-    // The same transfer presented as another network's.
+    // The same transfer presented as another network's, the Hub's test
+    // network among them: its prefix and key are the Hub's, its chain id not.
     assert!(transfer.sign(Chain::Celestia, &key(&vectors[0])).is_err());
+    assert!(
+        transfer
+            .sign(Chain::CosmosHubTestnet, &key(&vectors[0]))
+            .is_err()
+    );
     let mut moved = transfer.clone();
     moved.chain_id = "cosmoshub-3".into();
     assert!(moved.sign(chain, &key(&vectors[0])).is_err());

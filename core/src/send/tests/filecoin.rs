@@ -15,11 +15,15 @@ fn digits(value: &serde_json::Value) -> u128 {
     value.as_str().unwrap().parse().unwrap()
 }
 
+fn chain(vector: &serde_json::Value) -> Chain {
+    Chain::parse(vector["chain"].as_str().unwrap()).unwrap()
+}
+
 /// The message a vector describes, as Lotus writes it.
 fn prepared(vector: &serde_json::Value) -> PreparedFilecoinMessage {
     let message = &vector["message"];
     prepare_transfer(
-        Chain::Filecoin,
+        chain(vector),
         FilecoinTransferTerms {
             sender: message["From"].as_str().unwrap(),
             recipient: message["To"].as_str().unwrap(),
@@ -43,8 +47,9 @@ fn key(vector: &serde_json::Value) -> SecretKey {
 #[test]
 fn messages_serialize_hash_and_sign_as_filecoin_signing_tools_does() {
     for vector in fixture()["messages"].as_array().unwrap() {
+        let chain = chain(vector);
         let transfer = prepared(vector);
-        let cbor = transfer.message_bytes(Chain::Filecoin).unwrap();
+        let cbor = transfer.message_bytes(chain).unwrap();
         assert_eq!(hex::encode(&cbor), vector["cbor"].as_str().unwrap());
         let (cid_bytes, cid) = crate::derivation::filecoin::message_cid(&cbor);
         assert_eq!(
@@ -52,7 +57,7 @@ fn messages_serialize_hash_and_sign_as_filecoin_signing_tools_does() {
             vector["cid_bytes"].as_str().unwrap()
         );
         assert_eq!(cid, vector["cid"].as_str().unwrap());
-        let (signed, signed_cid) = transfer.sign(Chain::Filecoin, &key(vector)).unwrap();
+        let (signed, signed_cid) = transfer.sign(chain, &key(vector)).unwrap();
         assert_eq!(
             hex::encode(&signed.signature),
             vector["signature"].as_str().unwrap()
@@ -72,18 +77,25 @@ fn messages_serialize_hash_and_sign_as_filecoin_signing_tools_does() {
 }
 
 #[test]
-fn a_mainnet_message_has_the_cids_the_chain_gave_it() {
-    let mainnet = &fixture()["mainnet"];
-    let transfer = prepared(mainnet);
-    let cbor = transfer.message_bytes(Chain::Filecoin).unwrap();
-    assert_eq!(hex::encode(&cbor), mainnet["cbor"].as_str().unwrap());
+fn an_included_message_has_the_cids_the_chain_gave_it() {
+    for included in fixture()["included"].as_array().unwrap() {
+        included_message_has_its_cids(included);
+    }
+}
+
+/// Mainnet's and Calibration's own messages, rebuilt.
+fn included_message_has_its_cids(included: &serde_json::Value) {
+    let chain = chain(included);
+    let transfer = prepared(included);
+    let cbor = transfer.message_bytes(chain).unwrap();
+    assert_eq!(hex::encode(&cbor), included["cbor"].as_str().unwrap());
     assert_eq!(
         crate::derivation::filecoin::message_cid(&cbor).1,
-        mainnet["cid"].as_str().unwrap()
+        included["cid"].as_str().unwrap()
     );
     // Its signature, over BLAKE2b-256 of the CID's bytes, recovers the key
     // its sender's address hashes.
-    let signature = hex::decode(mainnet["signature"].as_str().unwrap()).unwrap();
+    let signature = hex::decode(included["signature"].as_str().unwrap()).unwrap();
     let (cid, _) = crate::derivation::filecoin::message_cid(&cbor);
     let recoverable = secp256k1::ecdsa::RecoverableSignature::from_compact(
         &signature[..64],
@@ -95,13 +107,13 @@ fn a_mainnet_message_has_the_cids_the_chain_gave_it() {
         .recover_ecdsa(&Message::from_digest(digest), &recoverable)
         .unwrap();
     assert_eq!(
-        crate::derivation::filecoin::address_from_public_key(Chain::Filecoin, &signer).unwrap(),
+        crate::derivation::filecoin::address_from_public_key(chain, &signer).unwrap(),
         transfer.sender
     );
     // The signed message's CID is the one it was mined under.
     assert_eq!(
-        transfer.signed_cid(Chain::Filecoin, &signature).unwrap(),
-        mainnet["signed_cid"].as_str().unwrap()
+        transfer.signed_cid(chain, &signature).unwrap(),
+        included["signed_cid"].as_str().unwrap()
     );
 }
 

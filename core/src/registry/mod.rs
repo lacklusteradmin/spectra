@@ -206,6 +206,16 @@ declare_chains! {
     NearTestnet,
     PolkadotWestend,
     MoneroStagenet,
+    CosmosHubTestnet,
+    OsmosisTestnet,
+    InjectiveTestnet,
+    ZeroGGalileo,
+    TezosShadownet,
+    AlgorandTestnet,
+    HederaTestnet,
+    StarknetSepolia,
+    FilecoinCalibration,
+    VechainTestnet,
 }
 
 /// Stored and printed as its catalog id (`"bitcoin"`). An id the catalog does

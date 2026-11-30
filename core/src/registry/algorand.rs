@@ -27,6 +27,17 @@ const MAINNET: AlgorandNetwork = AlgorandNetwork {
     ],
 };
 
+/// TestNet: `SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=`, the same
+/// consensus version as mainnet (docs/audits/account-testnets-2026-11-30.md).
+const TESTNET: AlgorandNetwork = AlgorandNetwork {
+    genesis_id: "testnet-v1.0",
+    genesis_hash: [
+        0x48, 0x63, 0xb5, 0x18, 0xa4, 0xb3, 0xc8, 0x4e, 0xc8, 0x10, 0xf2, 0x2d, 0x4f, 0x10, 0x81,
+        0xcb, 0x0f, 0x71, 0xf0, 0x59, 0xa7, 0xac, 0x20, 0xde, 0xc6, 0x2f, 0x7f, 0x70, 0xe5, 0x09,
+        0x3a, 0x22,
+    ],
+};
+
 /// The least an account holds, in microAlgos, while it holds anything:
 /// consensus `MinBalance`. A payment that would leave its recipient below
 /// it fails, so a new account's first payment must bring at least this.
@@ -44,6 +55,7 @@ impl Chain {
     pub(crate) fn algorand_network(self) -> Result<&'static AlgorandNetwork, RegistryError> {
         match self {
             Self::Algorand => Ok(&MAINNET),
+            Self::AlgorandTestnet => Ok(&TESTNET),
             _ => Err(self.not_in("Algorand")),
         }
     }

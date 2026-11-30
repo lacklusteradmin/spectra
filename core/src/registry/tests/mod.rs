@@ -220,6 +220,7 @@ fn evm_chains_carry_their_eip155_ids() {
         (Chain::Peaq, 3338),
         (Chain::Somnia, 5031),
         (Chain::ZeroG, 16661),
+        (Chain::ZeroGGalileo, 16602),
     ] {
         assert_eq!(chain.evm_chain_id().unwrap(), id, "{chain}");
         assert_eq!(Chain::from_evm_chain_id(id), Some(chain));
@@ -612,7 +613,8 @@ fn per_network_evm_transaction_rules() {
             (Chain::OpBnb, 1_001),
             (Chain::Chiliz, 1_000_000_000),
             (Chain::ZeroG, 4_000_000_000),
-            (Chain::BnbChainTestnet, 100_000_000)
+            (Chain::BnbChainTestnet, 100_000_000),
+            (Chain::ZeroGGalileo, 2_000_000_000_000)
         ]
     );
     for chain in Chain::all().filter(|c| c.evm_native_coin_contract().is_some()) {
@@ -887,6 +889,7 @@ mod catalog_agreement_tests {
             (Chain::ZkSyncEraSepolia, "zksync-era-sepolia"),
             (Chain::BitcoinTestnet4, "bitcoin-testnet-4"),
             (Chain::BnbChainTestnet, "bnb-testnet"),
+            (Chain::ZeroGGalileo, "0g-galileo"),
         ];
         if let Some((_, id)) = EXCEPTIONS.iter().find(|(c, _)| *c == chain) {
             return (*id).to_string();

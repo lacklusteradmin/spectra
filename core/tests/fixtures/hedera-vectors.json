@@ -88,32 +88,74 @@
   },
   "checksums": [
     {
+      "chain": "hedera",
       "account": "0.0.3",
       "with_checksum": "0.0.3-tzfmz"
     },
     {
+      "chain": "hedera",
       "account": "0.0.98",
       "with_checksum": "0.0.98-oljor"
     },
     {
+      "chain": "hedera",
       "account": "0.0.123",
       "with_checksum": "0.0.123-vfmkw"
     },
     {
+      "chain": "hedera",
       "account": "0.0.1234",
       "with_checksum": "0.0.1234-pikcw"
     },
     {
+      "chain": "hedera",
       "account": "0.0.98765",
       "with_checksum": "0.0.98765-lueab"
     },
     {
+      "chain": "hedera",
       "account": "0.0.1000000",
       "with_checksum": "0.0.1000000-ebfrj"
     },
     {
+      "chain": "hedera",
       "account": "0.0.4294967295",
       "with_checksum": "0.0.4294967295-wsotf"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.3",
+      "with_checksum": "0.0.3-dmqui"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.98",
+      "with_checksum": "0.0.98-xyuwa"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.123",
+      "with_checksum": "0.0.123-esxsf"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.1234",
+      "with_checksum": "0.0.1234-yvvkf"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.98765",
+      "with_checksum": "0.0.98765-vhphk"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.1000000",
+      "with_checksum": "0.0.1000000-noqys"
+    },
+    {
+      "chain": "hedera-testnet",
+      "account": "0.0.4294967295",
+      "with_checksum": "0.0.4294967295-ggaao"
     }
   ],
   "transfers": [

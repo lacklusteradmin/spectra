@@ -1137,6 +1137,20 @@
       "address": "tz1gvekQVEwFFdxT2KrcY6kZgFK1qMN3mmWF"
     },
     {
+      "chain": "tezos-shadownet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/1729'/0'/0'",
+      "address": "tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL"
+    },
+    {
+      "chain": "tezos-shadownet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/1729'/1'/0'",
+      "address": "tz1gvekQVEwFFdxT2KrcY6kZgFK1qMN3mmWF"
+    },
+    {
       "chain": "hedera",
       "profile": "standard",
       "account": 0,
@@ -1173,6 +1187,48 @@
     },
     {
       "chain": "hedera",
+      "profile": "evm",
+      "account": 1,
+      "path": "m/44'/60'/0'/0/1",
+      "address": "302d300706052b8104000a032200039fd0991d0222b4e1339c1a1a5b5f6d9f6a96672a3247b638ee6156d9ea877a2f"
+    },
+    {
+      "chain": "hedera-testnet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/3030'/0'/0'/0'",
+      "address": "302a300506032b657003210010fcec8c5db29aeab62272a08be39b1ec75eba50624351fba9948ff5d3d78ecf"
+    },
+    {
+      "chain": "hedera-testnet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/3030'/0'/0'/1'",
+      "address": "302a300506032b6570032100f552ad3a0eb5a1836db40d03fe751ca670b4bb4ae656bf2894aada739b5706ca"
+    },
+    {
+      "chain": "hedera-testnet",
+      "profile": "ecdsa",
+      "account": 0,
+      "path": "m/44'/3030'/0'/0/0",
+      "address": "302d300706052b8104000a032200021de0d6f31872bbda0cfd1680e41a5a88af2646b8d1d015c5e1541ab21a0f4499"
+    },
+    {
+      "chain": "hedera-testnet",
+      "profile": "ecdsa",
+      "account": 1,
+      "path": "m/44'/3030'/0'/0/1",
+      "address": "302d300706052b8104000a0322000261bba75ef1b8ce762b8c9fdae7976f2c2577b2ae30ded298b30315b510efc53e"
+    },
+    {
+      "chain": "hedera-testnet",
+      "profile": "evm",
+      "account": 0,
+      "path": "m/44'/60'/0'/0/0",
+      "address": "302d300706052b8104000a0322000237b0bb7a8288d38ed49a524b5dc98cff3eb5ca824c9f9dc0dfdb3d9cd600f299"
+    },
+    {
+      "chain": "hedera-testnet",
       "profile": "evm",
       "account": 1,
       "path": "m/44'/60'/0'/0/1",
@@ -1963,6 +2019,20 @@
       "address": "0x78839F6054d7ed13918bAe0473BA31b1Ca9D7265"
     },
     {
+      "chain": "0g-galileo",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/60'/0'/0/0",
+      "address": "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+    },
+    {
+      "chain": "0g-galileo",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/60'/1'/0/0",
+      "address": "0x78839F6054d7ed13918bAe0473BA31b1Ca9D7265"
+    },
+    {
       "chain": "cosmos-hub",
       "profile": "standard",
       "account": 0,
@@ -2145,6 +2215,48 @@
       "address": "band1xw64l9l0wxgs7hpx5fvnrmug03mw707u7trnhj"
     },
     {
+      "chain": "cosmos-hub-testnet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/118'/0'/0/0",
+      "address": "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4"
+    },
+    {
+      "chain": "cosmos-hub-testnet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/118'/1'/0/0",
+      "address": "cosmos1tehv5km5e9y706rc2gzk9yyun9dljjjnvyt3u0"
+    },
+    {
+      "chain": "osmosis-testnet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/118'/0'/0/0",
+      "address": "osmo19rl4cm2hmr8afy4kldpxz3fka4jguq0a5m7df8"
+    },
+    {
+      "chain": "osmosis-testnet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/118'/1'/0/0",
+      "address": "osmo1tehv5km5e9y706rc2gzk9yyun9dljjjnylcp2a"
+    },
+    {
+      "chain": "injective-testnet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/60'/0'/0/0",
+      "address": "inj1npvwllfr9dqr8erajqqr6s0vxnk2ak55re90dz"
+    },
+    {
+      "chain": "injective-testnet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/60'/1'/0/0",
+      "address": "inj10zpe7cz56lk38yvt4cz88w33k89f6un9hh75cs"
+    },
+    {
       "chain": "filecoin",
       "profile": "standard",
       "account": 0,
@@ -2159,6 +2271,20 @@
       "address": "f12oiips7bvuo3owfeietpqwhb6jf2zlcyoitbvra"
     },
     {
+      "chain": "filecoin-calibration",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/1'/0'/0/0",
+      "address": "t1nplex3wgsdyunrpcrsbt5kgavusj6iwf5l2fh2a"
+    },
+    {
+      "chain": "filecoin-calibration",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/1'/1'/0/0",
+      "address": "t1uik33yh5m6honyfvmnrm3hebafkze65r3wyrnzi"
+    },
+    {
       "chain": "starknet",
       "profile": "standard",
       "account": 0,
@@ -2167,6 +2293,20 @@
     },
     {
       "chain": "starknet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/9004'/0'/0/1",
+      "address": "0x0591960a2eae4798de21771480cede3ce3c17cbeeda9b3b988cfadd2e8db16a4"
+    },
+    {
+      "chain": "starknet-sepolia",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/9004'/0'/0/0",
+      "address": "0x0424e0202bce2d9abbee87ee8faa8fd416bcf02ad8fe18d66320f23b1b07fc02"
+    },
+    {
+      "chain": "starknet-sepolia",
       "profile": "standard",
       "account": 1,
       "path": "m/44'/9004'/0'/0/1",
@@ -2187,6 +2327,20 @@
       "address": "0xDb62FE39887b1b3b80a05e16596150CcDB12199e"
     },
     {
+      "chain": "vechain-testnet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/818'/0'/0/0",
+      "address": "0xE5d846748409dF0b23D5bd47CEB14afc1CBbbcB3"
+    },
+    {
+      "chain": "vechain-testnet",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/818'/0'/0/1",
+      "address": "0xDb62FE39887b1b3b80a05e16596150CcDB12199e"
+    },
+    {
       "chain": "algorand",
       "profile": "standard",
       "account": 0,
@@ -2195,6 +2349,20 @@
     },
     {
       "chain": "algorand",
+      "profile": "standard",
+      "account": 1,
+      "path": "m/44'/283'/1'/0/0",
+      "address": "R4PYILZ4ZX6AR52AZJMPQNXNO7PU3KI32VG6NXI6RUZD3WKCLCS5E2ADHQ"
+    },
+    {
+      "chain": "algorand-testnet",
+      "profile": "standard",
+      "account": 0,
+      "path": "m/44'/283'/0'/0/0",
+      "address": "ACJDJWM7GWMKJFROZP2VSWZBP5FLSSMMMFXL5MPLZQRPQFARUKKRLAZ53E"
+    },
+    {
+      "chain": "algorand-testnet",
       "profile": "standard",
       "account": 1,
       "path": "m/44'/283'/1'/0/0",

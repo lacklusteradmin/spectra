@@ -32,6 +32,14 @@ const MAINNET: StarknetNetwork = StarknetNetwork {
     account_class_hash: "0x036078334509b514626504edc9fb252328d1a240e4e948bef8d0c08dff45927f",
 };
 
+/// Sepolia, whose STRK contract and Argent 0.4.0 class are mainnet's: only
+/// the chain id a transaction hash binds differs
+/// (docs/audits/account-testnets-2026-11-30.md).
+const SEPOLIA: StarknetNetwork = StarknetNetwork {
+    chain_id: "SN_SEPOLIA",
+    ..MAINNET
+};
+
 /// How much a transaction's resource bounds exceed what an estimate used,
 /// in percent, on each resource's amount and on its price: what starknet.js
 /// and the wallets built on it add. The network charges what is used, at
@@ -43,6 +51,7 @@ impl Chain {
     pub(crate) fn starknet(self) -> Option<&'static StarknetNetwork> {
         match self {
             Self::Starknet => Some(&MAINNET),
+            Self::StarknetSepolia => Some(&SEPOLIA),
             _ => None,
         }
     }

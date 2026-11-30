@@ -121,6 +121,16 @@ fn a_transaction_is_refused_without_its_network_or_amount() {
     testnet["genesis-id"] = json!("testnet-v1.0");
     testnet["genesis-hash"] = json!("SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=");
     assert!(check_genesis(Chain::Algorand, &testnet).is_err());
+    // A transaction that leaves its genesis id out is known by its hash
+    // alone; one that names another id is another network's.
+    let mut unnamed = root("I", pay(OTHER, ADDRESS, 1));
+    unnamed.as_object_mut().unwrap().remove("genesis-id");
+    check_genesis(Chain::Algorand, &unnamed).unwrap();
+    unnamed["genesis-hash"] = testnet["genesis-hash"].clone();
+    assert!(check_genesis(Chain::Algorand, &unnamed).is_err());
+    let mut renamed = root("J", pay(OTHER, ADDRESS, 1));
+    renamed["genesis-id"] = json!("testnet-v1.0");
+    assert!(check_genesis(Chain::Algorand, &renamed).is_err());
     let mut unpriced = root("H", pay(OTHER, ADDRESS, 1));
     unpriced["payment-transaction"]
         .as_object_mut()

@@ -60,20 +60,22 @@ pub(crate) fn validate_txid(txid: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Whether `value`'s `genesis-id` and base64 `genesis-hash` name `chain`'s
-/// network. Refused unless both are there and both match.
+/// Whether `value`'s base64 `genesis-hash`, and its `genesis-id` where it
+/// names one, are `chain`'s network's. The hash is required: it alone
+/// identifies a network, and a transaction must carry it. A transaction may
+/// leave its id out (`gen` is optional; go-algorand checks it only when
+/// present), and an indexer then writes none.
 pub(crate) fn check_genesis(chain: Chain, value: &Value) -> Result<(), ApiError> {
     let network = chain.algorand_network()?;
-    let id = value["genesis-id"]
-        .as_str()
-        .or_decode("Algorand: missing genesis id")?;
     let hash = value["genesis-hash"]
         .as_str()
         .and_then(|hash| base64::engine::general_purpose::STANDARD.decode(hash).ok())
         .or_decode("Algorand: missing genesis hash")?;
-    if id != network.genesis_id || hash != network.genesis_hash {
+    let id = value["genesis-id"].as_str();
+    if hash != network.genesis_hash || id.is_some_and(|id| id != network.genesis_id) {
         return Err(ApiError::wrong_network(format!(
-            "Endpoint is on {id}, not {}",
+            "Endpoint is on {}, not {}",
+            id.unwrap_or("another network"),
             network.genesis_id
         )));
     }

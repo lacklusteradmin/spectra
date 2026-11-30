@@ -103,16 +103,28 @@ fn a_bare_key_is_both_schemes_until_the_network_says_which() {
     assert!(import_key_candidates(&"ab".repeat(31)).is_err());
 }
 
+/// Each network's checksum is its own ledger's: an id written for one is
+/// refused on the other.
 #[test]
-fn checksums_are_the_ones_the_sdk_writes_on_mainnet() {
-    let ledger = Chain::Hedera.hedera_network().unwrap().ledger_id;
+fn checksums_are_the_ones_the_sdk_writes_on_each_network() {
     for row in vectors()["checksums"].as_array().unwrap() {
+        let chain = Chain::parse(row["chain"].as_str().unwrap()).unwrap();
+        let other = if chain.is_testnet() {
+            Chain::Hedera
+        } else {
+            Chain::HederaTestnet
+        };
+        let ledger = chain.hedera_network().unwrap().ledger_id;
         let account = row["account"].as_str().unwrap();
         let written = row["with_checksum"].as_str().unwrap();
-        let id = HederaAccountId::parse(Chain::Hedera, account).unwrap();
+        let id = HederaAccountId::parse(chain, account).unwrap();
         assert_eq!(id.to_string(), account);
         assert_eq!(format!("{id}-{}", id.checksum(ledger)), written);
-        assert_eq!(HederaAccountId::parse(Chain::Hedera, written).unwrap(), id);
+        assert_eq!(HederaAccountId::parse(chain, written).unwrap(), id);
+        assert!(
+            HederaAccountId::parse(other, written).is_err(),
+            "{written} on {other}"
+        );
     }
 }
 

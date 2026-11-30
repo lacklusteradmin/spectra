@@ -593,6 +593,173 @@ chain_id = "monero-stagenet"
 decimals = 12
 
 [[tokens]]
+id = "cosmos-hub-testnet"
+symbol = "tATOM"
+name = "Test Cosmos Hub"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "indigo"
+artwork_name = "cosmos"
+tags = []
+
+[[deployments]]
+token_id = "cosmos-hub-testnet"
+chain_id = "cosmos-hub-testnet"
+decimals = 6
+
+[[tokens]]
+id = "osmosis-testnet"
+symbol = "tOSMO"
+name = "Test Osmosis"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "purple"
+artwork_name = "osmosis"
+tags = []
+
+[[deployments]]
+token_id = "osmosis-testnet"
+chain_id = "osmosis-testnet"
+decimals = 6
+
+[[tokens]]
+id = "injective-testnet"
+symbol = "tINJ"
+name = "Test Injective"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "cyan"
+artwork_name = "injective"
+tags = []
+
+[[deployments]]
+token_id = "injective-testnet"
+chain_id = "injective-testnet"
+decimals = 18
+
+[[tokens]]
+id = "0g-galileo"
+symbol = "t0G"
+name = "Test 0G"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "gray"
+artwork_name = "0g"
+tags = []
+
+[[deployments]]
+token_id = "0g-galileo"
+chain_id = "0g-galileo"
+decimals = 18
+
+[[tokens]]
+id = "tezos-shadownet"
+symbol = "tXTZ"
+name = "Test Tezos"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "blue"
+artwork_name = "tezos"
+tags = []
+
+[[deployments]]
+token_id = "tezos-shadownet"
+chain_id = "tezos-shadownet"
+decimals = 6
+
+[[tokens]]
+id = "algorand-testnet"
+symbol = "tALGO"
+name = "Test Algorand"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "gray"
+artwork_name = "algorand"
+tags = []
+
+[[deployments]]
+token_id = "algorand-testnet"
+chain_id = "algorand-testnet"
+decimals = 6
+
+[[tokens]]
+id = "hedera-testnet"
+symbol = "tHBAR"
+name = "Test Hedera"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "gray"
+artwork_name = "hedera"
+tags = []
+
+[[deployments]]
+token_id = "hedera-testnet"
+chain_id = "hedera-testnet"
+decimals = 8
+
+[[tokens]]
+id = "starknet-sepolia"
+symbol = "tSTRK"
+name = "Test Starknet"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "indigo"
+artwork_name = "starknet"
+tags = []
+
+[[deployments]]
+token_id = "starknet-sepolia"
+chain_id = "starknet-sepolia"
+decimals = 18
+
+[[tokens]]
+id = "filecoin-calibration"
+symbol = "tFIL"
+name = "Test Filecoin"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "blue"
+artwork_name = "filecoin"
+tags = []
+
+[[deployments]]
+token_id = "filecoin-calibration"
+chain_id = "filecoin-calibration"
+decimals = 18
+
+[[tokens]]
+id = "vechain-testnet"
+symbol = "tVET"
+name = "Test VeChain"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "blue"
+artwork_name = "vechain"
+tags = []
+
+[[deployments]]
+token_id = "vechain-testnet"
+chain_id = "vechain-testnet"
+decimals = 18
+
+[[tokens]]
+id = "vethor-testnet"
+symbol = "tVTHO"
+name = "Test VeThor"
+coingecko_id = ""
+coinpaprika_id = ""
+color = "teal"
+artwork_name = "vtho"
+tags = []
+
+[[deployments]]
+token_id = "vethor-testnet"
+chain_id = "vechain-testnet"
+standard = "VIP-180"
+contract = "0x0000000000000000000000000000456e65726779"
+decimals = 18
+
+[[tokens]]
 id = "usd-coin-testnet"
 symbol = "tUSDC"
 name = "Test USD Coin"

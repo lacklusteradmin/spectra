@@ -29,9 +29,13 @@ fn bounds(value: &serde_json::Value) -> ResourceBounds {
     }
 }
 
+fn chain(vector: &serde_json::Value) -> Chain {
+    Chain::parse(vector["chain"].as_str().unwrap()).unwrap()
+}
+
 fn prepared(vector: &serde_json::Value) -> PreparedStarknetTransfer {
     prepare_transfer(
-        Chain::Starknet,
+        chain(vector),
         StarknetTransferTerms {
             sender: vector["sender"].as_str().unwrap(),
             token: vector["token"].as_str().unwrap(),
@@ -85,7 +89,7 @@ fn transfers_hash_and_sign_as_starknet_js_signs_them() {
             vector["transaction_hash"].as_str().unwrap(),
             "{name}"
         );
-        let signed = transfer.sign(Chain::Starknet, &key(&vector)).unwrap();
+        let signed = transfer.sign(chain(&vector), &key(&vector)).unwrap();
         assert_eq!(
             rpc(&signed.invoke.signature),
             strings(&vector["signature"]),
@@ -154,9 +158,19 @@ fn a_key_for_another_account_or_network_is_refused() {
     // The key of the account it pays.
     assert!(transfer.sign(Chain::Starknet, &key(&vectors[1])).is_err());
     assert!(transfer.sign(Chain::Ethereum, &key(&vectors[0])).is_err());
+    // Sepolia's chain id signs only as Sepolia's, and mainnet's only as
+    // mainnet's.
     let mut moved = transfer.clone();
     moved.chain_id = "SN_SEPOLIA".into();
     assert!(moved.sign(Chain::Starknet, &key(&vectors[0])).is_err());
+    moved
+        .sign(Chain::StarknetSepolia, &key(&vectors[0]))
+        .unwrap();
+    assert!(
+        transfer
+            .sign(Chain::StarknetSepolia, &key(&vectors[0]))
+            .is_err()
+    );
     // A deployment naming another key than the one that signs.
     let mut deploying = prepared(&vectors[1]);
     deploying.deployment.as_mut().unwrap().public_key =

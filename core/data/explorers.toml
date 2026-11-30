@@ -669,6 +669,66 @@ name = "Monero Explorer"
 tx_url = "https://stagenet.xmrchain.net/tx/{hash}"
 
 [[explorers]]
+chain_id = "cosmos-hub-testnet"
+name = "Mintscan"
+tx_url = "https://www.mintscan.io/ics-testnet-provider/tx/{hash}"
+address_url = "https://www.mintscan.io/ics-testnet-provider/address/{address}"
+
+[[explorers]]
+chain_id = "osmosis-testnet"
+name = "Mintscan"
+tx_url = "https://www.mintscan.io/osmosis-testnet/tx/{hash}"
+address_url = "https://www.mintscan.io/osmosis-testnet/address/{address}"
+
+[[explorers]]
+chain_id = "injective-testnet"
+name = "Mintscan"
+tx_url = "https://www.mintscan.io/injective-testnet/tx/{hash}"
+address_url = "https://www.mintscan.io/injective-testnet/address/{address}"
+
+[[explorers]]
+chain_id = "0g-galileo"
+name = "0G Chainscan"
+tx_url = "https://chainscan-galileo.0g.ai/tx/{hash}"
+address_url = "https://chainscan-galileo.0g.ai/address/{address}"
+
+[[explorers]]
+chain_id = "tezos-shadownet"
+name = "TzKT"
+tx_url = "https://shadownet.tzkt.io/{hash}"
+address_url = "https://shadownet.tzkt.io/{address}"
+
+[[explorers]]
+chain_id = "algorand-testnet"
+name = "Lora"
+tx_url = "https://lora.algokit.io/testnet/transaction/{hash}"
+address_url = "https://lora.algokit.io/testnet/account/{address}"
+
+[[explorers]]
+chain_id = "hedera-testnet"
+name = "HashScan"
+tx_url = "https://hashscan.io/testnet/transaction/{hash}"
+address_url = "https://hashscan.io/testnet/account/{address}"
+
+[[explorers]]
+chain_id = "starknet-sepolia"
+name = "Voyager"
+tx_url = "https://sepolia.voyager.online/tx/{hash}"
+address_url = "https://sepolia.voyager.online/contract/{address}"
+
+[[explorers]]
+chain_id = "filecoin-calibration"
+name = "Filfox"
+tx_url = "https://calibration.filfox.info/en/message/{hash}"
+address_url = "https://calibration.filfox.info/en/address/{address}"
+
+[[explorers]]
+chain_id = "vechain-testnet"
+name = "VeChain Explorer"
+tx_url = "https://explore.vechain.org/transactions/{hash}?network=testnet"
+address_url = "https://explore.vechain.org/address/{address}?network=testnet"
+
+[[explorers]]
 chain_id = "peercoin"
 name = "Peercoin Blockbook"
 tx_url = "https://blockbook.peercoin.net/tx/{hash}"

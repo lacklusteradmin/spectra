@@ -4,8 +4,9 @@
 // transfer may name, and reveal and transaction operations forged by
 // @taquito/local-forging for the protocol mainnet runs, signed by
 // @taquito/signer under the generic-operation watermark 0x03 and hashed by
-// @taquito/utils. Three operations included on mainnet are forged again and
-// must hash to the operation hash the chain gives them.
+// @taquito/utils. Three operations included on mainnet, and two on Shadownet,
+// which runs the same protocol, are forged again and must hash to the
+// operation hash the chain gives them.
 // node tests/vectors/generate-tezos-vectors.cjs
 const fs = require('node:fs');
 const bip39 = require('bip39');
@@ -84,11 +85,13 @@ const transaction = (source, fields) => ({
   kind: 'transaction', source: source.address, fee: '0', counter: '0', gas_limit: '0', storage_limit: '0', amount: '0', ...fields,
 });
 
-// Operations included on mainnet (protocol PsUshuai…, 2026-11-24), as a
-// node's RPC answers them: forged again with the signature they carry, each
-// must hash to its own operation hash.
+// Operations included on mainnet (protocol PsUshuai…, 2026-11-24) and on
+// Shadownet (the same protocol, 2026-11-30), as a node's RPC answers them:
+// forged again with the signature they carry, each must hash to its own
+// operation hash.
 const ONCHAIN = [
   {
+    chain_id: 'NetXdQprcVkpaWU',
     hash: 'ootbVsgxdptx4MrpHNkRjLSkRTR5PbDeAH9XVVR9xc8N69UHFsm',
     level: 15953142,
     branch: 'BLXuuBECtE1bYReydLQTSD1FgYwmgg6VbEBSRf6nHwxrhdNvff5',
@@ -100,6 +103,7 @@ const ONCHAIN = [
     public_key: 'edpkuc4t4nhvBkMHa3bDUAKL8hpzT6jQGUFfzwVa12nGKZDrykjonK',
   },
   {
+    chain_id: 'NetXdQprcVkpaWU',
     hash: 'ooUdbpEtBjmifpzxPxkT8BSotG9Wsej3n7JeqMbSNJ8cRfXfAJq',
     level: 15953458,
     branch: 'BKzRoytPVjax2ZFUJesNnMcfvJHq879X4QugapKxXV7szoRAAQx',
@@ -109,6 +113,7 @@ const ONCHAIN = [
     signature: 'sigTmsXkm31Gq7EW3GbZSwgKthHTWZkipdAW4DWVnNcCDxNibXyt5FqVemfDRGXUJGTx9hfmvQzKp2B9Xg5CqK5WSRQPVsz8',
   },
   {
+    chain_id: 'NetXdQprcVkpaWU',
     hash: 'oo4tJTxKbT4qJ9apJbCWLKX7EGTtKy7UJhPqmsvw3Sp1zWjfMXn',
     level: 15953458,
     branch: 'BLghfuRzu1zRtwNvfMrcbSBQeXEbYrc55K9FTdW4htq8Cbsy39i',
@@ -116,6 +121,28 @@ const ONCHAIN = [
       { kind: 'transaction', source: 'tz2FFbevyoF259M2KjEB4LcSJzUa8bgWryEy', fee: '515', counter: '244942662', gas_limit: '2155', storage_limit: '257', amount: '25531312', destination: 'tz2PUxDFm8Mz7aCPoxzoRA3dv9GBiakWVxiN' },
     ],
     signature: 'sigjFgwvfzq7guFEmc5FBW3JrAMNhQd1rYYJHnrXSUvksLthqnaqz25Bs4tAMoUcwseuPgW8bWcRSaWMw8qnqjgT9gftJZkE',
+  },
+  {
+    chain_id: 'NetXsqzbfFenSTS',
+    hash: 'ookfPrFrLtkQvwoFcnJiF77V9XDdKAtbiXWeo8JYkpuqEqi38wR',
+    level: 6142677,
+    branch: 'BLhudCmsoLZS3xwFZQGJgk5VDtr2UZMcfARVJgfHBNqn1NnNySE',
+    contents: [
+      { kind: 'reveal', source: 'tz1UGgv9VQV8HvZEuiuecHzmPNDfckUFr9Zj', fee: '334', counter: '36409684', gas_limit: '633', storage_limit: '0', public_key: 'edpkvDhJMyfPS2jq9DiRDvWb3hMu85z4gmYmtWCxqfSy6Y2JWUXGq7' },
+      { kind: 'transaction', source: 'tz1UGgv9VQV8HvZEuiuecHzmPNDfckUFr9Zj', fee: '389', counter: '36409685', gas_limit: '2101', storage_limit: '277', amount: '1000000', destination: 'tz1ZzWbHQWg2LDSbna51UeDmGL98dqWhX6nr' },
+    ],
+    signature: 'sigv17iPn79m2NteKGgCSYAKWSMMHuu6J3A9fk7SrGjgjSP2Dzqqnxe6GqsFQtCdMuRfSE6wYSN6Xe2Dcg5vmPLJHAUMNixR',
+    public_key: 'edpkvDhJMyfPS2jq9DiRDvWb3hMu85z4gmYmtWCxqfSy6Y2JWUXGq7',
+  },
+  {
+    chain_id: 'NetXsqzbfFenSTS',
+    hash: 'ooGPaVWEFvfyqPxxdJw8xR1NNKGWsdFYvfE2KGymtSAd9FAgAw6',
+    level: 6142653,
+    branch: 'BLam76mPR3LBAYJSv3tv9TzzHBzFWnKTo2QV6nBgNNgpxKdyQk8',
+    contents: [
+      { kind: 'transaction', source: 'tz1a4GT7THHaGDiTxgXoatDWcZfJ5j29z5RC', fee: '491', counter: '4609', gas_limit: '2169', storage_limit: '277', amount: '10000000', destination: 'tz1UGgv9VQV8HvZEuiuecHzmPNDfckUFr9Zj' },
+    ],
+    signature: 'sigYAB1KSq5icDCp91r4vJ1Q2mJnnKueVCqXZNLNeZL8ZDDaZrRTGRtdi5VoYQCP6UXjyAUNcaCFKipTKouKCST1MinD8AS7',
   },
 ];
 

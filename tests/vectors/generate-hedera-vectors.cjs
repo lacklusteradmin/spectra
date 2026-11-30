@@ -1,6 +1,7 @@
 // Independent Hedera references from @hashgraph/sdk: the keys a phrase holds
 // on each derivation profile, both readings of a bare 32-byte key, HIP-15
-// account-id checksums on mainnet, and HBAR transfers frozen for one or more
+// account-id checksums on mainnet and testnet (ledger ids 0x00 and 0x01), and
+// HBAR transfers frozen for one or more
 // nodes and signed, with each node's body, signed transaction, Transaction
 // bytes and SHA-384 transaction hash.
 // node tests/vectors/generate-hedera-vectors.cjs
@@ -110,10 +111,16 @@ async function transfer(terms) {
     ed25519: { private_key: PrivateKey.fromStringED25519(RAW).toStringDer(), public_key: PrivateKey.fromStringED25519(RAW).publicKey.toStringDer() },
     ecdsa: { private_key: PrivateKey.fromStringECDSA(RAW).toStringDer(), public_key: PrivateKey.fromStringECDSA(RAW).publicKey.toStringDer() },
   };
-  const client = Client.forMainnet();
-  const checksums = ['0.0.3', '0.0.98', '0.0.123', '0.0.1234', '0.0.98765', '0.0.1000000', '0.0.4294967295']
-    .map((account) => ({ account, with_checksum: AccountId.fromString(account).toStringWithChecksum(client) }));
-  client.close();
+  const checksums = [];
+  for (const [chain, client] of [
+    ['hedera', Client.forMainnet({ scheduleNetworkUpdate: false })],
+    ['hedera-testnet', Client.forTestnet({ scheduleNetworkUpdate: false })],
+  ]) {
+    for (const account of ['0.0.3', '0.0.98', '0.0.123', '0.0.1234', '0.0.98765', '0.0.1000000', '0.0.4294967295']) {
+      checksums.push({ chain, account, with_checksum: AccountId.fromString(account).toStringWithChecksum(client) });
+    }
+    client.close();
+  }
   const ed25519 = keys.find((key) => key.profile === 'standard' && key.index === 0 && !key.passphrase).private_key;
   const ecdsa = keys.find((key) => key.profile === 'ecdsa' && key.index === 0 && !key.passphrase).private_key;
   const transfers = [

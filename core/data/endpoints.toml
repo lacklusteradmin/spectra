@@ -315,6 +315,36 @@ chain_id = "tezos"
 endpoint = "https://api.tzkt.io"
 capabilities = ["history", "verification"]
 
+# Shadownet, probed 2026-11-30 (docs/audits/tezos-shadownet-2026-11-30.md):
+# the same reads as mainnet's, on chain id NetXsqzbfFenSTS.
+[[endpoints]]
+id = "tezos-shadownet.rpc.teztnets"
+api = "tezos-rpc"
+chain_id = "tezos-shadownet"
+endpoint = "https://rpc.shadownet.teztnets.com"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "tezos-shadownet.rpc.tzkt"
+api = "tezos-rpc"
+chain_id = "tezos-shadownet"
+endpoint = "https://rpc.tzkt.io/shadownet"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "tezos-shadownet.rpc.smartpy"
+api = "tezos-rpc"
+chain_id = "tezos-shadownet"
+endpoint = "https://shadownet.smartpy.io"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "tezos-shadownet.history.tzkt"
+api = "tzkt"
+chain_id = "tezos-shadownet"
+endpoint = "https://api.shadownet.tzkt.io"
+capabilities = ["history", "verification"]
+
 # Starknet's JSON-RPC (spec 0.10.3 at PublicNode, 0.9.0 at ZAN, both read
 # 2026-11-24): chain id, nonces, classes, `balanceOf` calls, fee estimates
 # and transaction status. No keyless service answers an address's history
@@ -1484,6 +1514,31 @@ chain_id = "x-layer-testnet"
 endpoint = "https://xlayertestrpc.okx.com/terigon"
 capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
 
+# 0G Galileo, probed 2026-11-30 (docs/audits/zerog-galileo-2026-11-30.md).
+# thirdweb's node quotes a 4,000 gwei tip, twice what the network includes
+# at, so it is not asked for fees.
+
+[[endpoints]]
+id = "0g-galileo.rpc.official"
+api = "evm-json-rpc"
+chain_id = "0g-galileo"
+endpoint = "https://evmrpc-testnet.0g.ai"
+capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+
+[[endpoints]]
+id = "0g-galileo.rpc.drpc"
+api = "evm-json-rpc"
+chain_id = "0g-galileo"
+endpoint = "https://0g-galileo-testnet.drpc.org"
+capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+
+[[endpoints]]
+id = "0g-galileo.rpc.thirdweb"
+api = "evm-json-rpc"
+chain_id = "0g-galileo"
+endpoint = "https://16602.rpc.thirdweb.com"
+capabilities = ["balance", "broadcast", "token-balance", "verification"]
+
 [[endpoints]]
 id = "decred.mainnet.dcrdata"
 api = "insight"
@@ -2113,6 +2168,86 @@ chain_id = "band"
 endpoint = "https://laozi1.bandchain.org/api"
 capabilities = ["balance", "history", "fee", "broadcast", "verification"]
 
+# Cosmos SDK test networks, probed 2026-11-30
+# (docs/audits/cosmos-testnets-2026-11-30).
+
+[[endpoints]]
+id = "cosmos-hub-testnet.rest.sentry1"
+api = "cosmos-rest"
+chain_id = "cosmos-hub-testnet"
+endpoint = "https://rest.provider-sentry-01.hub-testnet.polypore.xyz"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "cosmos-hub-testnet.rest.sentry2"
+api = "cosmos-rest"
+chain_id = "cosmos-hub-testnet"
+endpoint = "https://rest.provider-sentry-02.hub-testnet.polypore.xyz"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "cosmos-hub-testnet.rest.polkachu"
+api = "cosmos-rest"
+chain_id = "cosmos-hub-testnet"
+endpoint = "https://cosmos-testnet-api.polkachu.com"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "cosmos-hub-testnet.rest.itrocket"
+api = "cosmos-rest"
+chain_id = "cosmos-hub-testnet"
+endpoint = "https://cosmos-testnet-api.itrocket.net"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "cosmos-hub-testnet.rest.cumulo"
+api = "cosmos-rest"
+chain_id = "cosmos-hub-testnet"
+endpoint = "https://cosmos.api.testnet.cumulo.me"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "osmosis-testnet.rest.official"
+api = "cosmos-rest"
+chain_id = "osmosis-testnet"
+endpoint = "https://lcd.osmotest5.osmosis.zone"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "osmosis-testnet.rest.official2"
+api = "cosmos-rest"
+chain_id = "osmosis-testnet"
+endpoint = "https://lcd.testnet.osmosis.zone"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "injective-testnet.rest.sentry"
+api = "cosmos-rest"
+chain_id = "injective-testnet"
+endpoint = "https://testnet.sentry.lcd.injective.network"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "injective-testnet.rest.k8s"
+api = "cosmos-rest"
+chain_id = "injective-testnet"
+endpoint = "https://k8s.testnet.lcd.injective.network"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "injective-testnet.rest.publicnode"
+api = "cosmos-rest"
+chain_id = "injective-testnet"
+endpoint = "https://injective-testnet-rest.publicnode.com"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "injective-testnet.rest.polkachu"
+api = "cosmos-rest"
+chain_id = "injective-testnet"
+endpoint = "https://injective-testnet-api.polkachu.com"
+capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+
 [[endpoints]]
 id = "peercoin.mainnet.blockbook"
 api = "blockbook"
@@ -2163,3 +2298,113 @@ api = "filfox"
 chain_id = "filecoin"
 endpoint = "https://filfox.info/api/v1"
 capabilities = ["history"]
+
+# Account test networks, probed 2026-11-30
+# (docs/audits/account-testnets-2026-11-30.md): each network's identity
+# (genesis, ledger, chain id or network name), an account's balance, the fee
+# read and the history route, as on its mainnet. No submission was sent.
+
+[[endpoints]]
+id = "algorand-testnet.algod.nodely"
+api = "algod"
+chain_id = "algorand-testnet"
+endpoint = "https://testnet-api.4160.nodely.dev"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "algorand-testnet.algod.algonode"
+api = "algod"
+chain_id = "algorand-testnet"
+endpoint = "https://testnet-api.algonode.cloud"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "algorand-testnet.indexer.nodely"
+api = "algorand-indexer"
+chain_id = "algorand-testnet"
+endpoint = "https://testnet-idx.4160.nodely.dev"
+capabilities = ["history"]
+
+[[endpoints]]
+id = "algorand-testnet.indexer.algonode"
+api = "algorand-indexer"
+chain_id = "algorand-testnet"
+endpoint = "https://testnet-idx.algonode.cloud"
+capabilities = ["history"]
+
+[[endpoints]]
+id = "hedera-testnet.mirror.public"
+api = "hedera-mirror"
+chain_id = "hedera-testnet"
+endpoint = "https://testnet.mirrornode.hedera.com"
+capabilities = ["balance", "history", "fee", "verification"]
+
+[[endpoints]]
+id = "hedera-testnet.hapi.address-book"
+api = "hedera-hapi"
+chain_id = "hedera-testnet"
+endpoint = "https://testnet.mirrornode.hedera.com/api/v1/network/nodes"
+capabilities = ["broadcast"]
+
+[[endpoints]]
+id = "starknet-sepolia.rpc.publicnode"
+api = "starknet-json-rpc"
+chain_id = "starknet-sepolia"
+endpoint = "https://starknet-sepolia-rpc.publicnode.com"
+capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+
+[[endpoints]]
+id = "starknet-sepolia.rpc.zan"
+api = "starknet-json-rpc"
+chain_id = "starknet-sepolia"
+endpoint = "https://api.zan.top/public/starknet-sepolia"
+capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+
+[[endpoints]]
+id = "starknet-sepolia.rpc.drpc"
+api = "starknet-json-rpc"
+chain_id = "starknet-sepolia"
+endpoint = "https://starknet-sepolia.drpc.org"
+capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+
+[[endpoints]]
+id = "filecoin-calibration.rpc.glif"
+api = "lotus-json-rpc"
+chain_id = "filecoin-calibration"
+endpoint = "https://api.calibration.node.glif.io/rpc/v1"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "filecoin-calibration.rpc.filfox"
+api = "lotus-json-rpc"
+chain_id = "filecoin-calibration"
+endpoint = "https://calibration.filfox.info/rpc/v1"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "filecoin-calibration.rpc.drpc"
+api = "lotus-json-rpc"
+chain_id = "filecoin-calibration"
+endpoint = "https://filecoin-calibration.drpc.org"
+capabilities = ["balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "filecoin-calibration.history.filfox"
+api = "filfox"
+chain_id = "filecoin-calibration"
+endpoint = "https://calibration.filfox.info/api/v1"
+capabilities = ["history"]
+
+[[endpoints]]
+id = "vechain-testnet.thor.official"
+api = "thor-rest"
+chain_id = "vechain-testnet"
+endpoint = "https://testnet.vechain.org"
+capabilities = ["balance", "history", "token-history", "token-balance", "fee", "broadcast", "verification"]
+
+[[endpoints]]
+id = "vechain-testnet.thor.safetech"
+api = "thor-rest"
+chain_id = "vechain-testnet"
+endpoint = "https://testnetc1.vechain.network"
+capabilities = ["balance", "history", "token-history", "token-balance", "fee", "broadcast", "verification"]

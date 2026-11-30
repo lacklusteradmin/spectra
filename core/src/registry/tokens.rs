@@ -134,24 +134,20 @@ impl Chain {
     /// Infer a protocol only where identifier shapes distinguish it. Explicit
     /// deployments keep their recorded standard, including EVM aliases.
     pub fn token_standard_for_identifier(self, identifier: &str) -> Option<TokenStandard> {
-        Some(match self {
+        Some(match self.mainnet_counterpart() {
             chain if chain.is_evm() || chain.is_starknet() => TokenStandard::Erc20,
-            Self::Solana | Self::SolanaDevnet => TokenStandard::Spl,
-            Self::Tron | Self::TronNile if identifier.bytes().all(|b| b.is_ascii_digit()) => {
-                TokenStandard::Trc10
-            }
-            Self::Tron | Self::TronNile => TokenStandard::Trc20,
-            Self::Ton | Self::TonTestnet => TokenStandard::Tep74,
-            Self::Near | Self::NearTestnet => TokenStandard::Nep141,
-            Self::Sui | Self::SuiTestnet => TokenStandard::SuiCoin,
-            Self::Aptos | Self::AptosTestnet if identifier.contains("::") => {
-                TokenStandard::AptosCoin
-            }
-            Self::Aptos | Self::AptosTestnet => TokenStandard::Aip21,
-            Self::Xrp | Self::XrpTestnet => TokenStandard::TrustLineToken,
-            Self::Stellar | Self::StellarTestnet => TokenStandard::StellarAsset,
-            Self::Cardano | Self::CardanoPreprod => TokenStandard::CardanoNativeToken,
-            Self::Polkadot | Self::PolkadotWestend => TokenStandard::AssetHubAsset,
+            Self::Solana => TokenStandard::Spl,
+            Self::Tron if identifier.bytes().all(|b| b.is_ascii_digit()) => TokenStandard::Trc10,
+            Self::Tron => TokenStandard::Trc20,
+            Self::Ton => TokenStandard::Tep74,
+            Self::Near => TokenStandard::Nep141,
+            Self::Sui => TokenStandard::SuiCoin,
+            Self::Aptos if identifier.contains("::") => TokenStandard::AptosCoin,
+            Self::Aptos => TokenStandard::Aip21,
+            Self::Xrp => TokenStandard::TrustLineToken,
+            Self::Stellar => TokenStandard::StellarAsset,
+            Self::Cardano => TokenStandard::CardanoNativeToken,
+            Self::Polkadot => TokenStandard::AssetHubAsset,
             Self::Vechain => TokenStandard::Vip180,
             _ => return None,
         })

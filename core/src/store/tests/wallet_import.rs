@@ -718,7 +718,8 @@ async fn fresh_service(
         .join(format!("spectra-upgrade-{}.db", crate::store::new_id()))
         .to_string_lossy()
         .into_owned();
-    let service = WalletService::new(vec![]).unwrap();
+    let service =
+        WalletService::serving(crate::derivation::setup::tests::test_mirrors().await).unwrap();
     service.set_secret_store(secrets);
     service.opened(path.clone()).await.unwrap();
     (service, path)
