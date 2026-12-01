@@ -166,8 +166,8 @@ excluded); each is read again before signing. The sign document binds the
 chain id a verified node's newest block names. The public key in its
 `AuthInfo` is the signing key's, written at signing: a wallet stores none.
 Tokens (IBC denominations, CW-20s), staking and multisig are not offered.
-Evidence is in [the 2026-11-24 audit](audits/cosmos-2026-11-24/README.md),
-and for the test networks [the 2026-11-30 one](audits/cosmos-testnets-2026-11-30/README.md).
+Evidence is in [the 2026-11-24 audit](../audits/networks/notes.md#thirteen-cosmos-sdk-mainnets-2026-11-24),
+and for the test networks [the 2026-11-30 one](../audits/networks/notes.md#three-cosmos-sdk-test-networks-2026-11-30).
 
 Kusama is its Asset Hub, where KSM balances now live, and Astar its own
 chain; each sends its coin with `Balances.transfer_keep_alive`, encoded from
@@ -177,7 +177,7 @@ Astar, 42 on Westend and Bittensor), so a generic `5…` address is refused on
 Polkadot. Kusama Asset Hub pays its fees through `ChargeAssetTxPayment` and
 Astar through `ChargeTransactionPayment`; metadata naming another fee
 extension is refused. Staking, multisig and Kusama's `Assets` pallet are not
-offered. Evidence is in [the 2026-11-24 audit](audits/substrate-mainnets-2026-11-24/README.md).
+offered. Evidence is in [the 2026-11-24 audit](../audits/networks/notes.md#kusama-and-astar-2026-11-24).
 
 An Algorand send is one `pay` transaction in canonical msgpack, signed with
 Ed25519 over `TX` and its bytes. Its fee is the network's minimum or its
@@ -224,7 +224,7 @@ the chain id, protocol, branch, counter and reveal state are read again and
 the exact batch is simulated with the signing key; a protocol switch at the
 next block refuses it. The balance is the spendable one: staked tez are not
 counted. FA1.2 and FA2 tokens, staking and memos are not offered. Evidence is
-in [the 2026-11-24 audit](audits/tezos-2026-11-24.md).
+in [the 2026-11-24 audit](../audits/networks/notes.md#tezos-support-evidence--2026-11-24).
 
 A Starknet wallet is a Ready (Argent X) account of class 0.4.0 whose address
 is that class deployed with the wallet's Stark key. It sends STRK and ERC-20
@@ -233,7 +233,7 @@ and signed with Stark ECDSA; an account not yet deployed deploys itself in the
 same review, at the next nonce before the transfer's. Resource bounds and
 prices carry half again the node's estimate and are paid in STRK. Another
 account class, a guardian, a changed owner key and memos are refused.
-Evidence is in [the 2026-11-24 audit](audits/starknet-2026-11-24.md).
+Evidence is in [the 2026-11-24 audit](../audits/networks/notes.md#starknet-support-evidence--2026-11-24).
 
 A Hedera wallet is an existing account `0.0.N`: a key alone has none. The
 account is found by its key on a verified mirror node, or named at import, and
@@ -254,8 +254,8 @@ protocol; Ghostnet is shut down), Starknet Sepolia (`SN_SEPOLIA`, with
 mainnet's STRK contract and account class) and Hedera Testnet (ledger id
 `0x01` in account checksums, and the first record file of its 2024-02-01
 reset, which a later reset replaces until Spectra's is updated). Evidence is
-in [the 2026-11-30 audit](audits/account-testnets-2026-11-30.md), and
-Shadownet's in [its own](audits/tezos-shadownet-2026-11-30.md).
+in [the 2026-11-30 audit](../audits/networks/notes.md#five-account-test-networks-2026-11-30), and
+Shadownet's in [its own](../audits/networks/notes.md#tezos-shadownet-2026-11-30).
 
 Raw private-key import covers every mainnet but Monero, 90 in all, and their
 corresponding test networks.
@@ -404,7 +404,7 @@ the single-transaction money bound and a conservative 100 kB serialized-size lim
 Aggregate wallet balances have no single-transaction money cap. The current
 Blockbook network and precision must match before reads or submission.
 Peercoin minting requires an online node and is outside this transfer integration;
-the app does not advertise a minting/staking action. The [dated audit](audits/peercoin-2026-10-04.md)
+the app does not advertise a minting/staking action. The [dated audit](../audits/networks/notes.md#peercoin-support-evidence--2026-10-04)
 records protocol sources, verified keyless reads and submission-route checks;
 no funded live transaction was broadcast during verification.
 
@@ -578,7 +578,7 @@ asset whose decimals changed since the review.
 Zcash holds transparent and [shielded funds](#zcash-shielded-funds).
 Litecoin holds transparent and [MWEB funds](#litecoin-mweb-funds).
 
-The [follow-up source audit](audits/token-verification-2026-10-04/README.md)
+The [follow-up source audit](../audits/tokens/notes.md#reverification-of-59-preserved-token-deployments)
 verifies and reactivates 58 of the 59 preserved deployments, along with all 21
 previously commented identities and their descriptions. The reactivated records
 retain their original addresses, standards and precision. Primary issuer/protocol
@@ -588,12 +588,21 @@ The unresolved Avalanche PEPE deployment was removed at the user's explicit
 request; its underlying Ethereum PEPE and reciprocal bridge relationship are
 proved, but issuer or official bridge operator identity remains unresolved.
 Ethereum, Arbitrum and BNB PEPE remain active.
-The [original audit list](audits/chain-support-2026-10-04/removed-token-deployments.json)
+The [original audit list](../audits/tokens/evidence.json)
 retains the earlier decision as history. Explicit custom assets remain available.
 Eight stablecoin deployments added on 2026-11-24 — USDT and USDC on BNB
 Smart Chain and Asset Hub, USDT0 on Plasma, USDC on Sei, USDT on Celo and
 opBNB — are each named by their issuer or the bridge operator that mints
-them, and pass fixed-block chain reads ([record](audits/token-additions-2026-11-24/README.md)).
+them, and pass fixed-block chain reads ([record](../audits/tokens/notes.md#eight-stablecoin-deployments-added-on-2026-11-24)).
+A [2026-11-30 source check](../audits/tokens/notes.md#token-contract-sources-2026-11-30) names
+the issuer or bridge list for the 208 contract deployments, all 23 test ones
+among them, that no earlier record sourced. CRV on Ink, ZK on Ethereum and
+DAI on zkSync Era, which no issuer or bridge page names, are removed.
+The 33 tokens added on 2026-11-30, with 73 deployments, and the 31 added on
+2026-12-01, with 83, are each named by their issuer or the bridge that mints
+them and pass fixed-block chain reads
+([records](../audits/tokens/notes.md#thirty-three-tokens-added-on-2026-11-30),
+[2026-12-01](../audits/tokens/notes.md#thirty-one-tokens-added-on-2026-12-01)).
 Verified legacy BTTOLD (TRC-10 ID `1002000`)
 is separate from the redenominated TRC-20 BTT; it cannot inherit BTT's market
 quote or conflate their 1:1000 denomination.
@@ -677,9 +686,9 @@ Sapling's activation where the network has it; a server on another network is
 never read. lightwalletd learns the restore height, which transactions the
 wallet reads whole, and the transparent address it asks about. Every gRPC
 connection goes through the same Tor kill switch, SOCKS5 proxy and
-loopback-only guard as HTTP. [Dated read-only checks](audits/zcash-shielded-endpoints-2026-10-07.json)
+loopback-only guard as HTTP. [Dated read-only checks](../audits/endpoints/services.json)
 of the built-in servers record their network, branch, trees and subtree roots,
-and [a later one](audits/zcash-nu7-2026-11-29.json) their branch under NU7
+and [a later one](../audits/networks/evidence.json) their branch under NU7
 and the blocks a created wallet's restore height is estimated from.
 
 ## Litecoin MWEB funds
@@ -734,7 +743,7 @@ batch, which can be run again. A chain that no longer holds the last scan's
 tip is scanned again whole; the whole unspent set is a few dozen pages. The
 node learns that a light client asked for its tip's outputs, nothing about
 which are the wallet's; the indexer learns what the transparent address
-always told it. [Dated read-only checks](audits/litecoin-mweb-nodes-2026-10-08.json)
+always told it. [Dated read-only checks](../audits/endpoints/services.json)
 of the built-in nodes record their service bits, heights and the activation
 blocks.
 
@@ -788,10 +797,10 @@ each shown as what its messages moved in the network's coin, the fee aside.
 Nodes keep only recent blocks: on 2026-11-29 the node that kept the most kept
 two to three weeks on Osmosis, BandChain and Injective, one to seven months
 elsewhere, and every block at Kava Labs' and Numia's (Celestia)
-([audit](audits/cosmos-history-retention-2026-11-29.md)); on 2026-11-30, about
+([audit](../audits/endpoints/notes.md#cosmos-node-retention--2026-11-29)); on 2026-11-30, about
 15 months on the Hub's test network, 6 weeks on Osmosis's and 18 days on
 Injective's, whose PublicNode gateway searches by block height alone and
-serves no history ([audit](audits/cosmos-testnets-2026-11-30/README.md)). A read starts by
+serves no history ([audit](../audits/networks/notes.md#three-cosmos-sdk-test-networks-2026-11-30)). A read starts by
 asking every node, once each one's network check has ended, for block 1,
 which a pruned node refuses naming its lowest block; a node synced from a
 snapshot names a block it holds no block for, and keeps the next. The read
@@ -837,7 +846,7 @@ FastNEAR, Filfox, the IC replica, Insight, Kaspa's REST API, WhatsOnChain, the
 BCH REST API, and the indexers of Bitcoin Cash, Bitcoin Gold, Dash and Dogecoin
 cannot be asked: they are read from unasked, as the health probe reports
 them, and a broadcast goes through such an endpoint only when it is built
-in. [The 2026-11-26 audit](audits/endpoints-2026-11-26/README.md) records
+in. [The 2026-11-26 audit](../audits/endpoints/notes.md#every-built-in-endpoint-2026-11-26) records
 every built-in endpoint's network and each capability it claims.
 
 ## Staking positions and execution

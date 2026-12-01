@@ -5,8 +5,8 @@
 //! fee denomination, the public key's type) or decides what an address is
 //! (the prefix, the key type), so a network is known by its variant rather
 //! than by anything a node answers. The sources and the dated readings that
-//! confirm each value are in `docs/audits/cosmos-2026-11-24/`, and the test
-//! networks' in `docs/audits/cosmos-testnets-2026-11-30/`. Each test network
+//! confirm each value, the mainnets' and the test networks', are in
+//! `audits/networks/` (`network-facts.json`). Each test network
 //! has its mainnet's facts but for its chain id and measured block time.
 
 use super::*;

@@ -1,0 +1,2571 @@
+{
+ "about": "Every candidate deployment considered and left out, with the reason, newest first.",
+ "checks": [
+  {
+   "check": "additions",
+   "part": "excluded",
+   "checked": "2026-12-01",
+   "checked_at_utc": "2026-12-01"
+  },
+  {
+   "check": "additions",
+   "part": "excluded",
+   "checked": "2026-11-30",
+   "checked_at_utc": "2026-11-30"
+  },
+  {
+   "check": "catalog audit",
+   "part": "excluded",
+   "checked": "2026-11-24",
+   "checked_at_utc": "2026-11-24"
+  }
+ ],
+ "rows": [
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "instadapp",
+   "chain_id": "arbitrum",
+   "identifier": "0xae7d4bf2bb00a2f4ade1c726819fcaca0e517a5b",
+   "reason": "Arbitrum canonical-bridge (StandardArbERC20) copy of the Ethereum token, listed in Arbitrum's arbed_coingecko/arbed_coinmarketcap lists, but Fluid names its CCIP token 0x61e030… on Arbitrum, so this second copy is left out. totalSupply is 1 FLUID."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "instadapp",
+   "chain_id": "ethereum",
+   "identifier": null,
+   "reason": "No separate legacy contract: INST was renamed to FLUID at the same address (0x6f40…03eb)."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "convex-finance",
+   "chain_id": null,
+   "identifier": null,
+   "reason": "Convex's contract-addresses page lists Arbitrum and Polygon booster/reward contracts but no CVX token there; no other supported network has a CVX that Convex or a canonical-bridge list names (checked Superchain, Linea, Scroll, Mantle, Katana lists)."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": "near",
+   "identifier": "0bc529c00c6401aef6d220be8c6ea1667f6ad93e.factory.bridge.near",
+   "reason": "Rainbow Bridge copy. The bridge's asset list (aurora-is-near/bridge-assets tokens/yfi.json @7e508a0a) names the Ethereum and Aurora addresses only, not the NEAR account; the NEAR id exists only by the bridge's derivation rule. Yearn names no NEAR YFI."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": null,
+   "identifier": "0x29b0Da86e484E1C0029B56e817912d778aC0EC69",
+   "reason": "Fantom YFI named by Yearn; Fantom is not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": null,
+   "identifier": null,
+   "reason": "CoinGecko's other platforms (energi, huobi-token, fantom, harmony-shard-0, sora, xdai) are unsupported networks."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "cow-protocol",
+   "chain_id": null,
+   "identifier": "0x177127622c4a00f3d409b75571e12cb3c8973d3c",
+   "reason": "Gnosis Chain COW (Omni bridge), named by CoW DAO; Gnosis Chain is not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "cow-protocol",
+   "chain_id": null,
+   "identifier": null,
+   "reason": "CoW's docs mark Avalanche, Linea, Plasma and Ink as N/A; vCOW (0xD057B63f5E69CF1B929b356b579Cba08D7688048) is a separate vesting token."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "bnb",
+   "identifier": "0x986cdf0fd180b40c4d6aeaa01ab740b996d8b782",
+   "reason": "Named in Sushi's SUSHI_ADDRESS but it is an AnySwap/Multichain anySUSHI (AnyswapV6ERC20: mpc(), vault(), getAllMinters(), underlying()=0; minter is a router with mpc()/wNATIVE()). Multichain stopped operating in July 2023, and Sushi's own contracts page says anySushi from the Multichain/AnySwap bridge is considered insolvent."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "bnb",
+   "identifier": "0x947950bcc74888a40ffa2593c5798f11fc9124c4",
+   "reason": "Binance-Peg SUSHI (CoinGecko's BNB entry); Sushi does not name it, and Sushi names a different (Multichain) contract on BNB."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "kava-evm",
+   "identifier": "0x7c598c96d02398d89fbcb9d41eab3df0c16f227d",
+   "reason": "Named in Sushi's SUSHI_ADDRESS but it is a Multichain-template anySUSHI (mpc/vault/getAllMinters/underlying); the bridge is defunct and Sushi calls anySushi insolvent."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "celo",
+   "identifier": "0x29dfce9c22003a4999930382fd00f9fd6133acd1",
+   "reason": "Named in Sushi's SUSHI_ADDRESS but it is an Optics BridgeToken (beacon proxy owned by Optics router 0x1548cf…, v1). The Celo Foundation announced the Optics bridge's sunset on 2023-11-21 (forum.celo.org/t/6905); Celo's current canonical (OP Stack) bridge list (Superchain) names no Celo SUSHI."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "celo",
+   "identifier": "0xd15ec721c2a896512ad29c671997dd68f9593226",
+   "reason": "CoinGecko's Celo entry: Optics v2 BridgeToken (owner 0xf244eA81…, the Optics v2 router). Not named by Sushi; Optics is being sunset."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "solana",
+   "identifier": "ChVzxWRmrTeSgwd3Ui3UumcN8KX7VK3WaD4KGeSKpypj",
+   "reason": "Wormhole Portal wrapped SUSHI (8 decimals; mint authority BCD75RNB…, the Portal token bridge). Third-party bridge not named by Sushi."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "near",
+   "identifier": "6b3595068778dd592e39a122f4f5a5cf09c90fe2.factory.bridge.near",
+   "reason": "Rainbow Bridge copy. The bridge's asset list (aurora-is-near/bridge-assets tokens/sushi.json @7e508a0a) names only the Ethereum and Aurora addresses, not the NEAR account; Sushi does not name it."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": null,
+   "identifier": null,
+   "reason": "Sushi's SUSHI_ADDRESS also lists Fantom, Gnosis, Boba, BTTC (BitTorrent Chain, bridge closed June 2026) and Fuse, none supported; CoinGecko's other platforms (harmony-shard-0, fantom, energi, sora) are unsupported."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "0x",
+   "chain_id": "ethereum",
+   "identifier": "0xfcfaf7834f134f5146dbb3274bab9bed4bafa917",
+   "reason": "wZRX (ZRXWrappedToken), the 1:1 voting wrapper; a different token, not a copy of ZRX."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "0x",
+   "chain_id": null,
+   "identifier": null,
+   "reason": "0x's own registry (contract-addresses.json) names ZRX only on Ethereum and gives the zero address elsewhere; no 0x page names an L2 ZRX."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "syrup",
+   "chain_id": "ethereum",
+   "identifier": "0x33349b282065b0284d756f0577fb39c158f935e6",
+   "reason": "MPL (mplv1), the legacy token; conversion to SYRUP closed 21 May 2025 and MPL has no governance or utility left."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "syrup",
+   "chain_id": "ethereum",
+   "identifier": "0x4937a209d4cdbd3ecd48857277cfd4da4d82914c",
+   "reason": "xMPL, legacy staked MPL."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "syrup",
+   "chain_id": "ethereum",
+   "identifier": "0xc7e8b36e0766d9b04c93de68a9d47dd11f260b45",
+   "reason": "stSYRUP, the staked-SYRUP token (staking rewards sunset by MIP-019); a different token."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "syrup",
+   "chain_id": null,
+   "identifier": null,
+   "reason": "syrupUSDC, syrupUSDT and syrupUSDG (Maple yield vault tokens on Ethereum, Base, Solana, Arbitrum, Plasma via CCIP) are different tokens. The Ethereum SyrupOftAdapter (0x688AEe…9a2F on Ethereum) is a bridge adapter, not a token."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "reserve-rights-token",
+   "chain_id": "ethereum",
+   "identifier": "0x8762db106b2c2a0bccb3a80d1ed41273552616e8",
+   "reason": "Legacy RSR contract replaced by the 2022 migration; paused() = true on chain. Reserve's dtf-interface docs call it the 'deprecated old BSC RSR address' (it has no code on BSC; it is the old Ethereum contract) and say not to use it."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "reserve-rights-token",
+   "chain_id": "energi",
+   "identifier": null,
+   "reason": "Not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "livepeer",
+   "chain_id": "harmony-shard-0",
+   "identifier": null,
+   "reason": "Not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "numeraire",
+   "chain_id": "energi",
+   "identifier": null,
+   "reason": "Not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "golem",
+   "chain_id": "ethereum",
+   "identifier": "0xa74476443119a942de498590fe1f2454d7d4ac0d",
+   "reason": "Legacy GNT (Golem Network Token, 2016), replaced by GLM; still convertible 1:1 at migrate.golem.network. Not this token."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "golem",
+   "chain_id": "energi",
+   "identifier": null,
+   "reason": "Not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "golem",
+   "chain_id": "zksync",
+   "identifier": null,
+   "reason": "Golem's docs mention earlier payments on zkSync (the original zkSync, not zkSync Era); no GLM address is named for any supported zkSync network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "aioz-network",
+   "chain_id": "aioz",
+   "identifier": null,
+   "reason": "AIOZ's own chain (Cosmos SDK with EVM) is not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "aioz-network",
+   "chain_id": "osmosis",
+   "identifier": null,
+   "reason": "Not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "origintrail",
+   "chain_id": "gnosis",
+   "identifier": "0xeddd81e0792e764501aae206eb432399a0268db5",
+   "reason": "Gnosis Chain is not a supported network (OriginTrail names this TRAC copy for DKG nodes there)."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "origintrail",
+   "chain_id": "neuroweb",
+   "identifier": "0xffffffff00000000000000000000000000000001",
+   "reason": "NeuroWeb (Polkadot parachain) is not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zencash",
+   "chain_id": "horizen (L3, chain 26514)",
+   "identifier": "0x57da2d504bf8b83ef304759d9f2648522d7a9280",
+   "reason": "ZEN OFT on Horizen's own OP-Stack appchain settling to Base (\"zen-mainnet\" in HorizenOfficial/horizen-oft deployments); not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zencash",
+   "chain_id": "horizen mainchain (ZEND) / EON",
+   "identifier": null,
+   "reason": "Legacy chains, migrated to Base on 2025-07-23 and being discontinued; unclaimed ZEND balances are claimed on Base through the ZENDBackupVault."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zencash",
+   "chain_id": "other supported networks",
+   "identifier": null,
+   "reason": "Horizen's token-address docs, chain-facts registry and horizen-oft deployments (base-mainnet, zen-mainnet only) name no other network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "enjincoin",
+   "chain_id": "enjin matrixchain / relaychain",
+   "identifier": null,
+   "reason": "Native ENJ lives on Enjin's Substrate chains; not supported networks."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "enjincoin",
+   "chain_id": "harmony-shard-0, energi",
+   "identifier": null,
+   "reason": "Unsupported networks (third-party bridged copies on CoinGecko)."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "axelar (Cosmos)",
+   "identifier": "uaxl",
+   "reason": "Native chain; Cosmos chains are not supported."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "fantom",
+   "identifier": "0x8b1f4432f943c465a973fedc6d7aa50fc96f1f65",
+   "reason": "Unsupported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "moonbeam",
+   "identifier": "0x467719ad09025fcc6cf6f8311755809d45a5e5f3",
+   "reason": "Unsupported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "filecoin, blast, fraxtal",
+   "identifier": "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f",
+   "reason": "Unsupported networks (Axelarscan lists AXL there too)."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "osmosis, juno, kujira, umee, neutron, crescent, carbon, secret",
+   "identifier": null,
+   "reason": "IBC/Cosmos copies; unsupported."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "kaito",
+   "chain_id": "other networks",
+   "identifier": null,
+   "reason": "Kaito's MiCA whitepaper names only Base; docs.kaito.ai names no contract; CoinGecko lists only Base."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zama",
+   "chain_id": "zama gateway (Arbitrum rollup)",
+   "identifier": "0xce762c7fdaac795d31a266b9247f8958c159c6d4",
+   "reason": "Zama's own gateway rollup; not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zama",
+   "chain_id": "hypercore",
+   "identifier": "0x93be47677e2dc084333dc6b59ac5672c",
+   "reason": "HIP-1 spot token; HyperCore does not count."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zama",
+   "chain_id": "ethereum",
+   "identifier": "0x80cb147fd86dc6dee3eee7e4cee33d1397d98071",
+   "reason": "cZAMA, a confidential (encrypted-balance) wrapper of ZAMA, is a different token."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "zama",
+   "chain_id": "polygon",
+   "identifier": null,
+   "reason": "Zama lists Polygon host contracts and confidential tokens but no ZAMA token there."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "vision-3",
+   "chain_id": "vision chain",
+   "identifier": null,
+   "reason": "Vision's own OP-Stack L2; not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "kinetiq",
+   "chain_id": "ethereum",
+   "identifier": "0xb81c3e05f0d32788a0f74884eb63f1a45c825a28",
+   "reason": "In the CCIP directory (same admin 0x762b…) but totalSupply is 0 and Kinetiq names no Ethereum deployment; add only if wanted for completeness."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "kinetiq",
+   "chain_id": "bnb",
+   "identifier": "0x96d2e314b749326e8c33bddf1db36030fb31da3e",
+   "reason": "In the CCIP directory (same admin) but totalSupply is 0 and Kinetiq names no BNB deployment."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "kinetiq",
+   "chain_id": "elysium",
+   "identifier": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+   "reason": "\"KNTQ token on Elysium\" (Kinetiq's own chain); not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "kinetiq",
+   "chain_id": "hypercore",
+   "identifier": null,
+   "reason": "KNTQ spot token on HyperCore; does not count."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "kinetiq",
+   "chain_id": "hyperliquid",
+   "identifier": "0x696238e0ca31c94e24ca4cbe7921754e172e4d0f",
+   "reason": "sKNTQ (staked KNTQ, 7-day withdrawal) is a separate token."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "meteora",
+   "chain_id": "(all other networks)",
+   "identifier": null,
+   "reason": "Meteora names only the Solana SPL mint (tokenomics page, MiCA white paper: 'native to the Solana blockchain'). No issuer source names a deployment on any other network; CoinGecko lists none."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "debridge",
+   "chain_id": "ethereum",
+   "identifier": "0xad038eb671c44b853887a7e32528fab35dc5d710",
+   "reason": "A different project with the same ticker: 'DOLA Borrowing Right' (Inverse Finance). It is the only 'DBR' in deBridge's own DLN token list for Ethereum; deBridge names no DBR of its own on any EVM network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "debridge",
+   "chain_id": "(EVM networks)",
+   "identifier": null,
+   "reason": "deBridge's DLN token lists (https://dln.debridge.finance/v1.0/token-list for chains 1, 56, 42161, 8453, 10, 137, 43114, 59144) carry no deBridge-issued DBR, its docs and Foundation pages name only the Solana mint ('DBR is a Solana-based SPL token'), and CoinGecko lists only Solana. No dePort/deBridge-minted DBR copy is named anywhere."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "impossible-cloud-network-token",
+   "chain_id": "(all other networks)",
+   "identifier": null,
+   "reason": "ICN's contract page names only Ethereum and Base ('All ICN Protocol Smart contracts are currently deployed to the Base blockchain'); CoinGecko lists the same two."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "doublezero",
+   "chain_id": "(all other networks)",
+   "identifier": null,
+   "reason": "The Foundation names only the Solana SPL mint ('2Z is issued on the Solana blockchain'); its site, llms-full.txt and disclosure mention no bridge or other-chain 2Z, and CoinGecko lists only Solana."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "aethir",
+   "chain_id": "solana",
+   "identifier": "Dm5BxyMetG3Aq5PaG1BrG7rBYqEMtnkjvPNMExfacVk7",
+   "reason": "Named on Aethir's Token Overview page (last updated 2025-02-13: 'To bridge ATH to Solana, please use Stargate's blockchain bridge … ATH token address on Solana: Dm5Bxy…'), but that route is a LayerZero OFT paired with the Ethereum OFT adapter 0x5786c150609a4ef8957bc614a13e8e29558eaba4, which Aethir's Official ATH Bridges page (updated 2026-04-29) lists as 'Deprecated — do not use' after the April 2026 exploit of its OFT adapter contracts. The copy is no longer backed: the adapter holds 27 ATH while the Solana mint's supply is 18,438,555,444.8 ATH, and the mint authority is now 2dCh45Dr1HX4ZBe1izo8fyspp1YAJdRFYEijrM238AD2 (a plain system account, not the OFT PDA LayerZero lists), which minted 1,455,191,522.8 ATH on 2026-04-13. Aethir lists no active Solana bridge."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "aethir",
+   "chain_id": "ethereum",
+   "identifier": "0x5786c150609a4ef8957bc614a13e8e29558eaba4",
+   "reason": "Not a token: Aethir's deprecated LayerZero OFT adapter ('ATH — Ethereum (Deprecated)', 'Do not use it to bridge funds'), the bridge contract targeted in the April 2026 exploit."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "aethir",
+   "chain_id": "zksync-era",
+   "identifier": "0xb5a58c1d3542a65f93a5a504765cd2cd3155a418",
+   "reason": "A LayerZero OFT peer of the deprecated adapter (per LayerZero's OFT metadata list); Aethir never names it, and the route is deprecated."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "aethir",
+   "chain_id": "base",
+   "identifier": "0xadaf70f7ed29262097358d2fb092e6397a526757",
+   "reason": "Aethir's bridges page: 'wATH OFT - Base (Fake Bridge)' — 'not affiliated with Aethir in any way'; 'Aethir has no bridge deployment on Base.'"
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "io",
+   "chain_id": "(all other networks)",
+   "identifier": null,
+   "reason": "io.net names only the Solana SPL coin; the 'Aptos Wallet' in its docs is a payout address for workers, not an IO deployment. CoinGecko lists only Solana."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "lista",
+   "chain_id": "other networks",
+   "identifier": null,
+   "reason": "OFTConfig.sol covers only BSC 56 and Ethereum 1 (plus testnets); the docs' llms.txt index lists Ethereum and Robinhood Chain pages only for Lista Lending/DEX contracts, none of which is a LISTA token. No other network named."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "wink",
+   "chain_id": "bnb",
+   "identifier": "0xaef0d72a118ce24fee3cd1d43d383897d05b4e99",
+   "reason": "Binance-Peg 'WINk' BEP-20 (on chain: name WINk, 18 decimals, 65.62B supply); not named by WINkLink's docs or site."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "wink",
+   "chain_id": "bttc copies",
+   "identifier": null,
+   "reason": "Copies minted by the BitTorrent Chain bridge are left out (bridge closed June 2026); BTTC is not a supported network anyway."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "wink",
+   "chain_id": "other networks",
+   "identifier": null,
+   "reason": "WINkLink's docs (winklink-doc repo at bf292c1, all English pages) and site bundle name WIN only on TRON mainnet and Nile testnet."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "useless-3",
+   "chain_id": "other networks",
+   "identifier": null,
+   "reason": "The team site and the CCIP directory name only Solana and BSC."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "baby-doge-coin",
+   "chain_id": "other networks",
+   "identifier": null,
+   "reason": "The team's transparency and products pages and its 2026 white paper name exactly five networks (BNB, Ethereum, Solana, Base, TON); copies elsewhere are third-party and left out."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "turbo",
+   "chain_id": "bnb",
+   "identifier": "0x620a8b7bd26b21d0d053ee9a05a593f35bf37d8e",
+   "reason": "Chainlink CCIP BurnMint copy listed in the CCIP directory (tokens.json at 3b4eceb, Ethereum side LockRelease pool 0x348540aa…8e60), but turbotoken.io does not name it. Its CCIP administrator 0x950350b0…a3a5 (also the BSC USELESS administrator) differs from the Ethereum pool's 0x44835bbb…9449, so it is not shown to be team-run."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "turbo",
+   "chain_id": "turbochain",
+   "identifier": null,
+   "reason": "TURBO is the gas token of TurboChain (chain id 1313161567, an Aurora-based network); not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "enjincoin",
+   "chain_id": "ethereum",
+   "identifier": "0xf629cbd94d3791c9250152bd8dfbdf380e2a3b9c",
+   "reason": "The legacy ERC-20 form of ENJ, which Enjin moved one-way to its own Enjin Blockchain in September 2023 (holders burn the ERC-20 to claim native ENJ); the only page printing the address is a 2021 archive of enjin.io. A token replaced by a one-way migration is not kept beside its successor, as RNDR was not beside RENDER, and Enjin Blockchain is not a supported network."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "useless-3",
+   "chain_id": "bnb",
+   "identifier": "0xba38b3c706f7a515ff7c8db04daa0a134ec46d2b",
+   "reason": "A Chainlink CCIP copy whose token administrator also administers TURBO's unlisted BNB copy, so a third party rather than the coin's community; only the community site names it, and USELESS has no issuer."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "0x",
+   "chain_id": "arbitrum",
+   "identifier": "0xbd591bd4ddb64b77b5f76eab8f03d02519235ae2",
+   "reason": "Named by the issuer or the bridge's list, but about $630 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "0x",
+   "chain_id": "avalanche",
+   "identifier": "0x596fa47043f99a4e0f122243b841e55375cde0d2",
+   "reason": "Named by the issuer or the bridge's list, but about $701 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "0x",
+   "chain_id": "unichain",
+   "identifier": "0x7e7e8e5f0edd7ca2ed3d9609cea1ff37a6e7edf5",
+   "reason": "Named by the issuer or the bridge's list, but about $4 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "celo",
+   "identifier": "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f",
+   "reason": "Named by the issuer or the bridge's list, but about $0 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "kava-evm",
+   "identifier": "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f",
+   "reason": "Named by the issuer or the bridge's list, but about $6 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "linea",
+   "identifier": "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f",
+   "reason": "Named by the issuer or the bridge's list, but about $353 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "mantle",
+   "identifier": "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f",
+   "reason": "Named by the issuer or the bridge's list, but about $81 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "axelar",
+   "chain_id": "scroll",
+   "identifier": "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f",
+   "reason": "Named by the issuer or the bridge's list, but about $80 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "cow-protocol",
+   "chain_id": "polygon",
+   "identifier": "0x2f4efd3aa42e15a1ec6114547151b63ee5d39958",
+   "reason": "Named by the issuer or the bridge's list, but about $1 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "instadapp",
+   "chain_id": "bnb",
+   "identifier": "0x61e030a56d33e8260fdd81f03b162a79fe3449cd",
+   "reason": "Named by the issuer or the bridge's list, but about $0 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "origintrail",
+   "chain_id": "unichain",
+   "identifier": "0x1ac70c9e29bc19640e64d938dd8d6a46dbae6f2e",
+   "reason": "Named by the issuer or the bridge's list, but about $0 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "reserve-rights-token",
+   "chain_id": "unichain",
+   "identifier": "0x993a565a1e6219951323ca3c34cee0a3b1889066",
+   "reason": "Named by the issuer or the bridge's list, but about $0 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "metis",
+   "identifier": "0x17ee7e4da37b01fc1bcc908fa63df343f23b4b7c",
+   "reason": "Named by the issuer or the bridge's list, but about $249 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "stellar",
+   "identifier": "SUSHI:GC37GLWOPSIOXNHYGH5ZS3TTU7EAFMN6OPX5Q2NWWXRKCIVY37JXJFZE",
+   "reason": "Named by the issuer or the bridge's list, but about $3 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "sushi",
+   "chain_id": "unichain",
+   "identifier": "0x2982be2d0c6ae4a7d5bc1c8fe7b630e3bdfb3ce5",
+   "reason": "Named by the issuer or the bridge's list, but about $8 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "vision-3",
+   "chain_id": "bnb",
+   "identifier": "0x699ccf919c1dfdfa4c374292f42cadc9899bf753",
+   "reason": "Named by the issuer or the bridge's list, but about $1 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "vision-3",
+   "chain_id": "hyperliquid",
+   "identifier": "0x31185950db028ecfc70df6a35a4b552462a35773",
+   "reason": "Named by the issuer or the bridge's list, but about $186 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": "avalanche",
+   "identifier": "0x9eaac1b23d935365bd7b542fe22ceee2922f52dc",
+   "reason": "Named by the issuer or the bridge's list, but about $681 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": "katana",
+   "identifier": "0x476eacd417cd65421bd34fca054377658bb5e02b",
+   "reason": "Named by the issuer or the bridge's list, but about $942 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": "optimism",
+   "identifier": "0x9046d36440290ffde54fe0dd84db8b1cfee9107b",
+   "reason": "Named by the issuer or the bridge's list, but about $161 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-12-01",
+   "check": "additions",
+   "token_id": "yearn-finance",
+   "chain_id": "unichain",
+   "identifier": "0x52bf54eb4210f588320f3e4c151bca81f84a3201",
+   "reason": "Named by the issuer or the bridge's list, but about $3 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "whitebit",
+   "chain_id": "whitechain",
+   "identifier": "native gas coin",
+   "reason": "Whitechain (WhiteBIT's OP Stack L2, chain 1875) is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "whitebit",
+   "chain_id": "(other supported networks)",
+   "identifier": null,
+   "reason": "WhiteBIT names only Ethereum, Tron and Whitechain (whitepaper network list; Whitechain docs token reference). No other deployment found."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "bitway",
+   "chain_id": "mantle",
+   "identifier": "0x3a63de3572c69a1307ff08394f3ee7702c16d25d",
+   "reason": "Named only as a constant (MANTLE_OFT_CONTRACT) in bitway.com's JS bundle, not in Bitway's docs token table. The OFT is deployed on Mantle but its totalSupply is 0 (2026-11-30), so there is nothing to hold yet. Revisit if Bitway lists it."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "rain",
+   "chain_id": "ethereum",
+   "identifier": null,
+   "reason": "The whitepaper says cross-chain transfers between Arbitrum, Ethereum, BNB Chain and Base use third-party bridges. Rain names no address on these networks."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "rain",
+   "chain_id": "bnb",
+   "identifier": null,
+   "reason": "Same as Ethereum: third-party bridges only, with no issuer-named address."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "rain",
+   "chain_id": "base",
+   "identifier": null,
+   "reason": "Same as Ethereum: third-party bridges only, with no issuer-named address."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "htx-dao",
+   "chain_id": "bttc",
+   "identifier": "0x31161bc5dac078dbae525a4fd3b362fd440658b8",
+   "reason": "HTX DAO lists HTX-BTTC, but BitTorrent Chain is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "venice-token",
+   "chain_id": "(other supported networks)",
+   "identifier": null,
+   "reason": "Venice names VVV only on Base. CoinGecko shows no other platform. DIEM (0xf4d97f2da56e8c3098f3a8d538db630a2606a024) and the sVVV staking receipt are separate tokens, not VVV."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "pieverse",
+   "chain_id": "(other supported networks)",
+   "identifier": null,
+   "reason": "Pieverse names only Ethereum and BNB Chain. No contract code at this address on Base, Arbitrum, Optimism, Mantle or Polygon (checked 2026-11-30)."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "gatechain-token",
+   "chain_id": "gatechain",
+   "identifier": "native GT / GateChain EVM GT",
+   "reason": "GateChain (mainnet and EVM) is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "gatechain-token",
+   "chain_id": "gatelayer",
+   "identifier": "native gas token",
+   "reason": "Gate Layer is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "gatechain-token",
+   "chain_id": "(other supported networks)",
+   "identifier": null,
+   "reason": "Gate's cross-chain announcement lists only Ethereum, GateChain mainnet, GateChain EVM and GateLayer forms; no BNB Chain or other copy is named."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "midnight-3",
+   "chain_id": "bnb",
+   "identifier": "0xfe930c2d63aed9b82fc4dbc801920dd2c1a3224f",
+   "reason": "Wrapped NIGHT minted by Wanchain's Cardano-BNB bridge (verified contract name 'WrappedToken'), a third-party bridge: Midnight's NIGHT page lists only the Cardano policy id, and the Midnight Foundation described the bridge as Wanchain's third-party infrastructure. On 2026-07-21 the bridge was exploited and about 515M NIGHT were drained from its Cardano-side treasury that backs this token (crypto.news, 2026-07-21: https://crypto.news/wanchain-cardano-bridge-exploit-drains-515m-night-worth-9m/); reports say the route was paused and the BNB copy is left largely unbacked. Leave out."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "midnight-3",
+   "chain_id": "midnight",
+   "identifier": "(native NIGHT on the Midnight network)",
+   "reason": "Midnight's own chain is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "lighter",
+   "chain_id": "solana / bnb",
+   "identifier": "DRbaJ2EDaaqy7HB362XKEDsxgWRcY9TA1YXA27Jmc3xs (Solana), 0x8519c510a76a187ec49233edc4326111a45fa57a (BSC)",
+   "reason": "LIT-labelled tokens seen only on aggregators (Solflare, Bitquery); no Lighter source names them, not verified."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "lighter",
+   "chain_id": "lighter (Core / Lighter EVM)",
+   "identifier": "LIT asset_id 2 on Lighter",
+   "reason": "Lighter's own exchange and EVM chain are not supported networks."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "pearl-2",
+   "chain_id": "near",
+   "identifier": "prl.omft.near",
+   "reason": "Third-party bridge copy: a NEP-141 minted by the NEAR Intents PoA Bridge (token factory omft.near), which Intents Technology Ltd. (BVI; SDK calls the PoA bridge 'operated by Defuse Labs') develops and operates, not Pearl Research. It is not NEAR's canonical bridge and not issuer-run; Pearl Research's site, GitHub org (pearl-research-labs) and repo README do not name it. The PoA operator's own list does name it with 8 decimals, and ft_metadata on mainnet returns name Pearl, symbol PEARL, decimals 8. Correction to the brief: it is a PoA Bridge token, not an Omni Bridge token (prl.omft.near is not in the SDK's POA_TOKENS_MIGRATED_TO_OMNI_BRIDGE list)."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "pearl-2",
+   "chain_id": "pearl",
+   "identifier": "(native PRL)",
+   "reason": "Pearl's own L1 is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "derive",
+   "chain_id": "hyperliquid",
+   "identifier": "0x9628bba16db41ea7fe1fd84f9ce53bc27c63f59b",
+   "reason": "Not named on derive.xyz/drv (which lists Derive, Ethereum, Arbitrum, Base, Optimism), in drv-oft-config (last pushed 2025-01-14) or in docs.derive.xyz. On-chain it is the same issuer-run LayerZero OFT family: symbol DRV, 18 decimals, endpoint() 0x3a73033c0b1407574c76bdbac67f126f6b4a9aa9 (LayerZero V2 on HyperEVM), owner() 0x62c004a89edbd7becbdf54e14779b7e7f5b390f7, the same owner as the four listed OFTs. A third-party cache of a 2026-07-10 post quotes 'HyperEVM contract address: 0x9628bba16db41ea7fe1fd84f9ce53bc27c63f59b' announcing DRV-USDC spot on Hyperliquid, but I could not read the post on X to confirm it is Derive's own account. Add if a reviewer confirms the @DeriveXYZ post."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "derive",
+   "chain_id": "derive",
+   "identifier": "0x2ee0fd70756edc663acc9676658a1497c247693a",
+   "reason": "Derive Chain is not a supported network (named by the issuer on derive.xyz/drv and in drv-oft-config)."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "derive",
+   "chain_id": "ethereum",
+   "identifier": "(legacy LYRA)",
+   "reason": "LYRA is the predecessor token, migrated 1:1 to DRV from 2025-01-15 (insights.derive.xyz/drv); not DRV."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "kite-2",
+   "chain_id": "ethereum",
+   "identifier": "0x904567252d8f48555b7447c67dca23f0372e16be",
+   "reason": "Listed for Ethereum only in the deprecated GitHub copy of Kite's docs (https://raw.githubusercontent.com/gokite-ai/developer-docs/4afe23c9fe9b2189509305ec568e9b619c76445e/kite-chain/3-developing/smart-contracts-list.md: '| Ethereum Mainnet  | `0x904567252D8F48555b7447c67dCA23F0372E16be` |'). The live docs name 0x118b… for Ethereum and say 'Ethereum uses a different address'. This contract is an unwired Kite OFT (no LayerZero peers) whose totalSupply (~9.76B) nearly equals the live one's, so it must not be shown as KITE."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "kite-2",
+   "chain_id": "hyperliquid",
+   "identifier": "0xbc28beac0b6765429c8ee7a6acab2af5a4e7a679",
+   "reason": "No Kite source names a HyperEVM deployment (searched the live docs corpus docs.gokite.ai/llms/docs.txt, changelog and blog for 'hyper'). On-chain it is a 'Kite'/'KITE' OFT that Kite's Ethereum and BSC OFTs list as their peer for LayerZero eid 30367 (HyperEVM), but it has a different owner (0x104fe664ef6b768e5c8217e7c2b4a220c978782b) and endpoint (0x3a73033c0b1407574c76bdbac67f126f6b4a9aa9). Add only if Kite publishes it."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "kite-2",
+   "chain_id": "kite",
+   "identifier": "native KITE (WKITE 0xcc788dc0486cd2baacff287eea1902cc09fba570)",
+   "reason": "Kite's own L1 is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "unibase",
+   "chain_id": "bnb",
+   "identifier": "0x1b600603bc1629cc14963a764382bb5ebbde5c02",
+   "reason": "Mock/test deployment on BSC mainnet that also answers 'Unibase'/'UB'; the issuer's README warns it is indistinguishable by metadata and not the token. Other test mocks in ub-oft/deployments/ are likewise not the token."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "unibase",
+   "chain_id": "ethereum",
+   "identifier": "0xafc34e2ed3037d5d52209ed27a93d6df46c07c35",
+   "reason": "LayerZero OFT adapter (lockbox) on Ethereum, not a token."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "apenft",
+   "chain_id": "ethereum",
+   "identifier": "0x198d14f2ad9ce69e76ea330b374de4957c3f850a",
+   "reason": "BitTorrent Chain (BTTC) bridge copy. AINFT's live page still lists it ('AINFT Contract on Ethereum: 以太坊地址： 0x198d14f2ad9ce69e76ea330b374de4957c3f850a'), but its verified source (Sourcify, contract 'NFT', a BTTC DummyMintableERC20 template) grants PREDICATE_ROLE, the only minter, to 0x9277a463a508f45115fdeaf22ffeda1b16352433, which BTTC's docs (https://raw.githubusercontent.com/bttcprotocol/bttc-docs/2acf905929f55a267898198035923d9194138704/docs/bridge/assets-mapping.md) list as the Ethereum MintableERC20PredicateProxy. BitTorrent shut that bridge down in June 2026 (deposits closed June 13, withdrawals ended June 18; secondary reports: https://www.coingabbar.com/en/crypto-currency-news/bittorrent-news-today-bttc-bridge-phased-shutdown-june-2026, https://www.cryptotimes.io/2026/07/08/justin-sun-confirms-13-3m-bttc-bridge-drain-was-sunset-program-not-an-exploit/), so the copy can no longer be bridged back to TRON. Excluded per the batch note on BitTorrent-chain copies."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "apenft",
+   "chain_id": "bnb",
+   "identifier": "0x20ee7b720f4e4c4ffcb00c4065cdae55271aecca",
+   "reason": "BitTorrent Chain bridge copy on BSC, same template as the Ethereum one: PREDICATE_ROLE is 0xCa266910d92a313E5F9eb1AfFC462bcbb7d9c4A9, BTTC's BSC MintableERC20PredicateProxy. AINFT's live page still lists it ('AINFT Contract on Binance Smart Chain: 币安智能链： 0x20ee7b720f4e4c4ffcb00c4065cdae55271aecca'), but the BTTC bridge closed in June 2026. Excluded per the batch note."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "apenft",
+   "chain_id": "ethereum",
+   "identifier": "0xef40b859d21e4d566a3d713e756197c021bffaaa",
+   "reason": "Legacy 2021 ERC20APENFT 'mapping release' contract from the just.network partnership. It is named in apenft/tokens (2021) and still in the Chinese half of AINFT's page ('以太坊上的NFT映射发行地址为：0xEF40B859D21e4d566a3d713e756197c021BffaAa'), whose English half gives 0x198d… for the same sentence. Superseded and inconsistent; ~29.0B NFT supply on-chain."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "apenft",
+   "chain_id": "heco",
+   "identifier": "0x1A5364F782DbED4f69043B02b5c3870a10C23Ed5",
+   "reason": "Huobi ECO Chain is not supported; the 2023 foundation page listed it, and the live AINFT page has dropped it."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "sentient",
+   "chain_id": "sentient",
+   "identifier": "native SENT on the Sentient L2 (Polygon CDK, chain ID 6767)",
+   "reason": "Sentient's own chain is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "sentient",
+   "chain_id": "bnb",
+   "identifier": "0x97dae56a2eaf87f02f38cfe02c0cbe2390f447e1",
+   "reason": "A 'SENT (Sentient)' BEP-20 appears only on third-party pages (Bitquery). No issuer source; Blockworks' deployment table lists Ethereum only."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "sentient",
+   "chain_id": "base",
+   "identifier": "various 'SENT (SentientAI)' tokens",
+   "reason": "Unrelated lookalikes on third-party pages; no issuer source."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "beam-2",
+   "chain_id": "beam",
+   "identifier": "native BEAM (0x0000000000000000000000000000000000000000); WBEAM 0xd51bfa777609213a653a2cd067c9a0132a2d316a; LZBEAM 0xf5759ef6d0e0003cfdf80ad3c9a628fc8736c821",
+   "reason": "Beam's own chain (an Avalanche L1) is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "united-stables",
+   "chain_id": "solana",
+   "identifier": null,
+   "reason": "The white paper lists Solana under \"Other Supported Blockchains\" but names no mint, and the multichain page lists only four networks (BNB Smart Chain, Ethereum, Robinhood, TRON)."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "united-stables",
+   "chain_id": "arbitrum",
+   "identifier": null,
+   "reason": "Listed in the white paper as a supported chain with no address; absent from the multichain page."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "usdgo",
+   "chain_id": "morph-l2",
+   "identifier": "0x4cf5920df52f5b1f246e2e38e1786ae1cf03ecf5",
+   "reason": "Named by the issuer's transparency page, but Morph is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "sofiusd",
+   "chain_id": "polygon",
+   "identifier": null,
+   "reason": "A third-party explainer (eco.com) claims Polygon support; SoFi's own SoFiUSD page names only Ethereum and Solana, and no SoFi source names a Polygon contract."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "societe-generale-forge-eurcv",
+   "chain_id": "stellar",
+   "identifier": "EURCV:GCEYGIVOLAVBF2TG2RUSGTUJCIN75KEX3NGLMY4VPL4GFE5L355AXW3G",
+   "reason": "RESTRICTED. The issuer names the classic asset EURCV:GCEYGIVOLAVBF2TG2RUSGTUJCIN75KEX3NGLMY4VPL4GFE5L355AXW3G (credit_alphanum12); CoinGecko lists its Soroban SAC contract (Horizon reports contract_id CANKBY…KFH for this asset), which the catalog does not use. But the asset has auth_required=true (also revocable and clawback-enabled): a holder can receive EURCV only after the issuer authorises the trust line. Horizon on 2026-11-30: 12 authorised accounts, 45 unauthorised. That is an issuer allowlist, unsuitable for an ordinary wallet. The issuer account has no home_domain, so there is no stellar.toml. SG-FORGE's product page also still says 'Stellar coming soon' while linking the asset."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "societe-generale-forge-eurcv",
+   "chain_id": "canton",
+   "identifier": "1220138310f846b9fed1c195fe09cd2af30ea5cf0cb4bf6dab59b3c3629a458f1a82 (issuer) / EURCV",
+   "reason": "Canton is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "agora-dollar",
+   "chain_id": "sui",
+   "identifier": "0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+   "reason": "Agora's contract-deployments page listed this Sui coin through the 2026-06-07 archive snapshot (https://web.archive.org/web/20260607202847/https://docs.agora.finance/developer/contract-deployments: 'Sui 0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD') but the page no longer does (absent in the 2026-09-30 snapshot and today). Agora's public metrics API (api.agora.finance/v0/metrics) still reports Sui supply (about 110k circulating). No wind-down notice found. Left out until Agora lists it again; ask Agora if wanted."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "agora-dollar",
+   "chain_id": "bnb",
+   "identifier": "0x00000000efe302beaa2b3e6e1b18d08d69a9012a",
+   "reason": "Listed as 'BSC' on Agora's deployments page through the 2026-06-07 snapshot ('BSC 0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a View on Explorer'), dropped since (absent 2026-09-30 and today). Metrics API reports 30.18 AUSD on BSC. No current issuer source; left out."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "agora-dollar",
+   "chain_id": "immutable",
+   "identifier": "0x00000000efe302beaa2b3e6e1b18d08d69a9012a",
+   "reason": "Listed by Agora but Immutable is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "agora-dollar",
+   "chain_id": "injective",
+   "identifier": "factory/inj1n636d9gzrqggdk66n2f97th0x8yuhfrtx520e7/ausd",
+   "reason": "Not a supported network; Agora wound down AUSD issuance on Injective from 2026-04-03 (redeemable at par until 2026-09-28)."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "agora-dollar",
+   "chain_id": "plume/core/fraxtal",
+   "identifier": "0x00000000efe302beaa2b3e6e1b18d08d69a9012a",
+   "reason": "Unsupported networks; also removed from Agora's current deployments page (metrics API shows 0 on Plume and Fraxtal, 875 AUSD on Core)."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "falcon-finance",
+   "chain_id": "kaia / xrpl-evm",
+   "identifier": null,
+   "reason": "Binance Research (Sept 2025) mentioned USDf on Kaia and XRPL EVM; Falcon's current smart-contracts page and the CCIP directory name neither. Kaia has no issuer source; XRPL EVM is unsupported."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "open-usd",
+   "chain_id": "tempo",
+   "identifier": "0x20c0000000000000000000006a37DA5C996874BE",
+   "reason": "Named by Open Standard, but Tempo is not a supported network."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "htx-dao",
+   "chain_id": "ethereum",
+   "identifier": "0x61ec85ab89377db65762e234c946b5c25a56e99e",
+   "reason": "Minted by the BitTorrent Chain (BTTC) bridge's MintableERC20Predicate, the token's only minter. BitTorrent closed that bridge in June 2026 (deposits on 13 June, withdrawals by 18 June), so the copy can no longer be bridged back to Tron. HTX DAO still names it. Left out as AINFT's BTTC copies are."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "htx-dao",
+   "chain_id": "bnb",
+   "identifier": "0x61ec85ab89377db65762e234c946b5c25a56e99e",
+   "reason": "BitTorrent Chain bridge copy on BNB Smart Chain, minted by BTTC's MintableERC20Predicate; the bridge closed in June 2026. Left out as the Ethereum copy is."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "soon-2",
+   "chain_id": "ethereum",
+   "identifier": "0xb9e1fd5a02d3a33b25a14d661414e6ed6954a721",
+   "reason": "SOON's own LayerZero route, but about 233 SOON are on it: under $1,000 in circulation."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "falcon-finance",
+   "chain_id": "solana",
+   "identifier": "9ksrtYx1vnRxr4X5YqmGxqRMRBhgsc6FfQwWjB1KZq2x",
+   "reason": "Named by Falcon and the CCIP directory, but its supply is 0: under $1,000 in circulation."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "unibase",
+   "chain_id": "base",
+   "identifier": "0x51d9eef6d49e2782f99d43f659d4f0cb493c28cc",
+   "reason": "Issuer-named, but about $459 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "usual-usd",
+   "chain_id": "arbitrum",
+   "identifier": "0x35f1c5cb7fb977e669fd244c567da99d8a3a6850",
+   "reason": "Issuer-named, but about $999 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "usual-usd",
+   "chain_id": "base",
+   "identifier": "0x758a3e0b1f842c9306b783f8a4078c6c8c03a270",
+   "reason": "Issuer-named, but about $4 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "usual-usd",
+   "chain_id": "bnb",
+   "identifier": "0x758a3e0b1f842c9306b783f8a4078c6c8c03a270",
+   "reason": "Issuer-named, but about $0 in circulation: under $1,000."
+  },
+  {
+   "checked": "2026-11-30",
+   "check": "additions",
+   "token_id": "lighter",
+   "chain_id": "robinhood-chain",
+   "identifier": "0xeeca2e7dc194a320d349122d88259bb9595a4cb0",
+   "reason": "Robinhood Chain's canonical-bridge token for Ethereum LIT: Robinhood's L1 Gateway Router (named on docs.robinhood.com/chain/protocol-contracts) returns it from calculateL2TokenAddress, and its l1Address() is Ethereum LIT. Neither Lighter nor Robinhood names the address, and a bridge mapping read on chain is not a list naming the token (as notes.md removed ZK on Ethereum and DAI on zkSync Era). About $1.5M is on it."
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "optimism",
+   "identifier": "0xbdeaea5205d16f34cb40038052d91235d87b4c54",
+   "reason": "xAERO, the receipt token Aero pays rewards in off Base (symbol xAERO on chain). Aero states AERO itself exists only on Base; xAERO redeems 1:1 for AERO on Base and moves only back to Base, and CoinGecko lists only the Base contract.",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0xbdEaeA5205d16f34Cb40038052d91235D87B4C54"
+   }
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "arbitrum",
+   "identifier": "0x436a085b2751cb87db270ffa66f8d698f87bec82",
+   "reason": "xAERO, the receipt token Aero pays rewards in off Base (symbol xAERO on chain). Aero states AERO itself exists only on Base; xAERO redeems 1:1 for AERO on Base and moves only back to Base, and CoinGecko lists only the Base contract.",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0x436a085B2751cB87db270FFa66f8d698F87bEC82"
+   }
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "ethereum",
+   "identifier": "0x9e148c5716b5aadcfd3b71ceae9ee7a9e22c29e2",
+   "reason": "xAERO, the receipt token Aero pays rewards in off Base (symbol xAERO on chain). Aero states AERO itself exists only on Base; xAERO redeems 1:1 for AERO on Base and moves only back to Base, and CoinGecko lists only the Base contract.",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0x9e148C5716b5aAdCFD3B71cEAE9EE7a9e22C29E2 ( Ethereum , Ink , Robinhood , Elysium )"
+   }
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "ink",
+   "identifier": "0x9e148c5716b5aadcfd3b71ceae9ee7a9e22c29e2",
+   "reason": "xAERO, the receipt token Aero pays rewards in off Base (symbol xAERO on chain). Aero states AERO itself exists only on Base; xAERO redeems 1:1 for AERO on Base and moves only back to Base, and CoinGecko lists only the Base contract.",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0x9e148C5716b5aAdCFD3B71cEAE9EE7a9e22C29E2 ( Ethereum , Ink , Robinhood , Elysium )"
+   }
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x9e148c5716b5aadcfd3b71ceae9ee7a9e22c29e2",
+   "reason": "xAERO, the receipt token Aero pays rewards in off Base (symbol xAERO on chain). Aero states AERO itself exists only on Base; xAERO redeems 1:1 for AERO on Base and moves only back to Base, and CoinGecko lists only the Base contract.",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0x9e148C5716b5aAdCFD3B71cEAE9EE7a9e22C29E2 ( Ethereum , Ink , Robinhood , Elysium )"
+   }
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "arc",
+   "identifier": "0x20077cc0d5e385a0fe9c91bbc7dc744f51559307",
+   "reason": "xAERO, the receipt token Aero pays rewards in off Base (symbol xAERO on chain). Aero states AERO itself exists only on Base; xAERO redeems 1:1 for AERO on Base and moves only back to Base, and CoinGecko lists only the Base contract.",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0x20077cC0d5E385A0Fe9C91bbC7DC744f51559307"
+   }
+  },
+  {
+   "checked": "2026-11-27",
+   "check": "Aero replaces AERO",
+   "token_id": "aero",
+   "chain_id": "base",
+   "identifier": "0x6cdda0e730744dc6ff67654b35350adad05ecee7",
+   "reason": "The Base xAERO the security page lists; on Base the token is AERO itself, and this contract holds 1518182 base units (dust).",
+   "source": {
+    "url": "https://app.aero.xyz/docs/security/",
+    "pinned": false,
+    "read": "curl",
+    "excerpt": "xAERO ( ReceiptToken ) 0x6CdDa0E730744DC6fF67654B35350Adad05EceE7"
+   }
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "euro-coin",
+   "chain_id": "optimism",
+   "identifier": "0xdcb612005417dc906ff72c87df732e5a90d49e11",
+   "reason": "Ether.fi LayerZero copy; Circle lists no Optimism EURC"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "paypal-usd",
+   "chain_id": "ink",
+   "identifier": "0x142cdc44890978b506e745bb3bd11607b7f7faef",
+   "reason": "PYUSD0 LayerZero copy; Paxos lists no Ink PYUSD"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "pax-gold",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x121bbe58fe4684057fb66d2dd535a19e16b4f66f",
+   "reason": "LayerZero-only, supply 10; Paxos does not list it"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "ton",
+   "identifier": "EQDQ5UUyPHrLcQJlPAczd_fjxn8SLrlNQwolBznxCdSlfQwr",
+   "reason": "tsUSDe, a TON staking token, not sUSDe"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-usde",
+   "chain_id": "tron",
+   "identifier": "TVLXTLoVTPriin4BCkJqokzfoMQ45qLnsE",
+   "reason": "LayerZero-only, ~3.7 USDe supply; Ethena does not list Tron"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "tron",
+   "identifier": "TRJXXjh9Tj7rnarawCL4xcmKBz25WUq9j6",
+   "reason": "LayerZero-only, ~0.1 sUSDe supply; Ethena does not list Tron"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "base",
+   "identifier": "0x0555e30da8f98308edb960aa94c0db47230d2b9c",
+   "reason": "named only by LayerZero metadata; wbtc.network does not list Base"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "zksync-era",
+   "identifier": "0xbbeb516fb02a01611cbbe0453fe3c580d7281011",
+   "reason": "unverified: Candidate from memory. No issuer or zkSync bridge token list naming it was found (wbtc.network does not list zkSync; matter-labs and zksync-association GitHub searches found nothing)."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "aptos",
+   "identifier": "0x68844a0d7f2587e726ad0579f3d640865bb4162c08a4589eeda3f9689ec52a3d",
+   "reason": "unverified: Sources name only the OFT object 0xef3a1c7d…4708e2 (LayerZero types it OFT_ADAPTER). On-chain, that object's oft_fa::OftImpl.metadata is 0x68844a0d…2a3d, an FA with symbol WBTC, 8 decimals, supply 7.26 WBTC; the FA address itself is derived, not named."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "sui",
+   "identifier": "0x0041f9f9344cac094454cd574e333c4fdb132d7bcc9379bcd4aab485b2a63942::wbtc::WBTC",
+   "reason": "unverified: wbtc.network (ecosystem, transparency, get-wbtc) names no Sui deployment; Sui appears only as a DEX network tag without an address."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "starknet",
+   "identifier": "0x069ac468d7ad7324c2807d9422630c650729a46121f023b11a647edf173562f9",
+   "reason": "the token wbtc.network names did not answer an ERC-20 read"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "starknet",
+   "identifier": "0x03fe2b97c1fd336e750087d68b9b867997fd64a2661ff3ca5a7c771641e8e7ac",
+   "reason": "the token wbtc.network names did not answer an ERC-20 read"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-bitcoin",
+   "chain_id": "xdc",
+   "identifier": "0xa7a612ae95e3464c7ecf90fbaf82bd91f62615ea",
+   "reason": "CCIP copy; wbtc.network does not list XDC"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "coinbase-wrapped-btc",
+   "chain_id": "monad",
+   "identifier": "0xd18b7ec58cdf4876f6afebd3ed1730e4ce10414b",
+   "reason": "CCIP directory only; Coinbase's list could not be read"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "coinbase-wrapped-btc",
+   "chain_id": "robinhood-chain",
+   "identifier": "0xcec185eb182c47d1ba1efc84e6959e18cd620be4",
+   "reason": "CCIP directory only; Coinbase's list could not be read"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "coinbase-wrapped-btc",
+   "chain_id": "katana",
+   "identifier": "0x697d768e4203b216bde978707de10375c30fe039",
+   "reason": "CCIP directory only; Coinbase's list could not be read"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "coinbase-wrapped-btc",
+   "chain_id": "aptos",
+   "identifier": "0x96fa6b39cc6f48dcabee1e5a841865566aa605bc2b3dac1f58daead822bd8ca7",
+   "reason": "CCIP directory only; supply 0.0002 cbBTC"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "lombard-staked-btc",
+   "chain_id": "katana",
+   "identifier": "0xecac9c5f704e954931349da37f60e39f515c11c1",
+   "reason": "reject: Lombard deprecated this chain on 2026-09-16 (no native mint or redeem); holders must bridge to Ethereum by 2026-12-10."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "lombard-staked-btc",
+   "chain_id": "berachain",
+   "identifier": "0xecac9c5f704e954931349da37f60e39f515c11c1",
+   "reason": "reject: Lombard deprecated this chain on 2026-09-16 (no native mint or redeem); holders must bridge to Ethereum by 2026-12-10."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "lombard-staked-btc",
+   "chain_id": "sonic",
+   "identifier": "0xecac9c5f704e954931349da37f60e39f515c11c1",
+   "reason": "reject: Lombard deprecated this chain on 2026-09-16 (no native mint or redeem); holders must bridge to Ethereum by 2026-12-10."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "lombard-staked-btc",
+   "chain_id": "starknet",
+   "identifier": "0x036834a40984312f7f7de8d31e3f6305b325389eaeea5b1c0664b2fb936461a4",
+   "reason": "Lombard marks Starknet deprecated since 2026-09-16"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "weth",
+   "chain_id": "blast",
+   "identifier": "0x4300000000000000000000000000000000000004",
+   "reason": "rebasing WETH, not WETH9"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "weth",
+   "chain_id": "starknet",
+   "identifier": "0x0059907104adaad5ab2cee1151028af1311ecd527063da87bdf9089025b7fd4e",
+   "reason": "Starknet ETH is already catalogued; bridged WETH is a separate, little-used token"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "weth",
+   "chain_id": "megaeth",
+   "identifier": "0x4200000000000000000000000000000000000006",
+   "reason": "unverified: New candidate. Chainlink's CCIP directory lists it only as a fee token (feeTokenOnly); no chain doc or bridge list naming it was found."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "weth",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+   "reason": "unverified: New candidate. Chainlink's CCIP directory lists it only as a fee token (feeTokenOnly); no chain doc or bridge list naming it was found."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "weth",
+   "chain_id": "katana",
+   "identifier": "0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62",
+   "reason": "unverified: New candidate. Chainlink's CCIP directory lists it only as a fee token (feeTokenOnly); no chain doc or bridge list naming it was found. CCIP names it 'Vault Bridge ETH' (vbETH), Katana's Agglayer vault-bridge ETH, which is not WETH9."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-steth",
+   "chain_id": "monad",
+   "identifier": "0x10aeaf63194db8d453d4d85a06e5efe1dd0b5417",
+   "reason": "CCIP copy not on Lido's deployed-contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-steth",
+   "chain_id": "megaeth",
+   "identifier": "0x601ac63637933d88285a025c685ac4e9a92a98da",
+   "reason": "CCIP copy not on Lido's deployed-contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-steth",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x2dc99af320bc317c567f24ee95811dcbd5983dfd",
+   "reason": "CCIP copy not on Lido's deployed-contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-steth",
+   "chain_id": "0g",
+   "identifier": "0x161a128567bf0c005b58211757f7e46eed983f02",
+   "reason": "CCIP copy not on Lido's deployed-contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-steth",
+   "chain_id": "sei",
+   "identifier": "0xbe574b6219c6d985d08712e90c21a88fd55f1ae8",
+   "reason": "LayerZero copy not on Lido's deployed-contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "rocket-pool-eth",
+   "chain_id": "monad",
+   "identifier": "0xc50f2e735edd9dcd8ccd41ecfe9894e679e3195f",
+   "reason": "CCIP copy not on Rocket Pool's contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "rocket-pool-eth",
+   "chain_id": "plasma",
+   "identifier": "0xc61a178d9742775f3b741fe60f12659d853c66a1",
+   "reason": "CCIP copy not on Rocket Pool's contracts page"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "blast",
+   "identifier": "0x93202ec683288a9ea75bb829c6bacfb2bfea9013",
+   "reason": "no reachable Blast endpoint for a chain read"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "near",
+   "identifier": "",
+   "reason": "unverified: Chainlink's LINK Token Contracts page and CCIP directory list no NEAR deployment."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "polygon",
+   "identifier": "0x53e0bca35ec356bd5dddfebbd1fc0fd03fabad39",
+   "reason": "reject: Polygon's mapping list names it as the PoS-bridged LINK, but Chainlink says bridged LINK on Polygon is not ERC-677 and names 0xb0897686… as the official token (convert via PegSwap)."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "bnb",
+   "identifier": "0xf8a0bf9cf54bb92f17374d9e9a321e6a111a51bd",
+   "reason": "reject: Binance-Peg LINK per CoinGecko; no primary list naming it was read. Chainlink names 0x404460c6… for BNB Chain and says LINK from the BNB Chain Bridge is not ERC-677 (PegSwap converts it). Which token exchanges credit for 'LINK BEP-20' was not confirmed from a primary source."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "celo",
+   "identifier": "0xf630876008a4ed9249fb4cac978ba16827f52e91",
+   "reason": "reject: Bridge copy that a chain token list names; Chainlink names a different LINK for this chain. Recorded so it is not added later."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "unichain",
+   "identifier": "0x5a53b6d19d8edcb7923f0d840eebb3f09bbeefb7",
+   "reason": "reject: Bridge copy that a chain token list names; Chainlink names a different LINK for this chain. Recorded so it is not added later."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "linea",
+   "identifier": "0x5b16228b94b68c7ce33af2acc5663ebde4dcfa2d",
+   "reason": "reject: Bridge copy that a chain token list names; Chainlink names a different LINK for this chain. Recorded so it is not added later."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "uniswap",
+   "chain_id": "polygon",
+   "identifier": "0x06e8bde95be4ce5cb1134bd47ad18a79ffb35822",
+   "reason": "reject: Not in the Uniswap default list or Polygon's token list; both name 0xb33eaad8… for Polygon."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "uniswap",
+   "chain_id": "world-chain",
+   "identifier": "",
+   "reason": "unverified: No UNI for this chain in the Uniswap default list (v22.34.0) and no bridge token list naming one was found; no candidate address."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "uniswap",
+   "chain_id": "x-layer",
+   "identifier": "",
+   "reason": "unverified: No UNI for this chain in the Uniswap default list (v22.34.0) and no bridge token list naming one was found; no candidate address."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "uniswap",
+   "chain_id": "zksync-era",
+   "identifier": "",
+   "reason": "unverified: No UNI for this chain in the Uniswap default list (v22.34.0) and no bridge token list naming one was found; no candidate address."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "aave",
+   "chain_id": "bnb",
+   "identifier": "0xfb6115445bff7b52feb98650c87f44907e58f802",
+   "reason": "unverified: Not in the Aave address book token list or any Aave repo (GitHub code search of aave, aave-dao, bgd-labs found nothing)."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "fetch-ai",
+   "chain_id": "bnb",
+   "identifier": "0x031b41e504677879370e9dbcf937283a8691fa7f",
+   "reason": "unverified: Tried fetch.ai / network.fetch.ai docs (token-bridge guide names no BSC token), superintelligence.io, fetchai GitHub code search, CCIP/LayerZero/Superchain lists. Only third parties (Uniswap bridge mapping, BitGo, MEW) name it. Contract reports FET, 18 decimals."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "compound-governance-token",
+   "chain_id": "bnb",
+   "identifier": "0x52ce071bd9b1c4b00a0b92d298c512478cad67e8",
+   "reason": "unverified: Compound's comet repo has no BNB deployment and names no BNB COMP; no bridge-operator list found naming it (only the Uniswap list's bridge mapping)."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "axie-infinity",
+   "chain_id": "ethereum",
+   "identifier": "0xf5d669627376ebd411e34b98f19c868c8aba5ada",
+   "reason": "reject: Old AXS, replaced in 2021; holders swap it via the tokenSwap contract 0x73b1714fb3bfaefa12f3707befcba3205f9a1162."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "havven",
+   "chain_id": "base",
+   "identifier": "0x22e6966b799c4d5b13be962e1d117b56327fda66",
+   "reason": "Synthetix shut its Base deployment down and no longer lists it"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "gala",
+   "chain_id": "ethereum",
+   "identifier": "0x15d4c048f83bd7e37d49ea4c83a07267ec4203da",
+   "reason": "reject: GALA v1 was replaced by v2 on 2023-05-15 (1:1 drop to v1 holders). Polygon PoS GALA 0x09e1943dd2a4e82032773594f50cf54453000b97 is bridged from v1 and also stale. Contract reports symbol GALA, 8 decimals."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "gala",
+   "chain_id": "arbitrum",
+   "identifier": "0x2a676eead159c4c8e8593471c6d666f02827ff8c",
+   "reason": "Gala supports only Ethereum GALA v2 (and GalaChain)"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "scroll",
+   "identifier": "0x01f0a31698c4d065659b9bdc21b3610292a1c506",
+   "reason": "reject: Deprecated: ether.fi disabled weETH bridging on Scroll, Swell, Bera, zkSync, Mode, Blast, Morph and Sonic on 2026-06-30 (etherfi.gitbook.io/etherfi/archive/introduction/multichain-ecosystem/weeth-partial-bridge-deprecation); recovery only via support for 0.5 weETH. Address still listed on the deployed-contracts page."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "zksync-era",
+   "identifier": "0xc1fa6e2e8667d9be0ca938a54c7e0285e9df924a",
+   "reason": "reject: Deprecated: ether.fi disabled weETH bridging on Scroll, Swell, Bera, zkSync, Mode, Blast, Morph and Sonic on 2026-06-30 (etherfi.gitbook.io/etherfi/archive/introduction/multichain-ecosystem/weeth-partial-bridge-deprecation); recovery only via support for 0.5 weETH. Address still listed on the deployed-contracts page."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "blast",
+   "identifier": "0x04c0599ae5a44757c0af6f9ec3b93da8976c150a",
+   "reason": "reject: Deprecated: ether.fi disabled weETH bridging on Scroll, Swell, Bera, zkSync, Mode, Blast, Morph and Sonic on 2026-06-30 (etherfi.gitbook.io/etherfi/archive/introduction/multichain-ecosystem/weeth-partial-bridge-deprecation); recovery only via support for 0.5 weETH. Address still listed on the deployed-contracts page."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "berachain",
+   "identifier": "0x7dcc39b4d1c53cb31e1abc0e358b43987fef80f7",
+   "reason": "reject: Deprecated: ether.fi disabled weETH bridging on Scroll, Swell, Bera, zkSync, Mode, Blast, Morph and Sonic on 2026-06-30 (etherfi.gitbook.io/etherfi/archive/introduction/multichain-ecosystem/weeth-partial-bridge-deprecation); recovery only via support for 0.5 weETH. Address still listed on the deployed-contracts page."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "sonic",
+   "identifier": "0xa3d68b74bf0528fdd07263c60d6488749044914b",
+   "reason": "reject: Deprecated: ether.fi disabled weETH bridging on Scroll, Swell, Bera, zkSync, Mode, Blast, Morph and Sonic on 2026-06-30 (etherfi.gitbook.io/etherfi/archive/introduction/multichain-ecosystem/weeth-partial-bridge-deprecation); recovery only via support for 0.5 weETH. Address still listed on the deployed-contracts page."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "eigenlayer",
+   "chain_id": "base",
+   "identifier": "0x2081ab0d9ec9e4303234ab26d86b20b3367946ee",
+   "reason": "unverified: Contract exists and reports EIGEN, 18 decimals, but no primary source names it. Tried EigenLayer contracts README (Base appears only as a multichain-verification destination, no EIGEN token), eigencloud docs, Superchain token list, LayerZero OFT metadata, Chainlink CCIP list."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "virtual-protocol",
+   "chain_id": "bnb",
+   "identifier": "0x2d74207d0053cfaba39bd74c9e8ac07ff88f5dc7",
+   "reason": "CCIP directory only; Virtuals' address page does not list BNB"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "floki",
+   "chain_id": "arbitrum",
+   "identifier": "0xa8c25fdc09763a176353cc6a76882e05b4905fae",
+   "reason": "FLOKI says it is only on Ethereum and BNB Chain"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "floki",
+   "chain_id": "polygon",
+   "identifier": "0x853b41823905ab4d63558542b0f06748a5e345fe",
+   "reason": "FLOKI says it is only on Ethereum and BNB Chain"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "sun-token",
+   "chain_id": "tron",
+   "identifier": "TKkeiboTkxXKJpbmVFbv4a8ov5rAfRDMf9",
+   "reason": "reject: Legacy SUNOLD: JustLend lists its jSUNOLD market as status \"legacy\" (underlying_symbol SUNOLD, 18 decimals). docs.sun.io/get-started/overview: \"the total supply was adjusted from 19,900,730 to 19,900,730,000 (a 1:1000 split). The old token was renamed SUNOLD\". On-chain it still reports symbol \"SUN\"; do not list it as SUN."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "render-token",
+   "chain_id": "ethereum",
+   "identifier": "0x6de037ef9ad2725eb40118bb1702ebb27e4aeb24",
+   "reason": "reject: This is the legacy RNDR token (symbol RNDR, 18 decimals), not RENDER. Upgrade FAQ: \"the token will no longer be maintained by the Render Network Foundation and the token will not be able to be used on the Render Network\"; Ethereum governance is deprecated. It is not a bridge: the portal converts RNDR to RENDER (SOL) one way, 1:1, by burning. RNDR (POL) is also deprecated (no address read)."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "ethereum",
+   "identifier": "0x1151cb3d861920e07a38e03eead12c32178567f6",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "bnb",
+   "identifier": "0xa697e272a73744b343528c3bc4702f2565b2f422",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "polygon",
+   "identifier": "0xe5b49820e5a1063f6f4ddf851327b5e8b2301048",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "avalanche",
+   "identifier": "0xc07c98a93591504584738e4569928ddb3b9f12a7",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "arbitrum",
+   "identifier": "0x09199d9a5f4448d0848e4395d065e1ad9c4a1f74",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "celo",
+   "identifier": "0x3fc50bc066ae2ee280876eeefadfdabf6ca02894",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "sui",
+   "identifier": "0x6907963ca849faff0957b9a8269a7a07065e3def2eef49cc33b50ab946ea5a9f::coin::COIN",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "bonk",
+   "chain_id": "aptos",
+   "identifier": "0x2a90fae71afc7460ee42b20ee49a9c9b29272905ad71fef92fbd8b3905a24b56::coin::T",
+   "reason": "Wormhole Portal wrapper; BONK lists no deployment beyond Solana"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "dogwifcoin",
+   "chain_id": "bnb",
+   "identifier": "0x2dce707c47fd9c0f1833a281f45e3e41ace2725b",
+   "reason": "LayerZero copy named only by LayerZero's metadata; the issuer's site could not confirm it"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "dogwifcoin",
+   "chain_id": "base",
+   "identifier": "0x1fba65de0a9cbd2d1df82d141897042d36bb6c86",
+   "reason": "LayerZero copy named only by LayerZero's metadata; the issuer's site could not confirm it"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "dogwifcoin",
+   "chain_id": "tron",
+   "identifier": "TNSnUP15DW8B4E5mCNCdnuCJbHRwRNFAaB",
+   "reason": "LayerZero copy named only by LayerZero's metadata; the issuer's site could not confirm it"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "official-trump",
+   "chain_id": "ethereum",
+   "identifier": "0xf7b4358d2c6b05a1bb98c947a56df64b5d6e6754",
+   "reason": "unverified: Conflict: the LayerZero OFT list names this copy, in a mesh separate from the TRON one (Solana OFT program 9MXzxxBeSiTByU8UagAKBS1eyhauFiJgdczKCGrNXi26), but gettrumpmemes.com says TRUMP exists only on Solana and TRON. Do not list without the issuer naming it."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "official-trump",
+   "chain_id": "base",
+   "identifier": "0xe223ba1e03b10ae9f930fcc0de59248a1d7d8c15",
+   "reason": "unverified: Conflict: the LayerZero OFT list names this copy, in a mesh separate from the TRON one (Solana OFT program 9MXzxxBeSiTByU8UagAKBS1eyhauFiJgdczKCGrNXi26), but gettrumpmemes.com says TRUMP exists only on Solana and TRON. Do not list without the issuer naming it."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "fartcoin",
+   "chain_id": "solana",
+   "identifier": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+   "reason": "unverified: No issuer source: the token has no team or entity. fart.dev lists the mint but is an anonymous community site (CoinGecko's homepage link is an infinitebackrooms.com page, not fart.dev), so it is not an issuer page. Secondary only: Jupiter tags it verified. On-chain: 6 decimals, mint and freeze authority null."
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "kamino",
+   "chain_id": "solana",
+   "identifier": "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+   "reason": "unverified: No issuer page with the mint found. Tried: docs.kamino.com/kmno.md (token facts, no mint), docs.kamino.com/llms-full.txt (no occurrence), archived docs.kamino.finance/kmno/token-info (no mint), kamino.com blog (Cloudflare 403), Kamino-Finance GitHub and gov.kamino.finance search (no declaration). A @KaminoFdn X post reportedly gives it but X is unreadable here. Secondary only: Jupiter "
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ripple-usd",
+   "chain_id": "ink",
+   "identifier": "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258",
+   "reason": "verified, but about $139 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ripple-usd",
+   "chain_id": "optimism",
+   "identifier": "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258",
+   "reason": "verified, but about $143 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ripple-usd",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ripple-usd",
+   "chain_id": "unichain",
+   "identifier": "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258",
+   "reason": "verified, but about $136 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "usd1-wlfi",
+   "chain_id": "x-layer",
+   "identifier": "0x111111d2bf19e43c34263401e0cad979ed1cdb61",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "gho",
+   "chain_id": "x-layer",
+   "identifier": "0xde6539018b095353a40753dc54c91c68c9487d4e",
+   "reason": "verified, but about $124 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-usde",
+   "chain_id": "metis",
+   "identifier": "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34",
+   "reason": "verified, but about $372 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-usde",
+   "chain_id": "kava-evm",
+   "identifier": "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34",
+   "reason": "verified, but about $140 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "manta-pacific",
+   "identifier": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+   "reason": "verified, but about $35 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "metis",
+   "identifier": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+   "reason": "verified, but about $16 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "kava-evm",
+   "identifier": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+   "reason": "verified, but about $1 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena",
+   "chain_id": "manta-pacific",
+   "identifier": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+   "reason": "verified, but about $11 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena",
+   "chain_id": "metis",
+   "identifier": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena",
+   "chain_id": "kava-evm",
+   "identifier": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "ink",
+   "identifier": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+   "reason": "verified, but about $490 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+   "reason": "verified, but about $57 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena-staked-usde",
+   "chain_id": "megaeth",
+   "identifier": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+   "reason": "verified, but about $78 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena",
+   "chain_id": "plasma",
+   "identifier": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+   "reason": "verified, but about $327 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena",
+   "chain_id": "robinhood-chain",
+   "identifier": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+   "reason": "verified, but about $147 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "ethena",
+   "chain_id": "monad",
+   "identifier": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "lombard-staked-btc",
+   "chain_id": "stable",
+   "identifier": "0xecac9c5f704e954931349da37f60e39f515c11c1",
+   "reason": "verified, but about $549 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "lombard-staked-btc",
+   "chain_id": "megaeth",
+   "identifier": "0xecac9c5f704e954931349da37f60e39f515c11c1",
+   "reason": "verified, but about $415 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "rocket-pool-eth",
+   "chain_id": "ink",
+   "identifier": "0x94cac393f3444cef63a651ffc18497e7e8bd036a",
+   "reason": "verified, but about $17 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "rocket-pool-eth",
+   "chain_id": "celo",
+   "identifier": "0x55f3d16e6bd2b8b8e6599df6ef4593ce9dcae9ed",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "linea",
+   "identifier": "0xa18152629128738a5c081eb226335fed4b9c95e9",
+   "reason": "verified, but about $11 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "sonic",
+   "identifier": "0x71052bae71c25c78e37fd12e5ff1101a71d9018f",
+   "reason": "verified, but about $310 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "ink",
+   "identifier": "0x71052bae71c25c78e37fd12e5ff1101a71d9018f",
+   "reason": "verified, but about $41 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "unichain",
+   "identifier": "0xef66491eab4bbb582c57b14778afd8dfb70d8a1a",
+   "reason": "verified, but about $9 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "world-chain",
+   "identifier": "0x915b648e994d5f31059b38223b9fbe98ae185473",
+   "reason": "verified, but about $18 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "mantle",
+   "identifier": "0xfe36cf0b43aae49fbc5cfc5c0af22a623114e043",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "x-layer",
+   "identifier": "0x8af9711b44695a5a081f25ab9903ddb73acf8fa9",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "sei",
+   "identifier": "0x71052bae71c25c78e37fd12e5ff1101a71d9018f",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "berachain",
+   "identifier": "0x71052bae71c25c78e37fd12e5ff1101a71d9018f",
+   "reason": "verified, but about $20 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "monad",
+   "identifier": "0x76f257b1dda5cc71bee4ef637fbdde4c801310a9",
+   "reason": "verified, but about $25 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "plasma",
+   "identifier": "0x76a443768a5e3b8d1aed0105fc250877841deb40",
+   "reason": "verified, but about $61 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "megaeth",
+   "identifier": "0xee85aefb15b9489563a6a29891ebe0750aa1a7ae",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "kaia",
+   "identifier": "0x7311ded199cc28d80e58e81e8589aa160199fcd2",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "opbnb",
+   "identifier": "0x99f0d88b81b758ab07e22c7aba00e0121a882dea",
+   "reason": "verified, but about $245 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "cronos",
+   "identifier": "0x8c80a01f461f297df7f9da3a4f740d7297c8ac85",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "merlin",
+   "identifier": "0x71052bae71c25c78e37fd12e5ff1101a71d9018f",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "xdc",
+   "identifier": "0xe27dd9bf01b55ce6803c0d81386a04212c718b95",
+   "reason": "verified, but about $4 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "katana",
+   "identifier": "0xc2c447b04e0ed3476ddbdae8e9e39be7159d27b6",
+   "reason": "verified, but about $1 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "stable",
+   "identifier": "0x985fb0821eef0056ec26dd8b33dc61b9415b7f4b",
+   "reason": "verified, but about $3 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "arc",
+   "identifier": "0x76a443768a5e3b8d1aed0105fc250877841deb40",
+   "reason": "verified, but about $167 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "starknet",
+   "identifier": "0x060f47b96b525c1014fed595e87e98edc3ce0731627a0670e1804ee1a3ca0ee9",
+   "reason": "verified, but about $99 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "chainlink",
+   "chain_id": "aptos",
+   "identifier": "0x8c764993820ea735719f1ff7f1a0f80c022b18e7b5daefa35adf60a3a6556566",
+   "reason": "verified, but about $85 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "uniswap",
+   "chain_id": "mantle",
+   "identifier": "0x2db08783f13c4225a1963b2437f0d459a5bcb4d8",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "aave",
+   "chain_id": "celo",
+   "identifier": "0xf6a54aff8c97f7af3cc86dbaee88af6a7aab6288",
+   "reason": "verified, but about $29 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "aave",
+   "chain_id": "unichain",
+   "identifier": "0x02a24c380da560e4032dc6671d8164cfbeeaae1e",
+   "reason": "verified, but about $680 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "aave",
+   "chain_id": "scroll",
+   "identifier": "0x79379c0e09a41d7978f883a56246290ee9a8c4d3",
+   "reason": "verified, but about $204 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "layerzero",
+   "chain_id": "starknet",
+   "identifier": "0x01e77aec81ef65db5fb788a5a04fd9d23f6f4c860eb2fb0e99ace5c45b021071",
+   "reason": "verified, but about $113 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "pendle",
+   "chain_id": "polygon",
+   "identifier": "0x1d47e931f82bb9f8d967f0cc3288268449835806",
+   "reason": "verified, but about $16 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "pendle",
+   "chain_id": "starknet",
+   "identifier": "0x0224426a2edf5742ba932bd10d1649b907daee08c7c751aa7041d1df2149e0a8",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "fetch-ai",
+   "chain_id": "base",
+   "identifier": "0x74f804b4140ee70830b3eef4e690325841575f89",
+   "reason": "verified, but about $297 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "fetch-ai",
+   "chain_id": "arbitrum",
+   "identifier": "0x4be87c766a7ce11d5cc864b6c3abb7457dcc4cc9",
+   "reason": "verified, but about $287 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "the-graph",
+   "chain_id": "avalanche",
+   "identifier": "0x8a0cac13c7da965a312f08ea4229c37869e85cb9",
+   "reason": "verified, but about $608 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "the-graph",
+   "chain_id": "base",
+   "identifier": "0x0f4d237b09cb37d207ba60353dc254d4530d4df1",
+   "reason": "verified, but about $513 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "basic-attention-token",
+   "chain_id": "arbitrum",
+   "identifier": "0x3450687ef141dcd6110b77c2dc44b008616aee75",
+   "reason": "verified, but about $38 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "axie-infinity",
+   "chain_id": "arbitrum",
+   "identifier": "0xe88998fb579266628af6a03e3821d5983e5d0089",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "decentraland",
+   "chain_id": "arbitrum",
+   "identifier": "0x442d24578a564ef628a65e6a7e3e7be2a165e231",
+   "reason": "verified, but about $92 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "the-sandbox",
+   "chain_id": "arbitrum",
+   "identifier": "0xd1318eb19dbf2647743c720ed35174efd64e3dac",
+   "reason": "verified, but about $11 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "apecoin",
+   "chain_id": "monad",
+   "identifier": "0x6a7e3f839382fbb6a6131d4aae864aaeb362292d",
+   "reason": "verified, but about $377 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "spx6900",
+   "chain_id": "bnb",
+   "identifier": "0x7c6563b36b2144e7f3175c92977b0e19ce4966de",
+   "reason": "verified, but about $480 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "spx6900",
+   "chain_id": "arbitrum",
+   "identifier": "0x53e70cc1d527b524a1c46eaa892e4cb35d2ba901",
+   "reason": "verified, but about $27 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "1inch",
+   "chain_id": "optimism",
+   "identifier": "0xad42d013ac31486b73b6b059e748172994736426",
+   "reason": "verified, but about $407 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "1inch",
+   "chain_id": "arbitrum",
+   "identifier": "0x6314c31a7a1652ce482cffe247e9cb7c3f4bb9af",
+   "reason": "verified, but about $472 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "immutable-x",
+   "chain_id": "arbitrum",
+   "identifier": "0x3cfd99593a7f035f717142095a3898e3fca7783e",
+   "reason": "verified, but about $531 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "immutable-x",
+   "chain_id": "polygon",
+   "identifier": "0x183070c90b34a63292cc908ce1b263cb56d49a7f",
+   "reason": "verified, but about $44 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "havven",
+   "chain_id": "arbitrum",
+   "identifier": "0xcba56cd8216fcbbf3fa6df6137f3147cbca37d60",
+   "reason": "verified, but about $977 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "havven",
+   "chain_id": "avalanche",
+   "identifier": "0xbec243c995409e6520d7c41e404da5deba4b209b",
+   "reason": "verified, but about $124 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "crvusd",
+   "chain_id": "bnb",
+   "identifier": "0xe2fb3f127f5450dee44afe054385d74c392bdef4",
+   "reason": "verified, but about $604 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "crvusd",
+   "chain_id": "avalanche",
+   "identifier": "0xcb7c161602d04c4e8af1832046ee08aaf96d855d",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "crvusd",
+   "chain_id": "x-layer",
+   "identifier": "0xda8f4eb4503acf5dec5420523637bb5b33a846f6",
+   "reason": "verified, but about $39 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "crvusd",
+   "chain_id": "mantle",
+   "identifier": "0x0994206dfe8de6ec6920ff4d779b0d950605fb53",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "crvusd",
+   "chain_id": "kava-evm",
+   "identifier": "0x98b4029cabef7fd525a36b0bf8555ec1d42ec0b6",
+   "reason": "verified, but about $0 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "arc",
+   "identifier": "0xa3d68b74bf0528fdd07263c60d6488749044914b",
+   "reason": "verified, but about $4 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "wrapped-eeth",
+   "chain_id": "robinhood-chain",
+   "identifier": "0xa3d68b74bf0528fdd07263c60d6488749044914b",
+   "reason": "verified, but about $708 in circulation there: left out below the $1,000 threshold"
+  },
+  {
+   "checked": "2026-11-24",
+   "check": "catalog audit",
+   "token_id": "virtual-protocol",
+   "chain_id": "arbitrum",
+   "identifier": "0x022cd1aed3f5cbfd7cf4481ac32847d62da746e6",
+   "reason": "verified, but about $20 in circulation there: left out below the $1,000 threshold"
+  }
+ ]
+}

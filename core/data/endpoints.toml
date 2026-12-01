@@ -69,7 +69,7 @@ chain_id = "world-chain"
 endpoint = "https://worldchain-mainnet.explorer.alchemy.com"
 capabilities = ["history", "token-history", "token-discovery"]
 
-# New EVM mainnets, probed 2026-11-24 (docs/audits/evm-mainnets-2026-11-24): identity, hex-count
+# New EVM mainnets, probed 2026-11-24 (audits/networks/notes.md#sixteen-evm-mainnets-2026-11-24): identity, hex-count
 # fee history (eth_gasPrice on the legacy-only Kava EVM, Merlin and Metis), estimates and token
 # metadata. Indexers answered keyless txlist, tokentx and tokenlist.
 
@@ -283,7 +283,7 @@ chain_id = "0g"
 endpoint = "https://0g-rpc.publicnode.com"
 capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
 
-# Tezos nodes from three operators, probed 2026-11-24 (docs/audits/tezos-2026-11-24.md):
+# Tezos nodes from three operators, probed 2026-11-24 (audits/networks/notes.md#tezos-support-evidence--2026-11-24):
 # chain id, protocols, a branch header, an account's balance, counter and
 # revealed key, and a simulation of a transfer. Injection was not exercised.
 [[endpoints]]
@@ -315,7 +315,7 @@ chain_id = "tezos"
 endpoint = "https://api.tzkt.io"
 capabilities = ["history", "verification"]
 
-# Shadownet, probed 2026-11-30 (docs/audits/tezos-shadownet-2026-11-30.md):
+# Shadownet, probed 2026-11-30 (audits/networks/notes.md#tezos-shadownet-2026-11-30):
 # the same reads as mainnet's, on chain id NetXsqzbfFenSTS.
 [[endpoints]]
 id = "tezos-shadownet.rpc.teztnets"
@@ -348,7 +348,7 @@ capabilities = ["history", "verification"]
 # Starknet's JSON-RPC (spec 0.10.3 at PublicNode, 0.9.0 at ZAN, both read
 # 2026-11-24): chain id, nonces, classes, `balanceOf` calls, fee estimates
 # and transaction status. No keyless service answers an address's history
-# (docs/audits/starknet-2026-11-24.md).
+# (audits/networks/notes.md#starknet-support-evidence--2026-11-24).
 [[endpoints]]
 id = "starknet.rpc.publicnode"
 api = "starknet-json-rpc"
@@ -1514,7 +1514,7 @@ chain_id = "x-layer-testnet"
 endpoint = "https://xlayertestrpc.okx.com/terigon"
 capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
 
-# 0G Galileo, probed 2026-11-30 (docs/audits/zerog-galileo-2026-11-30.md).
+# 0G Galileo, probed 2026-11-30 (audits/networks/notes.md#0g-galileo-2026-11-30).
 # thirdweb's node quotes a 4,000 gwei tip, twice what the network includes
 # at, so it is not asked for fees.
 
@@ -2169,7 +2169,7 @@ endpoint = "https://laozi1.bandchain.org/api"
 capabilities = ["balance", "history", "fee", "broadcast", "verification"]
 
 # Cosmos SDK test networks, probed 2026-11-30
-# (docs/audits/cosmos-testnets-2026-11-30).
+# (audits/networks/notes.md#three-cosmos-sdk-test-networks-2026-11-30).
 
 [[endpoints]]
 id = "cosmos-hub-testnet.rest.sentry1"
@@ -2300,7 +2300,7 @@ endpoint = "https://filfox.info/api/v1"
 capabilities = ["history"]
 
 # Account test networks, probed 2026-11-30
-# (docs/audits/account-testnets-2026-11-30.md): each network's identity
+# (audits/networks/notes.md#five-account-test-networks-2026-11-30): each network's identity
 # (genesis, ledger, chain id or network name), an account's balance, the fee
 # read and the history route, as on its mainnet. No submission was sent.
 

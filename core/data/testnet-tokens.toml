@@ -1,5 +1,6 @@
 # Testnet token identities and deployments, using the same schema as tokens.toml.
 # Faucet coins and testnet tokens have no market identity or price.
+# Each test token contract's source and when it was last checked: audits/tokens/README.md.
 # Every name starts with "Test ", so a test coin never reads as the real one.
 # A test coin has no `description` or `supply`: it is its mainnet's coin at no value.
 # Deployments reference tokens.id via token_id and chains.toml chains.id via chain_id.

@@ -8,7 +8,7 @@
 //! protocol is added once its manager-operation encoding has been checked
 //! against Taquito's forger and the network's own operations. The sources
 //! and the dated readings that confirm each value are in
-//! `docs/audits/tezos-2026-11-24.md`.
+//! `audits/networks/notes.md`.
 
 use super::*;
 
@@ -97,7 +97,7 @@ const MAINNET: TezosNetwork = TezosNetwork {
 
 /// Shadownet, the long-running test network that replaced Ghostnet, runs
 /// mainnet's protocol and fee rule; only its chain id differs
-/// (docs/audits/tezos-shadownet-2026-11-30.md).
+/// (audits/networks/notes.md#tezos-shadownet-2026-11-30).
 const SHADOWNET: TezosNetwork = TezosNetwork {
     chain_id: "NetXsqzbfFenSTS",
     ..MAINNET

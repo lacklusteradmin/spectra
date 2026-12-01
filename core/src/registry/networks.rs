@@ -185,7 +185,7 @@ impl Chain {
     /// Last name-mode block timestamp. Proposal 14 on mainnet and proposal 2
     /// on Nile enable parameter 15 after processing the maintenance block's
     /// transactions. The following block uses canonical token IDs. Official
-    /// proposal/header evidence: audits/chain-support-2026-10-04/trc10-name-activation.json.
+    /// proposal/header evidence: audits/networks/evidence.json, `trc10_name_activation`.
     pub(crate) fn tron_trc10_name_end_ms(self) -> Option<u64> {
         match self {
             Self::Tron => Some(1_546_668_000_000),

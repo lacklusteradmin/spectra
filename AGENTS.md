@@ -76,6 +76,7 @@ Read the one that covers what you are changing:
 | [CHANGELOG.md](docs/CHANGELOG.md) | What each commit changed, and why |
 | [tests/README.md](tests/README.md) | Where tests live, acceptance suites, SDK vector generators |
 | [scripts/README.md](scripts/README.md) | Source-scan, icon and data tools |
+| [audits/](audits/README.md) | What was checked against official sources and live networks, and when |
 
 A doc describes the code; it is not a decision of mine. Most were written by an
 AI, so a rule or layout a doc states is no reason on its own to keep the code
@@ -91,8 +92,16 @@ Keep them true:
 - A doc states what is true now, and names a file or symbol only while it
   exists. History belongs in `CHANGELOG.md` and git.
 - `OPEN-ITEMS.md` holds remaining work only. Delete an item when it is done.
-- `docs/audits/` is dated evidence. Add a new record rather than editing an old
-  one.
+- `audits/` holds the newest checks in seven folders, one per aspect: tokens,
+  icons, networks, endpoints, explorers, faucets and staking. Each folder's
+  `README.md` is a table with one row per item, its source and the date it was
+  last checked; its other files hold the data behind the rows. File names
+  carry no dates: each row and entry says when it was checked. A new check
+  updates the row and adds its findings to that folder's files, newest first,
+  without dropping what earlier checks found. (2026-12-01: dated records
+  scattered under `docs/audits/` made "where does this come from, and when was
+  it checked" a search across several records; they were merged into these
+  folders with nothing lost.)
 
 ## CHANGELOG
 
@@ -137,8 +146,8 @@ How to write it:
   goes under `Measured:`.
 - **Names as they were.** A section names files and symbols as they were at
   that commit, even after they move or go.
-- **Measurements.** The record goes in `docs/audits/`; the CHANGELOG gives the
-  conclusion and links it.
+- **Measurements.** The record goes in the matching folder of `audits/`; the
+  CHANGELOG gives the conclusion and links it.
 - **Each section ends with these, in order, when they apply:**
   - `Measured:` one line per run: date, conditions, result, key numbers only,
     before → after.
