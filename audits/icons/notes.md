@@ -2,6 +2,40 @@
 
 What each icon check found, newest first. Per-icon data is in [icons.json](icons.json).
 
+## Structure against the official artwork, 2026-12-01
+
+Checked: 2026-12-01.
+
+All 316 icons were compared with the issuer's own artwork:
+- a coin or token with the issuer's round token icon, or its logomark where it has none;
+- a chain with the project's own square icon: a brand-kit app icon or avatar, the official GitHub organisation avatar, or the site's touch icon.
+
+For each icon the record in [icons.json](icons.json) holds the official files and their URLs and the anatomy of ours: which layers are the logo, and whether the container colour is part of it, as Bitcoin Gold's gold ring is. It also holds the mark's width, height and offset as a share of the container, measured the same way in CoreSVG for the official file and for ours, the differences, and the owner's decision. For each changed icon it holds the same measurements of the result (`after`), and for a redrawn one the official file used, its SHA-256 and where it came from. Every proposed change was drawn as a candidate and shown beside the current icon and the official artwork, at full size and at 40 points on light and dark backgrounds, before the owner chose.
+
+**Findings.**
+- Coin icons: 108 of 224 match the issuer's round token, 52 differ and 60 have no official container to compare. 4 could not be verified, because the official site refused automated access or offers only a 3D render.
+- Chain icons: 11 of 92 match the project's own square icon, 58 differ and 23 have none. Most chain icons carried their coin icon's mark and proportions, while the projects' square icons draw the mark at other sizes, colours or variants.
+
+**Wrong or outdated artwork found.**
+- `chain/unichain` drew Uniswap's unicorn; Unichain has its own network icon.
+- Both Polkadot icons drew the old mark.
+- Both Akash icons put Akash Red under the whole mark, which the 2026 brand book forbids ("never used as a full background").
+- `chain/optimism` used the OP token icon, which Optimism's brand reserves for avatars and tokens; the chain has its OP Mainnet symbol.
+- `crypto/allora` used the ring-and-squid logo instead of the ALLO token's squid.
+- `crypto/immutable` used a third-party ring variant.
+- Our Filecoin f was the official f stretched 5% wide.
+- `crypto/uniswap`'s horn touched the rim.
+- `chain/world-chain` lost the logomark's ring on its black tile.
+
+**Decided.**
+- 109 icons changed: 20 redrawn from the official artwork, 42 recoloured to it (most also re-laid), and 46 re-laid to the official proportions only. Immutable keeps our symbol's paths, set white on black as its own token draws it, because that token exists only as PNG.
+- The owner chose Avalanche's and Dash's chain icons and 1inch's coin icon a step smaller than the official proportion: 95%, 90% and 90% of it.
+- Kept as they are:
+  - `chain/digibyte`: the official square is the round symbol on white, which the chain library does not draw.
+  - `crypto/axieinfinity`: Sky Mavis's own token icon exists only as PNG and is not traced.
+
+**Edges.** About half the library has a container edge that nearly disappears on one app background, with an edge contrast under 1.3. Before the changes, on white, 14 chain and 46 coin icons had a white or very light container; on #1C1C1E, 27 chain and 63 coin icons had a near-black one. Each record in [icons.json](icons.json) holds that contrast as `edge_contrast`. After the changes, 65 icons are under 1.3 on white, 70 on #F2F2F7, 88 on #1C1C1E and 75 on black. The artwork keeps the issuers' colours. Instead, both apps now draw a 0.5-point hairline inside every badge, in the text colour at 8%. The owner chose 8% over 12% from a preview of the whole library on the four backgrounds.
+
 ## Layout and letter marks, 2026-11-30
 
 Checked: 2026-11-30.
