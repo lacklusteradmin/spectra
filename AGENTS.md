@@ -257,6 +257,31 @@ scripts/normalize-icons.sh
   icon's corner. A mark that filled the disc runs on to the tile's edge
   rather than sitting on the tile as a disc: Monero's separator, Sei's waves
   and Sonic's rays do.
+- Size and place a mark as its issuer does. A coin icon follows the
+  issuer's round token icon. A chain icon follows the project's own square
+  icon: a brand-kit app icon or avatar, or the official GitHub avatar.
+  Where the issuer has neither, the mark's size and place in our container
+  are decided per icon by eye.
+  - Never size marks to an equal area, ink or "visual weight". Each logo's
+    proportions are its design: Aptos's full circle of stripes is meant to
+    fill its disc.
+  - Know an icon's anatomy before changing it: which layers are the logo and
+    which the container. A container colour can be part of the logo, as
+    Bitcoin Gold's gold is its outer ring, and is not resized apart from it.
+  - `audits/icons/icons.json` records each icon's official artwork, its
+    anatomy and its proportions.
+- Judge icons as the apps show them: the whole library together at 40
+  points on light and dark backgrounds, not one icon at a time on a neutral
+  stage. Every change to an icon is drawn as a candidate and shown to me
+  beside the current icon and the official artwork, and lands only once I
+  approve it. The apps draw a 0.5-point hairline inside every badge, in the
+  text colour at 8%, so an icon whose disc or tile is white or near-black
+  needs no stroke or colour change of its own to show its edge.
+
+  (2026-12-01: placement and size rules computed from geometry moved Tron's
+  and RLUSD's marks off their designed centres and shrank logos by area, and
+  I rejected them. Once the library was checked against the issuers' own
+  artwork, 109 icons changed with approval.)
 - Draw each stretch of the edge once, by the shape whose colour shows there.
   Two shapes that share an edge anti-alias it twice, so whatever lies under
   the top one shows through it: a light ring on a dark background, a dark one

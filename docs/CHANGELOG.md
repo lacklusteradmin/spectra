@@ -1,5 +1,41 @@
 # Changelog
 
+## Beta Commit 283
+
+- **109 icons follow their issuer's own artwork** (`icons/chain/` 54,
+  `icons/crypto/` 55,
+  [record](../audits/icons/notes.md#structure-against-the-official-artwork-2026-12-01))
+  - 20 are redrawn from the issuer's vector: Unichain's own network icon
+    (before: Uniswap's unicorn), Polkadot's current mark on both, Optimism's
+    OP Mainnet symbol, Arbitrum One's logomark, the XDC, XRP and World Chain
+    marks from their kits, ALLO's squid without the ring, the DEEP, MNT, PUMP
+    and JST token icons, Filecoin's f unstretched (before: 5% wide),
+    and the official H for Hedera and K for Kava (coin, chain and EVM).
+  - Immutable's symbol sits white on black, as its own token draws it
+    (before: a third-party ring variant); the paths are ours, since the
+    token exists only as PNG.
+  - 42 take the official colours, 25 of them also at the official
+    proportions:
+    Akash's red mark on white for both (the brand book forbids Akash Red as
+    a full background), BNB's and opBNB's yellow on near-black, white tiles
+    for Algorand, Base, NEAR, peaq and Stellar, and 33 others, among them
+    0G, LEO, Tron, Uniswap, USDe and Virtuals.
+  - 46 keep their mark and are re-laid to the issuer's proportions.
+  - Avalanche's and Dash's chain icons and 1inch's coin icon sit at 95%, 90%
+    and 90% of the official proportion.
+- Measured: 2026-12-01, the 316 icons against the issuers' artwork in
+  CoreSVG: coins 108 match, 52 differ, 60 have no official container, 4 not
+  verified; chains 11 match, 58 differ, 23 have none → 109 changed, 2 kept.
+- Measured: 2026-12-01, the 109 changed icons in CoreSVG and Chromium: drawn
+  alike.
+- Docs: `AGENTS.md` ("Icons": sizing and placing a mark as its issuer does,
+  judging icons as the apps show them, the apps' badge hairline);
+  `audits/icons/` (README, `icons.json`, `notes.md`).
+- Total: 0 .rs files changed; data files: `icons/chain/` (54 changed) and
+  `icons/crypto/` (55 changed); dependencies unchanged; `make check-icons` and
+  `cargo test every_named_mark_ships_a_file` passing, the full `cargo test`
+  not run.
+
 ## Beta Commit 282
 
 - **Every token contract deployment's source is recorded or its absence

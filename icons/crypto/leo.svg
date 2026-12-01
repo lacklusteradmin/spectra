@@ -33,7 +33,7 @@
       <stop offset=".709" stop-color="#faeb32"/>
     </linearGradient>
   </defs>
-  <circle cx="32" cy="32" r="32" fill="#11021e"/>
+  <circle cx="32" cy="32" r="32" fill="#000"/>
   <path fill="url(#a)" d="m26.486 11.556 5.13-2.842 11.366 6.682v12.641l-7.634 3.134V25.81h5.56v-9.247l-9.292-5.407-3.01 1.567z" transform="translate(2.754 3.075)scale(.9194)"/>
   <path fill="url(#b)" d="m18.16 44.042-4.193-2.964v-9.354l7.296-3.64 7.035 3.01V25.87h-7.48l-8.863 4.67v11.581l4.87 3.594z" transform="translate(2.754 3.075)scale(.9194)"/>
   <path fill="url(#c)" d="M32.43 39.235v4.869l5.683 4.331 9.631-6.789v-4.5h2.135v5.56l-11.72 8.31-7.818-5.945v-5.836l-6.267-6.636h14.777z" transform="translate(2.754 3.075)scale(.9194)"/>
