@@ -1,0 +1,2414 @@
+{
+ "about": "Evidence that is not one deployment's source or read: bridge mappings and registries, the CoinGecko and CoinPaprika cross-check, the offline CLI catalog check, the 2026-10-04 set-aside list and TRC-10 metadata.",
+ "cli_catalog": {
+  "checked": "2026-10-05",
+  "check": "reverification of the preserved deployments",
+  "checked_at_utc": "2026-10-05T00:15:48.982755+00:00",
+  "command_template": "spectra --data-dir <throwaway-directory> --json token catalog --chain <chain_id>",
+  "networks": [
+   "arbitrum",
+   "avalanche",
+   "base",
+   "blast",
+   "bnb",
+   "celo",
+   "ethereum",
+   "linea",
+   "mantle",
+   "optimism",
+   "polygon",
+   "scroll",
+   "unichain",
+   "x-layer",
+   "zksync-era"
+  ],
+  "network_commands_passed": 15,
+  "deployment_decisions_passed": 59,
+  "active_matches": 58,
+  "pending_excluded": 1,
+  "network_requests": 0,
+  "wallets_or_keys_used": 0,
+  "checks": [
+   {
+    "token_id": "polygon-ecosystem-token",
+    "chain_id": "ethereum",
+    "contract": "0x455e53cbb86018ac2b8092fdcd39d8444affc3f6",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "mantle",
+    "chain_id": "ethereum",
+    "contract": "0x3c3a81e81dc49a522a592e7622a7e711c06bf354",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "crypto-com-chain",
+    "chain_id": "ethereum",
+    "contract": "0xa0b73e1ff0b80914ab6fe0444e65848c4c34450b",
+    "decimals": 8,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "aerodrome-finance",
+    "chain_id": "base",
+    "contract": "0x940181a94a35a4569e4529a3cdfb74e38fd98631",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "arbitrum",
+    "chain_id": "ethereum",
+    "contract": "0xb50721bcf8d664c30412cfbc6cf7a15145234ad1",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "arbitrum",
+    "chain_id": "arbitrum",
+    "contract": "0x912ce59144191c1204e64559fe8253a0e49e6548",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "bitget-token",
+    "chain_id": "ethereum",
+    "contract": "0x54d2252757e1672eead234d27b1270728ff90581",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "blast",
+    "chain_id": "blast",
+    "contract": "0xb1a5700fa2358173fe465e6ea4ff52e36e88e2ad",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "curve-dao-token",
+    "chain_id": "celo",
+    "contract": "0x75184c282e55a7393053f0b8f4f3e7beae067fdc",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "curve-dao-token",
+    "chain_id": "mantle",
+    "contract": "0xe265fc71d45fd791c9ebf3ee0a53fbb220eb8f75",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "curve-dao-token",
+    "chain_id": "x-layer",
+    "contract": "0x3d5320821bfca19fb0b5428f2c79d63bd5246f89",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "base",
+    "contract": "0x50c5725949a6f0c72e6c4a641f24049a917db0cb",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "polygon",
+    "contract": "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "avalanche",
+    "contract": "0xd586e7f844cea2f87f50152665bcbc2c279d8d70",
+    "decimals": 18,
+    "standard": "ARC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "linea",
+    "contract": "0x4af15ec2a0bd43db75dd04e62faa3b8ef36b00d5",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "zksync-era",
+    "contract": "0x4b9eb6c0b6ea15176bbf62841c6b2a8a398cb656",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "unichain",
+    "contract": "0x20cab320a855b39f724131c69424240519573f81",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "celo",
+    "contract": "0xac177de2439bd0c7659c61f373dbf247d1f41abe",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ethereum-name-service",
+    "chain_id": "ethereum",
+    "contract": "0xc18360217d8f7ab5e7c516566761ea12ce7f9d72",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "ethereum",
+    "contract": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "arbitrum",
+    "contract": "0x7189fb5b6504bbff6a852b13b7b82a3c118fdc27",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "base",
+    "contract": "0x6c240dda6b5c336df09a4d011139beaaa1ea2aa2",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "scroll",
+    "contract": "0x056a5fa5da84ceb7f93d36e545c5905607d8bd81",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "optimism",
+    "contract": "0xe0080d2f853ecddbd81a643dc10da075df26fd3f",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "kucoin-shares",
+    "chain_id": "ethereum",
+    "contract": "0xf34960d9d60be18cc1d5afc1a6f012a723a28811",
+    "decimals": 6,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "lido-dao",
+    "chain_id": "arbitrum",
+    "contract": "0x13ad51ed4f1b7e9dc168d8a00cb3f4ddd85efa60",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "lido-dao",
+    "chain_id": "optimism",
+    "contract": "0xfdb794692724153d1488ccdbe0c56c252596735f",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "lido-dao",
+    "chain_id": "polygon",
+    "contract": "0xc3c7d422809852031b44ab29eec9f1eff2a58756",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "leo-token",
+    "chain_id": "ethereum",
+    "contract": "0x2af5d2ad76741191d15dfe7bf6ac92d4bd912ca3",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "linea",
+    "chain_id": "ethereum",
+    "contract": "0x1789e0043623282d5dcc7f213d703c6d8bafbb04",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "linea",
+    "chain_id": "linea",
+    "contract": "0x1789e0043623282d5dcc7f213d703c6d8bafbb04",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "ondo-finance",
+    "chain_id": "ethereum",
+    "contract": "0xfaba6f8e4a5e8ab82f62fe7c39859fa577269be3",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "optimism",
+    "chain_id": "optimism",
+    "contract": "0x4200000000000000000000000000000000000042",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "pax-gold",
+    "chain_id": "ethereum",
+    "contract": "0x45804880de22913dafe09f4980848ece6ecbaf78",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "ethereum",
+    "contract": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "arbitrum",
+    "contract": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "avalanche",
+    "contract": "0xa659d083b677d6bffe1cb704e1473b896727be6d",
+    "decimals": 18,
+    "standard": "ARC-20",
+    "result": "pending_excluded"
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "bnb",
+    "contract": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+    "decimals": 18,
+    "standard": "BEP-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "ethereum",
+    "contract": "0xae78736cd615f374d3085123a210448e74fc6393",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "arbitrum",
+    "contract": "0xec70dcb4a1efa46b8f2d97c310c9c4790ba5ffa8",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "optimism",
+    "contract": "0x9bcef72be871e61ed4fbbc7630889bee758eb81d",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "base",
+    "contract": "0xb6fe221fe9eef5aba221c348ba20a1bf5e73624c",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "scroll",
+    "chain_id": "scroll",
+    "contract": "0xd29687c813d741e2f938f4ac377128810e217b1b",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "shiba-inu",
+    "chain_id": "ethereum",
+    "contract": "0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "sky",
+    "chain_id": "ethereum",
+    "contract": "0x56072c95faa701256059aa122697b133aded9279",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "susds",
+    "chain_id": "avalanche",
+    "contract": "0xb94d9613c7aab11e548a327154cc80eca911b5c1",
+    "decimals": 18,
+    "standard": "ARC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "usds",
+    "chain_id": "avalanche",
+    "contract": "0x86ff09db814ac346a7c6fe2cd648f27706d1d470",
+    "decimals": 18,
+    "standard": "ARC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "wrapped-bitcoin",
+    "chain_id": "ethereum",
+    "contract": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+    "decimals": 8,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "weth",
+    "chain_id": "ethereum",
+    "contract": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "worldcoin-wld",
+    "chain_id": "ethereum",
+    "contract": "0x163f8c2467924be0ae7b5347228cabf260318753",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "worldcoin-wld",
+    "chain_id": "optimism",
+    "contract": "0xdc6ff44d5d932cbd77b52e5612ba0529dc6226f1",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "world-liberty-financial",
+    "chain_id": "ethereum",
+    "contract": "0xda5e1988097297dcdc1f90d4dfe7909e847cbef6",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "world-liberty-financial",
+    "chain_id": "bnb",
+    "contract": "0x47474747477b199288bf72a1d702f7fe0fb1deea",
+    "decimals": 18,
+    "standard": "BEP-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "zksync",
+    "chain_id": "ethereum",
+    "contract": "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "zksync",
+    "chain_id": "zksync-era",
+    "contract": "0x5a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "ethereum",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "arbitrum",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "base",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18,
+    "standard": "ERC-20",
+    "result": "exact_active_match"
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "bnb",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18,
+    "standard": "BEP-20",
+    "result": "exact_active_match"
+   }
+  ]
+ },
+ "official_layerzero_metadata": {
+  "checked": "2026-10-05",
+  "check": "reverification of the preserved deployments",
+  "source_url": "https://metadata.layerzero-api.com/v1/metadata",
+  "checked_at_utc": "2026-10-05T00:01:50.979895+00:00",
+  "full_response_sha256": "87d340d39f73905723cc1e99cb96ea2cc91eb4fec99d7bf24a88a771da961807",
+  "selection": "Exact ETHFI, PEPE and ZRO symbol entries from official Ethereum/Optimism/Arbitrum/Base/Scroll/BNB/Avalanche metadata; full response was parsed read-only.",
+  "response_subset": {
+   "ethereum": {
+    "chainDetails": {
+     "cgNetworkId": "eth",
+     "nativeChainId": 1,
+     "name": "Ethereum",
+     "shortName": "Ethereum",
+     "chainKey": "ethereum",
+     "chainType": "evm",
+     "chainLayer": "L1",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "ETH TOKEN",
+      "symbol": "ETH",
+      "decimals": 18,
+      "cgId": "ethereum",
+      "cmcId": 1027
+     },
+     "averageBlockTime": 10800
+    },
+    "tokens": {
+     "0x6985884c4392d348587b19cb9eaaf157f13271cd": {
+      "symbol": "ZRO",
+      "decimals": 18,
+      "cgId": "layerzero",
+      "cmcId": 26997,
+      "type": "NativeOFT",
+      "sharedDecimals": 6,
+      "canonicalAsset": true,
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4",
+      "proxyAddresses": [
+       "0xade7076e3c646f75ec73181423a4bcee7b7f06d3"
+      ],
+      "endpointVersion": 2
+     },
+     "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb": {
+      "symbol": "ETHFI",
+      "decimals": 18,
+      "cmcId": 29814,
+      "type": "ERC20",
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd",
+      "proxyAddresses": [
+       "0xfd54f87e29c90f3492700c0c4c40f7ccbf495fba",
+       "0xe0080d2f853ecddbd81a643dc10da075df26fd3f"
+      ]
+     },
+     "0x6982508145454ce325ddbe47a25d4ec3d2311933": {
+      "symbol": "PEPE",
+      "decimals": 18,
+      "cgId": "pepe",
+      "cmcId": 24478,
+      "type": "ERC20",
+      "fee": true,
+      "tokenMeshId": "42753cb0-e3bd-5337-a985-ef387781fe9d",
+      "proxyAddresses": [
+       "0x7f1a98e5a4385c52a59761fa36231d8f274d3ee5",
+       "0x25d887ce7a35172c62febfd67a1856f20faebb00"
+      ]
+     },
+     "0xfd54f87e29c90f3492700c0c4c40f7ccbf495fba": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+      "decimals": 18,
+      "cmcId": 29814,
+      "symbol": "ETHFI",
+      "endpointVersion": 2,
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ETHFI"
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd"
+     },
+     "0x7f1a98e5a4385c52a59761fa36231d8f274d3ee5": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+      "decimals": 18,
+      "cgId": "pepe",
+      "cmcId": 24478,
+      "symbol": "PEPE",
+      "endpointVersion": 2,
+      "peggedTo": {
+       "address": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "PEPE"
+      },
+      "tokenMeshId": "42753cb0-e3bd-5337-a985-ef387781fe9d"
+     },
+     "0xade7076e3c646f75ec73181423a4bcee7b7f06d3": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+      "decimals": 18,
+      "cgId": "layerzero",
+      "cmcId": 26997,
+      "symbol": "ZRO",
+      "endpointVersion": 2,
+      "peggedTo": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ZRO"
+      },
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4"
+     },
+     "0xe0080d2f853ecddbd81a643dc10da075df26fd3f": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+      "decimals": 18,
+      "cmcId": 29814,
+      "symbol": "ETHFI",
+      "oftVersion": 3,
+      "endpointVersion": 2,
+      "eid": 30101,
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ETHFI"
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd"
+     },
+     "0x25d887ce7a35172c62febfd67a1856f20faebb00": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 4,
+      "erc20TokenAddress": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+      "decimals": 18,
+      "cgId": "pepe",
+      "cmcId": 24478,
+      "symbol": "PEPE",
+      "oftVersion": 2,
+      "canonicalAsset": true,
+      "peggedTo": {
+       "address": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "PEPE"
+      },
+      "tokenMeshId": "42753cb0-e3bd-5337-a985-ef387781fe9d"
+     }
+    }
+   },
+   "optimism": {
+    "chainDetails": {
+     "chainStack": "OP_STACK",
+     "cgNetworkId": "optimism",
+     "nativeChainId": 10,
+     "name": "Optimism",
+     "shortName": "Optimism",
+     "chainKey": "optimism",
+     "chainType": "evm",
+     "chainLayer": "L2",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "ETH TOKEN",
+      "symbol": "ETH",
+      "decimals": 18,
+      "cgId": "ethereum",
+      "cmcId": 1027
+     },
+     "averageBlockTime": 1800
+    },
+    "tokens": {
+     "0xe0080d2f853ecddbd81a643dc10da075df26fd3f": {
+      "symbol": "ETHFI",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "sharedDecimals": 6,
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd",
+      "oftVersion": 3,
+      "eid": 30111
+     },
+     "0x6985884c4392d348587b19cb9eaaf157f13271cd": {
+      "symbol": "ZRO",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ZRO"
+      },
+      "sharedDecimals": 6,
+      "canonicalAsset": true,
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4",
+      "endpointVersion": 2
+     }
+    }
+   },
+   "arbitrum": {
+    "chainDetails": {
+     "chainStack": "ARB_STACK",
+     "cgNetworkId": "arbitrum",
+     "nativeChainId": 42161,
+     "name": "Arbitrum",
+     "shortName": "Arbitrum",
+     "chainKey": "arbitrum",
+     "chainType": "evm",
+     "chainLayer": "L2",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "ETH TOKEN",
+      "symbol": "ETH",
+      "decimals": 18,
+      "cgId": "ethereum",
+      "cmcId": 1027
+     },
+     "averageBlockTime": 200
+    },
+    "tokens": {
+     "0x25d887ce7a35172c62febfd67a1856f20faebb00": {
+      "symbol": "PEPE",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "PEPE"
+      },
+      "fee": true,
+      "sharedDecimals": 4,
+      "canonicalAsset": true,
+      "tokenMeshId": "42753cb0-e3bd-5337-a985-ef387781fe9d",
+      "eid": 110
+     },
+     "0x7189fb5b6504bbff6a852b13b7b82a3c118fdc27": {
+      "symbol": "ETHFI",
+      "decimals": 18,
+      "type": "ERC20",
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd",
+      "proxyAddresses": [
+       "0xe0080d2f853ecddbd81a643dc10da075df26fd3f"
+      ]
+     },
+     "0x6985884c4392d348587b19cb9eaaf157f13271cd": {
+      "symbol": "ZRO",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ZRO"
+      },
+      "sharedDecimals": 6,
+      "canonicalAsset": true,
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4",
+      "endpointVersion": 2
+     },
+     "0xe0080d2f853ecddbd81a643dc10da075df26fd3f": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0x7189fb5b6504bbff6a852b13b7b82a3c118fdc27",
+      "decimals": 18,
+      "symbol": "ETHFI",
+      "oftVersion": 3,
+      "endpointVersion": 2,
+      "eid": 30110,
+      "mintAndBurn": true,
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd"
+     }
+    }
+   },
+   "base": {
+    "chainDetails": {
+     "chainStack": "OP_STACK",
+     "cgNetworkId": "base",
+     "nativeChainId": 8453,
+     "name": "Base",
+     "shortName": "Base",
+     "chainKey": "base",
+     "chainType": "evm",
+     "chainLayer": "L2",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "ETH TOKEN",
+      "symbol": "ETH",
+      "decimals": 18,
+      "cgId": "ethereum",
+      "cmcId": 1027
+     },
+     "averageBlockTime": 1800
+    },
+    "tokens": {
+     "0x6c240dda6b5c336df09a4d011139beaaa1ea2aa2": {
+      "symbol": "ETHFI",
+      "decimals": 18,
+      "type": "ERC20",
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd",
+      "proxyAddresses": [
+       "0xe0080d2f853ecddbd81a643dc10da075df26fd3f"
+      ]
+     },
+     "0x6985884c4392d348587b19cb9eaaf157f13271cd": {
+      "symbol": "ZRO",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ZRO"
+      },
+      "sharedDecimals": 6,
+      "canonicalAsset": true,
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4",
+      "endpointVersion": 2
+     },
+     "0xe0080d2f853ecddbd81a643dc10da075df26fd3f": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0x6c240dda6b5c336df09a4d011139beaaa1ea2aa2",
+      "decimals": 18,
+      "symbol": "ETHFI",
+      "oftVersion": 3,
+      "endpointVersion": 2,
+      "eid": 30184,
+      "mintAndBurn": true,
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd"
+     }
+    }
+   },
+   "scroll": {
+    "chainDetails": {
+     "cgNetworkId": "scroll",
+     "nativeChainId": 534352,
+     "name": "Scroll",
+     "shortName": "Scroll",
+     "chainKey": "scroll",
+     "chainType": "evm",
+     "chainLayer": "L2",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "ETH TOKEN",
+      "symbol": "ETH",
+      "decimals": 18,
+      "cgId": "ethereum",
+      "cmcId": 1027
+     },
+     "averageBlockTime": 2700
+    },
+    "tokens": {
+     "0x056a5fa5da84ceb7f93d36e545c5905607d8bd81": {
+      "symbol": "ETHFI",
+      "decimals": 18,
+      "type": "ERC20",
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd",
+      "proxyAddresses": [
+       "0xe0080d2f853ecddbd81a643dc10da075df26fd3f"
+      ]
+     },
+     "0xe0080d2f853ecddbd81a643dc10da075df26fd3f": {
+      "type": "ProxyOFT",
+      "sharedDecimals": 6,
+      "erc20TokenAddress": "0x056a5fa5da84ceb7f93d36e545c5905607d8bd81",
+      "decimals": 18,
+      "symbol": "ETHFI",
+      "oftVersion": 3,
+      "endpointVersion": 2,
+      "eid": 30214,
+      "mintAndBurn": true,
+      "peggedTo": {
+       "address": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+       "chainName": "ethereum",
+       "programaticallyPegged": true
+      },
+      "tokenMeshId": "4fd4a7a2-fe01-597d-b104-dbcbf6a867bd"
+     }
+    }
+   },
+   "bsc": {
+    "chainDetails": {
+     "cgNetworkId": "bsc",
+     "nativeChainId": 56,
+     "name": "BNB Chain",
+     "shortName": "BNB",
+     "chainKey": "bsc",
+     "chainType": "evm",
+     "chainLayer": "L1",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "BNB TOKEN",
+      "symbol": "BNB",
+      "decimals": 18,
+      "cgId": "binancecoin",
+      "cmcId": 1839
+     },
+     "averageBlockTime": 1400
+    },
+    "tokens": {
+     "0x25d887ce7a35172c62febfd67a1856f20faebb00": {
+      "symbol": "PEPE",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "PEPE"
+      },
+      "fee": true,
+      "sharedDecimals": 4,
+      "canonicalAsset": true,
+      "tokenMeshId": "42753cb0-e3bd-5337-a985-ef387781fe9d",
+      "eid": 102
+     },
+     "0x6985884c4392d348587b19cb9eaaf157f13271cd": {
+      "symbol": "ZRO",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ZRO"
+      },
+      "sharedDecimals": 6,
+      "canonicalAsset": true,
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4",
+      "endpointVersion": 2
+     }
+    }
+   },
+   "avalanche": {
+    "chainDetails": {
+     "cgNetworkId": "avax",
+     "nativeChainId": 43114,
+     "name": "Avalanche",
+     "shortName": "Avalanche",
+     "chainKey": "avalanche",
+     "chainType": "evm",
+     "chainLayer": "L1",
+     "chainStatus": "ACTIVE",
+     "nativeCurrency": {
+      "name": "AVAX TOKEN",
+      "symbol": "AVAX",
+      "decimals": 18,
+      "cgId": "avalanche-2",
+      "cmcId": 5805
+     },
+     "averageBlockTime": 1600
+    },
+    "tokens": {
+     "0x6985884c4392d348587b19cb9eaaf157f13271cd": {
+      "symbol": "ZRO",
+      "decimals": 18,
+      "type": "NativeOFT",
+      "peggedTo": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "chainName": "ethereum",
+       "programaticallyPegged": true,
+       "symbol": "ZRO"
+      },
+      "sharedDecimals": 6,
+      "canonicalAsset": true,
+      "tokenMeshId": "d12c475c-4ddc-5cb4-8136-e9c77918feb4",
+      "endpointVersion": 2
+     }
+    }
+   }
+  }
+ },
+ "official_oft_registry": {
+  "checked": "2026-10-04",
+  "check": "reverification of the preserved deployments",
+  "source_url": "https://metadata.layerzero-api.com/v1/metadata/experiment/ofts/list?symbols=ZRO,ETHFI,PEPE",
+  "documentation_url": "https://docs.layerzero.network/openapi/oft-mainnet.json",
+  "checked_at_utc": "2026-10-04T23:59:55.586666+00:00",
+  "response": {
+   "PEPE": [
+    {
+     "name": "PEPE",
+     "sharedDecimals": 4,
+     "endpointVersion": "v1",
+     "deployments": {
+      "arbitrum": {
+       "address": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "ethereum": {
+       "address": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+       "localDecimals": 18,
+       "type": "OFT_ADAPTER",
+       "innerTokenAddress": "0x6982508145454ce325ddbe47a25d4ec3d2311933"
+      },
+      "bsc": {
+       "address": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+       "localDecimals": 18,
+       "type": "OFT"
+      }
+     }
+    }
+   ],
+   "ZRO": [
+    {
+     "name": "ZRO Token",
+     "sharedDecimals": 6,
+     "endpointVersion": "v2",
+     "deployments": {
+      "ethereum": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "bsc": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "avalanche": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "polygon": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "arbitrum": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "optimism": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      },
+      "base": {
+       "address": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+       "localDecimals": 18,
+       "type": "OFT"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "pepe_avalanche_bridge_readings": {
+  "checked": "2026-10-05",
+  "check": "reverification of the preserved deployments",
+  "checked_at_utc": "2026-10-05T00:03:36.197429+00:00",
+  "purpose": "Read-only reciprocal LayerZero OFT peers and underlying token identity; no account keys, transaction signing or broadcasting.",
+  "official_protocol_reference": "https://docs.layerzero.network/v2/concepts/technical-reference/oft-reference",
+  "official_registry_url": "https://metadata.layerzero-api.com/v1/metadata",
+  "issuer_origin_url": "https://www.pepe.vip/",
+  "readings": [
+   {
+    "chain_id": "avalanche",
+    "endpoint": "https://avalanche-c-chain-rpc.publicnode.com",
+    "expected_chain_id": 43114,
+    "observed_chain_id": 43114,
+    "block_tag": "0x5c49783",
+    "contract": "0xa659d083b677d6bffe1cb704e1473b896727be6d",
+    "remote_endpoint_id": 30101,
+    "peers_calldata": "0xbb0b6a530000000000000000000000000000000000000000000000000000000000007595",
+    "peers_response": "0x0000000000000000000000005a026ea79cda77007a474d7e5b66a663721f7979",
+    "peer_address": "0x5a026ea79cda77007a474d7e5b66a663721f7979",
+    "token_calldata": "0xfc0c546a",
+    "token_response": "0x000000000000000000000000a659d083b677d6bffe1cb704e1473b896727be6d",
+    "token_address": "0xa659d083b677d6bffe1cb704e1473b896727be6d"
+   },
+   {
+    "chain_id": "ethereum",
+    "endpoint": "https://ethereum-rpc.publicnode.com",
+    "expected_chain_id": 1,
+    "observed_chain_id": 1,
+    "block_tag": "0x18e98d8",
+    "contract": "0x5a026ea79cda77007a474d7e5b66a663721f7979",
+    "remote_endpoint_id": 30106,
+    "peers_calldata": "0xbb0b6a53000000000000000000000000000000000000000000000000000000000000759a",
+    "peers_response": "0x000000000000000000000000a659d083b677d6bffe1cb704e1473b896727be6d",
+    "peer_address": "0xa659d083b677d6bffe1cb704e1473b896727be6d",
+    "token_calldata": "0xfc0c546a",
+    "token_response": "0x0000000000000000000000006982508145454ce325ddbe47a25d4ec3d2311933",
+    "token_address": "0x6982508145454ce325ddbe47a25d4ec3d2311933"
+   }
+  ],
+  "verified_sources": [
+   {
+    "chain_id": "ethereum",
+    "contract": "0x5a026ea79cda77007a474d7e5b66a663721f7979",
+    "source_url": "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api?module=contract&action=getsourcecode&address=0x5a026ea79cda77007a474d7e5b66a663721f7979",
+    "source_response_sha256": "77eb83e94b93909477ef9d5fe91566ccc9d5f3c0c4f809f1b025136d0d562cf7",
+    "contract_name": "PepeOFTAdapter",
+    "constructor_arguments": "0x0000000000000000000000006982508145454ce325ddbe47a25d4ec3d23119330000000000000000000000001a44076050125825900e736c501f859c50fe728c000000000000000000000000d9a2dd3f36c51610ea637e99ba5660c2402b26f4",
+    "implementation_sources": [
+     {
+      "path": "@layerzerolabs/oft-evm/contracts/interfaces/IOFT.sol",
+      "content_sha256": "826e606e5ec4a8a22fb5d4876ddc1b0e3c50d6c8da9da96cb88cbd38877379fa"
+     },
+     {
+      "path": "@layerzerolabs/oft-evm/contracts/OFTAdapter.sol",
+      "content_sha256": "eb379c3d62dc2bde9c8f736d1c886c9c8ec0551cdf28b32e0e55bd84c531555d"
+     },
+     {
+      "path": "contracts/PepeOFTAdapter.sol",
+      "content_sha256": "083f1bc1df2f1e46d084ffbca8835bc786094665335665f556744798fbf01ef9"
+     }
+    ]
+   },
+   {
+    "chain_id": "avalanche",
+    "contract": "0xa659d083b677d6bffe1cb704e1473b896727be6d",
+    "source_url": "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api?module=contract&action=getsourcecode&address=0xa659d083b677d6bffe1cb704e1473b896727be6d",
+    "source_response_sha256": "37f19b0682139e83a3930f56f4023280ab8b6a8a557fde8f43ac84b6cd130021",
+    "contract_name": "PepeOFT",
+    "constructor_arguments": "0x0000000000000000000000001a44076050125825900e736c501f859c50fe728c000000000000000000000000d9a2dd3f36c51610ea637e99ba5660c2402b26f4",
+    "implementation_sources": [
+     {
+      "path": "@layerzerolabs/oft-evm/contracts/interfaces/IOFT.sol",
+      "content_sha256": "826e606e5ec4a8a22fb5d4876ddc1b0e3c50d6c8da9da96cb88cbd38877379fa"
+     },
+     {
+      "path": "@layerzerolabs/oft-evm/contracts/OFT.sol",
+      "content_sha256": "6f7e6b7d514cd2be4e6e5fa0827706289882a62c496786c9c08d5560e1c52415"
+     },
+     {
+      "path": "contracts/PepeOFT.sol",
+      "content_sha256": "913955fc87933cc0b52af720ef5c433f1ad88534b8439d3ec714fe4374be2fa8"
+     }
+    ]
+   }
+  ],
+  "conclusion": "Pinned mainnet reads prove the deployed Avalanche OFT has the Ethereum adapter as its trusted peer, with the adapter reciprocally trusting that Avalanche OFT and wrapping issuer-authenticated Ethereum PEPE. Verified source shows the Ethereum adapter inherits LayerZero OFTAdapter (locking/unlocking underlying ERC-20) and the Avalanche token inherits LayerZero OFT. This is third-party bridge identity evidence, not issuer endorsement or a bridge security audit. Official operator attribution remains unresolved: actual adapter owner differs from the LayerZero-registered v1 and v2 PEPE adapters (see evidence.json (pepe_bridge_operator_readings)); this proves origin only and is not sufficient to activate a trusted default deployment.",
+  "operator_evidence_path": "evidence.json (pepe_bridge_operator_readings)"
+ },
+ "pepe_bridge_operator_readings": {
+  "checked": "2026-10-05",
+  "check": "reverification of the preserved deployments",
+  "checked_at_utc": "2026-10-05T00:05:50.884972+00:00",
+  "chain_id": "ethereum",
+  "observed_chain_id": 1,
+  "endpoint": "https://ethereum-rpc.publicnode.com",
+  "block_tag": "0x18e98e3",
+  "readings": [
+   {
+    "contract": "0x5a026ea79cda77007a474d7e5b66a663721f7979",
+    "role": "Avalanche actual Ethereum v2 adapter",
+    "owner_calldata": "0x8da5cb5b",
+    "owner_response": "0x000000000000000000000000e3df22b04f1f788ff025adc2466638f5aae588e0",
+    "owner": "0xe3df22b04f1f788ff025adc2466638f5aae588e0"
+   },
+   {
+    "contract": "0x7f1a98e5a4385c52a59761fa36231d8f274d3ee5",
+    "role": "LayerZero registered Ethereum v2 adapter",
+    "owner_calldata": "0x8da5cb5b",
+    "owner_response": "0x000000000000000000000000c6ce6d2c923835b3de5f23c63d1676f97d99c83e",
+    "owner": "0xc6ce6d2c923835b3de5f23c63d1676f97d99c83e"
+   },
+   {
+    "contract": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+    "role": "LayerZero registered Ethereum v1 adapter",
+    "owner_calldata": "0x8da5cb5b",
+    "owner_response": "0x000000000000000000000000dd9d411a080d967c7444a049bf878f5e4a5e23e1",
+    "owner": "0xdd9d411a080d967c7444a049bf878f5e4a5e23e1"
+   }
+  ]
+ },
+ "zksync_dai_bridge": {
+  "checked": "2026-10-05",
+  "check": "reverification of the preserved deployments",
+  "checked_at_utc": "2026-10-05T00:03:31.776895+00:00",
+  "token_id": "dai",
+  "chain_id": "zksync-era",
+  "endpoint": "https://mainnet.era.zksync.io",
+  "observed_chain_id": 324,
+  "block_tag": "0x44fbf04",
+  "bridge_address": "0x11f943b2c77b743ab90f4a0ae7d5a4e7fca3e102",
+  "bridge_discovery": {
+   "method": "zks_getBridgeContracts",
+   "response": {
+    "jsonrpc": "2.0",
+    "result": {
+     "l1Erc20DefaultBridge": "0x57891966931eb4bb6fb81430e6ce0a03aabde063",
+     "l1SharedDefaultBridge": "0x8829ad80e425c646dab305381ff105169feece56",
+     "l1WethBridge": "0x0000000000000000000000000000000000000000",
+     "l2Erc20DefaultBridge": "0x0000000000000000000000000000000000010003",
+     "l2LegacySharedBridge": "0x11f943b2c77b743ab90f4a0ae7d5a4e7fca3e102",
+     "l2SharedDefaultBridge": "0x0000000000000000000000000000000000010003",
+     "l2WethBridge": "0x0000000000000000000000000000000000000000"
+    },
+    "id": 1
+   }
+  },
+  "source_urls": [
+   "https://docs.zksync.io/zksync-protocol/rollup/bridging-assets",
+   "https://github.com/zksync-sdk/zksync-ethers/blob/main/src/provider.ts",
+   "https://chainlog.sky.money/api/mainnet/active.json",
+   "https://raw.githubusercontent.com/matter-labs/era-contracts/be9a1fec4938e81c4f5d21c127fe49e51bac863e/l1-contracts/contracts/bridge/L2SharedBridgeLegacy.sol",
+   "https://github.com/zksync-sdk/zksync-ethers/blob/f0af85c64dbdfe70c72de1941c2a8c5845d4e3fc/src/provider.ts"
+  ],
+  "calls": [
+   {
+    "function": "l1TokenAddress(address)",
+    "input": "0x4b9eb6c0b6ea15176bbf62841c6b2a8a398cb656",
+    "calldata": "0xf54266a20000000000000000000000004b9eb6c0b6ea15176bbf62841c6b2a8a398cb656",
+    "response": {
+     "jsonrpc": "2.0",
+     "result": "0x0000000000000000000000006b175474e89094c44da98b954eedeac495271d0f",
+     "id": 1
+    },
+    "decoded_address": "0x6b175474e89094c44da98b954eedeac495271d0f"
+   },
+   {
+    "function": "l2TokenAddress(address)",
+    "input": "0x6b175474e89094c44da98b954eedeac495271d0f",
+    "calldata": "0xf5f151680000000000000000000000006b175474e89094c44da98b954eedeac495271d0f",
+    "response": {
+     "jsonrpc": "2.0",
+     "result": "0x0000000000000000000000004b9eb6c0b6ea15176bbf62841c6b2a8a398cb656",
+     "id": 1
+    },
+    "decoded_address": "0x4b9eb6c0b6ea15176bbf62841c6b2a8a398cb656"
+   }
+  ],
+  "conclusion": "Both canonical bridge directions connect the saved zkSync Era token to issuer Ethereum DAI; this is the default zkSync ERC20 bridge version, not a native issuer deployment. Selectors derived with ethers 6 keccak256.",
+  "official_bridge_source": {
+   "url": "https://raw.githubusercontent.com/matter-labs/era-contracts/be9a1fec4938e81c4f5d21c127fe49e51bac863e/l1-contracts/contracts/bridge/L2SharedBridgeLegacy.sol",
+   "commit": "be9a1fec4938e81c4f5d21c127fe49e51bac863e",
+   "source_sha256": "82206f7ea33a0440960c95d3ca724a49c64ed18f55dbd34f542062ba66373b0b",
+   "mapping_definition": "public l1TokenAddress maps the L2 token to its L1 origin; l2TokenAddress returns the NativeTokenVault counterpart or legacy CREATE2 token address.",
+   "source_lines": [
+    39,
+    149,
+    150,
+    154
+   ]
+  }
+ },
+ "zksync_zk_bridge": {
+  "checked": "2026-10-05",
+  "check": "reverification of the preserved deployments",
+  "checked_at_utc": "2026-10-05T00:07:40.650684+00:00",
+  "token_id": "zksync",
+  "chain_id": "ethereum",
+  "endpoint": "https://ethereum-rpc.publicnode.com",
+  "observed_chain_id": 1,
+  "block_tag": "0x18e9899",
+  "wrapper": "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5",
+  "issuer_origin_token": "0x5a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e",
+  "issuer_origin_chain_id": 324,
+  "official_native_token_vault": "0xbed1eb542f9a5aa6419ff3deb921a372681111f6",
+  "source_urls": [
+   "https://docs.zksync.io/zksync-protocol/contracts/l1-contracts/zk-chain-addresses",
+   "https://docs.zknation.io/zk-token/zk-token"
+  ],
+  "wrapper_verified_source": "https://eth.blockscout.com/api/v2/smart-contracts/0xEA3c8d61A4B5476310975C13964a6Da6eF1dED49",
+  "vault_verified_source": "https://eth.blockscout.com/api/v2/smart-contracts/0x8E1C5A8c5d8C33ed0eC756d6f4006f2D875bA083",
+  "wrapper_calls": [
+   {
+    "signature": "originToken()",
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5",
+       "data": "0x13096a41"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": "0x0000000000000000000000005a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e"
+    }
+   },
+   {
+    "signature": "nativeTokenVault()",
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5",
+       "data": "0x64e130cf"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": "0x000000000000000000000000bed1eb542f9a5aa6419ff3deb921a372681111f6"
+    }
+   },
+   {
+    "signature": "assetId()",
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5",
+       "data": "0x44de240a"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": "0x83e2fbc0a739b3c765de4c2b4bf8072a71ea8fbb09c8cf579c71425d8bc8804a"
+    }
+   }
+  ],
+  "vault_calls": [
+   {
+    "function": "originChainId",
+    "args": [
+     "0x83e2fbc0a739b3c765de4c2b4bf8072a71ea8fbb09c8cf579c71425d8bc8804a"
+    ],
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xbed1eb542f9a5aa6419ff3deb921a372681111f6",
+       "data": "0x5f3455b583e2fbc0a739b3c765de4c2b4bf8072a71ea8fbb09c8cf579c71425d8bc8804a"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": "0x0000000000000000000000000000000000000000000000000000000000000144"
+    }
+   },
+   {
+    "function": "tokenAddress",
+    "args": [
+     "0x83e2fbc0a739b3c765de4c2b4bf8072a71ea8fbb09c8cf579c71425d8bc8804a"
+    ],
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xbed1eb542f9a5aa6419ff3deb921a372681111f6",
+       "data": "0x97bb3ce983e2fbc0a739b3c765de4c2b4bf8072a71ea8fbb09c8cf579c71425d8bc8804a"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": "0x00000000000000000000000066a5cfb2e9c529f14fe6364ad1075df3a649c0a5"
+    }
+   },
+   {
+    "function": "assetId",
+    "args": [
+     "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5"
+    ],
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xbed1eb542f9a5aa6419ff3deb921a372681111f6",
+       "data": "0xfd3f60df00000000000000000000000066a5cfb2e9c529f14fe6364ad1075df3a649c0a5"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": "0x83e2fbc0a739b3c765de4c2b4bf8072a71ea8fbb09c8cf579c71425d8bc8804a"
+    }
+   },
+   {
+    "function": "calculateCreate2TokenAddress",
+    "args": [
+     324,
+     "0x5a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e"
+    ],
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xbed1eb542f9a5aa6419ff3deb921a372681111f6",
+       "data": "0xc487412c00000000000000000000000000000000000000000000000000000000000001440000000000000000000000005a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e"
+      },
+      "0x18e9899"
+     ]
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": "0x000000000000000000000000f31b60c7a5c748c5cf84dd4de0eabbfc26d1b197"
+    }
+   }
+  ],
+  "conclusion": "Issuer originToken, official NativeTokenVault, matching assetId, origin chain 324 and Vault tokenAddress establish the saved Ethereum wrapper as canonical bridged ZK. This is an on-chain proof combined with issuer and protocol documentation, not an explorer ticker or market-data assumption.",
+  "factory_note": "The current calculateCreate2TokenAddress result is a different address. It is not used as identity proof: the official Vault registered tokenAddress and the deployed wrapper originToken/assetId are the authoritative pair for this existing deployment."
+ },
+ "removed_token_deployments": {
+  "checked": "2026-10-04",
+  "check": "deployments set aside for want of a kept source, later reverified",
+  "removed_on": "2026-10-04",
+  "reason": "No retained issuer or official bridge identity proof; removed from trusted built-ins. User-specified contract tracking remains available.",
+  "deployments": [
+   {
+    "token_id": "polygon-ecosystem-token",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x455e53cbb86018ac2b8092fdcd39d8444affc3f6",
+    "decimals": 18
+   },
+   {
+    "token_id": "mantle",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x3c3a81e81dc49a522a592e7622a7e711c06bf354",
+    "decimals": 18
+   },
+   {
+    "token_id": "crypto-com-chain",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xa0b73e1ff0b80914ab6fe0444e65848c4c34450b",
+    "decimals": 8
+   },
+   {
+    "token_id": "aerodrome-finance",
+    "chain_id": "base",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x940181a94a35a4569e4529a3cdfb74e38fd98631",
+    "decimals": 18
+   },
+   {
+    "token_id": "arbitrum",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xb50721bcf8d664c30412cfbc6cf7a15145234ad1",
+    "decimals": 18
+   },
+   {
+    "token_id": "arbitrum",
+    "chain_id": "arbitrum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x912ce59144191c1204e64559fe8253a0e49e6548",
+    "decimals": 18
+   },
+   {
+    "token_id": "bitget-token",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x54d2252757e1672eead234d27b1270728ff90581",
+    "decimals": 18
+   },
+   {
+    "token_id": "blast",
+    "chain_id": "blast",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xb1a5700fa2358173fe465e6ea4ff52e36e88e2ad",
+    "decimals": 18
+   },
+   {
+    "token_id": "curve-dao-token",
+    "chain_id": "celo",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x75184c282e55a7393053f0b8f4f3e7beae067fdc",
+    "decimals": 18
+   },
+   {
+    "token_id": "curve-dao-token",
+    "chain_id": "mantle",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xe265fc71d45fd791c9ebf3ee0a53fbb220eb8f75",
+    "decimals": 18
+   },
+   {
+    "token_id": "curve-dao-token",
+    "chain_id": "x-layer",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x3d5320821bfca19fb0b5428f2c79d63bd5246f89",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "base",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x50c5725949a6f0c72e6c4a641f24049a917db0cb",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "polygon",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "avalanche",
+    "kind": "token",
+    "standard": "ARC-20",
+    "contract": "0xd586e7f844cea2f87f50152665bcbc2c279d8d70",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "linea",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x4af15ec2a0bd43db75dd04e62faa3b8ef36b00d5",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "zksync-era",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x4b9eb6c0b6ea15176bbf62841c6b2a8a398cb656",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "unichain",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x20cab320a855b39f724131c69424240519573f81",
+    "decimals": 18
+   },
+   {
+    "token_id": "dai",
+    "chain_id": "celo",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xac177de2439bd0c7659c61f373dbf247d1f41abe",
+    "decimals": 18
+   },
+   {
+    "token_id": "ethereum-name-service",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xc18360217d8f7ab5e7c516566761ea12ce7f9d72",
+    "decimals": 18
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xfe0c30065b384f05761f15d0cc899d4f9f9cc0eb",
+    "decimals": 18
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "arbitrum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x7189fb5b6504bbff6a852b13b7b82a3c118fdc27",
+    "decimals": 18
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "base",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x6c240dda6b5c336df09a4d011139beaaa1ea2aa2",
+    "decimals": 18
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "scroll",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x056a5fa5da84ceb7f93d36e545c5905607d8bd81",
+    "decimals": 18
+   },
+   {
+    "token_id": "ether-fi",
+    "chain_id": "optimism",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xe0080d2f853ecddbd81a643dc10da075df26fd3f",
+    "decimals": 18
+   },
+   {
+    "token_id": "kucoin-shares",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xf34960d9d60be18cc1d5afc1a6f012a723a28811",
+    "decimals": 6
+   },
+   {
+    "token_id": "lido-dao",
+    "chain_id": "arbitrum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x13ad51ed4f1b7e9dc168d8a00cb3f4ddd85efa60",
+    "decimals": 18
+   },
+   {
+    "token_id": "lido-dao",
+    "chain_id": "optimism",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xfdb794692724153d1488ccdbe0c56c252596735f",
+    "decimals": 18
+   },
+   {
+    "token_id": "lido-dao",
+    "chain_id": "polygon",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xc3c7d422809852031b44ab29eec9f1eff2a58756",
+    "decimals": 18
+   },
+   {
+    "token_id": "leo-token",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x2af5d2ad76741191d15dfe7bf6ac92d4bd912ca3",
+    "decimals": 18
+   },
+   {
+    "token_id": "linea",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x1789e0043623282d5dcc7f213d703c6d8bafbb04",
+    "decimals": 18
+   },
+   {
+    "token_id": "linea",
+    "chain_id": "linea",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x1789e0043623282d5dcc7f213d703c6d8bafbb04",
+    "decimals": 18
+   },
+   {
+    "token_id": "ondo-finance",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xfaba6f8e4a5e8ab82f62fe7c39859fa577269be3",
+    "decimals": 18
+   },
+   {
+    "token_id": "optimism",
+    "chain_id": "optimism",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x4200000000000000000000000000000000000042",
+    "decimals": 18
+   },
+   {
+    "token_id": "pax-gold",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x45804880de22913dafe09f4980848ece6ecbaf78",
+    "decimals": 18
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x6982508145454ce325ddbe47a25d4ec3d2311933",
+    "decimals": 18
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "arbitrum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+    "decimals": 18
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "avalanche",
+    "kind": "token",
+    "standard": "ARC-20",
+    "contract": "0xa659d083b677d6bffe1cb704e1473b896727be6d",
+    "decimals": 18
+   },
+   {
+    "token_id": "pepe",
+    "chain_id": "bnb",
+    "kind": "token",
+    "standard": "BEP-20",
+    "contract": "0x25d887ce7a35172c62febfd67a1856f20faebb00",
+    "decimals": 18
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xae78736cd615f374d3085123a210448e74fc6393",
+    "decimals": 18
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "arbitrum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xec70dcb4a1efa46b8f2d97c310c9c4790ba5ffa8",
+    "decimals": 18
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "optimism",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x9bcef72be871e61ed4fbbc7630889bee758eb81d",
+    "decimals": 18
+   },
+   {
+    "token_id": "rocket-pool-eth",
+    "chain_id": "base",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xb6fe221fe9eef5aba221c348ba20a1bf5e73624c",
+    "decimals": 18
+   },
+   {
+    "token_id": "scroll",
+    "chain_id": "scroll",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xd29687c813d741e2f938f4ac377128810e217b1b",
+    "decimals": 18
+   },
+   {
+    "token_id": "shiba-inu",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce",
+    "decimals": 18
+   },
+   {
+    "token_id": "sky",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x56072c95faa701256059aa122697b133aded9279",
+    "decimals": 18
+   },
+   {
+    "token_id": "susds",
+    "chain_id": "avalanche",
+    "kind": "token",
+    "standard": "ARC-20",
+    "contract": "0xb94d9613c7aab11e548a327154cc80eca911b5c1",
+    "decimals": 18
+   },
+   {
+    "token_id": "usds",
+    "chain_id": "avalanche",
+    "kind": "token",
+    "standard": "ARC-20",
+    "contract": "0x86ff09db814ac346a7c6fe2cd648f27706d1d470",
+    "decimals": 18
+   },
+   {
+    "token_id": "wrapped-bitcoin",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+    "decimals": 8
+   },
+   {
+    "token_id": "weth",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "decimals": 18
+   },
+   {
+    "token_id": "worldcoin-wld",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x163f8c2467924be0ae7b5347228cabf260318753",
+    "decimals": 18
+   },
+   {
+    "token_id": "worldcoin-wld",
+    "chain_id": "optimism",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xdc6ff44d5d932cbd77b52e5612ba0529dc6226f1",
+    "decimals": 18
+   },
+   {
+    "token_id": "world-liberty-financial",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0xda5e1988097297dcdc1f90d4dfe7909e847cbef6",
+    "decimals": 18
+   },
+   {
+    "token_id": "world-liberty-financial",
+    "chain_id": "bnb",
+    "kind": "token",
+    "standard": "BEP-20",
+    "contract": "0x47474747477b199288bf72a1d702f7fe0fb1deea",
+    "decimals": 18
+   },
+   {
+    "token_id": "zksync",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5",
+    "decimals": 18
+   },
+   {
+    "token_id": "zksync",
+    "chain_id": "zksync-era",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x5a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e",
+    "decimals": 18
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "ethereum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "arbitrum",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "base",
+    "kind": "token",
+    "standard": "ERC-20",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18
+   },
+   {
+    "token_id": "layerzero",
+    "chain_id": "bnb",
+    "kind": "token",
+    "standard": "BEP-20",
+    "contract": "0x6985884c4392d348587b19cb9eaaf157f13271cd",
+    "decimals": 18
+   }
+  ]
+ },
+ "trc10_mainnet_metadata": {
+  "checked": "2026-10-04",
+  "check": "TRC-10 token metadata (BTTOLD)",
+  "verified_at": "2026-10-04",
+  "endpoint": "https://api.trongrid.io/wallet/getassetissuebyid",
+  "request": {
+   "value": "1002000"
+  },
+  "response": {
+   "owner_address": "4137fa1a56eb8c503624701d776d95f6dae1d9f0d6",
+   "name": "426974546f7272656e74",
+   "abbr": "425454",
+   "total_supply": 990000000000000000,
+   "trx_num": 1,
+   "precision": 6,
+   "num": 1,
+   "start_time": 1548000000000,
+   "end_time": 1548000001000,
+   "description": "4f6666696369616c20546f6b656e206f6620426974546f7272656e742050726f746f636f6c",
+   "url": "7777772e626974746f7272656e742e636f6d",
+   "id": "1002000"
+  },
+  "sources": [
+   "https://developers.tron.network/docs/trc10",
+   "https://developers.tron.network/reference/getassetissuebyid",
+   "https://github.com/tronprotocol/protocol/blob/master/core/contract/asset_issue_contract.proto"
+  ]
+ },
+ "coingecko_coinpaprika_cross_check": {
+  "checked": "2026-11-24",
+  "check": "catalog audit",
+  "checked_at_utc": "2026-11-24",
+  "coingecko": {
+   "source": "https://api.coingecko.com/api/v3/coins/list?include_platform=true",
+   "matched": 243,
+   "differs_or_absent": 40,
+   "rows": [
+    {
+     "token_id": "ethereum",
+     "chain_id": "starknet",
+     "contract": "0x049d36570d4e46f48e99674bd3fcc84644ddd6b96f7c741b1562b82f9e004dc7",
+     "coingecko_platform": "starknet",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "bridged-wrapped-ether-starkgate"
+     ],
+     "resolution": "CoinGecko lists this contract as bridged-wrapped-ether-starkgate. It is StarkGate's ETH, Starknet's ETH balance, which the catalog lists under ETH."
+    },
+    {
+     "token_id": "bittorrent-old",
+     "chain_id": "tron",
+     "contract": "1002000",
+     "coingecko_platform": "tron",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "bittorrent-old"
+     ],
+     "resolution": "CoinGecko lists it as bittorrent-old; the catalog gives the legacy TRC-10 BTT no market identity on purpose, so it cannot borrow the current BTT price."
+    },
+    {
+     "token_id": "pancakeswap-token",
+     "chain_id": "monad",
+     "contract": "0xf59d81cd43f620e722e07f9cb3f6e41b031017a3",
+     "coingecko_platform": "monad",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "avalanche",
+     "contract": "0xeebc562d445f4bc13ac75c8caabb438dfae42a1b",
+     "coingecko_platform": "avalanche",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "bnb",
+     "contract": "0x9996d0276612d23b35f90c51ee935520b3d7355b",
+     "coingecko_platform": "binance-smart-chain",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "celo",
+     "contract": "0x75184c282e55a7393053f0b8f4f3e7beae067fdc",
+     "coingecko_platform": "celo",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "ink",
+     "contract": "0xac73671a1762fe835208fb93b7ae7490d1c2ccb3",
+     "coingecko_platform": "ink",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "mantle",
+     "contract": "0xe265fc71d45fd791c9ebf3ee0a53fbb220eb8f75",
+     "coingecko_platform": "mantle",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "sonic",
+     "contract": "0x5af79133999f7908953e94b7a5cf367740ebee35",
+     "coingecko_platform": "sonic",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "curve-dao-token",
+     "chain_id": "x-layer",
+     "contract": "0x3d5320821bfca19fb0b5428f2c79d63bd5246f89",
+     "coingecko_platform": "x-layer",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "base",
+     "contract": "0x50c5725949a6f0c72e6c4a641f24049a917db0cb",
+     "coingecko_platform": "base",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "l2-standard-bridged-dai-base"
+     ],
+     "resolution": "CoinGecko lists this contract as l2-standard-bridged-dai-base: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "polygon",
+     "contract": "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063",
+     "coingecko_platform": "polygon-pos",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "polygon-pos-bridged-dai-polygon-pos"
+     ],
+     "resolution": "CoinGecko lists this contract as polygon-pos-bridged-dai-polygon-pos: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "arbitrum",
+     "contract": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+     "coingecko_platform": "arbitrum-one",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "makerdao-arbitrum-bridged-dai-arbitrum-one"
+     ],
+     "resolution": "CoinGecko lists this contract as makerdao-arbitrum-bridged-dai-arbitrum-one: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "optimism",
+     "contract": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+     "coingecko_platform": "optimistic-ethereum",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "makerdao-optimism-bridged-dai-optimism"
+     ],
+     "resolution": "CoinGecko lists this contract as makerdao-optimism-bridged-dai-optimism: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "avalanche",
+     "contract": "0xd586e7f844cea2f87f50152665bcbc2c279d8d70",
+     "coingecko_platform": "avalanche",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "avalanche-bridged-dai-avalanche"
+     ],
+     "resolution": "CoinGecko lists this contract as avalanche-bridged-dai-avalanche: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "linea",
+     "contract": "0x4af15ec2a0bd43db75dd04e62faa3b8ef36b00d5",
+     "coingecko_platform": "linea",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "bridged-dai-stablecoin-linea"
+     ],
+     "resolution": "CoinGecko lists this contract as bridged-dai-stablecoin-linea: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "scroll",
+     "contract": "0xca77eb3fefe3725dc33bccb54edefc3d9f764f97",
+     "coingecko_platform": "scroll",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "zksync-era",
+     "contract": "0x4b9eb6c0b6ea15176bbf62841c6b2a8a398cb656",
+     "coingecko_platform": "zksync",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "zksync-erc20-bridged-dai-zksync"
+     ],
+     "resolution": "CoinGecko lists this contract as zksync-erc20-bridged-dai-zksync: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "unichain",
+     "contract": "0x20cab320a855b39f724131c69424240519573f81",
+     "coingecko_platform": "unichain",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "dai",
+     "chain_id": "celo",
+     "contract": "0xac177de2439bd0c7659c61f373dbf247d1f41abe",
+     "coingecko_platform": "celo",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "ethena",
+     "chain_id": "ton",
+     "contract": "0:058591596327b4965b25efce4ecce246f504fa3d7c9851d9a20b853de6506e1e",
+     "coingecko_platform": "the-open-network",
+     "coingecko_lists": "EQAPh9RCprgg5kKumtJi8uB7nFKctPBwuRUu82JgTGmzklNV",
+     "contract_listed_as": [],
+     "resolution": "Ethena's key addresses name the catalog's jetton; CoinGecko's address is Ethena's LayerZero contract on TON, not a jetton (sources.json)."
+    },
+    {
+     "token_id": "ethena",
+     "chain_id": "bnb",
+     "contract": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+     "coingecko_platform": "binance-smart-chain",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "ethena",
+     "chain_id": "linea",
+     "contract": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+     "coingecko_platform": "linea",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "ethena",
+     "chain_id": "x-layer",
+     "contract": "0x58538e6a46e07434d7e7375bc268d3cb839c0133",
+     "coingecko_platform": "x-layer",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "ether-fi",
+     "chain_id": "optimism",
+     "contract": "0xe0080d2f853ecddbd81a643dc10da075df26fd3f",
+     "coingecko_platform": "optimistic-ethereum",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "kucoin-shares",
+     "chain_id": "ethereum",
+     "contract": "0xf34960d9d60be18cc1d5afc1a6f012a723a28811",
+     "coingecko_platform": "ethereum",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "chainlink",
+     "chain_id": "bnb",
+     "contract": "0x404460c6a5ede2d891e8297795264fde62adbb75",
+     "coingecko_platform": "binance-smart-chain",
+     "coingecko_lists": "0xf8a0bf9cf54bb92f17374d9e9a321e6a111a51bd",
+     "contract_listed_as": [],
+     "resolution": "Chainlink's LINK Token Contracts page names the catalog's contract; CoinGecko's is Binance-Peg LINK, which Chainlink says is not ERC-677 (sources.json)."
+    },
+    {
+     "token_id": "susds",
+     "chain_id": "avalanche",
+     "contract": "0xb94d9613c7aab11e548a327154cc80eca911b5c1",
+     "coingecko_platform": "avalanche",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "susds",
+     "chain_id": "unichain",
+     "contract": "0xa06b10db9f390990364a3984c04fadf1c13691b5",
+     "coingecko_platform": "unichain",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "usd1-wlfi",
+     "chain_id": "aptos",
+     "contract": "0x5fabd1b12e39967a3c24e91b7b8f67719a6dacee74f3c8b9fb7d93e855437d2",
+     "coingecko_platform": "aptos",
+     "coingecko_lists": "0x05fabd1b12e39967a3c24e91b7b8f67719a6dacee74f3c8b9fb7d93e855437d2",
+     "contract_listed_as": [],
+     "resolution": "The same address, written with a leading zero."
+    },
+    {
+     "token_id": "usd-coin",
+     "chain_id": "linea",
+     "contract": "0x176211869ca2b568f2a7d4ee941e073a821ee1ff",
+     "coingecko_platform": "linea",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "bridged-usd-coin-linea"
+     ],
+     "resolution": "CoinGecko still lists it as bridged-usd-coin-linea, but Circle's USDC table names this address for Linea: it is Circle-native today (sources.json)."
+    },
+    {
+     "token_id": "usd-coin",
+     "chain_id": "scroll",
+     "contract": "0x06efdbff2a14a7c8e15944d1f4a48f9f95f663a4",
+     "coingecko_platform": "scroll",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "bridged-usd-coin-scroll"
+     ],
+     "resolution": "CoinGecko lists this contract as bridged-usd-coin-scroll: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "usd-coin",
+     "chain_id": "mantle",
+     "contract": "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9",
+     "coingecko_platform": "mantle",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "mantle-bridged-usdc-mantle"
+     ],
+     "resolution": "CoinGecko lists this contract as mantle-bridged-usdc-mantle: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "usd-coin",
+     "chain_id": "bnb",
+     "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+     "coingecko_platform": "binance-smart-chain",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "binance-bridged-usdc-bnb-smart-chain"
+     ],
+     "resolution": "CoinGecko lists this contract as binance-bridged-usdc-bnb-smart-chain: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "usds",
+     "chain_id": "optimism",
+     "contract": "0x4f13a96ec5c4cf34e442b46bbd98a0791f20edc3",
+     "coingecko_platform": "optimistic-ethereum",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "usds",
+     "chain_id": "avalanche",
+     "contract": "0x86ff09db814ac346a7c6fe2cd648f27706d1d470",
+     "coingecko_platform": "avalanche",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "usds",
+     "chain_id": "unichain",
+     "contract": "0x7e10036acc4b56d4dfca3b77810356ce52313f9c",
+     "coingecko_platform": "unichain",
+     "coingecko_lists": null,
+     "contract_listed_as": [],
+     "resolution": "CoinGecko lists no deployment of this coin on this network; identity rests on the issuer or bridge source."
+    },
+    {
+     "token_id": "tether",
+     "chain_id": "bnb",
+     "contract": "0x55d398326f99059ff775485246999027b3197955",
+     "coingecko_platform": "binance-smart-chain",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "binance-bridged-usdt-bnb-smart-chain"
+     ],
+     "resolution": "CoinGecko lists this contract as binance-bridged-usdt-bnb-smart-chain: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "tether",
+     "chain_id": "opbnb",
+     "contract": "0x9e5aac1ba1a2e6aed6b32689dfcf62a509ca96f3",
+     "coingecko_platform": "opbnb",
+     "coingecko_lists": null,
+     "contract_listed_as": [
+      "bridged-tether-opbnb"
+     ],
+     "resolution": "CoinGecko lists this contract as bridged-tether-opbnb: a bridged copy, which the catalog keeps under the token it wraps."
+    },
+    {
+     "token_id": "vethor-token",
+     "chain_id": "vechain",
+     "contract": "0x0000000000000000000000000000456e65726779",
+     "coingecko_platform": "vechain",
+     "coingecko_lists": "",
+     "contract_listed_as": [],
+     "resolution": "VTHO is built into VeChainThor at this fixed address; CoinGecko lists it as a coin with no contract."
+    }
+   ]
+  },
+  "coinpaprika": {
+   "source": "https://api.coinpaprika.com/v1/coins (all ids); /v1/coins/{id} for contract overlap where the free quota allowed",
+   "rows": [
+    {
+     "token_id": "the-open-network",
+     "coinpaprika_id": "ton-tontoken",
+     "coinpaprika_entry": {
+      "name": "TONToken",
+      "symbol": "TON",
+      "rank": 3400,
+      "is_active": true
+     },
+     "resolution": "Wrong coin: ton-tontoken is an unrelated Ethereum token. Gram is toncoin-the-open-network (rank 36). Fixed."
+    },
+    {
+     "token_id": "honey-3",
+     "coinpaprika_id": "honey-honey1",
+     "coinpaprika_entry": {
+      "name": "Honey",
+      "symbol": "HONEY",
+      "rank": 886,
+      "is_active": true
+     },
+     "resolution": "Right coin under its old name: CoinPaprika still calls Bera USD \"Honey\", and its contract is the catalog's. Unchanged."
+    },
+    {
+     "token_id": "usdb",
+     "coinpaprika_id": "usdb-usdb",
+     "coinpaprika_entry": {
+      "name": "USDB",
+      "symbol": "USDB",
+      "rank": 0,
+      "is_active": false
+     },
+     "resolution": "Inactive on CoinPaprika, with no other USD Blast entry. Cleared."
+    },
+    {
+     "token_id": "dymension",
+     "coinpaprika_id": "dym-dymension",
+     "coinpaprika_entry": null,
+     "resolution": "No such id. CoinPaprika lists Dymension as dym-dymension-iou (rank 789, the only active DYM named Dymension). Fixed."
+    }
+   ]
+  }
+ }
+}

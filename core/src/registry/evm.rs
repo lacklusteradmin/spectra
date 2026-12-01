@@ -96,13 +96,13 @@ impl Chain {
     /// system transactions paying nothing fill a block, the fee history's
     /// lowest reward is zero and would price a transfer that is never
     /// included: Chiliz documents a 1 gwei minimum, and 0G includes no
-    /// transaction tipping under 4 gwei (docs/audits/evm-mainnets-2026-11-24);
+    /// transaction tipping under 4 gwei (audits/networks/notes.md#sixteen-evm-mainnets-2026-11-24);
     /// BNB Chain documents 1,001 wei on opBNB and 0.1 gwei on BNB testnet,
-    /// whose base fee is zero (docs/audits/bnb-tip-floors-2026-11-29.md). BNB
+    /// whose base fee is zero (audits/networks/notes.md#opbnb-and-bnb-testnet-tip-floors--2026-11-29). BNB
     /// Chain, which documents 0.05 gwei, needs none: its blocks' lowest tip
     /// is not under it. 0G Galileo includes no transaction tipping under
     /// 2,000 gwei, where 0G's own node quotes it, while another node quotes
-    /// 4 gwei (docs/audits/zerog-galileo-2026-11-30.md). A floor is a fact of
+    /// 4 gwei (audits/networks/notes.md#0g-galileo-2026-11-30). A floor is a fact of
     /// one concrete network.
     pub(crate) fn evm_min_priority_fee_wei(self) -> u128 {
         match self {
@@ -156,7 +156,7 @@ impl Chain {
     }
 
     /// Historical operator-fee activation, pinned to the official chain
-    /// configurations in docs/audits/chain-support-2026-10-04. Other deployments
+    /// configurations in audits/networks/op-stack/. Other deployments
     /// require an authoritative historical oracle answer; absence is unknown.
     pub(crate) fn evm_operator_fee_activation(self) -> Option<u64> {
         match self {

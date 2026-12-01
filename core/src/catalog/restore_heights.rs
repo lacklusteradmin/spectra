@@ -28,7 +28,7 @@ struct Checkpoint {
 }
 
 /// A recent block of each Zcash network: its height and time, from
-/// lightwalletd (`docs/audits/zcash-nu7-2026-11-29.json`).
+/// lightwalletd (`audits/networks/evidence.json`, `zcash_nu7`).
 const ZCASH_REFERENCE: [(Chain, Checkpoint); 2] = [
     (
         Chain::Zcash,

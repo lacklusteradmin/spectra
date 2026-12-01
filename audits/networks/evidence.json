@@ -1,0 +1,4001 @@
+{
+ "about": "Network evidence that is not one Cosmos network's facts: EVM and Substrate probes, OP Stack and Zcash sources, network identities, NEAR receipts and Tron TRC-10 rules. Each entry carries its check date.",
+ "evm_mainnets": {
+  "checked": "2026-11-24",
+  "check": "sixteen EVM mainnets",
+  "checked_at_utc": "2026-11-24T09:01:34+00:00",
+  "user_agent": "spectra-core/0.1.0",
+  "chains": {
+   "kaia": {
+    "chain_id": 8217,
+    "rpc": [
+     {
+      "endpoint": "https://public-en.node.kaia.io",
+      "eth_chainId": {
+       "result": "0x2019"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x66720b300"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x5d21dba00",
+        "0x5d21dba00",
+        "0x5d21dba00",
+        "0x5d21dba00",
+        "0x5d21dba00"
+       ],
+       "reward": [
+        [
+         "0x9502f900",
+         "0x9502f900"
+        ],
+        [
+         "0x9502f900",
+         "0x3c8935280"
+        ],
+        [
+         "0x9502f900",
+         "0x9502f900"
+        ],
+        [
+         "0x3c8935280",
+         "0x3c8935280"
+        ]
+       ],
+       "oldestBlock": "0xde7f976"
+      },
+      "latest_block": 233306490,
+      "tx_types_last_12_blocks": {
+       "0x0": 16,
+       "0x2": 3
+      },
+      "sample_type2_tx": {
+       "from": "0x11c04db8b93fe7b6a76f35ae86fa484be9738f30",
+       "hash": "0x80115e55cc4ef27c3b378904444daff83061a37738081d29f866ca83e72dca46"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0xeda5"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "USDT",
+      "contract": "0xd077a400968890eacc75cdc901f0356c943e4fdb",
+      "decimals": 6,
+      "code_bytes": 2227,
+      "decimals_read": 6,
+      "symbol_read": "USD₮",
+      "matches": true
+     }
+    ]
+   },
+   "xdc": {
+    "chain_id": 50,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.xinfin.network",
+      "eth_chainId": {
+       "result": "0x32"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "refused",
+      "eth_gasPrice": {
+       "result": "0x333905980"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x4a817c80"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x2e90edd00",
+        "0x2e90edd00",
+        "0x2e90edd00",
+        "0x2e90edd00",
+        "0x2e90edd00"
+       ],
+       "reward": [
+        [
+         "0x9502f900",
+         "0x9502f900"
+        ],
+        [
+         "0x3b9aca00",
+         "0x1bf08eb00"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x689c4fb"
+      },
+      "latest_block": 109692158,
+      "tx_types_last_12_blocks": {
+       "0x0": 392,
+       "0x2": 47
+      },
+      "sample_type2_tx": {
+       "from": "0x97371a5b3a1fd391a576fcb055e69f32d4eccc53",
+       "hash": "0xadc7c683eb54c1e3d3d52458b7501394ef1f2072e51afc3c4788baaee98fe284"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x1bc97"
+      },
+      "oracle_code_bytes": 0
+     },
+     {
+      "endpoint": "https://erpc.xinfin.network",
+      "eth_chainId": {
+       "result": "0x32"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "refused",
+      "eth_gasPrice": {
+       "result": "0x324a9a700"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x3b9aca00"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x2e90edd00",
+        "0x2e90edd00",
+        "0x2e90edd00",
+        "0x2e90edd00",
+        "0x2e90edd00"
+       ],
+       "reward": [
+        [
+         "0x9502f900",
+         "0x9502f900"
+        ],
+        [
+         "0x3b9aca00",
+         "0x1bf08eb00"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x689c4fb"
+      },
+      "latest_block": 109692158,
+      "tx_types_last_12_blocks": {
+       "0x0": 392,
+       "0x2": 47
+      },
+      "sample_type2_tx": {
+       "from": "0x97371a5b3a1fd391a576fcb055e69f32d4eccc53",
+       "hash": "0xadc7c683eb54c1e3d3d52458b7501394ef1f2072e51afc3c4788baaee98fe284"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x1bc97"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "USDC",
+      "contract": "0xfa2958cb79b0491cc627c1557f441ef849ca8eb1",
+      "decimals": 6,
+      "code_bytes": 1798,
+      "decimals_read": 6,
+      "symbol_read": "USDC",
+      "matches": true
+     }
+    ]
+   },
+   "robinhood-chain": {
+    "chain_id": 4663,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.mainnet.chain.robinhood.com",
+      "eth_chainId": {
+       "result": "0x1237"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x135d850"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x1327520",
+        "0x132e280",
+        "0x132ea50",
+        "0x133a5d0",
+        "0x13470f0"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x7472fd3"
+      },
+      "latest_block": 122105820,
+      "tx_types_last_12_blocks": {
+       "0x6a": 12,
+       "0x2": 205,
+       "0x0": 7
+      },
+      "sample_type2_tx": {
+       "from": "0x523b9e8e5e85dc7be49692d51df27f5263c388ef",
+       "hash": "0x448f3d865e3bc44d3ef4db61aa4f40db3faae15b608df0140cf664cc39d7952f"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "gasUsedForL1",
+       "l1BlockNumber",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {
+       "gasUsedForL1": "0x0",
+       "l1BlockNumber": "0x1941d11"
+      },
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x31865"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "USDG",
+      "contract": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+      "decimals": 6,
+      "code_bytes": 170,
+      "decimals_read": 6,
+      "symbol_read": "USDG",
+      "matches": true
+     }
+    ]
+   },
+   "kava-evm": {
+    "chain_id": 2222,
+    "rpc": [
+     {
+      "endpoint": "https://evm.kava-rpc.com",
+      "eth_chainId": {
+       "result": "0x8ae"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x3b9aca00"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        null,
+        null,
+        null,
+        null,
+        "0x0"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x47868c00",
+         "0x47868c00"
+        ],
+        [
+         "0x47868c00",
+         "0x47868c00"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x168b398"
+      },
+      "latest_block": 23638939,
+      "tx_types_last_12_blocks": {
+       "0x0": 5
+      },
+      "sample_type2_tx": null,
+      "oracle_code_bytes": 0
+     },
+     {
+      "endpoint": "https://evm.kava.io",
+      "eth_chainId": {
+       "result": "0x8ae"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x3b9aca00"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        null,
+        null,
+        null,
+        null,
+        "0x0"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x47868c00",
+         "0x47868c00"
+        ],
+        [
+         "0x47868c00",
+         "0x47868c00"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x168b398"
+      },
+      "latest_block": 23638939,
+      "tx_types_last_12_blocks": {
+       "0x0": 5
+      },
+      "sample_type2_tx": null,
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "USDT",
+      "contract": "0x919c1c267bc06a7039e03fcc2ef738525769109c",
+      "decimals": 6,
+      "code_bytes": 2106,
+      "decimals_read": 6,
+      "symbol_read": "USDt",
+      "matches": true
+     }
+    ]
+   },
+   "chiliz": {
+    "chain_id": 88888,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.chiliz.com",
+      "eth_chainId": {
+       "result": "0x15b38"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x2464f377200"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x3b9aca00"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x246139ca800",
+        "0x246139ca800",
+        "0x246139ca800",
+        "0x246139ca800",
+        "0x246139ca800"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x25bf229"
+      },
+      "latest_block": 39580204,
+      "tx_types_last_12_blocks": {
+       "0x0": 13,
+       "0x2": 1
+      },
+      "sample_type2_tx": {
+       "from": "0xd87ed54b5a57eea63ccce6215b2d1afe79b95aa0",
+       "hash": "0x9d1e52008b28e5b56c8f64153d066fc378cef810ec8869b1a128942670b15bcf"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0xc"
+      },
+      "oracle_code_bytes": 0
+     },
+     {
+      "endpoint": "https://chiliz-rpc.publicnode.com",
+      "eth_chainId": {
+       "result": "0x15b38"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x2464f377200"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x3b9aca00"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x246139ca800",
+        "0x246139ca800",
+        "0x246139ca800",
+        "0x246139ca800",
+        "0x246139ca800"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x25bf22a"
+      },
+      "latest_block": 39580205,
+      "tx_types_last_12_blocks": {
+       "0x0": 13,
+       "0x2": 1
+      },
+      "sample_type2_tx": {
+       "from": "0xd87ed54b5a57eea63ccce6215b2d1afe79b95aa0",
+       "hash": "0x9d1e52008b28e5b56c8f64153d066fc378cef810ec8869b1a128942670b15bcf"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0xc"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "history": {
+     "endpoint": "https://scan-api.chiliz.com",
+     "address": "0xd87ed54b5a57eea63ccce6215b2d1afe79b95aa0",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 7,
+      "error": null
+     }
+    },
+    "tokens": []
+   },
+   "stable": {
+    "chain_id": 988,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.stable.xyz",
+      "eth_chainId": {
+       "result": "0x3dc"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x430e2340"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x7735940"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x3b9aca00",
+        "0x3b9aca00",
+        "0x3b9aca00",
+        "0x3b9aca00",
+        "0x3b9aca00"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x2dd35d0"
+      },
+      "latest_block": 48051668,
+      "tx_types_last_12_blocks": {
+       "0x2": 12
+      },
+      "sample_type2_tx": {
+       "from": "0x8888888888888888888888888888888888888888",
+       "hash": "0x3925cc5c6295858bfba743a829e4a12b2b4be9d988f4edf70f603153e1c75ca9"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "error": {
+        "code": -32000,
+        "message": "rpc error: code = Unknown desc = insufficient funds for gas * price + value"
+       }
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x0"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "STABLE",
+      "contract": "0x0000000000000000000000000000000000001003",
+      "decimals": 18,
+      "code_bytes": 88,
+      "decimals_read": 18,
+      "symbol_read": "STABLE",
+      "matches": true
+     },
+     {
+      "symbol": "XAUt0",
+      "contract": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+      "decimals": 6,
+      "code_bytes": 2227,
+      "decimals_read": 6,
+      "symbol_read": "XAUt0",
+      "matches": true
+     },
+     {
+      "symbol": "USDT0 (native face)",
+      "contract": "0x779ded0c9e1022225f8e0630b35a9b54be713736",
+      "decimals": 6,
+      "code_bytes": 2227,
+      "decimals_read": 6,
+      "symbol_read": "USDT0",
+      "matches": true
+     }
+    ]
+   },
+   "arc": {
+    "chain_id": 5042,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.mainnet.arc.io",
+      "eth_chainId": {
+       "result": "0x13b2"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x5d21dba00"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x12a05f200"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x4a817c800",
+        "0x4a817c800",
+        "0x4a817c800",
+        "0x4a817c800",
+        "0x4a817c800"
+       ],
+       "reward": [
+        [
+         "0x2540be400",
+         "0x25f54dc1cf"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x2540be400",
+         "0x2540be400"
+        ],
+        [
+         "0x5cf053621",
+         "0x5cf053621"
+        ]
+       ],
+       "oldestBlock": "0x1f5b5dd"
+      },
+      "latest_block": 32880096,
+      "tx_types_last_12_blocks": {
+       "0x2": 21,
+       "0x0": 11
+      },
+      "sample_type2_tx": {
+       "from": "0x32841b83d27b33abec362b3821161d9cb3531bfc",
+       "hash": "0x045bbe5c68257a883c1594b3d35d1f7012521a25e88ac462fd25681459f046f1"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x1cc"
+      },
+      "oracle_code_bytes": 0
+     },
+     {
+      "endpoint": "https://rpc.drpc.mainnet.arc.io",
+      "eth_chainId": {
+       "result": "0x13b2"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x6fc23ac00"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x2540be400"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x4a817c800",
+        "0x4a817c800",
+        "0x4a817c800",
+        "0x4a817c800",
+        "0x4a817c800"
+       ],
+       "reward": [
+        [
+         "0x12a05f200",
+         "0x2540be400"
+        ],
+        [
+         "0x2540be400",
+         "0x17cf0e1c04"
+        ],
+        [
+         "0x1f23c01",
+         "0x4a817c800"
+        ],
+        [
+         "0xbcb9407d",
+         "0x4a817c800"
+        ]
+       ],
+       "oldestBlock": "0x1f5b5e1"
+      },
+      "latest_block": 32880101,
+      "tx_types_last_12_blocks": {
+       "0x2": 35,
+       "0x0": 11
+      },
+      "sample_type2_tx": {
+       "from": "0x9298179251bda7ab136f02bbfa47ac24ece9518d",
+       "hash": "0xd1839128f05ade425d4be5325a4f85c292e0faa53ccc0665c5fd4ee2e700e8e3"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x21f3b"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "EURC",
+      "contract": "0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1",
+      "decimals": 6,
+      "code_bytes": 1798,
+      "decimals_read": 6,
+      "symbol_read": "EURC",
+      "matches": true
+     },
+     {
+      "symbol": "USDC (native face)",
+      "contract": "0x3600000000000000000000000000000000000000",
+      "decimals": 6,
+      "code_bytes": 1798,
+      "decimals_read": 6,
+      "symbol_read": "USDC",
+      "matches": true
+     }
+    ]
+   },
+   "manta-pacific": {
+    "chain_id": 169,
+    "rpc": [
+     {
+      "endpoint": "https://pacific-rpc.manta.network/http",
+      "eth_chainId": {
+       "result": "0xa9"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0xf43d4"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0xf4240"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x194",
+        "0x194",
+        "0x194",
+        "0x194",
+        "0x194"
+       ],
+       "reward": [
+        [
+         "0x7d0",
+         "0x249f0"
+        ],
+        [
+         "0x7d0",
+         "0x249f1"
+        ],
+        [
+         "0x7d0",
+         "0x249f0"
+        ],
+        [
+         "0x7d0",
+         "0x249f0"
+        ]
+       ],
+       "oldestBlock": "0x9a8d37"
+      },
+      "latest_block": 10128698,
+      "tx_types_last_12_blocks": {
+       "0x7e": 12,
+       "0x2": 60,
+       "0x0": 7
+      },
+      "sample_type2_tx": {
+       "from": "0xfeffd50ae071023b956ecd218aaae40b59144196",
+       "hash": "0x04c1b6c67571d83d048604e9950f0d9dcde6c6f6fa5bc40563c7bede6bb75097"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "l1BaseFeeScalar",
+       "l1BlobBaseFee",
+       "l1BlobBaseFeeScalar",
+       "l1Fee",
+       "l1GasPrice",
+       "l1GasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {
+       "l1BaseFeeScalar": "0x7530",
+       "l1BlobBaseFee": "0x3304c0",
+       "l1BlobBaseFeeScalar": "0x0",
+       "l1Fee": "0xb9b9f0e0",
+       "l1GasPrice": "0x3de8a5a",
+       "l1GasUsed": "0x640"
+      },
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x2e20"
+      },
+      "oracle_code_bytes": 2055,
+      "oracle_getL1FeeUpperBound_100": {
+       "result": "0x00000000000000000000000000000000000000000000000000000000cec51611"
+      },
+      "oracle_getOperatorFee_21000": {
+       "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+      }
+     }
+    ],
+    "history": {
+     "endpoint": "https://pacific-explorer.manta.network",
+     "address": "0xfeffd50ae071023b956ecd218aaae40b59144196",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 3,
+      "error": null
+     }
+    },
+    "tokens": [
+     {
+      "symbol": "MANTA",
+      "contract": "0x95cef13441be50d20ca4558cc0a27b601ac544e5",
+      "decimals": 18,
+      "code_bytes": 9544,
+      "decimals_read": 18,
+      "symbol_read": "MANTA",
+      "matches": true
+     }
+    ]
+   },
+   "metis": {
+    "chain_id": 1088,
+    "rpc": [
+     {
+      "endpoint": "https://andromeda.metis.io/?owner=1088",
+      "eth_chainId": {
+       "result": "0x440"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "refused",
+      "eth_gasPrice": {
+       "result": "0x3ac36dc9a"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "error": {
+        "code": -32601,
+        "message": "the method eth_maxPriorityFeePerGas does not exist/is not available"
+       }
+      },
+      "eth_feeHistory": {
+       "error": {
+        "code": -32601,
+        "message": "the method eth_feeHistory does not exist/is not available"
+       }
+      },
+      "latest_block": 23457754,
+      "tx_types_last_12_blocks": {
+       "0x0": 23
+      },
+      "sample_type2_tx": null,
+      "oracle_code_bytes": 4076,
+      "oracle_getL1FeeUpperBound_100": {
+       "error": {
+        "code": 3,
+        "message": "execution reverted",
+        "data": "0x"
+       }
+      },
+      "oracle_getOperatorFee_21000": {
+       "error": {
+        "code": 3,
+        "message": "execution reverted",
+        "data": "0x"
+       }
+      }
+     },
+     {
+      "endpoint": "https://metis-rpc.publicnode.com",
+      "eth_chainId": {
+       "result": "0x440"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "refused",
+      "eth_gasPrice": {
+       "result": "0x3ac36dc9a"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "error": {
+        "code": -32601,
+        "message": "the method eth_maxPriorityFeePerGas does not exist/is not available"
+       }
+      },
+      "eth_feeHistory": {
+       "error": {
+        "code": -32601,
+        "message": "the method eth_feeHistory does not exist/is not available"
+       }
+      },
+      "latest_block": 23457754,
+      "tx_types_last_12_blocks": {
+       "0x0": 23
+      },
+      "sample_type2_tx": null,
+      "oracle_code_bytes": 4076,
+      "oracle_getL1FeeUpperBound_100": {
+       "error": {
+        "code": 3,
+        "message": "execution reverted",
+        "data": "0x"
+       }
+      },
+      "oracle_getOperatorFee_21000": {
+       "error": {
+        "code": 3,
+        "message": "execution reverted",
+        "data": "0x"
+       }
+      }
+     }
+    ],
+    "history": {
+     "endpoint": "https://andromeda-explorer.metis.io",
+     "address": "0x0000000000000000000000000000000000000000",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "0",
+      "message": "No tokens found",
+      "result_is_array": true,
+      "rows": 0,
+      "error": null
+     }
+    },
+    "tokens": [
+     {
+      "symbol": "METIS (native face)",
+      "contract": "0xdeaddeaddeaddeaddeaddeaddeaddeaddead0000",
+      "decimals": 18,
+      "code_bytes": 4299,
+      "decimals_read": 18,
+      "symbol_read": "Metis",
+      "matches": true
+     }
+    ],
+    "oracle_getL1Fee_bytes": {
+     "endpoint": "https://andromeda.metis.io",
+     "payload_bytes": 33,
+     "answer": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    }
+   },
+   "flare": {
+    "chain_id": 14,
+    "rpc": [
+     {
+      "endpoint": "https://flare-api.flare.network/ext/C/rpc",
+      "eth_chainId": {
+       "result": "0xe"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x7cfb283a81"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x96"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x75b381ed31",
+        "0x7718c3cc22",
+        "0x7a7072badc",
+        "0x7bb22840e6",
+        "0x7cfb2839eb"
+       ],
+       "reward": [
+        [
+         "0x96",
+         "0x103d3d0e433"
+        ],
+        [
+         "0xe98bf200e0",
+         "0x112b1116029"
+        ],
+        [
+         "0x342f091205",
+         "0x231059ee3e8"
+        ],
+        [
+         "0xee31879844",
+         "0x1ef0498ba6a"
+        ]
+       ],
+       "oldestBlock": "0x47c8e45"
+      },
+      "latest_block": 75271753,
+      "tx_types_last_12_blocks": {
+       "0x2": 143,
+       "0x0": 9,
+       "0x1": 1
+      },
+      "sample_type2_tx": {
+       "from": "0xfa0e4a7292d67eebca15af6a487ad77c4a5ea096",
+       "hash": "0xfe0cc9a78617d96bef07d50078a6e923a38a6971b93e15e3e379cfbb6fb07e71"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x2cd01"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "history": {
+     "endpoint": "https://flare-explorer.flare.network",
+     "address": "0xfa0e4a7292d67eebca15af6a487ad77c4a5ea096",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "0",
+      "message": "No token transfers found",
+      "result_is_array": true,
+      "rows": 0,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 17,
+      "error": null
+     }
+    },
+    "tokens": [
+     {
+      "symbol": "USDT0",
+      "contract": "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
+      "decimals": 6,
+      "code_bytes": 2227,
+      "decimals_read": 6,
+      "symbol_read": "USD₮0",
+      "matches": true
+     }
+    ]
+   },
+   "katana": {
+    "chain_id": 747474,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.katana.network",
+      "eth_chainId": {
+       "result": "0xb67d2"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x30a32c0"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0xf4240"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x2faf080",
+        "0x2faf080",
+        "0x2faf080",
+        "0x2faf080",
+        "0x2faf080"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x4c4b40",
+         "0x4c4b40"
+        ]
+       ],
+       "oldestBlock": "0x2e824a7"
+      },
+      "latest_block": 48768170,
+      "tx_types_last_12_blocks": {
+       "0x7e": 12,
+       "0x2": 4,
+       "0x0": 18
+      },
+      "sample_type2_tx": {
+       "from": "0x3dc34a1b06256842259a33bf7c6c4f7cc1688872",
+       "hash": "0x16b7fccd3af13d48ea69777198c5a4f551017de0931189be3831606d054ecbb3"
+      },
+      "receipt_fields": [
+       "blobGasUsed",
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "daFootprintGasScalar",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "l1BaseFeeScalar",
+       "l1BlobBaseFee",
+       "l1BlobBaseFeeScalar",
+       "l1Fee",
+       "l1GasPrice",
+       "l1GasUsed",
+       "logs",
+       "logsBloom",
+       "operatorFeeConstant",
+       "operatorFeeScalar",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {
+       "l1BaseFeeScalar": "0x558",
+       "l1BlobBaseFee": "0x3f234a",
+       "l1BlobBaseFeeScalar": "0xc3c9d",
+       "l1Fee": "0x93e488db",
+       "l1GasPrice": "0x483b144",
+       "l1GasUsed": "0x1f2a",
+       "operatorFeeConstant": "0x0",
+       "operatorFeeScalar": "0x927c0"
+      },
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x12422"
+      },
+      "oracle_code_bytes": 2059,
+      "oracle_getL1FeeUpperBound_100": {
+       "result": "0x000000000000000000000000000000000000000000000000000000002105386e"
+      },
+      "oracle_getOperatorFee_21000": {
+       "result": "0x000000000000000000000000000000000000000000000000000001255dda3800"
+      }
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "KAT",
+      "contract": "0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d",
+      "decimals": 18,
+      "code_bytes": 10263,
+      "decimals_read": 18,
+      "symbol_read": "KAT",
+      "matches": true
+     }
+    ]
+   },
+   "megaeth": {
+    "chain_id": 4326,
+    "rpc": [
+     {
+      "endpoint": "https://mainnet.megaeth.com/rpc",
+      "eth_chainId": {
+       "result": "0x10e6"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0xf4240"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0xf4240",
+        "0xf4240",
+        "0xf4240",
+        "0xf4240",
+        "0xf4240"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0xffffd"
+      },
+      "latest_block": 32713974,
+      "tx_types_last_12_blocks": {
+       "0x7e": 12,
+       "0x0": 127,
+       "0x2": 131
+      },
+      "sample_type2_tx": {
+       "from": "0x80a7db0c2be819afa7c2755f02c8265f157cbdf6",
+       "hash": "0x041c07dc002f309ea0174c15dbaa79925e503b1e1f7d8eb54f74876c23d2896b"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "l1BaseFeeScalar",
+       "l1BlobBaseFee",
+       "l1BlobBaseFeeScalar",
+       "l1Fee",
+       "l1GasPrice",
+       "l1GasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {
+       "l1BaseFeeScalar": "0x558",
+       "l1BlobBaseFee": "0xf5f2a2d6dfc99",
+       "l1BlobBaseFeeScalar": "0x0",
+       "l1Fee": "0x176024c5",
+       "l1GasPrice": "0x5301cb0",
+       "l1GasUsed": "0xcdd"
+      },
+      "eth_estimateGas_plain_transfer": {
+       "result": "0xea60"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x3901e81"
+      },
+      "oracle_code_bytes": 2059,
+      "oracle_getL1FeeUpperBound_100": {
+       "result": "0x000000000000000000000000000000000000000000000000000000000ca457db"
+      },
+      "oracle_getOperatorFee_21000": {
+       "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+      }
+     }
+    ],
+    "history": {
+     "endpoint": "https://megaeth.blockscout.com",
+     "address": "0x80a7db0c2be819afa7c2755f02c8265f157cbdf6",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 1,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 1,
+      "error": null
+     }
+    },
+    "tokens": [
+     {
+      "symbol": "MEGA",
+      "contract": "0x28b7e77f82b25b95953825f1e3ea0e36c1c29861",
+      "decimals": 18,
+      "code_bytes": 5601,
+      "decimals_read": 18,
+      "symbol_read": "MEGA",
+      "matches": true
+     },
+     {
+      "symbol": "USDT0",
+      "contract": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+      "decimals": 6,
+      "code_bytes": 2227,
+      "decimals_read": 6,
+      "symbol_read": "USDT0",
+      "matches": true
+     },
+     {
+      "symbol": "USDe",
+      "contract": "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34",
+      "decimals": 18,
+      "code_bytes": 13639,
+      "decimals_read": 18,
+      "symbol_read": "USDe",
+      "matches": true
+     }
+    ]
+   },
+   "merlin": {
+    "chain_id": 4200,
+    "rpc": [
+     {
+      "endpoint": "https://rpc.merlinchain.io",
+      "eth_chainId": {
+       "result": "0x1068"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x5b8d80"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x229e4e0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x1fb3972"
+      },
+      "latest_block": 33241462,
+      "tx_types_last_12_blocks": {},
+      "sample_type2_tx": null,
+      "oracle_code_bytes": 0
+     }
+    ],
+    "history": {
+     "endpoint": "https://scan.merlinchain.io",
+     "address": "0x0000000000000000000000000000000000000000",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "0",
+      "message": "No tokens found",
+      "result_is_array": true,
+      "rows": 0,
+      "error": null
+     }
+    },
+    "tokens": [
+     {
+      "symbol": "MERL",
+      "contract": "0x5c46bff4b38dc1eae09c5bac65872a1d8bc87378",
+      "decimals": 18,
+      "code_bytes": 6520,
+      "decimals_read": 18,
+      "symbol_read": "MERL",
+      "matches": true
+     }
+    ]
+   },
+   "peaq": {
+    "chain_id": 3338,
+    "rpc": [
+     {
+      "endpoint": "https://quicknode1.peaq.xyz",
+      "eth_chainId": {
+       "result": "0xd0a"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x174876e800"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x174876e800",
+        "0x174876e800",
+        "0x174876e800",
+        "0x174876e800",
+        "0x174876e800"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0xba43b7400",
+         "0xba43b7400"
+        ],
+        [
+         "0x4a817c800",
+         "0xba43b7400"
+        ],
+        [
+         "0xba43b7400",
+         "0xba43b7400"
+        ]
+       ],
+       "oldestBlock": "0xbed13e"
+      },
+      "latest_block": 12505409,
+      "tx_types_last_12_blocks": {
+       "0x0": 28,
+       "0x2": 1
+      },
+      "sample_type2_tx": {
+       "from": "0x00213db86d1b91172ad2bc079d1b7378b87bad8f",
+       "hash": "0x42afbeab776a1593468adf0e9a3335173b9e2dcaa09a0e864e40be5dbe5df3c2"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x13e3a"
+      },
+      "oracle_code_bytes": 0
+     },
+     {
+      "endpoint": "https://peaq-rpc.publicnode.com",
+      "eth_chainId": {
+       "result": "0xd0a"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0x174876e800"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x174876e800",
+        "0x174876e800",
+        "0x174876e800",
+        "0x174876e800",
+        "0x174876e800"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0xba43b7400",
+         "0xba43b7400"
+        ],
+        [
+         "0x4a817c800",
+         "0xba43b7400"
+        ],
+        [
+         "0xba43b7400",
+         "0xba43b7400"
+        ]
+       ],
+       "oldestBlock": "0xbed13e"
+      },
+      "latest_block": 12505409,
+      "tx_types_last_12_blocks": {
+       "0x0": 28,
+       "0x2": 1
+      },
+      "sample_type2_tx": {
+       "from": "0x00213db86d1b91172ad2bc079d1b7378b87bad8f",
+       "hash": "0x42afbeab776a1593468adf0e9a3335173b9e2dcaa09a0e864e40be5dbe5df3c2"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0x13e3a"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": [
+     {
+      "symbol": "PEAQ (native face)",
+      "contract": "0x0000000000000000000000000000000000000809",
+      "decimals": 18,
+      "code_bytes": 0,
+      "decimals_read": 18,
+      "symbol_read": "PEAQ",
+      "matches": false
+     }
+    ]
+   },
+   "somnia": {
+    "chain_id": 5031,
+    "rpc": [
+     {
+      "endpoint": "https://api.infra.mainnet.somnia.network",
+      "eth_chainId": {
+       "result": "0x13a7"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "refused",
+      "eth_gasPrice": {
+       "result": "0x165a0bc00"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0x0"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x165a0bc00",
+        "0x165a0bc00",
+        "0x165a0bc00",
+        "0x165a0bc00",
+        "0x165a0bc00"
+       ],
+       "reward": [
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ]
+       ],
+       "oldestBlock": "0x1c39fbbc"
+      },
+      "latest_block": 473562053,
+      "tx_types_last_12_blocks": {
+       "0x0": 9
+      },
+      "sample_type2_tx": null,
+      "oracle_code_bytes": 0
+     }
+    ],
+    "history": {
+     "endpoint": "https://explorer.somnia.network",
+     "address": "0x0000000000000000000000000000000000000000",
+     "txlist": {
+      "status": "1",
+      "message": "OK",
+      "result_is_array": true,
+      "rows": 2,
+      "error": null
+     },
+     "tokentx": {
+      "status": "0",
+      "message": "Not available: the explorer cannot answer this request right now",
+      "result_is_array": false,
+      "rows": null,
+      "error": null
+     },
+     "tokenlist": {
+      "status": "0",
+      "message": "No tokens found",
+      "result_is_array": true,
+      "rows": 0,
+      "error": null
+     }
+    },
+    "tokens": []
+   },
+   "0g": {
+    "chain_id": 16661,
+    "rpc": [
+     {
+      "endpoint": "https://evmrpc.0g.ai",
+      "eth_chainId": {
+       "result": "0x4115"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0xee6b2807"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0xee6b2800"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x7",
+        "0x7",
+        "0x7",
+        "0x7",
+        "0x7"
+       ],
+       "reward": [
+        [
+         "0xee6b2800",
+         "0xee6b2800"
+        ],
+        [
+         "0xee6b2800",
+         "0xee6b2800"
+        ],
+        [
+         "0xee6b2800",
+         "0xee6b2800"
+        ],
+        [
+         "0xee6b2800",
+         "0xee6b2800"
+        ]
+       ],
+       "oldestBlock": "0x30da527"
+      },
+      "latest_block": 51225898,
+      "tx_types_last_12_blocks": {
+       "0x2": 4,
+       "0x0": 4
+      },
+      "sample_type2_tx": {
+       "from": "0x5e4cd693cc4c512e4cdfde1d5a38cb3132ad95c2",
+       "hash": "0x1800990e3c3f6ed19a6b8f6fc98267e36791c0facc49622139cb0628910b6d05"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0xae15"
+      },
+      "oracle_code_bytes": 0
+     },
+     {
+      "endpoint": "https://0g-rpc.publicnode.com",
+      "eth_chainId": {
+       "result": "0x4115"
+      },
+      "chain_id_matches": true,
+      "eth_feeHistory_integer_count": "accepted",
+      "eth_gasPrice": {
+       "result": "0xee6b2807"
+      },
+      "eth_maxPriorityFeePerGas": {
+       "result": "0xee6b2800"
+      },
+      "eth_feeHistory": {
+       "baseFeePerGas": [
+        "0x7",
+        "0x7",
+        "0x7",
+        "0x7",
+        "0x7"
+       ],
+       "reward": [
+        [
+         "0xee6b2800",
+         "0xee6b2800"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0x0",
+         "0x0"
+        ],
+        [
+         "0xee6b2800",
+         "0xee6b2800"
+        ]
+       ],
+       "oldestBlock": "0x30da52a"
+      },
+      "latest_block": 51225902,
+      "tx_types_last_12_blocks": {
+       "0x0": 7,
+       "0x2": 3
+      },
+      "sample_type2_tx": {
+       "from": "0x5e4cd693cc4c512e4cdfde1d5a38cb3132ad95c2",
+       "hash": "0x1800990e3c3f6ed19a6b8f6fc98267e36791c0facc49622139cb0628910b6d05"
+      },
+      "receipt_fields": [
+       "blockHash",
+       "blockNumber",
+       "contractAddress",
+       "cumulativeGasUsed",
+       "effectiveGasPrice",
+       "from",
+       "gasUsed",
+       "logs",
+       "logsBloom",
+       "status",
+       "to",
+       "transactionHash",
+       "transactionIndex",
+       "type"
+      ],
+      "receipt_l1_fields": {},
+      "eth_estimateGas_plain_transfer": {
+       "result": "0x5208"
+      },
+      "eth_getTransactionCount_pending": {
+       "result": "0xae15"
+      },
+      "oracle_code_bytes": 0
+     }
+    ],
+    "tokens": []
+   }
+  }
+ },
+ "evm_native_faces": {
+  "checked": "2026-11-24",
+  "check": "sixteen EVM mainnets",
+  "checked_at_utc": "2026-11-24T09:35:53+00:00",
+  "cases": [
+   {
+    "chain_id": "stable",
+    "block": "0x2dd4123",
+    "holder": "0x93354845030274cd4bf1686abd60ab28ec52e1a7",
+    "face": "0x779ded0c9e1022225f8e0630b35a9b54be713736",
+    "eth_getBalance": "9652144565792089539890",
+    "balanceOf": "9652144565",
+    "native_over_10_pow": 12,
+    "equal": true
+   },
+   {
+    "chain_id": "arc",
+    "block": "0x1f5c56d",
+    "holder": "0x9298179251bda7ab136f02bbfa47ac24ece9518d",
+    "face": "0x3600000000000000000000000000000000000000",
+    "eth_getBalance": "39070617160960937603071",
+    "balanceOf": "39070617160",
+    "native_over_10_pow": 12,
+    "equal": true
+   },
+   {
+    "chain_id": "metis",
+    "block": "0x165f03c",
+    "holder": "0xaa6a4e4b1c2699ae183637879270b930c5fce885",
+    "face": "0xdeaddeaddeaddeaddeaddeaddeaddeaddead0000",
+    "eth_getBalance": "2549068624354501167",
+    "balanceOf": "2549068624354501167",
+    "native_over_10_pow": 0,
+    "equal": true
+   }
+  ]
+ },
+ "substrate_network_probes": {
+  "checked": "2026-11-24",
+  "check": "Kusama and Astar",
+  "read": "2026-11-24",
+  "methods": "chain_getBlockHash(0), system_chain, system_name, system_version, system_properties, chain_getFinalizedHead, state_getRuntimeVersion (apis omitted), and whether rpc_methods lists the methods Spectra calls",
+  "endpoints": {
+   "https://kusama-asset-hub-rpc.polkadot.io": {
+    "network": "kusama",
+    "chain_getBlockHash": "0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
+    "system_chain": "Kusama Asset Hub",
+    "system_name": "polkadot-parachain",
+    "system_version": "1.25.2-9448fe4f252",
+    "system_properties": {
+     "ss58Format": 2,
+     "tokenDecimals": 12,
+     "tokenSymbol": "KSM"
+    },
+    "chain_getFinalizedHead": "0x77f8c14943334cdf42dc0532d64dfa0fa7527b1c721b69a11b6c2eb977118bdb",
+    "state_getRuntimeVersion": {
+     "specName": "statemine",
+     "implName": "statemine",
+     "authoringVersion": 1,
+     "specVersion": 2005003,
+     "implVersion": 0,
+     "transactionVersion": 15,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   },
+   "https://asset-hub-kusama-rpc.n.dwellir.com": {
+    "network": "kusama",
+    "chain_getBlockHash": "0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
+    "system_chain": "Kusama Asset Hub",
+    "system_name": "polkadot-parachain",
+    "system_version": "1.25.2-9448fe4f252",
+    "system_properties": {
+     "ss58Format": 2,
+     "tokenDecimals": 12,
+     "tokenSymbol": "KSM"
+    },
+    "chain_getFinalizedHead": "0x77f8c14943334cdf42dc0532d64dfa0fa7527b1c721b69a11b6c2eb977118bdb",
+    "state_getRuntimeVersion": {
+     "specName": "statemine",
+     "implName": "statemine",
+     "authoringVersion": 1,
+     "specVersion": 2005003,
+     "implVersion": 0,
+     "transactionVersion": 15,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   },
+   "https://ksm-rpc.stakeworld.io/assethub": {
+    "network": "kusama",
+    "chain_getBlockHash": "0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
+    "system_chain": "Kusama Asset Hub",
+    "system_name": "polkadot-parachain",
+    "system_version": "1.25.2-9448fe4f252",
+    "system_properties": {
+     "ss58Format": 2,
+     "tokenDecimals": 12,
+     "tokenSymbol": "KSM"
+    },
+    "chain_getFinalizedHead": "0x77f8c14943334cdf42dc0532d64dfa0fa7527b1c721b69a11b6c2eb977118bdb",
+    "state_getRuntimeVersion": {
+     "specName": "statemine",
+     "implName": "statemine",
+     "authoringVersion": 1,
+     "specVersion": 2005003,
+     "implVersion": 0,
+     "transactionVersion": 15,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   },
+   "https://rpc.astar.network": {
+    "network": "astar",
+    "chain_getBlockHash": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "system_chain": "Astar",
+    "system_name": "Astar Collator",
+    "system_version": "5.51.2-334157e4015",
+    "system_properties": {
+     "ss58Format": 5,
+     "tokenDecimals": 18,
+     "tokenSymbol": "ASTR"
+    },
+    "chain_getFinalizedHead": "0xddeca109aad72679c4d88cad4b7e36ce7952526bf7e9d9e4e05571d68865b655",
+    "state_getRuntimeVersion": {
+     "specName": "astar",
+     "implName": "astar",
+     "authoringVersion": 1,
+     "specVersion": 2500,
+     "implVersion": 0,
+     "transactionVersion": 3,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   },
+   "https://astar-rpc.n.dwellir.com": {
+    "network": "astar",
+    "chain_getBlockHash": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "system_chain": "Astar",
+    "system_name": "Astar Collator",
+    "system_version": "5.51.2-334157e4015",
+    "system_properties": {
+     "ss58Format": 5,
+     "tokenDecimals": 18,
+     "tokenSymbol": "ASTR"
+    },
+    "chain_getFinalizedHead": "0xddeca109aad72679c4d88cad4b7e36ce7952526bf7e9d9e4e05571d68865b655",
+    "state_getRuntimeVersion": {
+     "specName": "astar",
+     "implName": "astar",
+     "authoringVersion": 1,
+     "specVersion": 2500,
+     "implVersion": 0,
+     "transactionVersion": 3,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   },
+   "https://astar.api.onfinality.io/public": {
+    "network": "astar",
+    "chain_getBlockHash": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "system_chain": "Astar",
+    "system_name": "Astar Collator",
+    "system_version": "5.50.0-f826a2c7e7c",
+    "system_properties": {
+     "ss58Format": 5,
+     "tokenDecimals": 18,
+     "tokenSymbol": "ASTR"
+    },
+    "chain_getFinalizedHead": "0xddeca109aad72679c4d88cad4b7e36ce7952526bf7e9d9e4e05571d68865b655",
+    "state_getRuntimeVersion": {
+     "specName": "astar",
+     "implName": "astar",
+     "authoringVersion": 1,
+     "specVersion": 2500,
+     "implVersion": 0,
+     "transactionVersion": 3,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   },
+   "https://1rpc.io/astr": {
+    "network": "astar",
+    "chain_getBlockHash": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "system_chain": "Astar",
+    "system_name": "Astar Collator",
+    "system_version": "ERROR HTTP Error 522: <none>",
+    "system_properties": {
+     "ss58Format": 5,
+     "tokenDecimals": 18,
+     "tokenSymbol": "ASTR"
+    },
+    "chain_getFinalizedHead": "ERROR HTTP Error 522: <none>",
+    "state_getRuntimeVersion": {
+     "specName": "astar",
+     "implName": "astar",
+     "authoringVersion": 1,
+     "specVersion": 2500,
+     "implVersion": 0,
+     "transactionVersion": 3,
+     "systemVersion": 1,
+     "stateVersion": 1
+    },
+    "has_payment_queryInfo": true,
+    "has_state_call": true,
+    "has_author_submitExtrinsic": true,
+    "has_system_accountNextIndex": true,
+    "has_state_getMetadata": true,
+    "has_chain_getBlock": true
+   }
+  }
+ },
+ "substrate_fee_quotes": {
+  "checked": "2026-11-24",
+  "check": "Kusama and Astar",
+  "read": "2026-11-24",
+  "method": "Balances.transfer_keep_alive of 10^12 units to 0x09 x 32 from 0x07 x 32, immortal, nonce 0, no tip, signed v4 with a fixed signature (core/tests/fixtures/substrate-transfers.json, case 0), asked payment_queryInfo and state_call TransactionPaymentApi_query_info at the finalized head; also best and finalized heights and system_accountNextIndex",
+  "answers": [
+   {
+    "url": "https://kusama-asset-hub-rpc.polkadot.io",
+    "genesis": "0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
+    "finalized": 24215469,
+    "best": 24215486,
+    "queryInfo": {
+     "weight": {
+      "ref_time": 367401000,
+      "proof_size": 13382
+     },
+     "class": "normal",
+     "partialFee": "59163625"
+    },
+    "stateCall": {
+     "weight": {
+      "refTime": 367401000,
+      "proofSize": 13382
+     },
+     "class": "Normal",
+     "partialFee": 59163625
+    },
+    "nonce": 0
+   },
+   {
+    "url": "https://asset-hub-kusama-rpc.n.dwellir.com",
+    "genesis": "0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
+    "finalized": 24215469,
+    "best": 24215486,
+    "queryInfo": {
+     "weight": {
+      "ref_time": 367401000,
+      "proof_size": 13382
+     },
+     "class": "normal",
+     "partialFee": "59163625"
+    },
+    "stateCall": {
+     "weight": {
+      "refTime": 367401000,
+      "proofSize": 13382
+     },
+     "class": "Normal",
+     "partialFee": 59163625
+    },
+    "nonce": 0
+   },
+   {
+    "url": "https://ksm-rpc.stakeworld.io/assethub",
+    "genesis": "0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
+    "finalized": 24215469,
+    "best": 24215487,
+    "queryInfo": {
+     "weight": {
+      "ref_time": 367401000,
+      "proof_size": 13382
+     },
+     "class": "normal",
+     "partialFee": "59163625"
+    },
+    "stateCall": {
+     "weight": {
+      "refTime": 367401000,
+      "proofSize": 13382
+     },
+     "class": "Normal",
+     "partialFee": 59163625
+    },
+    "nonce": 0
+   },
+   {
+    "url": "https://rpc.astar.network",
+    "genesis": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "finalized": 15627223,
+    "best": 15627229,
+    "queryInfo": {
+     "weight": {
+      "ref_time": 164051000,
+      "proof_size": 3593
+     },
+     "class": "normal",
+     "partialFee": "39656489331791367"
+    },
+    "stateCall": {
+     "weight": {
+      "refTime": 164051000,
+      "proofSize": 3593
+     },
+     "class": "Normal",
+     "partialFee": "0x0000000000000000008ce35defa91607"
+    },
+    "nonce": 0
+   },
+   {
+    "url": "https://astar.api.onfinality.io/public",
+    "genesis": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "finalized": 15627223,
+    "best": 15627229,
+    "queryInfo": {
+     "weight": {
+      "ref_time": 164051000,
+      "proof_size": 3593
+     },
+     "class": "normal",
+     "partialFee": "39656489331791367"
+    },
+    "stateCall": {
+     "weight": {
+      "refTime": 164051000,
+      "proofSize": 3593
+     },
+     "class": "Normal",
+     "partialFee": "0x0000000000000000008ce35defa91607"
+    },
+    "nonce": 0
+   },
+   {
+    "url": "https://astar-rpc.n.dwellir.com",
+    "genesis": "0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6",
+    "finalized": 15627224,
+    "best": 15627230,
+    "queryInfo": {
+     "weight": {
+      "ref_time": 164051000,
+      "proof_size": 3593
+     },
+     "class": "normal",
+     "partialFee": "39656489331791367"
+    },
+    "stateCall": {
+     "weight": {
+      "refTime": 164051000,
+      "proofSize": 3593
+     },
+     "class": "Normal",
+     "partialFee": "0x0000000000000000008ce35defa91607"
+    },
+    "nonce": 0
+   }
+  ]
+ },
+ "substrate_metadata_and_accounts": {
+  "checked": "2026-11-24",
+  "check": "Kusama and Astar",
+  "read": "2026-11-24",
+  "metadata": {
+   "kusama-asset-hub": {
+    "block": "0x5c1098681d3db4e2b983c6f4d2acd6b2c733aed84da46d81083554e1e924efdd",
+    "specVersion": 2005003,
+    "transactionVersion": 15,
+    "bytes": 611124,
+    "sha256": "601228c939db397444a0a48f314d120d712bf4e5dc06f8b8e3bd008389eb9137",
+    "same_on_secondary": true
+   },
+   "astar": {
+    "block": "0x0d3c6300abe3628e8290bf5edb898e81c94f92a996e89df18f67e75069368b0d",
+    "specVersion": 2500,
+    "transactionVersion": 3,
+    "bytes": 326705,
+    "sha256": "251ef175bad0d8d95bd6fc2c899d2cc279ffba5310f6c7e55ea4475999c9acad",
+    "same_on_secondary": false
+   }
+  },
+  "note": "state_getMetadata and System.Account of the treasury (modlpy/trsry) at one finalized block on every endpoint; metadata compared by SHA-256",
+  "system_account_key": "0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da95ecffd7b6c0f78751baa9d281e0bfa3a6d6f646c70792f74727372790000000000000000000000000000000000000000",
+  "kusama": {
+   "block": "0xb40e10035da8feb9b9d4730b0c9718479ed0352a1f4541198b4296b1c65c4285",
+   "number": 24214772,
+   "answers": {
+    "https://kusama-asset-hub-rpc.polkadot.io": {
+     "system_account": "0x00000000010000000100000001000000ec25ba5a6621e60d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+     "metadata_sha256": "601228c939db397444a0a48f314d120d712bf4e5dc06f8b8e3bd008389eb9137"
+    },
+    "https://asset-hub-kusama-rpc.n.dwellir.com": {
+     "system_account": "0x00000000010000000100000001000000ec25ba5a6621e60d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+     "metadata_sha256": "601228c939db397444a0a48f314d120d712bf4e5dc06f8b8e3bd008389eb9137"
+    },
+    "https://ksm-rpc.stakeworld.io/assethub": {
+     "system_account": "0x00000000010000000100000001000000ec25ba5a6621e60d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+     "metadata_sha256": "601228c939db397444a0a48f314d120d712bf4e5dc06f8b8e3bd008389eb9137"
+    }
+   }
+  },
+  "astar": {
+   "block": "0xc459856a5fd84fb87f0af61e379c97a5569b0ea54d79f3da9618578495429e37",
+   "number": 15626997,
+   "answers": {
+    "https://rpc.astar.network": {
+     "system_account": "0x00000000000000000100000018000000d47a5540c1c4f177c73afc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+     "metadata_sha256": "251ef175bad0d8d95bd6fc2c899d2cc279ffba5310f6c7e55ea4475999c9acad"
+    },
+    "https://astar.api.onfinality.io/public": {
+     "system_account": "0x00000000000000000100000018000000d47a5540c1c4f177c73afc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+     "metadata_sha256": "251ef175bad0d8d95bd6fc2c899d2cc279ffba5310f6c7e55ea4475999c9acad"
+    },
+    "https://astar-rpc.n.dwellir.com": {
+     "system_account": "0x00000000000000000100000018000000d47a5540c1c4f177c73afc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+     "metadata_sha256": "662bbbe008e5bc9fcd9cc2e4b27ec7d23685cccee8074621bdbe0d548d2e180a"
+    }
+   }
+  }
+ },
+ "zcash_nu7": {
+  "checked": "2026-11-29",
+  "check": "Zcash NU7 activation",
+  "method": "Read-only. Each built-in lightwalletd endpoint: GetLightdInfo, GetLatestBlock and GetBlock (the tip and the blocks named below) over TLS against the web PKI roots, by a client written for this check on zcash_client_backend 0.25's generated client. The built-in Blockbook: /api/v2 and /api/v2/block/<height>. Nothing submitted.",
+  "consensus_branch": {
+   "zcash_protocol_0_10_6_at_these_heights": "37a5165b (NU6.3)",
+   "zcash_protocol_0_11_0_at_these_heights": "77190ad9 (NU7)",
+   "nu7_activation": {
+    "zcash": 3543405,
+    "zcash-testnet": 4465026
+   }
+  },
+  "endpoints": [
+   {
+    "id": "zcash.lightwalletd.zec-rocks",
+    "endpoint": "https://zec.rocks:443",
+    "chain_name": "main",
+    "consensus_branch_id": "77190ad9",
+    "vendor": "ECC LightWalletD",
+    "version": "v0.6.3",
+    "tip": {
+     "height": 3623418,
+     "time": 1795937569
+    }
+   },
+   {
+    "id": "zcash.lightwalletd.zec-rocks-na",
+    "endpoint": "https://na.zec.rocks:443",
+    "chain_name": "main",
+    "consensus_branch_id": "77190ad9",
+    "vendor": "ECC LightWalletD",
+    "version": "v0.6.3",
+    "tip": {
+     "height": 3623418,
+     "time": 1795937569
+    }
+   },
+   {
+    "id": "zcash.lightwalletd.zec-rocks-eu",
+    "endpoint": "https://eu.zec.rocks:443",
+    "chain_name": "main",
+    "consensus_branch_id": "77190ad9",
+    "vendor": "ECC LightWalletD",
+    "version": "v0.6.3",
+    "tip": {
+     "height": 3623418,
+     "time": 1795937569
+    }
+   },
+   {
+    "id": "zcash-testnet.lightwalletd.zec-rocks",
+    "endpoint": "https://testnet.zec.rocks:443",
+    "chain_name": "test",
+    "consensus_branch_id": "77190ad9",
+    "vendor": "ECC LightWalletD",
+    "version": "v0.6.3",
+    "tip": {
+     "height": 4677051,
+     "time": 1795937584
+    }
+   },
+   {
+    "id": "zcash.mainnet.zelcore",
+    "endpoint": "https://blockbook.zec.zelcore.io",
+    "backend": "/Zebra:7.0.0/",
+    "consensus": {
+     "chaintip": "77190ad9",
+     "nextblock": "77190ad9"
+    },
+    "blocks": 3623418
+   }
+  ],
+  "blocks": {
+   "zcash": [
+    {
+     "height": 3510167,
+     "time": 1791428961,
+     "note": "the restore-height reference before this check"
+    },
+    {
+     "height": 3543404,
+     "time": 1793932401,
+     "note": "the last block before NU7"
+    },
+    {
+     "height": 3543405,
+     "time": 1793932442,
+     "note": "NU7's first block"
+    },
+    {
+     "height": 3623363,
+     "time": 1795936333,
+     "note": "the restore-height reference after this check"
+    }
+   ],
+   "zcash-testnet": [
+    {
+     "height": 4465025,
+     "time": 1791138022,
+     "note": "the last block before NU7"
+    },
+    {
+     "height": 4465026,
+     "time": 1791138105,
+     "note": "NU7's first block"
+    },
+    {
+     "height": 4477002,
+     "time": 1791429034,
+     "note": "the restore-height reference before this check"
+    },
+    {
+     "height": 4677002,
+     "time": 1795936318,
+     "note": "the restore-height reference after this check"
+    }
+   ]
+  },
+  "mean_block_spacing_seconds": {
+   "zcash_3510167_to_3543404": 75.32,
+   "zcash_3543405_to_3623418": 25.06,
+   "zcash-testnet_4465026_to_4677051": 22.64
+  },
+  "restore_height_estimate_at_the_tip_time_from_the_earlier_reference": {
+   "zcash": {
+    "actual": 3623418,
+    "librustzcash_spacing": 3624037,
+    "seventy_five_seconds": 3570281
+   },
+   "zcash-testnet": {
+    "actual": 4677051,
+    "librustzcash_spacing": 4657344,
+    "seventy_five_seconds": 4537116
+   },
+   "note": "Before the week's margin. With librustzcash's spacing the estimate ran 619 blocks (about 4.3 hours) ahead on mainnet and 19,707 blocks behind on testnet, whose blocks came faster than 25 seconds; both inside the week taken off. At 75 seconds it ran 53,137 and 139,935 blocks behind."
+  }
+ },
+ "op_stack_sources": {
+  "checked": "2026-10-04",
+  "check": "OP Stack network configurations",
+  "checked_on": "2026-10-04",
+  "sources": [
+   {
+    "file": "op-stack/mainnet-op.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/mainnet/op.toml",
+    "sha256": "419779a2c50fa240b97d2e783cb356ec718072011d6d86636c9d10b922121c99",
+    "chain_id": 10,
+    "hardforks": {
+     "canyon_time": 1704992401,
+     "delta_time": 1708560000,
+     "ecotone_time": 1710374401,
+     "fjord_time": 1720627201,
+     "granite_time": 1726070401,
+     "holocene_time": 1736445601,
+     "isthmus_time": 1746806401,
+     "jovian_time": 1764691201,
+     "karst_time": 1783526401,
+     "keep_karst_upgrade_gas": true
+    }
+   },
+   {
+    "file": "op-stack/mainnet-celo.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/mainnet/celo.toml",
+    "sha256": "61e364e808623634b6716503d476097e113fde362d2dc91177725589aae96941",
+    "chain_id": 42220,
+    "hardforks": {
+     "canyon_time": 0,
+     "delta_time": 0,
+     "ecotone_time": 0,
+     "fjord_time": 0,
+     "granite_time": 0,
+     "holocene_time": 1752073200,
+     "isthmus_time": 1752073200
+    }
+   },
+   {
+    "file": "op-stack/mainnet-ink.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/mainnet/ink.toml",
+    "sha256": "ba153752dc1972e52167309f02925f965fdf6556826ca84b276c91b7ddafe3ad",
+    "chain_id": 57073,
+    "hardforks": {
+     "canyon_time": 0,
+     "delta_time": 0,
+     "ecotone_time": 0,
+     "fjord_time": 0,
+     "granite_time": 0,
+     "holocene_time": 1742396400,
+     "isthmus_time": 1746806401,
+     "jovian_time": 1764691201,
+     "karst_time": 1783526401,
+     "keep_karst_upgrade_gas": true
+    }
+   },
+   {
+    "file": "op-stack/mainnet-unichain.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/mainnet/unichain.toml",
+    "sha256": "392154d185e7fe97df1e9ec5415e90449edc5486a2444c5a1382540417b03490",
+    "chain_id": 130,
+    "hardforks": {
+     "canyon_time": 0,
+     "delta_time": 0,
+     "ecotone_time": 0,
+     "fjord_time": 0,
+     "granite_time": 0,
+     "holocene_time": 1736445601,
+     "isthmus_time": 1746806401,
+     "jovian_time": 1764691201,
+     "karst_time": 1783526401,
+     "keep_karst_upgrade_gas": true
+    }
+   },
+   {
+    "file": "op-stack/mainnet-worldchain.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/mainnet/worldchain.toml",
+    "sha256": "9304938bde8c9f5232e19ab12355127b2d3544f6aee609f1537e1af8aea234d0",
+    "chain_id": 480,
+    "hardforks": {
+     "canyon_time": 0,
+     "delta_time": 0,
+     "ecotone_time": 0,
+     "fjord_time": 1721826000,
+     "granite_time": 1727780400,
+     "holocene_time": 1738238400,
+     "isthmus_time": 1764072000,
+     "jovian_time": 1777593600,
+     "karst_time": 1789992000
+    }
+   },
+   {
+    "file": "op-stack/sepolia-op.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/sepolia/op.toml",
+    "sha256": "73a161460740462f24b1dda75aaade15dfc5f3256c80d1dbcc66666c8243d928",
+    "chain_id": 11155420,
+    "hardforks": {
+     "canyon_time": 1699981200,
+     "delta_time": 1703203200,
+     "ecotone_time": 1708534800,
+     "fjord_time": 1716998400,
+     "granite_time": 1723478400,
+     "holocene_time": 1732633200,
+     "pectra_blob_schedule_time": 1742486400,
+     "isthmus_time": 1744905600,
+     "jovian_time": 1763568001,
+     "karst_time": 1781712001,
+     "keep_karst_upgrade_gas": true
+    }
+   },
+   {
+    "file": "op-stack/sepolia-celo-sep.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/sepolia/celo-sep.toml",
+    "sha256": "bd1932e19cc8019ef15c9102989cca2efe50b899ad2f9a2b278912c493aa8df1",
+    "chain_id": 11142220,
+    "hardforks": {
+     "canyon_time": 0,
+     "delta_time": 0,
+     "ecotone_time": 0,
+     "fjord_time": 0,
+     "granite_time": 0,
+     "holocene_time": 0
+    }
+   },
+   {
+    "file": "op-stack/sepolia-ink.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/95de6f6c8a745bb80412240632f5c93dc8145b4b/superchain/configs/sepolia/ink.toml",
+    "sha256": "7a5012cf1d275cf3d7bbb2685a7ad96f4f1f39393b644997d054643e8935a73a",
+    "chain_id": 763373,
+    "hardforks": {
+     "canyon_time": 1699981200,
+     "delta_time": 1703203200,
+     "ecotone_time": 1708534800,
+     "fjord_time": 1716998400,
+     "granite_time": 1723478400,
+     "holocene_time": 1732633200,
+     "pectra_blob_schedule_time": 1742486400,
+     "isthmus_time": 1744905600,
+     "jovian_time": 1763568001,
+     "karst_time": 1781712001,
+     "keep_karst_upgrade_gas": true
+    }
+   },
+   {
+    "file": "op-stack/mainnet-base.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/mainnet/base.toml",
+    "sha256": "74f60e7f9e931fb4858883b59b4a096338623a8185ffffc4529c203ffe8403d1",
+    "chain_id": 8453,
+    "hardforks": {
+     "canyon_time": 1704992401,
+     "delta_time": 1708560000,
+     "ecotone_time": 1710374401,
+     "fjord_time": 1720627201,
+     "granite_time": 1726070401,
+     "holocene_time": 1736445601,
+     "isthmus_time": 1746806401,
+     "jovian_time": 1764691201
+    }
+   },
+   {
+    "file": "op-stack/sepolia-base.toml",
+    "url": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/sepolia/base.toml",
+    "sha256": "44c4245ecbb1dbf5f3efe9a4d73c3a6f3dfeb48fef988c1873ce9d856b0b52fa",
+    "chain_id": 84532,
+    "hardforks": {
+     "canyon_time": 1699981200,
+     "delta_time": 1703203200,
+     "ecotone_time": 1708534800,
+     "fjord_time": 1716998400,
+     "granite_time": 1723478400,
+     "holocene_time": 1732633200,
+     "pectra_blob_schedule_time": 1742486400,
+     "isthmus_time": 1744905600,
+     "jovian_time": 1763568001
+    }
+   }
+  ]
+ },
+ "network_identity_evidence": {
+  "checked": "2026-10-04",
+  "check": "Sui, TON, XRP Ledger and Tron identities",
+  "checkedAtUtc": "2026-10-04T17:50:55.767597+00:00",
+  "userAgent": "spectra-core/0.1.0",
+  "suiProviders": [
+   {
+    "provider": "https://sui-rpc.publicnode.com",
+    "method": "sui_getChainIdentifier",
+    "result": "35834a8a",
+    "error": null
+   },
+   {
+    "provider": "https://sui-rpc.publicnode.com",
+    "method": "suix_getBalance",
+    "result": {
+     "coinType": "0x2::sui::SUI",
+     "coinObjectCount": 115168,
+     "totalBalance": "2235507745446",
+     "lockedBalance": {},
+     "fundsInAddressBalance": "647034428"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-rpc.publicnode.com",
+    "method": "suix_getReferenceGasPrice",
+    "result": "100",
+    "error": null
+   },
+   {
+    "provider": "https://sui-rpc.publicnode.com",
+    "method": "suix_getCoinMetadata",
+    "result": {
+     "decimals": 9,
+     "symbol": "SUI",
+     "id": "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-rpc.publicnode.com",
+    "method": "suix_getCoins",
+    "result": {
+     "hasNextPage": true,
+     "nextCursor": "eyJjb2luX3R5cGUiOiIweDI6OnN1aTo6U1VJIiwiaW52ZXJ0ZWRfYmFsYW5jZSI6MTg0NDY3NDMwNzM3MDk1NTE2MTUsIm9iamVjdF9pZCI6IjB4OTlkN2MyMTZhNDdkNGMyNzMzNGIyODNlODMwZWJhZmE5NDQyMTRhZTgzNjlmMjg3MTNiM2Y3ZjcwNTAxNGY5ZCJ9"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-rpc.publicnode.com",
+    "method": "sui_getCheckpoint",
+    "result": {
+     "sequenceNumber": "0",
+     "digest": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-mainnet-endpoint.blockvision.org",
+    "method": "sui_getChainIdentifier",
+    "error": "HTTP Error 429: Too Many Requests"
+   },
+   {
+    "provider": "https://sui-mainnet-endpoint.blockvision.org",
+    "method": "suix_getBalance",
+    "result": {
+     "coinType": "0x2::sui::SUI",
+     "coinObjectCount": 115168,
+     "totalBalance": "2235507745446",
+     "lockedBalance": {},
+     "fundsInAddressBalance": "647034428"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-mainnet-endpoint.blockvision.org",
+    "method": "suix_getReferenceGasPrice",
+    "result": "100",
+    "error": null
+   },
+   {
+    "provider": "https://sui-mainnet-endpoint.blockvision.org",
+    "method": "suix_getCoinMetadata",
+    "result": {
+     "decimals": 9,
+     "symbol": "SUI",
+     "id": "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-mainnet-endpoint.blockvision.org",
+    "method": "suix_getCoins",
+    "error": "HTTP Error 429: Too Many Requests"
+   },
+   {
+    "provider": "https://sui-mainnet-endpoint.blockvision.org",
+    "method": "sui_getCheckpoint",
+    "result": {
+     "sequenceNumber": "0",
+     "digest": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui.blockpi.network/v1/rpc/public",
+    "method": "sui_getChainIdentifier",
+    "result": "35834a8a",
+    "error": null
+   },
+   {
+    "provider": "https://sui.blockpi.network/v1/rpc/public",
+    "method": "suix_getBalance",
+    "result": {
+     "coinType": "0x2::sui::SUI",
+     "coinObjectCount": 5165,
+     "totalBalance": "171223092945",
+     "lockedBalance": {},
+     "fundsInAddressBalance": "647034428"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui.blockpi.network/v1/rpc/public",
+    "method": "suix_getReferenceGasPrice",
+    "result": "100",
+    "error": null
+   },
+   {
+    "provider": "https://sui.blockpi.network/v1/rpc/public",
+    "method": "suix_getCoinMetadata",
+    "result": {
+     "decimals": 9,
+     "symbol": "SUI",
+     "id": "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui.blockpi.network/v1/rpc/public",
+    "method": "suix_getCoins",
+    "result": {
+     "hasNextPage": true,
+     "nextCursor": "eyJjb2luX3R5cGUiOiIweDI6OnN1aTo6U1VJIiwiaW52ZXJ0ZWRfYmFsYW5jZSI6MTg0NDY3NDQwNDI3MzkxMzE5MTMsIm9iamVjdF9pZCI6IjB4NDlmMTVlYTM4Mjc4MWFmYmQwNTc4ZjlmNzA5NTJhZmIzMjg4YjExOTliZDlkYmI4YmNkOWJkMzEzNWM0MzVkNCJ9"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui.blockpi.network/v1/rpc/public",
+    "method": "sui_getCheckpoint",
+    "result": {
+     "sequenceNumber": "0",
+     "digest": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://rpc-mainnet.suiscan.xyz",
+    "method": "sui_getChainIdentifier",
+    "result": "35834a8a",
+    "error": null
+   },
+   {
+    "provider": "https://rpc-mainnet.suiscan.xyz",
+    "method": "suix_getBalance",
+    "result": {
+     "coinType": "0x2::sui::SUI",
+     "coinObjectCount": 115168,
+     "totalBalance": "2235507745446",
+     "lockedBalance": {},
+     "fundsInAddressBalance": "647034428"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://rpc-mainnet.suiscan.xyz",
+    "method": "suix_getReferenceGasPrice",
+    "result": "100",
+    "error": null
+   },
+   {
+    "provider": "https://rpc-mainnet.suiscan.xyz",
+    "method": "suix_getCoinMetadata",
+    "result": {
+     "decimals": 9,
+     "symbol": "SUI",
+     "id": "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://rpc-mainnet.suiscan.xyz",
+    "method": "suix_getCoins",
+    "result": {
+     "hasNextPage": true,
+     "nextCursor": "eyJjb2luX3R5cGUiOiIweDI6OnN1aTo6U1VJIiwiaW52ZXJ0ZWRfYmFsYW5jZSI6MTg0NDY3NDMwNzM3MDk1NTE2MTUsIm9iamVjdF9pZCI6IjB4OTlkN2MyMTZhNDdkNGMyNzMzNGIyODNlODMwZWJhZmE5NDQyMTRhZTgzNjlmMjg3MTNiM2Y3ZjcwNTAxNGY5ZCJ9"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://rpc-mainnet.suiscan.xyz",
+    "method": "sui_getCheckpoint",
+    "result": {
+     "sequenceNumber": "0",
+     "digest": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://1rpc.io/sui",
+    "method": "sui_getChainIdentifier",
+    "result": "35834a8a",
+    "error": null
+   },
+   {
+    "provider": "https://1rpc.io/sui",
+    "method": "suix_getBalance",
+    "result": {
+     "coinType": "0x2::sui::SUI",
+     "coinObjectCount": 115168,
+     "totalBalance": "2235507745446",
+     "lockedBalance": {},
+     "fundsInAddressBalance": "647034428"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://1rpc.io/sui",
+    "method": "suix_getReferenceGasPrice",
+    "result": "100",
+    "error": null
+   },
+   {
+    "provider": "https://1rpc.io/sui",
+    "method": "suix_getCoinMetadata",
+    "result": {
+     "decimals": 9,
+     "symbol": "SUI",
+     "id": "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://1rpc.io/sui",
+    "method": "suix_getCoins",
+    "result": {
+     "hasNextPage": true,
+     "nextCursor": "eyJjb2luX3R5cGUiOiIweDI6OnN1aTo6U1VJIiwiaW52ZXJ0ZWRfYmFsYW5jZSI6MTg0NDY3NDMwNzM3MDk1NTE2MTUsIm9iamVjdF9pZCI6IjB4OTlkN2MyMTZhNDdkNGMyNzMzNGIyODNlODMwZWJhZmE5NDQyMTRhZTgzNjlmMjg3MTNiM2Y3ZjcwNTAxNGY5ZCJ9"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://1rpc.io/sui",
+    "method": "sui_getCheckpoint",
+    "result": {
+     "sequenceNumber": "0",
+     "digest": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-testnet-rpc.publicnode.com",
+    "method": "sui_getChainIdentifier",
+    "result": "4c78adac",
+    "error": null
+   },
+   {
+    "provider": "https://sui-testnet-rpc.publicnode.com",
+    "method": "suix_getBalance",
+    "result": {
+     "coinType": "0x2::sui::SUI",
+     "coinObjectCount": 7092,
+     "totalBalance": "3148704091172",
+     "lockedBalance": {},
+     "fundsInAddressBalance": "33"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-testnet-rpc.publicnode.com",
+    "method": "suix_getReferenceGasPrice",
+    "result": "1000",
+    "error": null
+   },
+   {
+    "provider": "https://sui-testnet-rpc.publicnode.com",
+    "method": "suix_getCoinMetadata",
+    "result": {
+     "decimals": 9,
+     "symbol": "SUI",
+     "id": "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-testnet-rpc.publicnode.com",
+    "method": "suix_getCoins",
+    "result": {
+     "hasNextPage": true,
+     "nextCursor": "eyJjb2luX3R5cGUiOiIweDI6OnN1aTo6U1VJIiwiaW52ZXJ0ZWRfYmFsYW5jZSI6MTg0NDY3NDM5NzM3MDk1NTE2MTUsIm9iamVjdF9pZCI6IjB4MDM2YzFiZTQxNTI2YTRkMzhjM2UxMjhhYmZjNmY1ZjQ2Nzg2YWE2NjIxNmExYWZmODJlMDU2ODdhMGE0ZDA1OSJ9"
+    },
+    "error": null
+   },
+   {
+    "provider": "https://sui-testnet-rpc.publicnode.com",
+    "method": "sui_getCheckpoint",
+    "result": {
+     "sequenceNumber": "0",
+     "digest": "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD"
+    },
+    "error": null
+   }
+  ],
+  "suiOfficial": [
+   {
+    "url": "https://fullnode.mainnet.sui.io:443",
+    "method": "sui_getChainIdentifier",
+    "response": {
+     "jsonrpc": "2.0",
+     "error": {
+      "code": -32601,
+      "message": "Method not found. JSON-RPC on public fullnodes has been deprecated. Please migrate to gRPC or GraphQL endpoints. See https://docs.sui.io/develop/accessing-data/json-rpc-migration for more information."
+     },
+     "id": null
+    }
+   },
+   {
+    "url": "https://graphql.mainnet.sui.io/graphql",
+    "query": "{ chainIdentifier }",
+    "response": {
+     "data": {
+      "chainIdentifier": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"
+     }
+    }
+   },
+   {
+    "url": "https://fullnode.testnet.sui.io:443",
+    "method": "sui_getChainIdentifier",
+    "response": {
+     "jsonrpc": "2.0",
+     "error": {
+      "code": -32601,
+      "message": "Method not found. JSON-RPC on public fullnodes has been deprecated. Please migrate to gRPC or GraphQL endpoints. See https://docs.sui.io/develop/accessing-data/json-rpc-migration for more information."
+     },
+     "id": null
+    }
+   },
+   {
+    "url": "https://graphql.testnet.sui.io/graphql",
+    "query": "{ chainIdentifier }",
+    "response": {
+     "data": {
+      "chainIdentifier": "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD"
+     }
+    }
+   }
+  ],
+  "tonOfficial": [
+   {
+    "network": "mainnet",
+    "source": "https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/76e8e80ff3aa131265d6fbc016d4d124afbed3d7/global.config.json",
+    "zeroState": {
+     "workchain": -1,
+     "shard": -9223372036854775808,
+     "seqno": 0,
+     "root_hash": "F6OpKZKqvqeFp6CQmFomXNMfMj2EnaUSOXN+Mh+wVWk=",
+     "file_hash": "XplPz01CXAps5qeSWUtxcyBfdAo5zVb1N979KLSKD24="
+    }
+   },
+   {
+    "network": "mainnet",
+    "source": "https://toncenter.com/api/v2/getMasterchainInfo",
+    "ok": true,
+    "init": {
+     "@type": "ton.blockIdExt",
+     "workchain": -1,
+     "shard": "0",
+     "seqno": 0,
+     "root_hash": "F6OpKZKqvqeFp6CQmFomXNMfMj2EnaUSOXN+Mh+wVWk=",
+     "file_hash": "XplPz01CXAps5qeSWUtxcyBfdAo5zVb1N979KLSKD24="
+    }
+   },
+   {
+    "network": "testnet",
+    "source": "https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/76e8e80ff3aa131265d6fbc016d4d124afbed3d7/testnet-global.config.json",
+    "zeroState": {
+     "file_hash": "Z+IKwYS54DmmJmesw/nAD5DzWadnOCMzee+kdgSYDOg=",
+     "seqno": 0,
+     "root_hash": "gj+B8wb/AmlPk1z1AhVI484rhrUpgSr2oSFIh56VoSg=",
+     "workchain": -1,
+     "shard": -9223372036854775808
+    }
+   },
+   {
+    "network": "testnet",
+    "source": "https://testnet.toncenter.com/api/v2/getMasterchainInfo",
+    "ok": true,
+    "init": {
+     "@type": "ton.blockIdExt",
+     "workchain": -1,
+     "shard": "0",
+     "seqno": 0,
+     "root_hash": "gj+B8wb/AmlPk1z1AhVI484rhrUpgSr2oSFIh56VoSg=",
+     "file_hash": "Z+IKwYS54DmmJmesw/nAD5DzWadnOCMzee+kdgSYDOg="
+    }
+   }
+  ],
+  "xrpAndTron": {
+   "checkedAtUtc": "2026-10-04T18:03:10.835956+00:00",
+   "checks": [
+    {
+     "label": "xrp-main-s1",
+     "url": "https://s1.ripple.com:51234/",
+     "response": {
+      "network_id": 0,
+      "status": "success"
+     }
+    },
+    {
+     "label": "xrp-main-s2",
+     "url": "https://s2.ripple.com:51234/",
+     "response": {
+      "network_id": 0,
+      "status": "success"
+     }
+    },
+    {
+     "label": "xrp-test",
+     "url": "https://s.altnet.rippletest.net:51234/",
+     "response": {
+      "network_id": 1,
+      "status": "success"
+     }
+    },
+    {
+     "label": "tron-main-grid",
+     "url": "https://api.trongrid.io/wallet/getblockbynum",
+     "response": {
+      "blockID": "00000000000000001ebf88508a03865c71d452e25f4d51194196a1d22b6653dc",
+      "header": {
+       "raw_data": {
+        "txTrieRoot": "8ef446bf3f395af929c218014f6101ec86576c5f61b2ae3236bf3a2ab5e2fecd",
+        "parentHash": "e58f33f9baf9305dc6f82b9f1934ea8f0ade2defb951258d50167028c780351f",
+        "witness_address": "41206e65772073797374656d206d75737420616c6c6f77206578697374696e672073797374656d7320746f206265206c696e6b656420746f67657468657220776974686f757420726571756972696e6720616e792063656e7472616c20636f6e74726f6c206f7220636f6f7264696e6174696f6e"
+       }
+      }
+     }
+    },
+    {
+     "label": "tron-main-pn",
+     "url": "https://tron-rpc.publicnode.com/wallet/getblockbynum",
+     "response": {
+      "blockID": "00000000000000001ebf88508a03865c71d452e25f4d51194196a1d22b6653dc",
+      "header": {
+       "raw_data": {
+        "txTrieRoot": "8ef446bf3f395af929c218014f6101ec86576c5f61b2ae3236bf3a2ab5e2fecd",
+        "parentHash": "e58f33f9baf9305dc6f82b9f1934ea8f0ade2defb951258d50167028c780351f",
+        "witness_address": "41206e65772073797374656d206d75737420616c6c6f77206578697374696e672073797374656d7320746f206265206c696e6b656420746f67657468657220776974686f757420726571756972696e6720616e792063656e7472616c20636f6e74726f6c206f7220636f6f7264696e6174696f6e"
+       }
+      }
+     }
+    },
+    {
+     "label": "tron-nile-grid",
+     "url": "https://nile.trongrid.io/wallet/getblockbynum",
+     "response": {
+      "blockID": "0000000000000000d698d4192c56cb6be724a558448e2684802de4d6cd8690dc",
+      "header": {
+       "raw_data": {
+        "txTrieRoot": "6556a96828248d6b89cfd0487d4cef82b134b5544dc428c8a218beb2db85ab24",
+        "parentHash": "e58f33f9baf9305dc6f82b9f1934ea8f0ade2defb951258d50167028c780351f",
+        "witness_address": "41206e65772073797374656d206d75737420616c6c6f77206578697374696e672073797374656d7320746f206265206c696e6b656420746f67657468657220776974686f757420726571756972696e6720616e792063656e7472616c20636f6e74726f6c206f7220636f6f7264696e6174696f6e"
+       }
+      }
+     }
+    },
+    {
+     "label": "tron-nile-official",
+     "url": "https://api.nileex.io/wallet/getblockbynum",
+     "response": {
+      "blockID": "0000000000000000d698d4192c56cb6be724a558448e2684802de4d6cd8690dc",
+      "header": {
+       "raw_data": {
+        "txTrieRoot": "6556a96828248d6b89cfd0487d4cef82b134b5544dc428c8a218beb2db85ab24",
+        "parentHash": "e58f33f9baf9305dc6f82b9f1934ea8f0ade2defb951258d50167028c780351f",
+        "witness_address": "41206e65772073797374656d206d75737420616c6c6f77206578697374696e672073797374656d7320746f206265206c696e6b656420746f67657468657220776974686f757420726571756972696e6720616e792063656e7472616c20636f6e74726f6c206f7220636f6f7264696e6174696f6e"
+       }
+      }
+     }
+    }
+   ],
+   "officialReferences": [
+    "https://xrpl.org/docs/references/http-websocket-apis/public-api-methods/server-info-methods/server_info",
+    "https://xrpl.org/docs/infrastructure/configuration/connect-your-xrpld-to-the-xrp-test-net",
+    "https://tronprotocol.github.io/documentation-en/using_javatron/connecting_to_tron/",
+    "https://github.com/tronprotocol/tron-deployment",
+    "https://developers.tron.network/docs/confirmation-semantics",
+    "https://developers.tron.network/reference/gettransactioninfobyid-1",
+    "https://raw.githubusercontent.com/tronprotocol/protocol/master/core/Tron.proto"
+   ]
+  }
+ },
+ "status_network_identities": {
+  "checked": "2026-10-04",
+  "check": "Solana and NEAR identities",
+  "sources": [
+   {
+    "url": "https://api.mainnet-beta.solana.com",
+    "method": "getGenesisHash",
+    "response": {
+     "jsonrpc": "2.0",
+     "result": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+     "id": 1
+    }
+   },
+   {
+    "url": "https://api.devnet.solana.com",
+    "method": "getGenesisHash",
+    "response": {
+     "jsonrpc": "2.0",
+     "result": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+     "id": 1
+    }
+   },
+   {
+    "url": "https://rpc.mainnet.near.org",
+    "method": "status",
+    "response_chain_id": "mainnet"
+   }
+  ]
+ },
+ "near_native_receipts": {
+  "checked": "2026-10-04",
+  "check": "NEAR receipts",
+  "data": [
+   {
+    "actions": [
+     {
+      "action": "TRANSFER",
+      "method": null
+     }
+    ],
+    "actions_agg": {
+     "deposit": "83176234802634240322397"
+    },
+    "block": {
+     "block_hash": "J8ix8qF1vsUyBymX4qqbhpyJvLhmHLXiQuk1xMWBdauL",
+     "block_height": "218527873",
+     "block_timestamp": "1791134931187979378"
+    },
+    "included_in_block_timestamp": "1791134931187979378",
+    "index_in_chunk": 7,
+    "outcome": {
+     "status": true
+    },
+    "predecessor_account_id": "nearlytrade.near",
+    "receipt_id": "Ev2BNuxWyxQNbFsMTqn1EjYtu4pnj91qz78gKauHiC5T",
+    "receiver_account_id": "root.near",
+    "shard_id": 4,
+    "transaction_hash": "2v3gxnc6MpPdRSxYY4psX5PK64vaLtGsK6a41Vtxi31p"
+   },
+   {
+    "actions": [
+     {
+      "action": "TRANSFER",
+      "method": null
+     }
+    ],
+    "actions_agg": {
+     "deposit": "77605180575742542067714"
+    },
+    "block": {
+     "block_hash": "7y7vKb6mnA1XpPqCCF6viTWUfw5bu9ugnj1rTRF2K4Gb",
+     "block_height": "218526174",
+     "block_timestamp": "1791133937753641561"
+    },
+    "included_in_block_timestamp": "1791133937753641561",
+    "index_in_chunk": 7,
+    "outcome": {
+     "status": true
+    },
+    "predecessor_account_id": "nearlytrade.near",
+    "receipt_id": "9LFUrz3cpyuRodrRkt8iF3DxHs14rwnoH4i1taqfvsk5",
+    "receiver_account_id": "root.near",
+    "shard_id": 4,
+    "transaction_hash": "8hjQ7mWuHGQefhKvhsbXasiFbxopmZ95fxwQ7YbvzqKj"
+   }
+  ],
+  "meta": {
+   "next_page": "eyJpbmRleCI6Nywic2hhcmQiOjQsInRpbWVzdGFtcCI6IjE3OTExMzM5Mzc3NTM2NDE1NjEifQ=="
+  }
+ },
+ "near_transaction_receipts": {
+  "checked": "2026-10-04",
+  "check": "NEAR receipts",
+  "data": {
+   "actions": [
+    {
+     "action": "FUNCTION_CALL",
+     "args": {
+      "gas": 100000000000000,
+      "deposit": "0",
+      "args_json": {
+       "launch_id": "1502"
+      },
+      "args_base64": null,
+      "method_name": "push_creator_token_fees"
+     },
+     "method": "push_creator_token_fees",
+     "rlp_hash": null
+    }
+   ],
+   "block": {
+    "block_hash": "HggVqT7ZwZn8UcW8s2L2JMD7C3eDPkuTeRW5oXw4KyYj",
+    "block_height": "218520878",
+    "block_timestamp": "1791130826354624207"
+   },
+   "outcome": {
+    "executor_account_id": "nearlytrade.near",
+    "gas_burnt": "4703448011520",
+    "logs": [
+     "EVENT_JSON:{\"standard\":\"nearpad\",\"version\":\"2.0.0\",\"event\":\"creator_token_fees_claimed\",\"data\":[{\"id\":1502,\"creator\":\"littlefrog7181.near\",\"to\":\"root.near\",\"amount\":\"872980468099508727990013\",\"pushed\":true}]}"
+    ],
+    "result": "HkTxXyBjWuxBLWCFo3wJsXyZLq8tSbUeqLg85eTuYmZJ",
+    "status": true,
+    "status_key": "SUCCESS_RECEIPT_ID",
+    "tokens_burnt": "470344801152000000000"
+   },
+   "predecessor_account_id": "nearlytrade.near",
+   "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+   "receipt_id": "Fj3J6SJGFhsxRNsDHuSY193ipU49We2A1rjMnm3a628w",
+   "receipts": [
+    {
+     "actions": [
+      {
+       "action": "FUNCTION_CALL",
+       "args": {
+        "gas": 5000000000000,
+        "deposit": "1250000000000000000000",
+        "args_json": {
+         "account_id": "root.near",
+         "registration_only": true
+        },
+        "args_base64": null,
+        "method_name": "storage_deposit"
+       },
+       "method": "storage_deposit",
+       "rlp_hash": null
+      },
+      {
+       "action": "FUNCTION_CALL",
+       "args": {
+        "gas": 12000000000000,
+        "deposit": "1",
+        "args_json": {
+         "memo": "fees",
+         "amount": "872980468099508727990013",
+         "receiver_id": "root.near"
+        },
+        "args_base64": null,
+        "method_name": "ft_transfer"
+       },
+       "method": "ft_transfer",
+       "rlp_hash": null
+      }
+     ],
+     "block": {
+      "block_hash": "95mcLEz43xePgTuopw1VN5i3PESHidVXeBhcwssKfQNg",
+      "block_height": "218520879",
+      "block_timestamp": "1791130826972666500"
+     },
+     "outcome": {
+      "executor_account_id": "dragon-3.nearlytrade.near",
+      "gas_burnt": "2874298389042",
+      "logs": [
+       "EVENT_JSON:{\"standard\":\"nep141\",\"version\":\"1.0.0\",\"event\":\"ft_transfer\",\"data\":[{\"old_owner_id\":\"nearlytrade.near\",\"new_owner_id\":\"root.near\",\"amount\":\"872980468099508727990013\",\"memo\":\"fees\"}]}"
+      ],
+      "result": "",
+      "status": true,
+      "status_key": "SUCCESS_VALUE",
+      "tokens_burnt": "287429838904200000000"
+     },
+     "predecessor_account_id": "nearlytrade.near",
+     "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+     "receipt_id": "FP7DLXVhonBF7Lk1XAADNQHGCViUnb8CUdgD2bNUzaL1",
+     "receipts": [
+      {
+       "actions": [
+        {
+         "action": "TRANSFER",
+         "args": {
+          "deposit": "1250000000000000000000"
+         },
+         "method": null,
+         "rlp_hash": null
+        }
+       ],
+       "block": {
+        "block_hash": "JBqaSXSSfManfhSUFBG1qu1rsyUSB3hLWBgQHqdqBfZo",
+        "block_height": "218520880",
+        "block_timestamp": "1791130827500066205"
+       },
+       "outcome": {
+        "executor_account_id": "nearlytrade.near",
+        "gas_burnt": "223182562500",
+        "logs": [],
+        "result": "",
+        "status": true,
+        "status_key": "SUCCESS_VALUE",
+        "tokens_burnt": "22318256250000000000"
+       },
+       "predecessor_account_id": "dragon-3.nearlytrade.near",
+       "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+       "receipt_id": "9o8Yp4UAyTRPuZYH1Bdn7C8V4PMygMdQ9JfU7BUzwnWj",
+       "receipts": [
+        {
+         "actions": [
+          {
+           "action": "TRANSFER",
+           "args": {
+            "deposit": "200864306250000000000"
+           },
+           "method": null,
+           "rlp_hash": null
+          }
+         ],
+         "block": {
+          "block_hash": "AEqZiTwboJQ7xoupJMmnufQysoHaq3QvHznByoKAzwmR",
+          "block_height": "218520881",
+          "block_timestamp": "1791130828022791126"
+         },
+         "outcome": {
+          "executor_account_id": "nearlytrade.near",
+          "gas_burnt": "223182562500",
+          "logs": [],
+          "result": "",
+          "status": true,
+          "status_key": "SUCCESS_VALUE",
+          "tokens_burnt": "0"
+         },
+         "predecessor_account_id": "system",
+         "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+         "receipt_id": "CAmnToLaVm1sYRvFHFFdGCijv4Gbi9QtPNtcC4aLfH4m",
+         "receipts": [],
+         "receiver_account_id": "nearlytrade.near"
+        }
+       ],
+       "receiver_account_id": "nearlytrade.near"
+      },
+      {
+       "actions": [
+        {
+         "action": "TRANSFER",
+         "args": {
+          "deposit": "18157791432431800000000"
+         },
+         "method": null,
+         "rlp_hash": null
+        }
+       ],
+       "block": {
+        "block_hash": "JBqaSXSSfManfhSUFBG1qu1rsyUSB3hLWBgQHqdqBfZo",
+        "block_height": "218520880",
+        "block_timestamp": "1791130827500066205"
+       },
+       "outcome": {
+        "executor_account_id": "nearlytrade.near",
+        "gas_burnt": "223182562500",
+        "logs": [],
+        "result": "",
+        "status": true,
+        "status_key": "SUCCESS_VALUE",
+        "tokens_burnt": "0"
+       },
+       "predecessor_account_id": "system",
+       "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+       "receipt_id": "FtHU3sqUDRrXQjEr8pPnCteYwaQ8kMqjtFDyiNZVM2w8",
+       "receipts": [],
+       "receiver_account_id": "nearlytrade.near"
+      }
+     ],
+     "receiver_account_id": "dragon-3.nearlytrade.near"
+    },
+    {
+     "actions": [
+      {
+       "action": "FUNCTION_CALL",
+       "args": {
+        "gas": 76627962572122,
+        "deposit": "0",
+        "args_json": {
+         "to": "root.near",
+         "ftc": false,
+         "kind": "token",
+         "amount": "872980468099508727990013",
+         "bucket": "creator",
+         "launch_id": "1502"
+        },
+        "args_base64": null,
+        "method_name": "on_paid"
+       },
+       "method": "on_paid",
+       "rlp_hash": null
+      }
+     ],
+     "block": {
+      "block_hash": "JBqaSXSSfManfhSUFBG1qu1rsyUSB3hLWBgQHqdqBfZo",
+      "block_height": "218520880",
+      "block_timestamp": "1791130827500066205"
+     },
+     "outcome": {
+      "executor_account_id": "nearlytrade.near",
+      "gas_burnt": "2197507904962",
+      "logs": [],
+      "result": "",
+      "status": true,
+      "status_key": "SUCCESS_VALUE",
+      "tokens_burnt": "219750790496200000000"
+     },
+     "predecessor_account_id": "nearlytrade.near",
+     "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+     "receipt_id": "HkTxXyBjWuxBLWCFo3wJsXyZLq8tSbUeqLg85eTuYmZJ",
+     "receipts": [
+      {
+       "actions": [
+        {
+         "action": "TRANSFER",
+         "args": {
+          "deposit": "77296553009309800000000"
+         },
+         "method": null,
+         "rlp_hash": null
+        }
+       ],
+       "block": {
+        "block_hash": "AEqZiTwboJQ7xoupJMmnufQysoHaq3QvHznByoKAzwmR",
+        "block_height": "218520881",
+        "block_timestamp": "1791130828022791126"
+       },
+       "outcome": {
+        "executor_account_id": "nearlytrade.near",
+        "gas_burnt": "223182562500",
+        "logs": [],
+        "result": "",
+        "status": true,
+        "status_key": "SUCCESS_VALUE",
+        "tokens_burnt": "0"
+       },
+       "predecessor_account_id": "system",
+       "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+       "receipt_id": "79ka3shSSfMbzs952gGQk2y5QZTeqPQPHz1EchPq6kxd",
+       "receipts": [],
+       "receiver_account_id": "nearlytrade.near"
+      }
+     ],
+     "receiver_account_id": "nearlytrade.near"
+    },
+    {
+     "actions": [
+      {
+       "action": "TRANSFER",
+       "args": {
+        "deposit": "4233103210368000000000"
+       },
+       "method": null,
+       "rlp_hash": null
+      }
+     ],
+     "block": {
+      "block_hash": "95mcLEz43xePgTuopw1VN5i3PESHidVXeBhcwssKfQNg",
+      "block_height": "218520879",
+      "block_timestamp": "1791130826972666500"
+     },
+     "outcome": {
+      "executor_account_id": "nearlytrade.near",
+      "gas_burnt": "223182562500",
+      "logs": [],
+      "result": "",
+      "status": true,
+      "status_key": "SUCCESS_VALUE",
+      "tokens_burnt": "0"
+     },
+     "predecessor_account_id": "system",
+     "public_key": "ed25519:C7DvdzCovj9JuymsLpvs1Tsd9v2xbfrQveZ1Q2ifGCy7",
+     "receipt_id": "3Nf7EjfZzpBXkoTQK6XuPZJWNsTjdHge8LuRy2vHTgWa",
+     "receipts": [],
+     "receiver_account_id": "nearlytrade.near"
+    }
+   ],
+   "receiver_account_id": "nearlytrade.near"
+  }
+ },
+ "trc10_mainnet_fees": {
+  "checked": "2026-10-04",
+  "check": "Tron TRC-10 fees and name activation",
+  "verified_at": "2026-10-04",
+  "endpoint": "https://api.trongrid.io/wallet/getchainparameters",
+  "request": {},
+  "required_trc10_fee_parameters": [
+   {
+    "key": "getCreateAccountFee",
+    "value": 100000
+   },
+   {
+    "key": "getTransactionFee",
+    "value": 1000
+   },
+   {
+    "key": "getCreateNewAccountFeeInSystemContract",
+    "value": 1000000
+   },
+   {
+    "key": "getForbidTransferToContract"
+   }
+  ]
+ },
+ "trc10_name_activation": {
+  "checked": "2026-10-04",
+  "check": "Tron TRC-10 fees and name activation",
+  "sources": [
+   "https://raw.githubusercontent.com/tronprotocol/tips/master/tip-10.md",
+   "https://raw.githubusercontent.com/tronprotocol/java-tron/develop/framework/src/main/java/org/tron/core/db/Manager.java",
+   "https://raw.githubusercontent.com/tronprotocol/java-tron/develop/framework/src/main/java/org/tron/core/consensus/ProposalController.java"
+  ],
+  "networks": [
+   {
+    "chain": "tron",
+    "endpoint": "https://api.trongrid.io",
+    "proposal": {
+     "proposal_id": 14,
+     "proposer_address": "41f70386347e689e6308e4172ed7319c49c0f66e0b",
+     "parameters": [
+      {
+       "key": 15,
+       "value": 1
+      }
+     ],
+     "expiration_time": 1546668000000,
+     "create_time": 1546402917000,
+     "approvals": [
+      "4192c5d96c3b847268f4cb3e33b87ecfc67b5ce3de",
+      "41b3eec71481e8864f0fc1f601b836b74c40548287",
+      "412fb5abdf8a1670f533c219e7251fe30b89849359",
+      "4193a8bc2e7d6bb1bd75fb2d74107ffbda81af439d",
+      "41f70386347e689e6308e4172ed7319c49c0f66e0b",
+      "4138e3e3a163163db1f6cfceca1d1c64594dd1f0ca",
+      "41beab998551416b02f6721129bb01b51fceceba08",
+      "41b668d4991cd636b694989ebf3fa1a84613d7899e",
+      "418a445facc2aa94d72292ebbcb2a611e9fd8a6c6e",
+      "41bac7378c4265ad2739772337682183b8864f517a",
+      "41f29f57614a6b201729473c837e1d2879e9f90b8e",
+      "41c05142fd1ca1e03688a43585096866ae658f2cb2",
+      "41d376d829440505ea13c9d1c455317d51b62e4ab6",
+      "41b487cdc02de90f15ac89a68c82f44cbfe3d915ea",
+      "41c4bc4d7f64df4fd3670ce38e1a60080a50da85cf",
+      "412d7bdb9846499a2e5e6c5a7e6fb05731c83107c7",
+      "41d1dbde8b8f71b48655bec4f6bb532a0142b88bc0",
+      "41d70365508e5a6fe846ad433af9302779fd5fdb1b",
+      "41c189fa6fc9ed7a3580c3fe291915d5c6a6259be7",
+      "415863f6091b8e71766da808b1dd3159790f61de7d",
+      "41d25855804e4e65de904faf3ac74b0bdfc53fac76",
+      "4167e39013be3cdd3814bed152d7439fb5b6791409",
+      "41a4475dbd14feb2221f303fc33dc8d0a08f25f445",
+      "4184399fc6a98edc11a6efb146e86a3e153d0a0933"
+     ],
+     "state": "APPROVED"
+    },
+    "last_block_before_expiry": {
+     "blockID": "000000000054800d6db0ba4021d99a21475a3f8ba631d5a6d9e53c328b7eb0f7",
+     "block_header": {
+      "raw_data": {
+       "timestamp": 1546667997000,
+       "txTrieRoot": "313af30559ad337283687e0bd562246b0998945333316a0608d0c0cd09884d42",
+       "parentHash": "000000000054800cfc6e374bd5cd51b3b06924e2bdee8e820b2e15401bddba9f",
+       "number": 5537805,
+       "witness_address": "4167e39013be3cdd3814bed152d7439fb5b6791409",
+       "version": 6
+      },
+      "witness_signature": "91895a0187d1e76e227c13c525fd4cfec7662aed5d1eb090b120aacc8e4261e045bdd8154ea32c0f3603a5dfe734af322bc0c35de0ce2dcd2e9213019fa37eb300"
+     }
+    },
+    "maintenance_activation_block": {
+     "blockID": "000000000054800eb5e441aaaea68913632323f013c5856f1adf3b580bf75cc1",
+     "block_header": {
+      "raw_data": {
+       "timestamp": 1546668000000,
+       "txTrieRoot": "3cc76afcc99a1d3cc32e38512813440613e60630d3e686351b8880d444983f06",
+       "parentHash": "000000000054800d6db0ba4021d99a21475a3f8ba631d5a6d9e53c328b7eb0f7",
+       "number": 5537806,
+       "witness_address": "41c05142fd1ca1e03688a43585096866ae658f2cb2",
+       "version": 6
+      },
+      "witness_signature": "beafcbe50606a88d3e902762dfd072d12f34c87d8ccd18b27bf84fd31e9cd5963dbdaec73588779fdbaa9b2219db03753b38902a46a44594e1d9f0d3496855b300"
+     }
+    },
+    "first_block_after_activation": {
+     "blockID": "000000000054800f25060f35d6e77fdf546874129bbd0bbd4794a65777bdffa9",
+     "block_header": {
+      "raw_data": {
+       "timestamp": 1546668009000,
+       "txTrieRoot": "a80a2645b49b8fec83749d2fb95153bf49dd6a0fa8222dd9f5f9607357b7914f",
+       "parentHash": "000000000054800eb5e441aaaea68913632323f013c5856f1adf3b580bf75cc1",
+       "number": 5537807,
+       "witness_address": "418a445facc2aa94d72292ebbcb2a611e9fd8a6c6e",
+       "version": 6
+      },
+      "witness_signature": "e6e78edc3a89a1576ccba8b17813963fdcb60a6abf58c874e8dadce34348c5cb12f4172416ee24de74b285f3ab8471bf49157b4980bd15429dbaa170a3c9241900"
+     }
+    },
+    "read_count": 22
+   },
+   {
+    "chain": "tron-nile",
+    "endpoint": "https://api.nileex.io",
+    "proposal": {
+     "proposal_id": 2,
+     "proposer_address": "41217179d498883cdbda5699402905d1feb258796c",
+     "parameters": [
+      {
+       "key": 19,
+       "value": 100000000000
+      },
+      {
+       "key": 9,
+       "value": 1
+      },
+      {
+       "key": 10,
+       "value": 1
+      },
+      {
+       "key": 11,
+       "value": 10
+      },
+      {
+       "key": 15,
+       "value": 1
+      }
+     ],
+     "expiration_time": 1572597600000,
+     "create_time": 1572596772000,
+     "approvals": [
+      "41217179d498883cdbda5699402905d1feb258796c",
+      "411e9c28e5a531e5a14c55530d1db2b62ef7ceeda4",
+      "41c23b971d9f273be3e158b083eb3172b982b88604",
+      "413c85a420eed66135a378eb7e5f9246f6fb896b07",
+      "41f24cbabb5cf3e639e1869a5cc6be49614f8e6a14",
+      "41e084c0bacb0e50ace507398e3b79ea0349099e74",
+      "416d56e4c300a38614bff371518d0941935db78924",
+      "412ace82d8505e63df01f788f7ac825f9a164f9c60",
+      "4139b88be263c171b98562e7348f0ec03844135398",
+      "41210410322f83f78648f8632120dfc2807bee43bd",
+      "4116921563a787b4ab3d86bf12b28d3e9ce5da9638",
+      "41579787d38cc0b8bb8430d33b78d981cdcfaffd23",
+      "41e257a0591dd22aa5ba5dbe88cc4a1d29a61273e4",
+      "41dbfa3f36fe0581b7f0049e114fe5762309426ce9",
+      "41dabf85a8c272ef14248258a705c9afc7cea3a10d",
+      "41d4a4fc2743ef08c88eb5aece7cc4ad1a37449290",
+      "4139822aa747103d981878e5ee8494c3f12cd8e916",
+      "41da04cfbd58dde93d5640691df336c57bdc44ec75",
+      "41b98455e10279744c548ec2a8bfe0aa150213a416",
+      "41c55038ac8cf0a48f714d4c0146bb6192eee5ee5b",
+      "41c6a08c037a102ba3103014ce38d95c4b99f14cf1",
+      "41aecbeb5ef02eda6dd74fc3a1a4880a8bb032a1b8",
+      "41f57bbf6b0c6530eea1f3c5718ebb0c4cdbde2c79",
+      "41a3f6f188f222016740fcd4e733569d252b159af0",
+      "41f40cc0264e9655af1f361c35cee7c954afef5841",
+      "41b0a1489d2688c5cf31efb3d083a8f52809b0f8f9",
+      "416bb84a7fc361486ded6c7ddaa2ffd799c0e4743e"
+     ],
+     "state": "APPROVED"
+    },
+    "last_block_before_expiry": {
+     "blockID": "00000000000070c592c0e7a954203d25c14bb401471e3de86564b40a1d77530e",
+     "block_header": {
+      "raw_data": {
+       "timestamp": 1572597597000,
+       "txTrieRoot": "0000000000000000000000000000000000000000000000000000000000000000",
+       "parentHash": "00000000000070c431772ae37dbd8250593b7bde88d2da48b8acc0067e069c56",
+       "number": 28869,
+       "witness_address": "41f24cbabb5cf3e639e1869a5cc6be49614f8e6a14",
+       "version": 9
+      },
+      "witness_signature": "09e5f4c53ccbc866923a66922d8f5b603d0ed3f4d74dedc031ce547180b5936e6a4bb48f22b2c175cac84d0c5447da5d8a2d5255680d3524b6ea757fbfedc7ae00"
+     }
+    },
+    "maintenance_activation_block": {
+     "blockID": "00000000000070c63cb6a00d044274097a90c82459a581b444f490858698fe2f",
+     "block_header": {
+      "raw_data": {
+       "timestamp": 1572597600000,
+       "txTrieRoot": "0000000000000000000000000000000000000000000000000000000000000000",
+       "parentHash": "00000000000070c592c0e7a954203d25c14bb401471e3de86564b40a1d77530e",
+       "number": 28870,
+       "witness_address": "41e084c0bacb0e50ace507398e3b79ea0349099e74",
+       "version": 9
+      },
+      "witness_signature": "bdacf6462e990dfe815c0b354dd2e65886026e0ebc4c3fac5966393ba85f4d6f5ddd2af790931001c7df29f9a338fcc82963356effe09a3782c3e1236f87e81801"
+     }
+    },
+    "first_block_after_activation": {
+     "blockID": "00000000000070c7b8334eaebeafda2f56af36d7ff6467a429a7951a9601f6ef",
+     "block_header": {
+      "raw_data": {
+       "timestamp": 1572597609000,
+       "txTrieRoot": "0000000000000000000000000000000000000000000000000000000000000000",
+       "parentHash": "00000000000070c63cb6a00d044274097a90c82459a581b444f490858698fe2f",
+       "number": 28871,
+       "witness_address": "416d56e4c300a38614bff371518d0941935db78924",
+       "version": 9
+      },
+      "witness_signature": "cd0f25b6a57e8b6e5a44f7632aaa6eb10f56f9048f1439714a146c49a1641e9a38554f5f7c6b664387b42bdf3340b5107e9c54303b47a119bad5c6a448d76b5b01"
+     }
+    },
+    "read_count": 20
+   }
+  ],
+  "observed_on": "2026-10-04",
+  "historical_java_tron_source": {
+   "commit": "e4537c8de4558f79118220a4b0fab23b53127803",
+   "url": "https://raw.githubusercontent.com/tronprotocol/java-tron/e4537c8de4558f79118220a4b0fab23b53127803/src/main/java/org/tron/core/db/Manager.java",
+   "sha256": "4cc0ad71cfff4fd1b02e6e01991e699aadc579b6866f5b869277817567fb9169",
+   "transaction_loop_lines": [
+    1270,
+    1275
+   ],
+   "process_maintenance_lines": [
+    1377,
+    1381
+   ]
+  },
+  "historical_proposal_expiry_source": {
+   "commit": "e4537c8de4558f79118220a4b0fab23b53127803",
+   "url": "https://raw.githubusercontent.com/tronprotocol/java-tron/e4537c8de4558f79118220a4b0fab23b53127803/src/main/java/org/tron/core/capsule/ProposalCapsule.java",
+   "sha256": "b3ab351bb554bd00b642028b8a07f869c411e618901270c79a6d97571880af6d",
+   "rule": "expiration_time <= maintenance_time"
+  }
+ }
+}

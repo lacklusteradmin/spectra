@@ -1,7 +1,5 @@
 # Mainnet token identities and deployments. Testnet assets live in testnet-tokens.toml.
-# Reverified issuer and bridge sources: docs/audits/token-verification-2026-10-04/README.md.
-# Sources of the deployments added on 2026-11-24: docs/audits/token-additions-2026-11-24/README.md
-# and docs/audits/token-catalog-2026-11-24/README.md, which also audits every earlier deployment.
+# Each contract deployment's source and when it was last checked: audits/tokens/README.md.
 # Deployments reference tokens.id via token_id and chains.toml chains.id via chain_id.
 # Symbols are display labels. Precision belongs to the deployment.
 # Core derives deployment IDs from network, standard and contract; no stored deployment ID.
@@ -811,6 +809,25 @@ contract = "0xd501281565bf7789224523144fe5d98e8b28f267"
 decimals = 18
 
 [[tokens]]
+id = "doublezero"
+symbol = "2Z"
+name = "DoubleZero"
+coingecko_id = "doublezero"
+coinpaprika_id = "2z-doublezero"
+color = "gray"
+artwork_name = "doublezero"
+tags = []
+description = "The token of DoubleZero, a network of dedicated fibre links contributed by independent operators to give validators low-latency connectivity. Users pay for the network in 2Z and contributors earn it; it carries no dividend or voting rights."
+supply = "10,000,000,000 2Z minted at launch in October 2025; inflation pays for the network and burns offset it over time."
+
+[[deployments]]
+token_id = "doublezero"
+chain_id = "solana"
+standard = "SPL"
+contract = "J6pQQ3FAcJQeWPPGppWRb4nM8jU3wLyYbRrLh7feMfvd"
+decimals = 8
+
+[[tokens]]
 id = "aave"
 symbol = "AAVE"
 name = "Aave"
@@ -889,6 +906,32 @@ contract = "0x3f5bf3edac59d650d8fdf9657a71f2f904a3a4ee"
 decimals = 18
 
 [[tokens]]
+id = "aioz-network"
+symbol = "AIOZ"
+name = "AIOZ Network"
+coingecko_id = "aioz-network"
+coinpaprika_id = "aioz-aioz-network"
+color = "gray"
+artwork_name = "aioz"
+tags = []
+description = "The coin of AIOZ Network, a Cosmos-based chain for decentralized storage, video streaming and AI compute. These are its ERC-20 and BEP-20 forms, which AIOZ's own bridge converts to and from the native coin."
+supply = "Native AIOZ is inflationary, falling to a resting 5% a year, while part of fees and rewards is burned; the ERC-20 and BEP-20 forms are minted and burned by AIOZ's bridge."
+
+[[deployments]]
+token_id = "aioz-network"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x626e8036deb333b408be468f951bdb42433cbf18"
+decimals = 18
+
+[[deployments]]
+token_id = "aioz-network"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x33d08d8c7a168333a85285a68c0042b39fc3741d"
+decimals = 18
+
+[[tokens]]
 id = "apecoin"
 symbol = "APE"
 name = "ApeCoin"
@@ -949,6 +992,26 @@ contract = "0x8f86a15ec17cb3369d8b3e666dadbc11daa82b79"
 decimals = 18
 
 [[tokens]]
+id = "ape-and-pepe"
+symbol = "APEPE"
+name = "Ape and Pepe"
+coingecko_id = "ape-and-pepe"
+coinpaprika_id = "apepe-ape-and-pepe"
+color = "green"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
+tags = ["meme"]
+description = "A community memecoin on Polygon launched in June 2023, whose project also runs a digital-collectible marketplace and games that use it."
+supply = "210,000,000,000,000 APEPE, all minted, with no transfer tax."
+
+[[deployments]]
+token_id = "ape-and-pepe"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0xa3f751662e282e83ec3cbc387d225ca56dd63d3a"
+decimals = 18
+
+[[tokens]]
 id = "arbitrum"
 symbol = "ARB"
 name = "Arbitrum"
@@ -974,6 +1037,25 @@ contract = "0x912ce59144191c1204e64559fe8253a0e49e6548"
 decimals = 18
 
 [[tokens]]
+id = "arkham"
+symbol = "ARKM"
+name = "Arkham"
+coingecko_id = "arkham"
+coinpaprika_id = "arkm-arkham"
+color = "gray"
+artwork_name = "arkham"
+tags = []
+description = "The token of Arkham, an on-chain intelligence platform that labels the people and companies behind blockchain addresses. It pays for intel on Arkham's Intel Exchange, gives trading-fee discounts and votes on Arkham proposals."
+supply = "Issued as 1,000,000,000 ARKM; Arkham plans no further minting."
+
+[[deployments]]
+token_id = "arkham"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x6e2a43be0b1d33b726f0ca3b8de60b3482b8b050"
+decimals = 18
+
+[[tokens]]
 id = "aster-2"
 symbol = "ASTER"
 name = "Aster"
@@ -990,6 +1072,174 @@ chain_id = "bnb"
 standard = "BEP-20"
 contract = "0x000ae314e2a2172a039b26378814c252734f556a"
 decimals = 18
+
+[[tokens]]
+id = "aethir"
+symbol = "ATH"
+name = "Aethir"
+coingecko_id = "aethir"
+coinpaprika_id = "ath14-aethir"
+color = "green"
+artwork_name = "aethir"
+tags = []
+description = "The token of Aethir, a network of independently operated GPU servers rented out for AI, cloud gaming and other compute. It pays for compute, is staked by node operators and holders, and votes on proposals."
+supply = "Fixed at 42,000,000,000 ATH; since November 2026 Aethir burns ATH daily from network fees."
+
+[[deployments]]
+token_id = "aethir"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xbe0ed4138121ecfc5c0e56b40517da27e6c5226b"
+decimals = 18
+
+[[deployments]]
+token_id = "aethir"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0xc87b37a581ec3257b734886d9d3a581f5a9d056c"
+decimals = 18
+
+[[tokens]]
+id = "agora-dollar"
+symbol = "AUSD"
+name = "AUSD"
+coingecko_id = "agora-dollar"
+coinpaprika_id = "ausd-agora-dollar"
+color = "yellow"
+artwork_name = "ausd"
+tags = ["stablecoin"]
+description = "US dollar stablecoin issued by Agora and backed by cash, short-term US Treasuries and overnight repo, managed by VanEck and held by State Street."
+supply = "Minted and redeemed 1:1 for dollars by Agora; reserves are attested monthly."
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "avalanche"
+standard = "ARC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "katana"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "mantle"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "monad"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"
+decimals = 6
+
+[[deployments]]
+token_id = "agora-dollar"
+chain_id = "solana"
+standard = "SPL"
+contract = "AUSD1jCcCyPLybk1YnvPWsHQSrZ46dxwoMniN4N2UEB9"
+decimals = 6
+
+[[tokens]]
+id = "axelar"
+symbol = "AXL"
+name = "Axelar"
+coingecko_id = "axelar"
+coinpaprika_id = "ico-axelar"
+color = "gray"
+artwork_name = "axelar"
+tags = []
+description = "The native token of Axelar, a proof-of-stake network that relays messages and tokens between blockchains, where validators stake it. On EVM networks it is a copy minted by Axelar's own gateway."
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x467719ad09025fcc6cf6f8311755809d45a5e5f3"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x8b1f4432f943c465a973fedc6d7aa50fc96f1f65"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0x6e4e624106cb12e168e6533f8ec7c82263358940"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "avalanche"
+standard = "ARC-20"
+contract = "0x44c784266cf024a60e8acf2427b9857ace194c5d"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "optimism"
+standard = "ERC-20"
+contract = "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x23ee2343b892b1bb63503a4fabc840e0e2c6810f"
+decimals = 6
+
+[[deployments]]
+token_id = "axelar"
+chain_id = "hyperliquid"
+standard = "ERC-20"
+contract = "0xc4dc717136b8fd754df181d122914c2866f11a79"
+decimals = 6
 
 [[tokens]]
 id = "axie-infinity"
@@ -1022,6 +1272,54 @@ chain_id = "bnb"
 standard = "BEP-20"
 contract = "0x715d400f88c167884bbcc41c5fea407ed4d2f8a0"
 decimals = 18
+
+[[tokens]]
+id = "baby-doge-coin"
+symbol = "BABYDOGE"
+name = "Baby Doge Coin"
+coingecko_id = "baby-doge-coin"
+coinpaprika_id = "babydoge-baby-doge-coin"
+color = "yellow"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
+tags = ["meme"]
+description = "A memecoin launched on BNB Chain in June 2021 and later deployed on Ethereum, Solana, Base and TON. Its community funds care for animal shelters."
+supply = "420 quadrillion BABYDOGE at launch, more than half of it since burned."
+
+[[deployments]]
+token_id = "baby-doge-coin"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0xc748673057861a797275cd8a068abb95a902e8de"
+decimals = 9
+
+[[deployments]]
+token_id = "baby-doge-coin"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xac57de9c1a09fec648e93eb98875b212db0d460b"
+decimals = 9
+
+[[deployments]]
+token_id = "baby-doge-coin"
+chain_id = "solana"
+standard = "SPL"
+contract = "7dUKUopcNWW6CcU4eRxCHh1uiMh32zDrmGf6ufqhxann"
+decimals = 1
+
+[[deployments]]
+token_id = "baby-doge-coin"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x58ecef26335af7b04a998105a6603b0dc475af33"
+decimals = 9
+
+[[deployments]]
+token_id = "baby-doge-coin"
+chain_id = "ton"
+standard = "TEP-74"
+contract = "0:960e3e3d1c52274b04a4e3d780a38efa135601cb02e816e499e8e3b7c7b8e63f"
+decimals = 9
 
 [[tokens]]
 id = "basic-attention-token"
@@ -1063,6 +1361,46 @@ contract = "0x98443b96ea4b0858fdf3219cd13e98c7a4690588"
 decimals = 18
 
 [[tokens]]
+id = "beam-2"
+symbol = "BEAM"
+name = "Beam"
+coingecko_id = "beam-2"
+coinpaprika_id = "beam-beam-eth"
+color = "blue"
+artwork_name = "beam"
+tags = []
+description = "The token of Beam, a gaming network that runs as an Avalanche L1 and pays its gas in BEAM. Validators stake it, and holders vote in Beam governance."
+supply = "Fixed at 57,485,935,307 BEAM, all unlocked."
+
+[[deployments]]
+token_id = "beam-2"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x62d0a8458ed7719fdaf978fe5929c6d342b0bfce"
+decimals = 18
+
+[[deployments]]
+token_id = "beam-2"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x62d0a8458ed7719fdaf978fe5929c6d342b0bfce"
+decimals = 18
+
+[[deployments]]
+token_id = "beam-2"
+chain_id = "avalanche"
+standard = "ARC-20"
+contract = "0x62d0a8458ed7719fdaf978fe5929c6d342b0bfce"
+decimals = 18
+
+[[deployments]]
+token_id = "beam-2"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x2a66d51407b84b82b5aff3dec4d49f72cbcd322a"
+decimals = 18
+
+[[tokens]]
 id = "bitget-token"
 symbol = "BGB"
 name = "Bitget Token"
@@ -1099,6 +1437,25 @@ contract = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
 decimals = 5
 
 [[tokens]]
+id = "backpack"
+symbol = "BP"
+name = "Backpack"
+coingecko_id = "backpack"
+coinpaprika_id = "bp-backpack"
+color = "red"
+artwork_name = "backpack"
+tags = []
+description = "The token of Backpack, the cryptocurrency exchange and wallet company, launched on Solana in March 2026. Staked, it lowers trading fees on Backpack Exchange and makes holders eligible to buy Backpack equity."
+supply = "1,000,000,000 BP: 25% airdropped at launch, 37.5% unlocked as Backpack reaches regulatory, product and market milestones, and 37.5% a treasury locked until a year after an IPO."
+
+[[deployments]]
+token_id = "backpack"
+chain_id = "solana"
+standard = "SPL"
+contract = "BPxxfRCXkUVhig4HS1Lh7kZqV6SPJhzfEk4x6fVBjPCy"
+decimals = 9
+
+[[tokens]]
 id = "bittorrent"
 symbol = "BTT"
 name = "BitTorrent"
@@ -1133,6 +1490,31 @@ chain_id = "tron"
 standard = "TRC-10"
 contract = "1002000"
 decimals = 6
+
+[[tokens]]
+id = "bitway"
+symbol = "BTW"
+name = "Bitway"
+coingecko_id = "bitway"
+coinpaprika_id = "btw-bitway"
+color = "green"
+artwork_name = "bitway"
+tags = []
+description = "The token of Bitway, a platform that puts on-chain deposits into DeFi and traditional-finance yield strategies. Staked, it boosts rewards and lowers fees, and holders vote on upgrades and treasury use."
+
+[[deployments]]
+token_id = "bitway"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x444045b0ee1ee319a660a5e3d604ca0ffa35acaa"
+decimals = 18
+
+[[deployments]]
+token_id = "bitway"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x3a63de3572c69a1307ff08394f3ee7702c16d25d"
+decimals = 18
 
 [[tokens]]
 id = "honey-3"
@@ -1397,6 +1779,46 @@ contract = "0x52b7d8851d6ccbc6342ba0855be65f7b82a3f17f"
 decimals = 18
 
 [[tokens]]
+id = "cow-protocol"
+symbol = "COW"
+name = "CoW Protocol"
+coingecko_id = "cow-protocol"
+coinpaprika_id = "cow-cow-protocol-token"
+color = "yellow"
+artwork_name = "cowprotocol"
+tags = []
+description = "The governance token of CoW DAO, which runs CoW Protocol, the trading protocol behind CoW Swap. Holders vote on protocol changes and the DAO treasury."
+supply = "1,000,000,000 COW issued at launch; governance may add at most 3% a year."
+
+[[deployments]]
+token_id = "cow-protocol"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab"
+decimals = 18
+
+[[deployments]]
+token_id = "cow-protocol"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0xcb8b5cd20bdcaea9a010ac1f8d835824f5c87a04"
+decimals = 18
+
+[[deployments]]
+token_id = "cow-protocol"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xc694a91e6b071bf030a18bd3053a7fe09b6dae69"
+decimals = 18
+
+[[deployments]]
+token_id = "cow-protocol"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x5bfdaa3f7c28b9994b56135403bf1acea02595b0"
+decimals = 18
+
+[[tokens]]
 id = "curve-dao-token"
 symbol = "CRV"
 name = "Curve DAO"
@@ -1454,13 +1876,6 @@ token_id = "curve-dao-token"
 chain_id = "celo"
 standard = "ERC-20"
 contract = "0x75184c282e55a7393053f0b8f4f3e7beae067fdc"
-decimals = 18
-
-[[deployments]]
-token_id = "curve-dao-token"
-chain_id = "ink"
-standard = "ERC-20"
-contract = "0xac73671a1762fe835208fb93b7ae7490d1c2ccb3"
 decimals = 18
 
 [[deployments]]
@@ -1552,6 +1967,39 @@ contract = "0x43cd37cc4b9ec54833c8ac362dd55e58bfd62b86"
 decimals = 18
 
 [[tokens]]
+id = "convex-finance"
+symbol = "CVX"
+name = "Convex Finance"
+coingecko_id = "convex-finance"
+coinpaprika_id = "cvx-convex-finance"
+color = "gray"
+artwork_name = "convex"
+tags = []
+description = "The token of Convex, which locks CRV in Curve for its users to boost their Curve rewards. Locked as vlCVX it votes on Curve gauge weights and Convex proposals, and staked it earns a share of platform fees."
+supply = "Capped at 100,000,000 CVX."
+
+[[deployments]]
+token_id = "convex-finance"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x4e3fbd56cd56c3e72c1403e103b45db9da5b9d2b"
+decimals = 18
+
+[[deployments]]
+token_id = "convex-finance"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0xaafcfd42c9954c6689ef1901e03db742520829c5"
+decimals = 18
+
+[[deployments]]
+token_id = "convex-finance"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0x4257ea7637c355f81616050cbb6a9b709fd72683"
+decimals = 18
+
+[[tokens]]
 id = "dai"
 symbol = "DAI"
 name = "Dai Stablecoin"
@@ -1620,13 +2068,6 @@ decimals = 18
 
 [[deployments]]
 token_id = "dai"
-chain_id = "zksync-era"
-standard = "ERC-20"
-contract = "0x4b9eb6c0b6ea15176bbf62841c6b2a8a398cb656"
-decimals = 18
-
-[[deployments]]
-token_id = "dai"
 chain_id = "unichain"
 standard = "ERC-20"
 contract = "0x20cab320a855b39f724131c69424240519573f81"
@@ -1638,6 +2079,25 @@ chain_id = "celo"
 standard = "ERC-20"
 contract = "0xac177de2439bd0c7659c61f373dbf247d1f41abe"
 decimals = 18
+
+[[tokens]]
+id = "debridge"
+symbol = "DBR"
+name = "deBridge"
+coingecko_id = "debridge"
+coinpaprika_id = "dbr-debridge"
+color = "yellow"
+artwork_name = "debridge"
+tags = []
+description = "The governance token of deBridge, a protocol for cross-chain trading and messaging, issued on Solana by the deBridge Foundation. Points that users earn from protocol fees convert to DBR at the end of each season."
+supply = "Capped at 10,000,000,000 DBR."
+
+[[deployments]]
+token_id = "debridge"
+chain_id = "solana"
+standard = "SPL"
+contract = "DBRiDgJAMsM95moTzJs7M9LnkGErpbv9v6CUR1DXnUu5"
+decimals = 6
 
 [[tokens]]
 id = "deep"
@@ -1674,6 +2134,45 @@ chain_id = "ton"
 standard = "TEP-74"
 contract = "0:afc49cb8786f21c87045b19ede78fc6b46c51048513f8e9a6d44060199c1bf0c"
 decimals = 9
+
+[[tokens]]
+id = "derive"
+symbol = "DRV"
+name = "Derive"
+coingecko_id = "derive"
+coinpaprika_id = "drv7-derive"
+color = "orange"
+artwork_name = "derive"
+tags = []
+description = "The governance token of Derive, formerly Lyra, an on-chain exchange for crypto options, perpetuals and structured products. Staked, it earns rewards and fee discounts, and 35% of protocol fees fund monthly buybacks."
+
+[[deployments]]
+token_id = "derive"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xb1d1eae60eea9525032a6dcb4c1ce336a1de71be"
+decimals = 18
+
+[[deployments]]
+token_id = "derive"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x77b7787a09818502305c95d68a2571f090abb135"
+decimals = 18
+
+[[deployments]]
+token_id = "derive"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x9d0e8f5b25384c7310cb8c6ae32c8fbeb645d083"
+decimals = 18
+
+[[deployments]]
+token_id = "derive"
+chain_id = "optimism"
+standard = "ERC-20"
+contract = "0x33800de7e817a70a694f31476313a7c572bba100"
+decimals = 18
 
 [[tokens]]
 id = "eigenlayer"
@@ -1948,6 +2447,39 @@ contract = "0x1c60ba0a0ed1019e8eb035e6daf4155a5ce2380b"
 decimals = 6
 
 [[tokens]]
+id = "societe-generale-forge-eurcv"
+symbol = "EURCV"
+name = "EUR CoinVertible"
+coingecko_id = "societe-generale-forge-eurcv"
+coinpaprika_id = "eurcv-eur-coinvertible"
+color = "red"
+artwork_name = "eurcv"
+tags = ["stablecoin"]
+description = "Euro stablecoin issued by Societe Generale-FORGE, Société Générale's digital-asset subsidiary, as an e-money token under the EU's MiCA rules. It is redeemable 1:1 for euros and backed by segregated cash collateral disclosed daily."
+supply = "Issued and redeemed 1:1 for euros by Societe Generale-FORGE for onboarded institutions."
+
+[[deployments]]
+token_id = "societe-generale-forge-eurcv"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x5f7827fdeb7c20b443265fc2f40845b715385ff2"
+decimals = 18
+
+[[deployments]]
+token_id = "societe-generale-forge-eurcv"
+chain_id = "solana"
+standard = "SPL"
+contract = "DghpMkatCiUsofbTmid3M3kAbDTPqDwKiYHnudXeGG52"
+decimals = 2
+
+[[deployments]]
+token_id = "societe-generale-forge-eurcv"
+chain_id = "xrp"
+standard = "Trust Line Token"
+contract = "4555524356000000000000000000000000000000.rUNaS5sqRuxZz6V7rBGhoSaZiVYA3ut4UL"
+decimals = 15
+
+[[tokens]]
 id = "first-digital-usd"
 symbol = "FDUSD"
 name = "First Digital USD"
@@ -2026,13 +2558,39 @@ contract = "0x7583feddbcefa813dc18259940f76a02710a8905"
 decimals = 18
 
 [[tokens]]
+id = "falcon-finance-ff"
+symbol = "FF"
+name = "Falcon Finance"
+coingecko_id = "falcon-finance-ff"
+coinpaprika_id = "ff-falcon-finance"
+color = "orange"
+artwork_name = "falconfinance"
+tags = []
+description = "The governance token of Falcon Finance, which issues the USDf synthetic dollar. Staking or holding it gives better protocol terms, such as higher USDf staking yields and lower collateral requirements."
+
+[[deployments]]
+token_id = "falcon-finance-ff"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xfa1c09fc8b491b6a4d3ff53a10cad29381b3f949"
+decimals = 18
+
+[[deployments]]
+token_id = "falcon-finance-ff"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0xac23b90a79504865d52b49b327328411a23d4db2"
+decimals = 18
+
+[[tokens]]
 id = "floki"
 symbol = "FLOKI"
 name = "FLOKI"
 coingecko_id = "floki"
 coinpaprika_id = "floki-floki-inu"
 color = "orange"
-artwork_name = "floki"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
 tags = ["meme"]
 description = "A memecoin named after a dog, with a game and staking products built around it on Ethereum and BNB Chain."
 
@@ -2051,6 +2609,60 @@ contract = "0xfb5b838b6cfeedc2873ab27866079ac55363d37e"
 decimals = 9
 
 [[tokens]]
+id = "instadapp"
+symbol = "FLUID"
+name = "Fluid"
+coingecko_id = "instadapp"
+coinpaprika_id = "inst-instadapp"
+color = "blue"
+artwork_name = "fluid"
+tags = []
+description = "The governance token of Fluid, the lending and exchange protocol built by the Instadapp team, which renamed its INST token to FLUID at the same contract in 2024. Holders vote on the protocol, and part of its revenue buys FLUID back."
+supply = "Fixed at 100,000,000 FLUID."
+
+[[deployments]]
+token_id = "instadapp"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x6f40d4a6237c257fff2db00fa0510deeecd303eb"
+decimals = 18
+
+[[deployments]]
+token_id = "instadapp"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x61e030a56d33e8260fdd81f03b162a79fe3449cd"
+decimals = 18
+
+[[deployments]]
+token_id = "instadapp"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x61e030a56d33e8260fdd81f03b162a79fe3449cd"
+decimals = 18
+
+[[deployments]]
+token_id = "instadapp"
+chain_id = "plasma"
+standard = "ERC-20"
+contract = "0x61e030a56d33e8260fdd81f03b162a79fe3449cd"
+decimals = 18
+
+[[deployments]]
+token_id = "instadapp"
+chain_id = "solana"
+standard = "SPL"
+contract = "DuEy8wWrzCUun5ZbbG9hkVqXqqicpTQw8gB7nEAzpCHQ"
+decimals = 9
+
+[[deployments]]
+token_id = "instadapp"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0xf50d05a1402d0adafa880d36050736f9f6ee7dee"
+decimals = 18
+
+[[tokens]]
 id = "gala"
 symbol = "GALA"
 name = "Gala"
@@ -2067,6 +2679,32 @@ chain_id = "ethereum"
 standard = "ERC-20"
 contract = "0xd1d2eb1b1e90b638588728b4130137d262c87cae"
 decimals = 8
+
+[[tokens]]
+id = "geodnet"
+symbol = "GEOD"
+name = "Geodnet"
+coingecko_id = "geodnet"
+coinpaprika_id = "geod-geodnet-token"
+color = "red"
+artwork_name = "geodnet"
+tags = []
+description = "The token of GEODNET, a network of satellite-positioning reference stations that sells real-time correction data for centimetre-level positioning. Station operators earn it, and data-sale revenue buys it back and burns it."
+supply = "1,000,000,000 GEOD in total; part of network revenue buys back and burns it."
+
+[[deployments]]
+token_id = "geodnet"
+chain_id = "solana"
+standard = "SPL"
+contract = "7JA5eZdCzztSfQbJvS8aVVxMFfd81Rs9VvwnocV1mKHu"
+decimals = 9
+
+[[deployments]]
+token_id = "geodnet"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0xac0f66379a6d7801d7726d5a943356a172549adb"
+decimals = 18
 
 [[tokens]]
 id = "gho"
@@ -2136,6 +2774,32 @@ contract = "0xfc421ad3c883bf9e7c4f42de845c4e4405799e73"
 decimals = 18
 
 [[tokens]]
+id = "golem"
+symbol = "GLM"
+name = "Golem"
+coingecko_id = "golem"
+coinpaprika_id = "glm-golem"
+color = "indigo"
+artwork_name = "golem"
+tags = []
+description = "The token of Golem Network, a peer-to-peer marketplace where requestors pay providers in GLM to run computing workloads on their machines. It replaced the legacy GNT token 1:1."
+supply = "Capped at 1,000,000,000 GLM, as GNT was; GNT still converts to GLM 1:1."
+
+[[deployments]]
+token_id = "golem"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x7dd9c5cba05e151c895fde1cf355c9a1d5da6429"
+decimals = 18
+
+[[deployments]]
+token_id = "golem"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0x0b220b82f3ea3b7f6d9a1d8ab58930c064a2b5bf"
+decimals = 18
+
+[[tokens]]
 id = "gmx"
 symbol = "GMX"
 name = "GMX"
@@ -2200,6 +2864,65 @@ contract = "0x5ffd62d3c3ee2e81c00a7b9079fb248e7df024a8"
 decimals = 18
 
 [[tokens]]
+id = "gmt-token"
+symbol = "GOMINING"
+name = "GoMining Token"
+coingecko_id = "gmt-token"
+coinpaprika_id = "gmt-gomining-token"
+color = "purple"
+artwork_name = ""
+tags = []
+description = "The token of GoMining, which sells digital bitcoin miners backed by data-centre hashrate. It pays for miners and their maintenance in the app, and locked as veGOMINING it votes and shares in a weekly burn-and-mint cycle."
+supply = "Burned and minted weekly: GOMINING spent on miner maintenance is burned and a smaller amount minted, so supply falls over time."
+
+[[deployments]]
+token_id = "gmt-token"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x7ddc52c4de30e94be3a6a0a2b259b2850f421989"
+decimals = 18
+
+[[deployments]]
+token_id = "gmt-token"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x7ddc52c4de30e94be3a6a0a2b259b2850f421989"
+decimals = 18
+
+[[deployments]]
+token_id = "gmt-token"
+chain_id = "solana"
+standard = "SPL"
+contract = "3KzAE8dPyJRgZ36Eh81v7WPwi6dm7bDhdMb8EAus2RAf"
+decimals = 9
+
+[[deployments]]
+token_id = "gmt-token"
+chain_id = "ton"
+standard = "TEP-74"
+contract = "0:f495a8a4d0580757c68d7d185e6e2f060c6daba43c8a1977a6d0c05fc9afc4c3"
+decimals = 18
+
+[[tokens]]
+id = "grass"
+symbol = "GRASS"
+name = "Grass"
+coingecko_id = "grass"
+coinpaprika_id = "grass-grass"
+color = "green"
+artwork_name = "grass"
+tags = []
+description = "The token of Grass, a network in which people share unused internet bandwidth through the Grass app so public web data can be collected for AI. It rewards contributors and is staked by delegating it to the network's routers."
+supply = "1,000,000,000 GRASS in total, though the mint's authority has not been revoked."
+
+[[deployments]]
+token_id = "grass"
+chain_id = "solana"
+standard = "SPL"
+contract = "Grass7B4RdKfBCjTKgSqnXkqjwiGvQyFbuSCUJr3XXjs"
+decimals = 9
+
+[[tokens]]
 id = "the-graph"
 symbol = "GRT"
 name = "The Graph"
@@ -2232,6 +2955,26 @@ contract = "0x5fe2b58c013d7601147dcdd68c143a77499f5531"
 decimals = 18
 
 [[tokens]]
+id = "gatechain-token"
+symbol = "GT"
+name = "GateToken"
+coingecko_id = "gatechain-token"
+coinpaprika_id = "gt-gatechain-token"
+color = "blue"
+# Gate's brand terms forbid reproducing its mark: the apps draw the letter mark.
+artwork_name = ""
+tags = []
+description = "The token of the Gate exchange and the native asset of its GateChain and Gate Layer networks. It gives fee discounts and launchpad, staking and airdrop benefits on Gate."
+supply = "Issued as 300,000,000 GT; Gate burns GT every quarter, about 64% of it by the third quarter of 2026. Burned GT goes to a burn address, so the Ethereum contract still reports 300,000,000."
+
+[[deployments]]
+token_id = "gatechain-token"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xe66747a101bff2dba3697199dcce5b743b454759"
+decimals = 18
+
+[[tokens]]
 id = "helium"
 symbol = "HNT"
 name = "Helium"
@@ -2250,6 +2993,51 @@ contract = "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux"
 decimals = 8
 
 [[tokens]]
+id = "htx-dao"
+symbol = "HTX"
+name = "HTX DAO"
+coingecko_id = "htx-dao"
+coinpaprika_id = "htx-htx"
+color = "blue"
+artwork_name = ""
+tags = []
+description = "The governance token of HTX DAO, tied to the HTX exchange and the TRON ecosystem. It gives trading-fee deductions on HTX, and half of HTX's platform revenue buys back and burns it every quarter."
+supply = "Issued as 999,990,000,000,000 HTX; half of HTX's platform revenue buys back and burns HTX each quarter."
+
+[[deployments]]
+token_id = "htx-dao"
+chain_id = "tron"
+standard = "TRC-20"
+contract = "TUPM7K8REVzD2UdV4R5fe5M8XbnR2DdoJ6"
+decimals = 18
+
+[[tokens]]
+id = "impossible-cloud-network-token"
+symbol = "ICNT"
+name = "Impossible Cloud Network"
+coingecko_id = "impossible-cloud-network-token"
+coinpaprika_id = "icnt-impossible-cloud-network"
+color = "gray"
+artwork_name = "icn"
+tags = []
+description = "The token of the Impossible Cloud Network, a decentralized cloud whose storage and compute hardware independent providers supply. Builders pay for resources in it, and providers lock it as collateral and earn it as rewards."
+supply = "Fixed at 700,000,000 ICNT, with rewards paid from a reserve within that cap."
+
+[[deployments]]
+token_id = "impossible-cloud-network-token"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xe5e0b73380181273abcfd88695f52c4d0c825661"
+decimals = 18
+
+[[deployments]]
+token_id = "impossible-cloud-network-token"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xe0cd4cacddcbf4f36e845407ce53e87717b6601d"
+decimals = 18
+
+[[tokens]]
 id = "immutable-x"
 symbol = "IMX"
 name = "Immutable"
@@ -2265,6 +3053,44 @@ token_id = "immutable-x"
 chain_id = "ethereum"
 standard = "ERC-20"
 contract = "0xf57e7e7c23978c3caec3c3548e3d615c346e79ff"
+decimals = 18
+
+[[tokens]]
+id = "io"
+symbol = "IO"
+name = "io.net"
+coingecko_id = "io"
+coinpaprika_id = "io-ionet"
+color = "gray"
+artwork_name = "ionet"
+tags = []
+description = "The token of io.net, a network that rents out GPUs from independent data centres and miners for AI work. Compute is paid for in IO, GPU suppliers earn it and stake it as collateral, and part of the network's revenue buys it back and burns it."
+supply = "Capped at 800,000,000 IO: 500,000,000 at launch and 300,000,000 emitted to suppliers and their stakers over 20 years."
+
+[[deployments]]
+token_id = "io"
+chain_id = "solana"
+standard = "SPL"
+contract = "BZLbGTNCSFfoth2GYDtwr7e4imWzpR5jqcUuGEwr646K"
+decimals = 8
+
+[[tokens]]
+id = "jasmycoin"
+symbol = "JASMY"
+name = "JasmyCoin"
+coingecko_id = "jasmycoin"
+coinpaprika_id = "jasmy-jasmycoin"
+color = "orange"
+artwork_name = "jasmy"
+tags = []
+description = "Issued in 2019 by Jasmy, a Tokyo IoT company, as the token of its platform for storing and sharing personal and device data. It pays for services there and rewards people who share their data."
+supply = "Fixed at 50,000,000,000 JASMY at issuance."
+
+[[deployments]]
+token_id = "jasmycoin"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x7420b4b9a0110cdc71fb720908340c03f9bc03ec"
 decimals = 18
 
 [[tokens]]
@@ -2322,6 +3148,25 @@ contract = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
 decimals = 6
 
 [[tokens]]
+id = "kaito"
+symbol = "KAITO"
+name = "KAITO"
+coingecko_id = "kaito"
+coinpaprika_id = "kaito-kaito"
+color = "mint"
+artwork_name = ""
+tags = []
+description = "The token of Kaito, an AI-driven crypto information platform. It pays for services in Kaito's network and votes on protocol and algorithm changes."
+supply = "Capped at 1,000,000,000 KAITO."
+
+[[deployments]]
+token_id = "kaito"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x98d0baa52b2d063e780de12f615f963fe8537553"
+decimals = 18
+
+[[tokens]]
 id = "kucoin-shares"
 symbol = "KCS"
 name = "KuCoin Token"
@@ -2338,6 +3183,65 @@ chain_id = "ethereum"
 standard = "ERC-20"
 contract = "0xf34960d9d60be18cc1d5afc1a6f012a723a28811"
 decimals = 6
+
+[[tokens]]
+id = "kite-2"
+symbol = "KITE"
+name = "Kite"
+coingecko_id = "kite-2"
+coinpaprika_id = "kite-kite-ai"
+color = "orange"
+artwork_name = "kite"
+tags = []
+description = "The native token of Kite, an EVM layer 1 on Avalanche for payments made by AI agents, where it pays for transactions. Validators and delegators stake it, and holders vote on upgrades and incentives."
+supply = "Capped at 10,000,000,000 KITE."
+
+[[deployments]]
+token_id = "kite-2"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x118b70df4f06fa5678e7d543e6066e028c8ea0c0"
+decimals = 18
+
+[[deployments]]
+token_id = "kite-2"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x904567252d8f48555b7447c67dca23f0372e16be"
+decimals = 18
+
+[[deployments]]
+token_id = "kite-2"
+chain_id = "avalanche"
+standard = "ARC-20"
+contract = "0x904567252d8f48555b7447c67dca23f0372e16be"
+decimals = 18
+
+[[tokens]]
+id = "kinetiq"
+symbol = "KNTQ"
+name = "Kinetiq"
+coingecko_id = "kinetiq"
+coinpaprika_id = "kntq-kinetiq"
+color = "teal"
+artwork_name = "kinetiq"
+tags = []
+description = "The governance token of Kinetiq, the liquid-staking protocol behind kHYPE on Hyperliquid. Protocol revenue buys it back, and staked as sKNTQ it carries governance votes."
+supply = "Capped at 1,000,000,000 KNTQ; bought-back KNTQ goes to the Hyperliquid Assistance Fund, out of supply."
+
+[[deployments]]
+token_id = "kinetiq"
+chain_id = "hyperliquid"
+standard = "ERC-20"
+contract = "0x000000000000780555bd0bca3791f89f9542c2d6"
+decimals = 18
+
+[[deployments]]
+token_id = "kinetiq"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xb80194e3868511b8f43e1d5d6e255cd9e7c3e7dd"
+decimals = 18
 
 [[tokens]]
 id = "lombard-staked-btc"
@@ -2598,6 +3502,76 @@ contract = "0x76159c2b43ff6f630193e37ec68452169914c1bb"
 decimals = 18
 
 [[tokens]]
+id = "lista"
+symbol = "LISTA"
+name = "Lista DAO"
+coingecko_id = "lista"
+coinpaprika_id = "lista-lista-dao"
+color = "yellow"
+artwork_name = "lista"
+tags = []
+description = "The governance token of Lista DAO, a lending, BNB liquid-staking and lisUSD stablecoin protocol on BNB Chain. Holders vote on Lista proposals, and protocol revenue funds LISTA buybacks."
+supply = "Capped at 800,000,000 LISTA since 200,000,000 of the original 1,000,000,000 were locked for good."
+
+[[deployments]]
+token_id = "lista"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0xfceb31a79f71ac9cbdcf853519c1b12d379edc46"
+decimals = 18
+
+[[deployments]]
+token_id = "lista"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x11632069f202b06d5ff56aeb4aabd0662dd1933b"
+decimals = 18
+
+[[tokens]]
+id = "lighter"
+symbol = "LIT"
+name = "Lighter"
+coingecko_id = "lighter"
+coinpaprika_id = "lit-lighter"
+color = "gray"
+artwork_name = "lighter"
+tags = []
+description = "The token of Lighter, a perpetuals and spot exchange whose trades are proven with zero-knowledge proofs and settle to Ethereum. Staked, it gives access to Lighter's liquidity pool, and trading-fee revenue buys it back."
+
+[[deployments]]
+token_id = "lighter"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x232ce3bd40fcd6f80f3d55a522d03f25df784ee2"
+decimals = 18
+
+[[tokens]]
+id = "livepeer"
+symbol = "LPT"
+name = "Livepeer"
+coingecko_id = "livepeer"
+coinpaprika_id = "lpt-livepeer"
+color = "gray"
+artwork_name = "livepeer"
+tags = []
+description = "The staking token of Livepeer, an open network of GPU operators that process video and AI video jobs. Operators stake it and delegators bond theirs to them, earning newly minted LPT and a share of the ETH fees paid for work."
+supply = "Not fixed: new LPT is minted every round, at a rate that adjusts toward half of all LPT being bonded."
+
+[[deployments]]
+token_id = "livepeer"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x58b6a8a3302369daec383334672404ee733ab239"
+decimals = 18
+
+[[deployments]]
+token_id = "livepeer"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x289ba1701c2f088cf0faf8b3705246331cb8a839"
+decimals = 18
+
+[[tokens]]
 id = "decentraland"
 symbol = "MANA"
 name = "Decentraland"
@@ -2621,6 +3595,25 @@ chain_id = "polygon"
 standard = "ERC-20"
 contract = "0xa1c57f48f0deb89f569dfbe6e2b7f46d33606fd4"
 decimals = 18
+
+[[tokens]]
+id = "meteora"
+symbol = "MET"
+name = "Meteora"
+coingecko_id = "meteora"
+coinpaprika_id = "met-meteora"
+color = "orange"
+artwork_name = "meteora"
+tags = []
+description = "The token of Meteora, a Solana liquidity protocol of dynamic market-maker pools and token-launch tools. It gives holders access or priority in Meteora's launches and liquidity programs; it carries no governance or profit rights."
+supply = "1,000,000,000 MET at launch in October 2025, with team and reserve allocations vesting over six years; burns reduce it."
+
+[[deployments]]
+token_id = "meteora"
+chain_id = "solana"
+standard = "SPL"
+contract = "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL"
+decimals = 6
 
 [[tokens]]
 id = "morpho"
@@ -2694,6 +3687,63 @@ contract = "0x41b3966b4ff7b427969ddf5da3627d6aeae9a48e"
 decimals = 18
 
 [[tokens]]
+id = "apenft"
+symbol = "NFT"
+name = "AINFT"
+coingecko_id = "apenft"
+coinpaprika_id = "nft-apenft"
+color = "gray"
+artwork_name = "ainft"
+tags = []
+description = "The governance token of the AINFT Foundation, known as APENFT until 2025, which runs an NFT marketplace on TRON. Holders vote on the project and receive NFT airdrops."
+supply = "Issued as 999,990,000,000,000 NFT."
+
+[[deployments]]
+token_id = "apenft"
+chain_id = "tron"
+standard = "TRC-20"
+contract = "TFczxzPhnThNSqr5by8tvxsdCFRRz6cPNq"
+decimals = 6
+
+[[tokens]]
+id = "midnight-3"
+symbol = "NIGHT"
+name = "Midnight"
+coingecko_id = "midnight-3"
+coinpaprika_id = "night-midnight2"
+color = "gray"
+artwork_name = "midnight"
+tags = []
+description = "The token of Midnight, a privacy-focused partner chain of Cardano, held on Cardano as a native asset. Holding it generates DUST, the non-transferable resource that pays Midnight's transaction fees."
+supply = "Fixed at 24,000,000,000 NIGHT."
+
+[[deployments]]
+token_id = "midnight-3"
+chain_id = "cardano"
+standard = "Cardano Native Token"
+contract = "0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa.4e49474854"
+decimals = 6
+
+[[tokens]]
+id = "numeraire"
+symbol = "NMR"
+name = "Numeraire"
+coingecko_id = "numeraire"
+coinpaprika_id = "nmr-numeraire"
+color = "gray"
+artwork_name = ""
+tags = []
+description = "The token of Numerai's data-science tournament, in which participants build models that predict the stock market. They stake NMR on their models: good scores earn more, while part of the stake on poor ones is burned."
+supply = "Capped at 11,000,000 NMR; supply only falls as NMR is burned."
+
+[[deployments]]
+token_id = "numeraire"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x1776e1f26f98b1a5df9cd347953a26dd3cb46671"
+decimals = 18
+
+[[tokens]]
 id = "notcoin"
 symbol = "NOT"
 name = "Notcoin"
@@ -2763,6 +3813,39 @@ token_id = "orca"
 chain_id = "solana"
 standard = "SPL"
 contract = "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE"
+decimals = 6
+
+[[tokens]]
+id = "open-usd"
+symbol = "OUSD"
+name = "Open USD"
+coingecko_id = "open-usd"
+coinpaprika_id = "ousd-open-usd"
+color = "red"
+artwork_name = "ousd"
+tags = ["stablecoin"]
+description = "US dollar stablecoin launched in September 2026 by Open Standard, a company governed by the businesses that adopt it, and issued by Stripe's Bridge with reserves at BlackRock, BNY and Lead Bank. Partners that grow its use share the reserve income."
+supply = "Minted and burned 1:1 for dollars through partner integrations, with reserves attested monthly."
+
+[[deployments]]
+token_id = "open-usd"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x9f6f3991d525015a6f8caf062c83b62fd3ac4436"
+decimals = 6
+
+[[deployments]]
+token_id = "open-usd"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xb2000000000000000000002feb517dfec7415344"
+decimals = 6
+
+[[deployments]]
+token_id = "open-usd"
+chain_id = "solana"
+standard = "SPL"
+contract = "ousd2mJsPEckLHcSCDxyKD7NDGARZcfLbDZkKiatYHB"
 decimals = 6
 
 [[tokens]]
@@ -2938,7 +4021,8 @@ name = "Pepe"
 coingecko_id = "pepe"
 coinpaprika_id = "pepe-pepe"
 color = "green"
-artwork_name = "pepe"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
 tags = ["meme"]
 description = "A 2023 memecoin with no stated utility, no team allocation and no presale. It is among the most widely held tokens on Ethereum by holder count."
 
@@ -2961,6 +4045,32 @@ token_id = "pepe"
 chain_id = "bnb"
 standard = "BEP-20"
 contract = "0x25d887ce7a35172c62febfd67a1856f20faebb00"
+decimals = 18
+
+[[tokens]]
+id = "pieverse"
+symbol = "PIEVERSE"
+name = "Pieverse"
+coingecko_id = "pieverse"
+coinpaprika_id = "pieverse-pieverse"
+color = "gray"
+artwork_name = ""
+tags = []
+description = "The token of Pieverse, which builds wallets and payment rails for AI agents, including the x402b payment standard on BNB Chain. Holders lock it in Pieverse staking and vote in its governance."
+supply = "Capped at 1,000,000,000 PIEVERSE across all networks by its contract, 90% minted on Ethereum and 10% on BNB Chain at deployment."
+
+[[deployments]]
+token_id = "pieverse"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x0e63b9c287e32a05e6b9ab8ee8df88a2760225a9"
+decimals = 18
+
+[[deployments]]
+token_id = "pieverse"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x0e63b9c287e32a05e6b9ab8ee8df88a2760225a9"
 decimals = 18
 
 [[tokens]]
@@ -3089,6 +4199,25 @@ token_id = "quant-network"
 chain_id = "polygon"
 standard = "ERC-20"
 contract = "0x36b77a184be8ee56f5e81c56727b20647a42e28e"
+decimals = 18
+
+[[tokens]]
+id = "rain"
+symbol = "RAIN"
+name = "Rain"
+coingecko_id = "rain"
+coinpaprika_id = "rain-rain-protocol"
+color = "yellow"
+artwork_name = "rain"
+tags = []
+description = "The governance token of Rain, a protocol on Arbitrum for creating and trading prediction markets. Part of the protocol's fees buys back and burns it."
+supply = "Issued as 1,150,000,000,000 RAIN with no means of adding more; buybacks from protocol fees burn it."
+
+[[deployments]]
+token_id = "rain"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x25118290e6a5f4139381d072181157035864099d"
 decimals = 18
 
 [[tokens]]
@@ -3234,6 +4363,46 @@ contract = "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258"
 decimals = 18
 
 [[tokens]]
+id = "reserve-rights-token"
+symbol = "RSR"
+name = "Reserve Rights"
+coingecko_id = "reserve-rights-token"
+coinpaprika_id = "rsr-reserve-rights"
+color = "blue"
+artwork_name = "reserve"
+tags = []
+description = "The governance and backstop token of the Reserve protocol. Staked on Yield DTFs it is first-loss capital earning a share of their revenue, and vote-locked it governs Index DTFs, whose fees buy and burn it."
+supply = "Fixed at 100,000,000,000 RSR; part of Index DTF fees buys RSR and burns it."
+
+[[deployments]]
+token_id = "reserve-rights-token"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x320623b8e4ff03373931769a31fc52a4e78b5d70"
+decimals = 18
+
+[[deployments]]
+token_id = "reserve-rights-token"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xab36452dbac151be02b16ca17d8919826072f64a"
+decimals = 18
+
+[[deployments]]
+token_id = "reserve-rights-token"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0xca5ca9083702c56b481d1eec86f1776fdbd2e594"
+decimals = 18
+
+[[deployments]]
+token_id = "reserve-rights-token"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x23f72a3db61d6cb8abe5d9af1ac4b6c99327bfee"
+decimals = 18
+
+[[tokens]]
 id = "safe"
 symbol = "SAFE"
 name = "Safe"
@@ -3309,13 +4478,33 @@ contract = "0xd29687c813d741e2f938f4ac377128810e217b1b"
 decimals = 18
 
 [[tokens]]
+id = "sentient"
+symbol = "SENT"
+name = "Sentient"
+coingecko_id = "sentient"
+coinpaprika_id = "sent-sentient"
+color = "pink"
+artwork_name = "sentient"
+tags = []
+description = "The token of Sentient, an open-source AI project whose GRID network routes queries across community-built models, agents and tools. Staked on those components, it directs emission rewards to them and votes in governance."
+supply = "34,359,738,368 SENT (2^35) in total."
+
+[[deployments]]
+token_id = "sentient"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x56a3ba04e95d34268a19b2a4474dc979babdaf76"
+decimals = 18
+
+[[tokens]]
 id = "shiba-inu"
 symbol = "SHIB"
 name = "Shiba Inu"
 coingecko_id = "shiba-inu"
 coinpaprika_id = "shib-shiba-inu"
 color = "orange"
-artwork_name = "shibainu"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
 tags = ["meme"]
 description = "Community-driven meme token at the center of the Shiba Inu ecosystem."
 
@@ -3351,7 +4540,8 @@ name = "Snek"
 coingecko_id = "snek"
 coinpaprika_id = "snek-snek-crd"
 color = "purple"
-artwork_name = "snek"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
 tags = ["meme"]
 description = "A community memecoin on Cardano, launched in 2023 without a presale, and one of the network's most widely held native tokens."
 
@@ -3392,6 +4582,72 @@ token_id = "havven"
 chain_id = "polygon"
 standard = "ERC-20"
 contract = "0x50b728d8d964fd00c2d0aad81718b71311fef68a"
+decimals = 18
+
+[[tokens]]
+id = "sofiusd"
+symbol = "SOFID"
+name = "SoFiUSD"
+coingecko_id = "sofiusd"
+coinpaprika_id = ""
+color = "teal"
+artwork_name = "sofiusd"
+tags = ["stablecoin"]
+description = "US dollar stablecoin issued by SoFi Bank, a US national bank, and backed 1:1 by cash and cash equivalents held mostly at the Federal Reserve. SoFi customers buy it in the SoFi app and can withdraw it to Ethereum or Solana."
+supply = "Issued and redeemed 1:1 for dollars by SoFi Bank for its customers."
+
+[[deployments]]
+token_id = "sofiusd"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x0cb6d03b0ac88a463f67b7ad99f9f3ec4678092e"
+decimals = 6
+
+[[deployments]]
+token_id = "sofiusd"
+chain_id = "solana"
+standard = "SPL"
+contract = "APhcqtzE73es3KAGiVksZFMLGwJDiAey5qZKUrQHEHfS"
+decimals = 6
+
+[[tokens]]
+id = "soon-2"
+symbol = "SOON"
+name = "SOON"
+coingecko_id = "soon-2"
+coinpaprika_id = "soon-soon-1"
+color = "red"
+artwork_name = "soon"
+tags = []
+description = "The token of SOON, which builds rollups that run the Solana Virtual Machine on other base chains. It is used for governance, staking and ecosystem incentives, and SOON's own LayerZero bridge moves it between Solana and EVM networks."
+supply = "1,000,000,000 SOON at genesis with 3% inflation a year; 30,000,000 were burned under SIP-1."
+
+[[deployments]]
+token_id = "soon-2"
+chain_id = "solana"
+standard = "SPL"
+contract = "4eDf52YYzL6i6gbZ6FXqrLUPXbtP61f1gPSFM66M4XHe"
+decimals = 9
+
+[[deployments]]
+token_id = "soon-2"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0xb9e1fd5a02d3a33b25a14d661414e6ed6954a721"
+decimals = 18
+
+[[deployments]]
+token_id = "soon-2"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xb9e1fd5a02d3a33b25a14d661414e6ed6954a721"
+decimals = 18
+
+[[deployments]]
+token_id = "soon-2"
+chain_id = "hyperliquid"
+standard = "ERC-20"
+contract = "0xf6f58c4a961759e4127523224bb0ec0f55460ac8"
 decimals = 18
 
 [[tokens]]
@@ -3654,6 +4910,126 @@ contract = "0xa06b10db9f390990364a3984c04fadf1c13691b5"
 decimals = 18
 
 [[tokens]]
+id = "sushi"
+symbol = "SUSHI"
+name = "Sushi"
+coingecko_id = "sushi"
+coinpaprika_id = "sushi-sushi"
+color = "pink"
+artwork_name = "sushi"
+tags = []
+description = "The governance token of Sushi, a decentralized exchange running on many networks. Staked as xSUSHI, it earns a share of swap fees through SUSHI buybacks."
+supply = "No maximum: new SUSHI is minted as liquidity rewards at a rate governance can change."
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x6b3595068778dd592e39a122f4f5a5cf09c90fe2"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0x0b3f868e0be5597d5db7feb59e1cadbb0fdda50a"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0xd4d42f0b6def4ce0383636770ef773390d85c61a"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "optimism"
+standard = "ERC-20"
+contract = "0x3eaeb77b03dbc0f6321ae1b72b2e9adb0f60112b"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "avalanche"
+standard = "ARC-20"
+contract = "0x37b608519f91f70f2eeb0e5ed9af4061722e4f76"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "robinhood-chain"
+standard = "ERC-20"
+contract = "0x0bb40d7fbae7f0c69bc5910c601987dce697d85f"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x7d49a065d17d6d4a55dc13649901fdbb98b2afba"
+decimals = 18
+
+[[deployments]]
+token_id = "sushi"
+chain_id = "katana"
+standard = "ERC-20"
+contract = "0x17bff452dae47e07cea877ff0e1aba17eb62b0ab"
+decimals = 18
+
+[[tokens]]
+id = "syrup"
+symbol = "SYRUP"
+name = "Maple Finance"
+coingecko_id = "syrup"
+coinpaprika_id = "syrup-syrup-token"
+color = "orange"
+artwork_name = "syrup"
+tags = []
+description = "The governance token of Maple, an on-chain asset manager that lends to institutions and issues the syrupUSDC and syrupUSDT yield tokens. It replaced MPL at 100 SYRUP per MPL, and a quarter of protocol revenue buys SYRUP back."
+supply = "About 1.15 billion SYRUP from converting MPL, plus treasury issuance of 5% a year."
+
+[[deployments]]
+token_id = "syrup"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x643c4e15d7d62ad0abec4a9bd4b001aa3ef52d66"
+decimals = 18
+
+[[deployments]]
+token_id = "syrup"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x688aee022aa544f150678b8e5720b6b96a9e9a2f"
+decimals = 18
+
+[[tokens]]
+id = "origintrail"
+symbol = "TRAC"
+name = "OriginTrail"
+coingecko_id = "origintrail"
+coinpaprika_id = "trac-origintrail"
+color = "indigo"
+artwork_name = "origintrail"
+tags = []
+description = "The utility token of the OriginTrail Decentralized Knowledge Graph. Publishers pay TRAC to create Knowledge Assets, and node operators and their delegators stake it to earn those fees."
+supply = "Fixed at 500,000,000 TRAC, all in circulation."
+
+[[deployments]]
+token_id = "origintrail"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xaa7a9ca87d3694b5755f213b5d04094b8d0f0a6f"
+decimals = 18
+
+[[deployments]]
+token_id = "origintrail"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xa81a52b4dda010896cdd386c7fbdc5cdc835ba23"
+decimals = 18
+
+[[tokens]]
 id = "official-trump"
 symbol = "TRUMP"
 name = "Official Trump"
@@ -3676,6 +5052,40 @@ token_id = "official-trump"
 chain_id = "tron"
 standard = "TRC-20"
 contract = "TXZQuyCasxN42bjAcYpP2xwYVMCF6gHBnv"
+decimals = 18
+
+[[tokens]]
+id = "turbo"
+symbol = "TURBO"
+name = "Turbo"
+coingecko_id = "turbo"
+coinpaprika_id = "turbo-turbo"
+color = "yellow"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
+tags = ["meme"]
+description = "A memecoin created in 2023 by Rhett Mankind, who asked GPT-4 to design it on a $69 budget. It also pays fees on TurboChain, the project's own network."
+supply = "69,000,000,000 TURBO, with no transfer tax."
+
+[[deployments]]
+token_id = "turbo"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xa35923162c49cf95e6bf26623385eb431ad920d3"
+decimals = 18
+
+[[deployments]]
+token_id = "turbo"
+chain_id = "solana"
+standard = "SPL"
+contract = "2Dyzu65QA9zdX1UeE7Gx71k7fiwyUK6sZdrvJ7auq5wm"
+decimals = 8
+
+[[deployments]]
+token_id = "turbo"
+chain_id = "robinhood-chain"
+standard = "ERC-20"
+contract = "0x134a73b9b3dc68b716298e0934e8c449b7b3967f"
 decimals = 18
 
 [[tokens]]
@@ -3733,6 +5143,72 @@ token_id = "trust-wallet-token"
 chain_id = "bnb"
 standard = "BEP-20"
 contract = "0x4b0f1812e5df2a09796481ff14017e6005508003"
+decimals = 18
+
+[[tokens]]
+id = "united-stables"
+symbol = "U"
+name = "United Stables"
+coingecko_id = "united-stables"
+coinpaprika_id = "u-united-stables"
+color = "yellow"
+artwork_name = "unitedstables"
+tags = ["stablecoin"]
+description = "US dollar stablecoin issued by United Stables Limited of the British Virgin Islands, backed 1:1 by dollars and USD stablecoins such as USDC. Only verified institutions mint and redeem it, and it is not offered in the US, the EU or Hong Kong."
+supply = "Minted against deposits of dollars or approved USD stablecoins and burned on redemption."
+
+[[deployments]]
+token_id = "united-stables"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0xce24439f2d9c6a2289f741120fe202248b666666"
+decimals = 18
+
+[[deployments]]
+token_id = "united-stables"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xce24439f2d9c6a2289f741120fe202248b666666"
+decimals = 18
+
+[[deployments]]
+token_id = "united-stables"
+chain_id = "robinhood-chain"
+standard = "ERC-20"
+contract = "0xce24439f2d9c6a2289f741120fe202248b666666"
+decimals = 18
+
+[[deployments]]
+token_id = "united-stables"
+chain_id = "tron"
+standard = "TRC-20"
+contract = "TFNirp6PbqYE1ZTtWuCMUKJWLNZkoCoeFJ"
+decimals = 18
+
+[[tokens]]
+id = "unibase"
+symbol = "UB"
+name = "Unibase"
+coingecko_id = "unibase"
+coinpaprika_id = "ub-unibase"
+color = "blue"
+artwork_name = "unibase"
+tags = []
+description = "The token of Unibase, a memory and data layer for AI agents. It pays fees for deploying agents and storing their memory, is staked to activate agents, and is locked as vUB to vote."
+supply = "Fixed at 10,000,000,000 UB, all minted at deployment on Ethereum; copies on other networks are backed by UB locked there."
+
+[[deployments]]
+token_id = "unibase"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x6944e1df6bf5972305f9ab25df47ef10de01bcc8"
+decimals = 18
+
+[[deployments]]
+token_id = "unibase"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x40b8129b786d766267a7a118cf8c07e31cdb6fde"
 decimals = 18
 
 [[tokens]]
@@ -3861,6 +5337,25 @@ chain_id = "avalanche"
 standard = "ARC-20"
 contract = "0x9a5926fd88f747c357738b1e82afb46ab80f0a6b"
 decimals = 6
+
+[[tokens]]
+id = "usual-usd"
+symbol = "USD0"
+name = "Usual USD"
+coingecko_id = "usual-usd"
+coinpaprika_id = "usd0-usual-usd"
+color = "green"
+artwork_name = ""
+tags = ["stablecoin"]
+description = "US dollar stablecoin of the Usual protocol, governed by Usual DAO and backed 1:1 by tokenized short-term US Treasury bills. Locked as bUSD0 (formerly USD0++) or staked as sUSD0, it earns the Treasury yield."
+supply = "Minted and redeemed 1:1 against tokenized Treasury-bill collateral, with an insurance fund behind the peg."
+
+[[deployments]]
+token_id = "usual-usd"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x73a15fed60bf67631dc6cd7bc5b6e8da8190acf5"
+decimals = 18
 
 [[tokens]]
 id = "usd1-wlfi"
@@ -4353,6 +5848,46 @@ contract = "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34"
 decimals = 18
 
 [[tokens]]
+id = "falcon-finance"
+symbol = "USDF"
+name = "Falcon USD"
+coingecko_id = "falcon-finance"
+coinpaprika_id = "usdf-falcon-finance"
+color = "orange"
+artwork_name = "usdf"
+tags = ["stablecoin"]
+description = "A synthetic dollar from Falcon Finance, minted by verified users against more than its value in stablecoins and crypto such as BTC and ETH, which Falcon runs in market-neutral strategies. Staked as sUSDf, it earns their yield."
+supply = "Minted against deposited collateral worth more than the USDf issued, and burned on redemption."
+
+[[deployments]]
+token_id = "falcon-finance"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xfa2b947eec368f42195f24f36d2af29f7c24cec2"
+decimals = 18
+
+[[deployments]]
+token_id = "falcon-finance"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0xb3b02e4a9fb2bd28cc2ff97b0ab3f6b3ec1ee9d2"
+decimals = 18
+
+[[deployments]]
+token_id = "falcon-finance"
+chain_id = "xdc"
+standard = "ERC-20"
+contract = "0x8210c0634ab8f273806e4b7866e9db353773c44b"
+decimals = 18
+
+[[deployments]]
+token_id = "falcon-finance"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x8210c0634ab8f273806e4b7866e9db353773c44b"
+decimals = 18
+
+[[tokens]]
 id = "global-dollar"
 symbol = "USDG"
 name = "Global Dollar"
@@ -4410,6 +5945,32 @@ token_id = "global-dollar"
 chain_id = "arbitrum"
 standard = "ERC-20"
 contract = "0x004b506865409877c9fa29bfb1eba929984b9bbc"
+decimals = 6
+
+[[tokens]]
+id = "usdgo"
+symbol = "USDGO"
+name = "USDGO"
+coingecko_id = "usdgo"
+coinpaprika_id = "usdgo-usdgo"
+color = "green"
+artwork_name = ""
+tags = ["stablecoin"]
+description = "US dollar stablecoin issued for the OSL ecosystem by Anchorage Digital Bank, a federally chartered US bank, and redeemable 1:1 for dollars. Its reserves are cash, Treasury bills, repo and money market funds, attested monthly."
+supply = "Minted and redeemed 1:1 for dollars through Anchorage Digital Bank."
+
+[[deployments]]
+token_id = "usdgo"
+chain_id = "solana"
+standard = "SPL"
+contract = "72puLt71H93Z9CzHuBRTwFpL4TG3WZUhnoCC7p8gxigu"
+decimals = 6
+
+[[deployments]]
+token_id = "usdgo"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x4cf5920df52f5b1f246e2e38e1786ae1cf03ecf5"
 decimals = 6
 
 [[tokens]]
@@ -4689,6 +6250,25 @@ contract = "0xe7cd86e13ac4309349f30b3435a9d337750fc82d"
 decimals = 6
 
 [[tokens]]
+id = "useless-3"
+symbol = "USELESS"
+name = "Useless Coin"
+coingecko_id = "useless-3"
+coinpaprika_id = "useless-useless-coin"
+color = "orange"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
+tags = ["meme"]
+description = "A memecoin launched on Solana through the letsbonk.fun launchpad in May 2025 and run by its community after its creator left. It has no function beyond being held and traded."
+
+[[deployments]]
+token_id = "useless-3"
+chain_id = "solana"
+standard = "SPL"
+contract = "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk"
+decimals = 6
+
+[[tokens]]
 id = "virtual-protocol"
 symbol = "VIRTUAL"
 name = "Virtuals Protocol"
@@ -4732,6 +6312,51 @@ token_id = "virtual-protocol"
 chain_id = "arc"
 standard = "ERC-20"
 contract = "0x8c4252c87081c88c6ad57d6dd97e1cafebf842b7"
+decimals = 18
+
+[[tokens]]
+id = "vision-3"
+symbol = "VSN"
+name = "Vision"
+coingecko_id = "vision-3"
+coinpaprika_id = "vsn-vision"
+color = "mint"
+artwork_name = ""
+tags = []
+description = "The token of Vision, the Bitpanda-backed web3 ecosystem, created in 2025 from the Bitpanda Ecosystem Token (BEST) and Pantos (PAN). It is staked for rewards, pays gas on the Vision Chain and votes on parameters such as burn rates."
+supply = "Issued as 4,200,000,000 VSN with no cap: staking rewards are minted at a rate governance sets, and part of the supply is burned quarterly."
+
+[[deployments]]
+token_id = "vision-3"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x699ccf919c1dfdfa4c374292f42cadc9899bf753"
+decimals = 18
+
+[[deployments]]
+token_id = "vision-3"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x6fbbbd8bfb1cd3986b1d05e7861a0f62f87db74b"
+decimals = 18
+
+[[tokens]]
+id = "venice-token"
+symbol = "VVV"
+name = "Venice Token"
+coingecko_id = "venice-token"
+coinpaprika_id = "vvv-venice-token"
+color = "red"
+artwork_name = "venice"
+tags = []
+description = "The token of Venice, a privacy-focused AI platform. Staked, it earns emissions and unlocks Venice Pro, and locked it mints DIEM, which pays for a day of Venice AI use; part of Venice's revenue buys back and burns VVV."
+supply = "Issued as 100,000,000 VVV in January 2025, of which 33,539,739 were burned that March. Staking emissions are 2,000,000 VVV a year from October 2026, and VVV bought with part of Venice's revenue is burned monthly."
+
+[[deployments]]
+token_id = "venice-token"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xacfe6019ed1a7dc6f7b508c02d1b04ec88cc21bf"
 decimals = 18
 
 [[tokens]]
@@ -4822,6 +6447,32 @@ chain_id = "bnb"
 standard = "BEP-20"
 contract = "0xa2e3356610840701bdf5611a53974510ae27e2e1"
 decimals = 18
+
+[[tokens]]
+id = "whitebit"
+symbol = "WBT"
+name = "WhiteBIT Coin"
+coingecko_id = "whitebit"
+coinpaprika_id = "wbt-whitebit"
+color = "yellow"
+artwork_name = "whitebit"
+tags = []
+description = "The coin of the WhiteBIT exchange and the gas token of Whitechain, WhiteBIT's own network. Held on WhiteBIT it gives trading-fee discounts, and WhiteBIT's bridge moves it between Whitechain, Ethereum and Tron."
+supply = "Fixed at 400,000,000 WBT, all issued at launch; WhiteBIT burns WBT weekly from exchange fees."
+
+[[deployments]]
+token_id = "whitebit"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x925206b8a707096ed26ae47c84747fe0bb734f59"
+decimals = 8
+
+[[deployments]]
+token_id = "whitebit"
+chain_id = "tron"
+standard = "TRC-20"
+contract = "TFptbWaARrWTX5Yvy3gNG5Lm8BmhPx82Bt"
+decimals = 8
 
 [[tokens]]
 id = "wrapped-bitcoin"
@@ -5204,6 +6855,24 @@ contract = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm"
 decimals = 6
 
 [[tokens]]
+id = "wink"
+symbol = "WIN"
+name = "WINkLink"
+coingecko_id = "wink"
+coinpaprika_id = "win-winklink"
+color = "yellow"
+artwork_name = "wink"
+tags = []
+description = "The token of WINkLink, the oracle network on TRON that supplies price feeds, randomness and other off-chain data to contracts and pays its node operators. WINkLink's revenue buys it back and burns it."
+
+[[deployments]]
+token_id = "wink"
+chain_id = "tron"
+standard = "TRC-20"
+contract = "TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7"
+decimals = 6
+
+[[tokens]]
 id = "worldcoin-wld"
 symbol = "WLD"
 name = "Worldcoin"
@@ -5476,6 +7145,124 @@ contract = "0x1b64b9025eebb9a6239575df9ea4b9ac46d4d193"
 decimals = 6
 
 [[tokens]]
+id = "yearn-finance"
+symbol = "YFI"
+name = "yearn.finance"
+coingecko_id = "yearn-finance"
+coinpaprika_id = "yfi-yearnfinance"
+color = "blue"
+artwork_name = "yearn"
+tags = []
+description = "The governance token of Yearn, a protocol of automated yield vaults. Staked as stYFI, it votes in Yearn governance and receives a share of protocol revenue."
+supply = "36,666 YFI, all minted: 30,000 distributed at launch in 2020 and 6,666 added by holder vote."
+
+[[deployments]]
+token_id = "yearn-finance"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0x0bc529c00c6401aef6d220be8c6ea1667f6ad93e"
+decimals = 18
+
+[[deployments]]
+token_id = "yearn-finance"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0xda537104d6a5edd53c6fbba9a898708e465260b6"
+decimals = 18
+
+[[deployments]]
+token_id = "yearn-finance"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x9eaf8c1e34f05a589eda6bafdf391cf6ad3cb239"
+decimals = 18
+
+[[deployments]]
+token_id = "yearn-finance"
+chain_id = "arbitrum"
+standard = "ERC-20"
+contract = "0x82e3a8f066a6989666b031d916c43672085b1582"
+decimals = 18
+
+[[tokens]]
+id = "zama"
+symbol = "ZAMA"
+name = "Zama"
+coingecko_id = "zama"
+coinpaprika_id = "zama-zama"
+color = "yellow"
+artwork_name = "zama"
+tags = []
+description = "The token of the Zama Protocol, which brings confidential smart contracts based on fully homomorphic encryption to Ethereum and other chains. It pays the protocol's fees and is staked by the operators who run it."
+supply = "Burn and mint: all protocol fees are burned, and staking rewards are minted at an inflation rate (5% at first) governance can change."
+
+[[deployments]]
+token_id = "zama"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xa12cc123ba206d4031d1c7f6223d1c2ec249f4f3"
+decimals = 18
+
+[[deployments]]
+token_id = "zama"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x6907a5986c4950bdaf2f81828ec0737ce787519f"
+decimals = 18
+
+[[deployments]]
+token_id = "zama"
+chain_id = "hyperliquid"
+standard = "ERC-20"
+contract = "0x43cdd2ccbeb38eb62fdf54e17afbabf450ebbb01"
+decimals = 18
+
+[[deployments]]
+token_id = "zama"
+chain_id = "solana"
+standard = "SPL"
+contract = "4Zp52aF4hZi9fzH19xpbWKYKQvgLyCN67KFbrQDqeTKh"
+decimals = 9
+
+[[tokens]]
+id = "zebec-network"
+symbol = "ZBCN"
+name = "Zebec Network"
+coingecko_id = "zebec-network"
+coinpaprika_id = "zbcn-zebec-network"
+color = "indigo"
+artwork_name = ""
+tags = []
+description = "The token of Zebec, which runs stablecoin payroll, payment streaming and crypto-funded cards. Payroll fees settle in it, and holders stake it for rewards and card benefits."
+supply = "Fixed at 100,000,000,000 ZBCN, all circulating since March 2026; buybacks from product revenue reduce it."
+
+[[deployments]]
+token_id = "zebec-network"
+chain_id = "solana"
+standard = "SPL"
+contract = "ZBCNpuD7YMXzTHB2fhGkGi78MNsHGLRXUhRewNRm9RU"
+decimals = 6
+
+[[tokens]]
+id = "zencash"
+symbol = "ZEN"
+name = "Horizen"
+coingecko_id = "zencash"
+coinpaprika_id = "zen-horizen"
+color = "yellow"
+artwork_name = "horizen"
+tags = []
+description = "The token of Horizen, a 2017 fork of Zcash whose balances moved from its own proof-of-work chain to Base in July 2025. It is used for Horizen's governance and fees."
+supply = "Capped at 21,000,000 ZEN, all of which exist on Base."
+
+[[deployments]]
+token_id = "zencash"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0xf43eb8de897fbc7f2502483b2bef7bb9ea179229"
+decimals = 18
+
+[[tokens]]
 id = "zksync"
 symbol = "ZK"
 name = "ZKsync"
@@ -5485,13 +7272,6 @@ color = "gray"
 artwork_name = "zksyncera"
 tags = []
 description = "Governs ZKsync through its token assembly, which decides upgrades and treasury spending across the ZK Stack. Fees on ZKsync Era are paid in ETH."
-
-[[deployments]]
-token_id = "zksync"
-chain_id = "ethereum"
-standard = "ERC-20"
-contract = "0x66a5cfb2e9c529f14fe6364ad1075df3a649c0a5"
-decimals = 18
 
 [[deployments]]
 token_id = "zksync"
@@ -5558,6 +7338,66 @@ token_id = "layerzero"
 chain_id = "avalanche"
 standard = "ARC-20"
 contract = "0x6985884c4392d348587b19cb9eaaf157f13271cd"
+decimals = 18
+
+[[tokens]]
+id = "0x"
+symbol = "ZRX"
+name = "0x Protocol"
+coingecko_id = "0x"
+coinpaprika_id = "zrx-0x"
+color = "gray"
+artwork_name = "zerox"
+tags = []
+description = "The governance token of 0x, the protocol behind the 0x swap APIs. Wrapped as wZRX, it votes on 0x Protocol upgrades and the 0x treasury."
+supply = "Fixed at 1,000,000,000 ZRX; the contract has no mint function."
+
+[[deployments]]
+token_id = "0x"
+chain_id = "ethereum"
+standard = "ERC-20"
+contract = "0xe41d2489571d322189246dafa5ebde1f4699f498"
+decimals = 18
+
+[[deployments]]
+token_id = "0x"
+chain_id = "optimism"
+standard = "ERC-20"
+contract = "0xd1917629b3e6a72e6772aab5dbe58eb7fa3c2f33"
+decimals = 18
+
+[[deployments]]
+token_id = "0x"
+chain_id = "base"
+standard = "ERC-20"
+contract = "0x3bb4445d30ac020a84c1b5a8a2c6248ebc9779d0"
+decimals = 18
+
+[[deployments]]
+token_id = "0x"
+chain_id = "polygon"
+standard = "ERC-20"
+contract = "0x5559edb74751a0ede9dea4dc23aee72cca6be3d5"
+decimals = 18
+
+[[tokens]]
+id = "bianrensheng"
+symbol = "币安人生"
+name = "币安人生"
+coingecko_id = "bianrensheng"
+coinpaprika_id = "bianrensheng-bianrensheng"
+color = "yellow"
+# A meme coin: the apps draw the letter mark.
+artwork_name = ""
+tags = ["meme"]
+description = "A memecoin on BNB Chain whose name means \"Binance Life\", launched on the four.meme launchpad in October 2025 after a post by Binance co-founder He Yi. No team issues or maintains it."
+supply = "1,000,000,000 tokens, all created at launch on four.meme."
+
+[[deployments]]
+token_id = "bianrensheng"
+chain_id = "bnb"
+standard = "BEP-20"
+contract = "0x924fa68a0fc644485b8df8abfa0a41c2e7744444"
 decimals = 18
 
 [[tokens]]

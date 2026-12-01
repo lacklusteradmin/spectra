@@ -28,7 +28,7 @@ const MAINNET: AlgorandNetwork = AlgorandNetwork {
 };
 
 /// TestNet: `SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=`, the same
-/// consensus version as mainnet (docs/audits/account-testnets-2026-11-30.md).
+/// consensus version as mainnet (audits/networks/notes.md#five-account-test-networks-2026-11-30).
 const TESTNET: AlgorandNetwork = AlgorandNetwork {
     genesis_id: "testnet-v1.0",
     genesis_hash: [

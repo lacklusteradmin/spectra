@@ -34,7 +34,7 @@ const MAINNET: ThorNetwork = ThorNetwork {
 };
 
 /// The testnet, chain tag `0x27`, with the same built-in VTHO contract
-/// (docs/audits/account-testnets-2026-11-30.md).
+/// (audits/networks/notes.md#five-account-test-networks-2026-11-30).
 const TESTNET: ThorNetwork = ThorNetwork {
     genesis_id: "0x000000000b2bce3c70bc649a02749e8687721b09ed2e15997f466536b20bb127",
     ..MAINNET

@@ -6,7 +6,7 @@
 //! a salt. Spectra's accounts are Ready's (formerly Argent X), the most used
 //! Starknet wallet: Argent account 0.4.0, owned by one Stark key with no
 //! guardian, deployed by the account itself. The sources and the dated
-//! readings behind each value are in `docs/audits/starknet-2026-11-24.md`.
+//! readings behind each value are in `audits/networks/notes.md`.
 
 use super::*;
 
@@ -34,7 +34,7 @@ const MAINNET: StarknetNetwork = StarknetNetwork {
 
 /// Sepolia, whose STRK contract and Argent 0.4.0 class are mainnet's: only
 /// the chain id a transaction hash binds differs
-/// (docs/audits/account-testnets-2026-11-30.md).
+/// (audits/networks/notes.md#five-account-test-networks-2026-11-30).
 const SEPOLIA: StarknetNetwork = StarknetNetwork {
     chain_id: "SN_SEPOLIA",
     ..MAINNET

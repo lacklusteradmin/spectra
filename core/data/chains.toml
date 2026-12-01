@@ -15,7 +15,7 @@
 # `layer-1`, `evm`, `utxo`, `substrate`, `cosmos`, `staking` and `testnet` are
 # derived from the registry and refused here.
 # `faucet` is a test network's faucet page, checked live to name that exact
-# network (docs/audits/testnet-faucets-2026-10-07.json); testnets only.
+# network (audits/faucets/faucets.json); testnets only.
 
 [[chains]]
 id = "bitcoin"

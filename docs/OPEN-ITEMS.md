@@ -89,10 +89,10 @@ cosigners as data, as PSBTs do. What remains:
   instances answer non-browser clients with a Cloudflare challenge, and 0G's
   `chainscan.0g.ai/open/api` speaks a variant of the Etherscan API
   (`timestamp`, hex `gas` and `gasUsed`, `addresstokenbalance`) that the
-  Blockscout adapter does not read (docs/audits/evm-mainnets-2026-11-24).
+  Blockscout adapter does not read ([audit](../audits/networks/notes.md#sixteen-evm-mainnets-2026-11-24)).
   Arbitrum's, Base's, Polygon's and Arbitrum Sepolia's Blockscout instances
   began answering every client with a Cloudflare challenge, and Routescan
-  stopped serving Plasma (docs/audits/endpoints-2026-11-26).
+  stopped serving Plasma ([audit](../audits/endpoints/notes.md#every-built-in-endpoint-2026-11-26)).
 - [ ] **Implement Substrate address-history adapters** for Polkadot/Westend,
   Kusama Asset Hub, Astar and Bittensor. Their current Substrate RPC path
   supports balances, transfers and submitted finality, but no complete
@@ -122,7 +122,7 @@ cosigners as data, as PSBTs do. What remains:
   has a documented tip floor (`evm_min_priority_fee_wei`, measured on each
   concrete network) and Fjord's fee oracle. For each test network, verify
   its chain id, keyless RPC nodes, fee behaviour and the fact above live,
-  and its faucet, as [the 0G Galileo audit](audits/zerog-galileo-2026-11-30.md)
+  and its faucet, as [the 0G Galileo audit](../audits/networks/notes.md#0g-galileo-2026-11-30)
   did.
 
 ### Staking coverage
