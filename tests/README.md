@@ -186,7 +186,7 @@ source.
 
 ## Test organisation
 
-CLI acceptance suites check behavior across processes and persisted results.
+CLI acceptance suites check behaviour across processes and persisted results.
 Rust unit tests cover the rules behind it. Group new scenarios by feature,
 rather than creating a file for each development batch; assertion counts are not
 a measure of coverage quality.

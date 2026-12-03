@@ -1,13 +1,15 @@
 # Architecture decisions
 
 Spectra is one Rust core with front ends: the `spectra` CLI in this repository
-and the native apps in spectra-apple, for iOS and macOS, and spectra-android,
-each linking core as a package built here. Core owns both the data and the
-decisions, no platform persists a second
-authoritative copy, and the CLI can drive every domain operation.
-[FFI-BOUNDARY.md](FFI-BOUNDARY.md) covers binding mechanics,
-[CHAIN-SUPPORT.md](CHAIN-SUPPORT.md) what each network supports and
-[OPEN-ITEMS.md](OPEN-ITEMS.md) remaining work.
+and the native apps in
+[spectra-apple](https://github.com/lacklusteradmin/spectra-apple), for iOS
+and macOS, and
+[spectra-android](https://github.com/lacklusteradmin/spectra-android), each
+linking core as a package built here. Core owns both the data and the
+decisions: no platform persists a second authoritative copy, and the CLI can
+drive every domain operation. [FFI-BOUNDARY.md](FFI-BOUNDARY.md) covers
+binding mechanics, [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md) what each network
+supports and [OPEN-ITEMS.md](OPEN-ITEMS.md) remaining work.
 
 ## Workspace
 
@@ -61,7 +63,10 @@ rendering caches. Keychain or Keystore, biometrics, notifications, Live
 Activities and device signals stay on the platform and supply inputs to
 core-owned policy. Losing view state on restart may cost a redraw; losing
 domain state must not lose user data. How each app is put together is its
-repository's `docs/ARCHITECTURE.md`.
+repository's `docs/ARCHITECTURE.md`:
+[spectra-apple's](https://github.com/lacklusteradmin/spectra-apple/blob/main/docs/ARCHITECTURE.md)
+and
+[spectra-android's](https://github.com/lacklusteradmin/spectra-android/blob/main/docs/ARCHITECTURE.md).
 
 `ResidentState` holds small resident collections. Unbounded history is a separate
 queryable store so changing a setting does not clone every transaction.
@@ -119,6 +124,60 @@ overrides — a BIP-39 passphrase, a custom HMAC key — are sealed beside its
 phrase and opened with it; the wallet record, stored and sent to the front
 ends, keeps only which ones it has (`WalletDerivationFlags`).
 
+## Persistent send stages
+
+`WalletService.build_send`, `sign_send` and `broadcast_send` own immutable
+prepared content, signed bytes, and per-endpoint submission attempts.
+The owned flow's confirmed send composes these operations. SQLite stores secret-free typed
+artifacts with revision checks and atomic nonce/input reservations; wallet
+removal also removes its artifacts. A signed artifact derives its reservations
+from its own prepared content (`StoredSend::reservations`), each spelled one
+way per resource, so two artifacts consuming one input or nonce cannot both be
+stored. A reviewed digest commits to the exact
+prepared content. Signing may validate freshness but never changes that content;
+broadcast never rebuilds or signs. Unknown submission outcomes retain the same
+payload for inspection and explicit retry. On-chain status remains history's
+responsibility. A front end displays these records and forwards explicit
+actions; its selected checkboxes and navigation are view state.
+
+The CLI exposes `send build`, `sign`, `inspect`, `list`, `broadcast-signed` and
+`configured-endpoints`. Unsupported protocol stages are refused according to
+registry capabilities.
+
+Build-time send advisories are stored with each artifact and covered by its
+review digest. `build_owned_send` accepts user edits and owns quote/build
+coordination; a front end does not round-trip a quote's transaction request. Core
+operations already dispatched remain durable after closing.
+Amount display utilities are optional presentation policy; signing review always
+renders the exact artifact amount and exposes the prepared transaction details.
+
+## Display precision
+
+`PortfolioSnapshot.asset_precision` supplies effective precision keyed by
+concrete deployment, including disabled custom tokens needed by history views.
+The snapshot owns the unknown-history display fallback too. A front end does
+not round-trip token preference data through a precision helper. Until the first
+snapshot arrives, amounts needing that metadata show an unavailable placeholder.
+The compact six-significant-digit/eight-decimal style is an optional shared
+presentation utility, not domain validation or a requirement for detail views.
+Signing review continues to render exact artifact amounts.
+
+## Refresh and diagnostics
+
+Refresh completes alert/movement evaluation before adopting the final portfolio
+and history projections once. A wallet whose refresh panics is reported as
+failed while the others land; a panic anywhere else in a sweep or a
+maintenance tick is caught too, and the loop runs its next one. During a balance sweep the engine reports each
+wallet as core commits it, and the app re-reads the portfolio at a bounded rate
+so balances do not wait for the slowest chain; those reads carry no alerts.
+Notification delivery does not rebuild projections.
+
+Diagnostics runs record their results in core: history rows by family, endpoint
+probes by network, and when each ran. `chain_diagnostics` and
+`diagnostics_bundle` answer from that record for every front end; the platform
+supplies only its own version, OS, locale and time zone, and keeps which runs
+are in flight.
+
 ## Chain rules
 
 `registry::Chain` is the authority for chain identity and capabilities, backed
@@ -131,7 +190,7 @@ Front ends read the whole catalog once as `list_all_chains`, one `ChainEntry`
 per network carrying the `Chain` itself, its identity, the capabilities a
 screen branches on and its presentation; there is no second per-chain table.
 Network rules and presentation live on the same `chains.toml` row: search
-keywords, picker rank, tags, color, artwork, address hints and what the chain
+keywords, picker rank, tags, colour, artwork, address hints and what the chain
 is for a reader (description, family, consensus, state model) have no separate
 catalog or join key. Every network requires its own presentation fields;
 testnets inherit rank, tags and the description from their mainnet. Display classifications
@@ -189,7 +248,9 @@ nonce and fee configuration.
 Front ends share domain code, not a UI framework. Core must
 not exit the process or install a global logger; the executable owns logging
 configuration and keeps stdout available for CLI JSON. The rules that keep
-the app's Swift shell thin are in spectra-apple's `docs/ARCHITECTURE.md`.
+an app's shell thin are in spectra-apple's
+[`docs/ARCHITECTURE.md`](https://github.com/lacklusteradmin/spectra-apple/blob/main/docs/ARCHITECTURE.md#keeping-the-shell-thin),
+and spectra-android keeps the same ones.
 
 ## Signing and service modules
 
@@ -409,57 +470,3 @@ build defect.
   and the connected origins (`wallet_db/dapp.rs`), and reviews a request
   again before signing it. The front ends hold the browser and nothing the
   page asks.
-
-### Persistent send stages
-
-`WalletService.build_send`, `sign_send` and `broadcast_send` own immutable
-prepared content, signed bytes, and per-endpoint submission attempts.
-The owned flow's confirmed send composes these operations. SQLite stores secret-free typed
-artifacts with revision checks and atomic nonce/input reservations; wallet
-removal also removes its artifacts. A signed artifact derives its reservations
-from its own prepared content (`StoredSend::reservations`), each spelled one
-way per resource, so two artifacts consuming one input or nonce cannot both be
-stored. A reviewed digest commits to the exact
-prepared content. Signing may validate freshness but never changes that content;
-broadcast never rebuilds or signs. Unknown submission outcomes retain the same
-payload for inspection and explicit retry. On-chain status remains history's
-responsibility. Swift displays these records and forwards explicit actions;
-its selected checkboxes and navigation are view state.
-
-The CLI exposes `send build`, `sign`, `inspect`, `list`, `broadcast-signed` and
-`configured-endpoints`. Unsupported protocol stages are refused according to
-registry capabilities.
-
-Build-time send advisories are stored with each artifact and covered by its
-review digest. `build_owned_send` accepts user edits and owns quote/build
-coordination; Swift does not round-trip a quote's transaction request. Core
-operations already dispatched remain durable after closing.
-Amount display utilities are optional presentation policy; signing review always
-renders the exact artifact amount and exposes the prepared transaction details.
-
-### Display precision
-
-`PortfolioSnapshot.asset_precision` supplies effective precision keyed by
-concrete deployment, including disabled custom tokens needed by history views.
-The snapshot owns the unknown-history display fallback too. Swift does not
-round-trip token preference data through a precision helper. Until the first
-snapshot arrives, amounts needing that metadata show an unavailable placeholder.
-The compact six-significant-digit/eight-decimal style is an optional shared
-presentation utility, not domain validation or a requirement for detail views.
-Signing review continues to render exact artifact amounts.
-
-### Refresh and diagnostics
-
-Refresh completes alert/movement evaluation before adopting the final portfolio
-and history projections once. A wallet whose refresh panics is reported as
-failed while the others land; a panic anywhere else in a sweep or a
-maintenance tick is caught too, and the loop runs its next one. During a balance sweep the engine reports each
-wallet as core commits it, and the app re-reads the portfolio at a bounded rate
-so balances do not wait for the slowest chain; those reads carry no alerts.
-Notification delivery does not rebuild projections.
-
-Diagnostics runs record their results in core: history rows by family, endpoint
-probes by network, and when each ran. `chain_diagnostics` and
-`diagnostics_bundle` answer from that record for every front end; the platform
-supplies only its own version, OS, locale and time zone, and keeps which runs
-are in flight.

@@ -22,7 +22,7 @@ with their networks.
 | Monad | `rpc.monad.xyz` | evm-json-rpc | failed: broadcast; network verified | 2026-11-26 |
 | Monad | `rpc1.monad.xyz` | evm-json-rpc | failed: broadcast; network verified | 2026-11-26 |
 | World Chain | `worldchain-mainnet.g.alchemy.com/public` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| World Chain | `worldchain-mainnet.explorer.alchemy.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| World Chain | `worldchain-mainnet.explorer.alchemy.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Kaia | `public-en.node.kaia.io` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | XDC Network | `rpc.xinfin.network` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | XDC Network | `erpc.xinfin.network` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
@@ -31,22 +31,22 @@ with their networks.
 | Kava EVM | `evm.kava.io` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Chiliz Chain | `rpc.chiliz.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Chiliz Chain | `chiliz-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Chiliz Chain | `scan-api.chiliz.com` | blockscout | all claims pass; network answered; its API cannot name its networ; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
+| Chiliz Chain | `scan-api.chiliz.com` | blockscout | all claims pass; network answered; its API cannot name its network; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
 | Stable | `rpc.stable.xyz` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Arc | `rpc.mainnet.arc.io` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Arc | `rpc.drpc.mainnet.arc.io` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Manta Pacific | `pacific-rpc.manta.network/http` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Manta Pacific | `pacific-explorer.manta.network` | blockscout | all claims pass; network answered; its API cannot name its networ; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
+| Manta Pacific | `pacific-explorer.manta.network` | blockscout | all claims pass; network answered; its API cannot name its network; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
 | Metis Andromeda | `andromeda.metis.io` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Metis Andromeda | `metis-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Metis Andromeda | `andromeda-explorer.metis.io` | blockscout | all claims pass; network answered; its API cannot name its networ; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
+| Metis Andromeda | `andromeda-explorer.metis.io` | blockscout | all claims pass; network answered; its API cannot name its network; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
 | Flare | `flare-api.flare.network/ext/C/rpc` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Flare | `flare-explorer.flare.network` | blockscout | all claims pass; network answered; its API cannot name its networ; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
+| Flare | `flare-explorer.flare.network` | blockscout | all claims pass; network answered; its API cannot name its network; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
 | Katana | `rpc.katana.network` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | MegaETH | `mainnet.megaeth.com/rpc` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| MegaETH | `megaeth.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
+| MegaETH | `megaeth.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
 | Merlin Chain | `rpc.merlinchain.io` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Merlin Chain | `scan.merlinchain.io` | blockscout | all claims pass; network answered; its API cannot name its networ; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
+| Merlin Chain | `scan.merlinchain.io` | blockscout | all claims pass; network answered; its API cannot name its network; NFT inventory answers (notes.md 2026-12-03) | 2026-12-03 |
 | peaq | `quicknode1.peaq.xyz` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | peaq | `peaq-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Somnia | `api.infra.mainnet.somnia.network` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
@@ -76,16 +76,16 @@ with their networks.
 | Bitcoin Signet | `blockstream.info/signet/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | Bitcoin Signet | `mempool.space/signet/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | Bitcoin Signet | `mempool.emzy.de/signet/api` | esplora | all claims pass; network verified | 2026-11-26 |
-| BSV | `api.whatsonchain.com/v1/bsv/main` | whatsonchain | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| BSV Testnet | `api.whatsonchain.com/v1/bsv/test` | whatsonchain | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Bitcoin Cash | `rest.bch.actorforth.org/v2` | bch-rest-v2 | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Bitcoin Cash | `blockbook.bch.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| BSV | `api.whatsonchain.com/v1/bsv/main` | whatsonchain | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| BSV Testnet | `api.whatsonchain.com/v1/bsv/test` | whatsonchain | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Bitcoin Cash | `rest.bch.actorforth.org/v2` | bch-rest-v2 | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Bitcoin Cash | `blockbook.bch.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Litecoin | `litecoinspace.org/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | Litecoin | `api.blockcypher.com/v1/ltc/main` | blockcypher | failed: balance, history, utxo, fee, broadcast, verification; network network: all 3 attempts failed: HTTP 429 | 2026-11-26 |
 | Litecoin | `blockbook.ltc.zelcore.io` | blockbook | all claims pass; network verified | 2026-11-26 |
 | Litecoin Testnet | `litecoinspace.org/testnet/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | Dogecoin | `api.blockcypher.com/v1/doge/main` | blockcypher | failed: balance, history, utxo, broadcast, verification; network https://api.blockcypher.com/v1/doge/main | 2026-11-26 |
-| Dogecoin | `blockbook.doge.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Dogecoin | `blockbook.doge.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Dash | `api.blockcypher.com/v1/dash/main` | blockcypher | failed: balance, history, utxo, broadcast, verification; network https://api.blockcypher.com/v1/dash/main | 2026-11-26 |
 | Zcash | `blockbook.zec.zelcore.io` | blockbook | all claims pass; network verified | 2026-11-26 |
 | Zcash | `zec.rocks:443` | lightwalletd | failed: ; network verified | 2026-11-26 |
@@ -96,9 +96,9 @@ with their networks.
 | Litecoin | `tcp://dnsseed.thrasher.io:9333` | litecoin-p2p | failed: ; network verified | 2026-11-26 |
 | Litecoin | `tcp://dnsseed.ltcpool.org:9333` | litecoin-p2p | failed: ; network verified | 2026-11-26 |
 | Litecoin Testnet | `tcp://dnsseed-testnet.thrasher.io:19335` | litecoin-p2p | failed: ; network verified | 2026-11-26 |
-| Bitcoin Gold | `blockbook.btg.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Dash | `blockbook.dash.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Dash | `dash.atomicwallet.io` | blockbook | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Bitcoin Gold | `blockbook.btg.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Dash | `blockbook.dash.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Dash | `dash.atomicwallet.io` | blockbook | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Qtum | `qtum.atomicwallet.io` | blockbook | all claims pass; network verified | 2026-11-26 |
 | Fractal Bitcoin | `mempool.fractalbitcoin.io/api` | esplora | failed: verification; network verified | 2026-11-26 |
 | Fractal Bitcoin | `open-api-fractal.unisat.io` | unisat-open-api | all claims pass; network verified | 2026-11-26 |
@@ -108,10 +108,10 @@ with their networks.
 | DigiByte | `digiexplorer.info/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | DigiByte | `digibyte.atomicwallet.io` | blockbook | all claims pass; network verified | 2026-11-26 |
 | DigiByte | `blockbook.dgb.zelcore.io` | blockbook | all claims pass; network verified | 2026-11-26 |
-| TRON | `api.trongrid.io/v1/accounts` | trongrid-v1 | failed: token-discovery, token-history; network answered; its API cannot name its networ | 2026-11-26 |
+| TRON | `api.trongrid.io/v1/accounts` | trongrid-v1 | failed: token-discovery, token-history; network answered; its API cannot name its network | 2026-11-26 |
 | TRON | `api.trongrid.io` | tron-http | failed: fee; network network: all 3 attempts failed: HTTP 429 | 2026-11-26 |
 | TRON | `tron-rpc.publicnode.com` | tron-http | all claims pass; network verified | 2026-11-26 |
-| TRON Nile | `nile.trongrid.io/v1/accounts` | trongrid-v1 | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| TRON Nile | `nile.trongrid.io/v1/accounts` | trongrid-v1 | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | TRON Nile | `nile.trongrid.io` | tron-http | all claims pass; network verified | 2026-11-26 |
 | Solana | `api.mainnet-beta.solana.com` | solana-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Solana | `solana-rpc.publicnode.com` | solana-json-rpc | failed: staking; network verified | 2026-11-26 |
@@ -139,11 +139,11 @@ with their networks.
 | Sui Testnet | `api.zan.top/public/sui-testnet/graphql` | sui-graphql | failed: balance, token-discovery; network verified | 2026-11-26 |
 | NEAR | `rpc.mainnet.near.org` | near-json-rpc | all claims pass; network verified | 2026-11-26 |
 | NEAR | `free.rpc.fastnear.com` | near-json-rpc | all claims pass; network verified | 2026-11-26 |
-| NEAR | `api.nearblocks.io/v3` | nearblocks | failed: token-discovery; network answered; its API cannot name its networ | 2026-11-26 |
-| NEAR | `api.fastnear.com` | fastnear | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| NEAR | `api.nearblocks.io/v3` | nearblocks | failed: token-discovery; network answered; its API cannot name its network | 2026-11-26 |
+| NEAR | `api.fastnear.com` | fastnear | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | NEAR Testnet | `rpc.testnet.near.org` | near-json-rpc | all claims pass; network verified | 2026-11-26 |
 | NEAR Testnet | `test.rpc.fastnear.com` | near-json-rpc | all claims pass; network verified | 2026-11-26 |
-| NEAR Testnet | `api-testnet.nearblocks.io/v3` | nearblocks | failed: history; network answered; its API cannot name its networ | 2026-11-26 |
+| NEAR Testnet | `api-testnet.nearblocks.io/v3` | nearblocks | failed: history; network answered; its API cannot name its network | 2026-11-26 |
 | Polkadot Asset Hub | `asset-hub-polkadot-rpc.n.dwellir.com` | substrate-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Polkadot Asset Hub | `polkadot-asset-hub-rpc.polkadot.io` | substrate-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Polkadot Asset Hub | `statemint.api.onfinality.io/public` | substrate-json-rpc | all claims pass; network verified | 2026-11-26 |
@@ -161,17 +161,17 @@ with their networks.
 | Monero Stagenet | `node.monerodevs.org:38089` | monero-daemon-rpc | all claims pass; network verified | 2026-11-26 |
 | Monero Stagenet | `node2.monerodevs.org:38089` | monero-daemon-rpc | all claims pass; network verified | 2026-11-26 |
 | Monero Stagenet | `xmr-lux.boldsuck.org:38081` | monero-daemon-rpc | all claims pass; network verified | 2026-11-26 |
-| Internet Computer | `icp-api.io` | icp-replica | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Internet Computer | `icp-api.io` | icp-replica | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Internet Computer | `rosetta-api.internetcomputer.org` | icp-rosetta | all claims pass; network verified | 2026-11-26 |
 | Ethereum | `ethereum-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Ethereum | `1rpc.io/eth` | evm-json-rpc | failed: balance, fee, broadcast, token-balance, verification; network network: evm-json-rpc rpc error: {"code" | 2026-11-26 |
-| Ethereum | `eth.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Ethereum | `eth.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Ethereum Sepolia | `ethereum-sepolia-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Ethereum Sepolia | `1rpc.io/sepolia` | evm-json-rpc | failed: balance, fee, broadcast, token-balance, verification; network network: evm-json-rpc rpc error: {"code" | 2026-11-26 |
 | Ethereum Hoodi | `ethereum-hoodi-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Ethereum Hoodi | `1rpc.io/hoodi` | evm-json-rpc | failed: balance, fee, broadcast, token-balance, verification; network network: evm-json-rpc rpc error: {"code" | 2026-11-26 |
 | Ethereum Classic | `etc.etcdesktop.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Ethereum Classic | `etc.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Ethereum Classic | `etc.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Ethereum Classic Mordor | `rpc.mordor.etccooperative.org` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Ethereum Classic Mordor | `geth-mordor.etc-network.info` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Ethereum Classic Mordor | `0xrpc.io/mordor` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
@@ -226,9 +226,9 @@ with their networks.
 | 0G Galileo | `evmrpc-testnet.0g.ai` | evm-json-rpc | network check and reads with its network (../networks/notes.md) | 2026-11-30 |
 | 0G Galileo | `0g-galileo-testnet.drpc.org` | evm-json-rpc | network check and reads with its network (../networks/notes.md) | 2026-11-30 |
 | 0G Galileo | `16602.rpc.thirdweb.com` | evm-json-rpc | network check and reads with its network (../networks/notes.md) | 2026-11-30 |
-| Decred | `dcrdata.decred.org/insight/api` | insight | failed: utxo; network answered; its API cannot name its networ | 2026-11-26 |
-| Kaspa | `api.kaspa.org` | kaspa-rest | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Kaspa Testnet 10 | `api-tn10.kaspa.org` | kaspa-rest | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Decred | `dcrdata.decred.org/insight/api` | insight | failed: utxo; network answered; its API cannot name its network | 2026-11-26 |
+| Kaspa | `api.kaspa.org` | kaspa-rest | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Kaspa Testnet 10 | `api-tn10.kaspa.org` | kaspa-rest | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | VeChainThor | `mainnet.vechain.org` | thor-rest | all claims pass; network verified | 2026-11-26 |
 | VeChainThor | `mainnet.vecha.in` | thor-rest | all claims pass; network verified | 2026-11-26 |
 | VeChainThor | `mainnetc1.vechain.network` | thor-rest | all claims pass; network verified | 2026-11-26 |
@@ -259,23 +259,23 @@ with their networks.
 | Ink | `ink-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | X Layer | `rpc.xlayer.tech` | evm-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Bittensor | `entrypoint-finney.opentensor.ai` | substrate-json-rpc | all claims pass; network verified | 2026-11-26 |
-| OP Mainnet | `explorer.optimism.io` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Scroll | `scroll.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Celo | `celo.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| ZKsync Era | `zksync.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Unichain | `unichain.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Ink | `explorer.inkonchain.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Avalanche C-Chain | `api.routescan.io/v2/network/mainnet/evm/43114/etherscan` | blockscout | all claims pass; network answered; its API cannot name its networ; `getLogs` answers 100 rows without an `offset` (notes.md 2026-12-03) | 2026-12-03 |
-| Mantle | `api.routescan.io/v2/network/mainnet/evm/5000/etherscan` | blockscout | all claims pass; network answered; its API cannot name its networ; `getLogs` answers 100 rows without an `offset` (notes.md 2026-12-03) | 2026-12-03 |
-| Ethereum Sepolia | `eth-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Ethereum Hoodi | `eth-hoodi.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Ethereum Classic Mordor | `etc-mordor.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| OP Sepolia | `testnet-explorer.optimism.io` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Base Sepolia | `base-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Avalanche Fuji C-Chain | `api.routescan.io/v2/network/testnet/evm/43113/etherscan` | blockscout | all claims pass; network answered; its API cannot name its networ; `getLogs` answers 100 rows without an `offset` (notes.md 2026-12-03) | 2026-12-03 |
-| Celo Sepolia | `celo-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| ZKsync Era Sepolia | `zksync-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
-| Ink Sepolia | `explorer-sepolia.inkonchain.com` | blockscout | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| OP Mainnet | `explorer.optimism.io` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Scroll | `scroll.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Celo | `celo.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| ZKsync Era | `zksync.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Unichain | `unichain.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Ink | `explorer.inkonchain.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Avalanche C-Chain | `api.routescan.io/v2/network/mainnet/evm/43114/etherscan` | blockscout | all claims pass; network answered; its API cannot name its network; `getLogs` answers 100 rows without an `offset` (notes.md 2026-12-03) | 2026-12-03 |
+| Mantle | `api.routescan.io/v2/network/mainnet/evm/5000/etherscan` | blockscout | all claims pass; network answered; its API cannot name its network; `getLogs` answers 100 rows without an `offset` (notes.md 2026-12-03) | 2026-12-03 |
+| Ethereum Sepolia | `eth-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Ethereum Hoodi | `eth-hoodi.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Ethereum Classic Mordor | `etc-mordor.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| OP Sepolia | `testnet-explorer.optimism.io` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Base Sepolia | `base-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Avalanche Fuji C-Chain | `api.routescan.io/v2/network/testnet/evm/43113/etherscan` | blockscout | all claims pass; network answered; its API cannot name its network; `getLogs` answers 100 rows without an `offset` (notes.md 2026-12-03) | 2026-12-03 |
+| Celo Sepolia | `celo-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| ZKsync Era Sepolia | `zksync-sepolia.blockscout.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
+| Ink Sepolia | `explorer-sepolia.inkonchain.com` | blockscout | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Aptos | `api.mainnet.aptoslabs.com/v1/graphql` | aptos-indexer | all claims pass; network verified | 2026-11-26 |
 | Aptos Testnet | `api.testnet.aptoslabs.com/v1/graphql` | aptos-indexer | all claims pass; network verified | 2026-11-26 |
 | Algorand | `mainnet-idx.4160.nodely.dev` | algorand-indexer | all claims pass; network verified | 2026-11-26 |
@@ -330,7 +330,7 @@ with their networks.
 | Filecoin | `api.node.glif.io/rpc/v1` | lotus-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Filecoin | `filfox.info/rpc/v1` | lotus-json-rpc | all claims pass; network verified | 2026-11-26 |
 | Filecoin | `filecoin.drpc.org` | lotus-json-rpc | all claims pass; network verified | 2026-11-26 |
-| Filecoin | `filfox.info/api/v1` | filfox | all claims pass; network answered; its API cannot name its networ | 2026-11-26 |
+| Filecoin | `filfox.info/api/v1` | filfox | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Algorand TestNet | `testnet-api.4160.nodely.dev` | algod | network check and reads with its network (../networks/notes.md) | 2026-11-30 |
 | Algorand TestNet | `testnet-api.algonode.cloud` | algod | network check and reads with its network (../networks/notes.md) | 2026-11-30 |
 | Algorand TestNet | `testnet-idx.4160.nodely.dev` | algorand-indexer | network check and reads with its network (../networks/notes.md) | 2026-11-30 |
