@@ -25,9 +25,10 @@ upsells.
 This repository is the Rust wallet core and the `spectra` CLI. The apps live
 in their own repositories and link core as a package built here:
 [spectra-apple](https://github.com/lacklusteradmin/spectra-apple), the SwiftUI
-app for iOS and macOS, and `spectra-android`, the Compose app for Android.
-Core owns domain
-state and decisions; the front ends render its results and forward user intent.
+app for iOS and macOS, and
+[spectra-android](https://github.com/lacklusteradmin/spectra-android), the
+Compose app for Android. Core owns domain state and decisions; the front ends
+render its results and forward user intent.
 
 - [AGENTS.md](AGENTS.md): the rules for working in this repository, Rule 0
   first. Read first.
@@ -38,6 +39,9 @@ state and decisions; the front ends render its results and forward user intent.
   UniFFI 0.31.2.
 - [Tests](tests/README.md) and [scripts](scripts/README.md): the suites and tools
   behind the Makefile.
+- [Audits](audits/README.md): what was checked against official sources and
+  live networks, and when.
+- [Changelog](docs/CHANGELOG.md): what each commit changed, and why.
 
 It builds with the current stable Rust, with rustfmt and clippy for
 `make lint`; `rustup update` keeps it current.

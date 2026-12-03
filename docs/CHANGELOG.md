@@ -1,5 +1,46 @@
 # Changelog
 
+## Beta Commit 286
+
+- **The Apple package builds core with synchronous unwind tables, which the
+  linker encodes in its compact unwind table** (`scripts/build-apple-package.sh`):
+  `RUSTFLAGS` gains `-C force-unwind-tables=no` (before: rustc's asynchronous
+  tables gave every Rust function a DWARF entry, and every Debug link of
+  spectra-apple warned that its 20 MB `__eh_frame` was past the 16 MB the
+  compact table can point into).
+- **The docs link the app repositories and speak for both apps**
+  (`README.md`, `docs/ARCHITECTURE.md`, `docs/FFI-BOUNDARY.md`,
+  `docs/OPEN-ITEMS.md`, `tests/README.md`, `audits/endpoints/README.md`)
+  - `README.md` links spectra-android, `audits/` and the CHANGELOG (before:
+    spectra-android was named without a link).
+  - `ARCHITECTURE.md` and `FFI-BOUNDARY.md` link the apps' documents on
+    GitHub, and name a front end, or Swift and Kotlin both, where they named
+    Swift alone: send records, quotes, display precision, enum switches,
+    callbacks, timestamps, serialized names and dead wrappers.
+  - `ARCHITECTURE.md`'s Persistent send stages, Display precision and Refresh
+    and diagnostics are sections of their own after Ownership (before:
+    subsections of Core module boundaries).
+  - `OPEN-ITEMS.md` no longer dates its chain-scope gaps to the 2026-10-04
+    review, and its "Staking coverage" is "Staking and governance", which
+    CIP-95 belongs to.
+  - The endpoints audit's 44 rows that read "cannot name its networ" read
+    "network".
+  - "color" and "behavior" are "colour" and "behaviour", as the rest of the
+    docs spell them.
+- Measured: 2026-12-03, dev package: the simulator static library's
+  `__eh_frame` 19.92 → 3.43 MB; spectra-apple's Debug `Spectra.debug.dylib`
+  19.79 → 3.48 MB on the simulator and 20.04 → 3.51 MB on the Mac, with no
+  linker warning.
+- Docs: `README.md` (Development); `docs/ARCHITECTURE.md` (intro, Ownership,
+  Persistent send stages, Display precision, Refresh and diagnostics, Chain
+  rules, Boundary design); `docs/FFI-BOUNDARY.md` (intro, Export shapes,
+  Runtime and storage traps, Callers and coverage); `docs/OPEN-ITEMS.md`
+  (Supported chain scope, Staking and governance); `tests/README.md` (Test
+  organisation); `audits/endpoints/` (README).
+- Total: no .rs files changed; config files: `scripts/build-apple-package.sh`;
+  dependencies unchanged; `cargo test` not run (no Rust code changed); `make
+  lint` passing.
+
 ## Beta Commit 285
 
 - **CHAIN-SUPPORT.md is arranged by network and checked against the code**

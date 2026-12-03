@@ -85,6 +85,15 @@ PACKAGE="$(cd "$1" && pwd)"
 export CARGO_TARGET_DIR="${ROOT}/target/apple"
 mkdir -p "${CARGO_TARGET_DIR}"
 
+# Synchronous unwind tables, as Apple's clang writes on arm64, which the
+# linker's compact unwind table encodes. rustc's default asynchronous ones also
+# describe each function's epilogue, which only DWARF can, so every Rust
+# function carried a DWARF entry and the app's debug link warned that its
+# 20 MB `__eh_frame` was past the 16 MB the compact table can point into. A
+# function that can unwind still gets a table, so a panic unwinds as before;
+# one that cannot gets none, and a stack walk follows its frame pointer.
+export RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-C force-unwind-tables=no"
+
 cd "${ROOT}"
 
 LIBRARIES=()

@@ -7,8 +7,7 @@ Engineering work that remains. Delete an item once it is done. Rule 0 and
 
 [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md) defines supported protocols, import formats,
 provider coverage, staking actions and explicit exclusions. These are the gaps
-in it that the 2026-10-04 code review identified. An absent feature is not a
-supported capability.
+in it. An absent feature is not a supported capability.
 
 ### Asset and privacy protocols
 
@@ -119,7 +118,7 @@ cosigners as data, as PSBTs do. What remains:
   and its faucet, as [the 0G Galileo audit](../audits/networks/notes.md#0g-galileo-2026-11-30)
   did.
 
-### Staking coverage
+### Staking and governance
 
 - [ ] **Extend staking beyond the seven supported mainnets and enable supported
   testnets.** Only SOL, SUI, APT, NEAR, DOT, ICP and ADA mainnets currently
