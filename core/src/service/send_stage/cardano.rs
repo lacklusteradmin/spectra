@@ -26,6 +26,9 @@ impl WalletService {
                     },
                     None => crate::send::cardano::CardanoTransfer::Ada(amount_u64),
                 };
+                let message = crate::send::cardano::message_lines(
+                    crate::send::payment_memo::PaymentMemo::text(request.memo.as_ref(), chain)?,
+                );
                 let utxos = self.cardano_inputs(chain, sender).await?;
                 PreparedPayload::Cardano(crate::send::cardano::PreparedCardanoTransaction::plan(
                     &utxos,
@@ -39,6 +42,7 @@ impl WalletService {
                         .checked_add(7200)
                         .ok_or_else(|| SpectraBridgeError::failure("Slot overflow"))?,
                     None,
+                    &message,
                 )?)
             }
             _ => {
@@ -77,19 +81,57 @@ impl WalletService {
                 prepared
                     .clone()
                     .within_limits(&client.fetch_protocol_params().await?)?;
-                let bytes = zeroize::Zeroizing::new(hex::decode(signer.private_key_hex.as_str())?);
-                let key: &[u8; 64] = bytes
-                    .as_slice()
-                    .try_into()
-                    .map_err(|_| SpectraBridgeError::failure("Invalid Cardano key"))?;
-                let public = decode_hex_array::<32>(
+                let own = signer.private_key_array::<64>()?;
+                let own_public = decode_hex_array::<32>(
                     signer
                         .public_key_hex
                         .as_deref()
                         .ok_or_else(|| SpectraBridgeError::failure("Missing Cardano public key"))?,
                     "Cardano public key",
                 )?;
-                let raw = prepared.sign(key, &public)?;
+                // The wallet's own key signs for its address, and its
+                // account's key at each other input's path for that one.
+                let mut derived = Vec::new();
+                for address in prepared.input_addresses() {
+                    let input = prepared
+                        .inputs
+                        .iter()
+                        .find(|input| input.address == address)
+                        .expect("an input of each address");
+                    derived.push(match input.path {
+                        None => None,
+                        Some(path) => {
+                            let account = signer.cardano_account.as_ref().ok_or_else(|| {
+                                SpectraBridgeError::failure(
+                                    "Only a phrase wallet signs for its account's other addresses",
+                                )
+                            })?;
+                            Some(crate::derivation::cardano::payment_signing_key(
+                                account, path,
+                            )?)
+                        }
+                    });
+                }
+                // A staking transaction's stake key signs last.
+                let stake = match &prepared.staking {
+                    None => None,
+                    Some(_) => Some(crate::derivation::cardano::stake_signing_key(
+                        signer.cardano_account.as_ref().ok_or_else(|| {
+                            SpectraBridgeError::failure(
+                                "Only a phrase wallet signs with its stake key",
+                            )
+                        })?,
+                    )?),
+                };
+                let keys: Vec<(&[u8; 64], [u8; 32])> = derived
+                    .iter()
+                    .map(|key| match key {
+                        Some((private, public)) => (&**private, *public),
+                        None => (&*own, own_public),
+                    })
+                    .chain(stake.iter().map(|(private, public)| (&**private, *public)))
+                    .collect();
+                let raw = prepared.sign(&keys)?;
                 (
                     SignedPayload::Hex(raw),
                     Some(hex::encode(prepared.transaction_hash()?)),
@@ -120,37 +162,49 @@ impl WalletService {
 }
 
 impl WalletService {
-    /// Every unspent output of `address`, with the assets each holds.
+    /// Every unspent output of the wallet at `address`, across its
+    /// account's used addresses, with the assets each holds and where its
+    /// key is.
     pub(in crate::service) async fn cardano_inputs(
         &self,
         chain: Chain,
         address: &str,
     ) -> Result<Vec<crate::send::cardano::CardanoInput>, SpectraBridgeError> {
-        KoiosClient::new(
+        let client = KoiosClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Utxo])
                 .await?,
-        )
-        .fetch_utxos(address)
-        .await?
-        .into_iter()
-        .map(|utxo| {
-            Ok(crate::send::cardano::CardanoInput {
-                assets: utxo
-                    .assets
+        );
+        let owned = self
+            .cardano_owned_addresses(&client, chain, address)
+            .await?;
+        client
+            .fetch_utxos(&crate::service::cardano_account::addresses(&owned))
+            .await?
+            .into_iter()
+            .map(|utxo| {
+                let path = owned
                     .iter()
-                    .map(|asset| {
-                        Ok(crate::send::cardano::CardanoAssetAmount {
-                            asset: asset.id()?.identifier(),
-                            quantity: asset.amount()?,
+                    .find(|owned| owned.address == utxo.address)
+                    .and_then(|owned| owned.path);
+                Ok(crate::send::cardano::CardanoInput {
+                    address: utxo.address,
+                    path,
+                    assets: utxo
+                        .assets
+                        .iter()
+                        .map(|asset| {
+                            Ok(crate::send::cardano::CardanoAssetAmount {
+                                asset: asset.id()?.identifier(),
+                                quantity: asset.amount()?,
+                            })
                         })
-                    })
-                    .collect::<Result<_, ApiError>>()?,
-                tx_hash: utxo.tx_hash,
-                tx_index: utxo.tx_index,
-                lovelace: utxo.lovelace,
+                        .collect::<Result<_, ApiError>>()?,
+                    tx_hash: utxo.tx_hash,
+                    tx_index: utxo.tx_index,
+                    lovelace: utxo.lovelace,
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 }
 

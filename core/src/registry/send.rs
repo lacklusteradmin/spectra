@@ -82,15 +82,16 @@ impl Chain {
 
     /// What a payment on this network can say about whose deposit it is,
     /// the first the default: XRP's destination tag, Stellar's text and ID
-    /// memos, TON's text comment, a Cosmos or Hedera transaction's memo. Empty where
-    /// payments carry none.
+    /// memos, TON's text comment, a Cosmos or Hedera transaction's memo and
+    /// a Cardano transaction's CIP-20 message. Empty where payments carry
+    /// none.
     pub fn payment_memo_kinds(self) -> &'static [PaymentMemoKind] {
         match self.mainnet_counterpart() {
             cosmos if cosmos.is_cosmos() => &[PaymentMemoKind::MemoText],
             Self::Xrp => &[PaymentMemoKind::DestinationTag],
             Self::Stellar => &[PaymentMemoKind::MemoText, PaymentMemoKind::MemoId],
             Self::Ton => &[PaymentMemoKind::Comment],
-            Self::Hedera => &[PaymentMemoKind::MemoText],
+            Self::Hedera | Self::Cardano => &[PaymentMemoKind::MemoText],
             _ => &[],
         }
     }
@@ -221,8 +222,10 @@ impl Chain {
 
     /// The most bytes of UTF-8 a text memo on this network holds: Stellar's
     /// `MEMO_TEXT`, a Cosmos network's `max_memo_characters` (which the SDK
-    /// counts in bytes) and a Hedera transaction's memo. `None` where
-    /// payments carry no text memo.
+    /// counts in bytes), a Hedera transaction's memo, and a Cardano CIP-20
+    /// message, which has no limit of its own beyond its 64-byte lines and
+    /// is held to four lines' worth. `None` where payments carry no text
+    /// memo.
     pub fn memo_text_limit(self) -> Option<usize> {
         if let Some(network) = self.cosmos() {
             return Some(network.memo_limit);
@@ -230,6 +233,7 @@ impl Chain {
         match self.mainnet_counterpart() {
             Self::Stellar => Some(28),
             Self::Hedera => Some(super::hedera::MEMO_MAX_BYTES),
+            Self::Cardano => Some(256),
             _ => None,
         }
     }

@@ -556,7 +556,7 @@ pub fn validate_protocol_identifier(
                 crate::registry::stellar_asset::StellarAsset::parse(&identifier)?.identifier(),
             );
         }
-        S::CardanoNativeToken => {
+        S::CardanoNativeToken | S::Cip113 => {
             return Ok(
                 crate::registry::cardano_asset::CardanoAssetId::parse(&identifier)?.identifier(),
             );

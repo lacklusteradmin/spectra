@@ -6,31 +6,49 @@ use serde_json::{Value, json};
 /// A Cardano wallet's native assets are what its outputs at its own base
 /// address hold, summed, under the network's own standard: discovered
 /// unnamed, and refreshed by policy and name however a token was spelled
-/// when it was added.
+/// when it was added. Its CIP-113 tokens are what its smart wallet holds of
+/// the policies the registry lists, under that standard; a holding of an
+/// unlisted policy there is not one, and a token tracked under the other
+/// standard does not take a CIP-113 balance.
 #[tokio::test]
-async fn a_cardano_wallet_holds_the_native_assets_its_base_address_outputs_hold() {
+async fn a_cardano_wallet_holds_its_base_address_assets_and_its_smart_wallets_registered_ones() {
     let token = format!("{}.01", "a".repeat(56));
+    let policy = "01c24df7941f8b5856762fcc8aa0bb61a8c24f0911ed6aef474034d0";
+    let programmable = format!("{policy}.5257");
+    let deployment = Chain::Cardano.cip113_deployment().unwrap();
+    let registry = deployment.registry_address(true).unwrap();
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/cip113.json")).unwrap();
+    let datum = vectors["registry_nodes"][0]["datum"].clone();
     let addresses = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
     let asked = addresses.clone();
     let server = node(move |path, body| {
         if let Some(listed) = body.get("_addresses") {
             asked.lock().unwrap().push(listed.clone());
         }
-        let asset = |quantity: &str| json!({"policy_id": "a".repeat(56), "asset_name": "01", "quantity": quantity});
+        let asset = |policy: &str, name: &str, quantity: &str| json!({"policy_id": policy, "asset_name": name, "quantity": quantity});
+        let native = "a".repeat(56);
         Some(match path {
-            "/address_utxos" => json!([
-                {"tx_hash": "11".repeat(32), "tx_index": 0, "value": "2000000",
-                    "is_spent": false, "asset_list": [asset("1")]},
-                {"tx_hash": "22".repeat(32), "tx_index": 1, "value": "1500000",
-                    "is_spent": false, "asset_list": [asset("2")]},
-                {"tx_hash": "00".repeat(32), "tx_index": 0, "value": "1170000",
-                    "is_spent": false, "asset_list": []},
-            ]),
-            "/asset_info" => {
-                assert_eq!(body["_asset_list"], json!([["a".repeat(56), "01"]]));
-                json!([{"policy_id": "a".repeat(56), "asset_name": "01",
-                    "token_registry_metadata": null, "cip68_metadata": null}])
+            // A smart wallet's header names a script and a key: `addr1z…`.
+            "/address_utxos" if body["_addresses"][0].as_str().unwrap().starts_with("addr1z") => {
+                json!([{"address": body["_addresses"][0], "tx_hash": "33".repeat(32), "tx_index": 0, "value": "1500000",
+                    "is_spent": false, "asset_list": [asset(policy, "5257", "995"),
+                        asset(&"b".repeat(56), "", "7")]}])
             }
+            "/account_addresses" => json!([]),
+            "/address_utxos" => json!([
+                {"address": body["_addresses"][0], "tx_hash": "11".repeat(32), "tx_index": 0,
+                    "value": "2000000", "is_spent": false, "asset_list": [asset(&native, "01", "1")]},
+                {"address": body["_addresses"][0], "tx_hash": "22".repeat(32), "tx_index": 1,
+                    "value": "1500000", "is_spent": false, "asset_list": [asset(&native, "01", "2")]},
+                {"address": body["_addresses"][0], "tx_hash": "00".repeat(32), "tx_index": 0,
+                    "value": "1170000", "is_spent": false, "asset_list": []},
+            ]),
+            "/asset_utxos" => json!([{"tx_hash": "44".repeat(32), "tx_index": 2,
+                "address": registry, "value": "2030010",
+                "asset_list": [asset(&hex::encode(deployment.registry), policy, "1")],
+                "inline_datum": {"bytes": datum}}]),
+            "/asset_info" => json!([]),
             other => panic!("unexpected Koios request {other}"),
         })
     })
@@ -64,36 +82,59 @@ async fn a_cardano_wallet_holds_the_native_assets_its_base_address_outputs_hold(
             })
             .collect::<Vec<_>>()
     };
-    let held = [(
+    let native = (
         token.clone(),
         Some(crate::registry::TokenStandard::CardanoNativeToken),
         0,
         "3".to_string(),
-    )];
-    assert_eq!(read(discovered), held);
+    );
+    let held = (
+        programmable.clone(),
+        Some(crate::registry::TokenStandard::Cip113),
+        0,
+        "995".to_string(),
+    );
+    assert_eq!(read(discovered), [native.clone(), held.clone()]);
+    let descriptor = |standard, contract: &str| TokenDescriptor {
+        standard,
+        contract: contract.to_string(),
+        symbol: "TEST".into(),
+        decimals: 0,
+        name: None,
+    };
     let refreshed = wallet
         .service
         .known_token_balances(
             Chain::Cardano,
             wallet.address.clone(),
-            vec![TokenDescriptor {
-                standard: None,
-                contract: token.to_uppercase(),
-                symbol: "TEST".into(),
-                decimals: 0,
-                name: None,
-            }],
+            vec![
+                descriptor(None, &token.to_uppercase()),
+                descriptor(Some(crate::registry::TokenStandard::Cip113), &programmable),
+                descriptor(
+                    Some(crate::registry::TokenStandard::CardanoNativeToken),
+                    &programmable,
+                ),
+            ],
         )
         .await
         .unwrap();
-    assert_eq!(read(refreshed), held);
-    // Every read named the wallet's base address, and only it.
+    let mut misfiled = held.clone();
+    misfiled.1 = Some(crate::registry::TokenStandard::CardanoNativeToken);
+    misfiled.3 = "0".into();
+    assert_eq!(read(refreshed), [native, held, misfiled]);
+    // Every read named the wallet's base address or its smart wallet.
+    let smart_wallet = deployment
+        .smart_wallet_address(&wallet.address)
+        .unwrap()
+        .unwrap();
     let asked = addresses.lock().unwrap();
-    assert!(!asked.is_empty());
+    assert!(asked.contains(&json!([wallet.address.clone()])));
+    assert!(asked.contains(&json!([smart_wallet.clone()])));
     assert!(
         asked
             .iter()
-            .all(|listed| *listed == json!([wallet.address.clone()])),
+            .all(|listed| *listed == json!([wallet.address.clone()])
+                || *listed == json!([smart_wallet.clone()])),
         "{asked:?}"
     );
 }
@@ -142,11 +183,13 @@ mod a_listing_answers_for_every_known_token {
                 Chain::Ethereum,
                 vec![
                     crate::api::HeldToken {
+                        standard: None,
                         contract: usdc.to_lowercase(),
                         balance_raw: 2_500_000,
                         decimals: Some(6),
                     },
                     crate::api::HeldToken {
+                        standard: None,
                         contract: format!("0x{}", "99".repeat(20)),
                         balance_raw: 1,
                         decimals: Some(0),
@@ -171,6 +214,7 @@ mod a_listing_answers_for_every_known_token {
     #[test]
     fn the_coins_own_erc20_face_is_not_discovered_as_a_token() {
         let held = |contract: &str| crate::api::HeldToken {
+            standard: None,
             contract: contract.into(),
             balance_raw: 2_500_000,
             decimals: Some(6),

@@ -12,16 +12,24 @@ CIP-1852 extended Ed25519 key. A Cardano phrase holds the CIP-19 base address
 mainstream wallets restore: the payment key at
 `m/1852'/1815'/{account}'/{role}/{index}` (role 0 or 1) with its account's
 stake key at `m/1852'/1815'/{account}'/2/0`; a path of any other shape names no
-stake key and is refused. Balance, inputs and history are read there, change
-returns there, and spending needs only the payment key's witness. A raw
-extended key holds no stake key and keeps its enterprise address. A base
+stake key and is refused. The wallet stores its account's public key (CIP-5
+`acct_xvk`), and its balance, tokens, history and spends cover every base
+address of the account that has held funds: on the receive (role 0) and
+change (role 1) chains, to twenty unused addresses past each chain's last used
+one, as CIP-1852 takes BIP-44's gap. Koios lists the addresses that have named
+the account's stake key; one whose payment key the account does not derive is
+not the wallet's, since any address may name any stake key. Change returns to
+the wallet's own address, and each address a spend draws on witnesses it with
+its own payment key. A raw extended key, or a watched address, holds no
+account key and reads its own address alone; a raw key keeps its enterprise
+address. A base
 address's network account shows the stake address its stake credential names
 (CIP-19 type 14, or 15 for a script's) with the registration, available rewards
 and pool and DRep delegation Koios reports for it; an enterprise address has
 none. The Substrate networks (Polkadot, Kusama Asset Hub, Astar and Bittensor)
 use verified genesis and live runtime metadata rather than hard-coded pallet
 indices. A Cardano transfer
-spends any of the address's outputs, those holding native assets included, and
+spends any of the wallet's outputs, those holding native assets included, and
 its change returns every asset the inputs held that the transfer does not
 send: outputs of the sent asset first, then ADA alone, then other
 token-bearing outputs, each largest first. Every output holds the protocol's
@@ -91,12 +99,16 @@ memo, of XRP and issued assets alike, and a TON transfer or multisig order
 a text comment of up to 123 bytes, one cell; a jetton transfer forwards it
 to the recipient as its forward payload; a Cosmos transfer a text memo of up
 to the network's `max_memo_characters` bytes (512 on Cosmos Hub and its test
-network, Terra, Kava and BandChain, 256 elsewhere); and a Hedera transfer a memo of up to 100
-bytes, with no zero byte. It is reviewed with the transaction and
+network, Terra, Kava and BandChain, 256 elsewhere); a Hedera transfer a memo of up to 100
+bytes, with no zero byte; and a Cardano transfer, a native-script spend's
+included, a CIP-20 message of up to 256 bytes, written under metadata label
+674 as lines of at most 64 bytes split between characters, which a
+cosigner's copy must carry as nothing but that. A Cardano send's quoted
+fee and most-sendable amount allow for the longest message. It is reviewed with the transaction and
 bound into its review digest. A destination that asks for one — XRP's
 `lsfRequireDestTag`, Stellar's SEP-29 `config.memo_required` — is refused
 without one, read from a verified node at build and again before signing;
-TON, the Cosmos SDK and Hedera have no such flag. A scanned code's tag or memo comes with its address
+TON, the Cosmos SDK, Hedera and Cardano have no such flag. A scanned code's tag or memo comes with its address
 (XRP's `dt`, SEP-7's `memo`, a `ton://transfer` code's `text`); one Spectra
 cannot send, such as a TON code's `bin` message body, refuses the code.
 Destinations are classic `r…` and `G…` accounts; XRP X-addresses and Stellar
@@ -552,13 +564,30 @@ back takes none. A wallet that is an asset's issuer does not send it.
 A Cardano native token (`Cardano Native Token`) is its policy and name,
 written `POLICY.NAME` in lowercase hex (the policy alone for an empty name).
 Its decimals are its CIP-68 fungible-token datum's, else the token
-registry's, else none. Balances and discovery sum the address's outputs,
-history gives each token its own row from the address's net change, and a
+registry's, else none. Balances and discovery sum the wallet's outputs and
+leave out an asset its metadata makes an NFT ([below](#non-fungible-tokens)),
+history gives each token its own row from the wallet's net change, and a
 transfer of a token carries the minimum ADA its output needs, reviewed as ADA
-sent with it. A CIP-113 programmable token is a native token held at a shared
-script address under its owner's credential, which the wallet's address does
-not hold; Spectra neither shows nor sends one. A Koios endpoint's genesis
-network magic is checked before it receives a transaction.
+sent with it. A Koios endpoint's genesis network magic is checked before it
+receives a transaction.
+
+A CIP-113 programmable token (`CIP-113`) is a native token whose policy the
+network's CIP-113 registry lists, written as a native token is. It is held at
+its owner's smart wallet: the deployment's `programmableLogicBase` script as
+payment credential and the wallet's own payment credential, key or script, as
+stake credential, the address CIP-113 recommends. Cardano and Cardano Preprod
+name their deployment in `chains.toml`
+([record](../audits/networks/notes.md#cip-113-deployments-2026-12-02)).
+Balances, discovery and history read the smart wallet beside the wallet's
+address and count a policy only where its registry node sits at the registry
+script, holds the node NFT named by the policy and names it in its datum; an
+asset of any other policy there is left out, and so is the smart wallet's ADA,
+which only a script spend moves. A token's terms are its registry node's: that
+its issuer's script decides every transfer, whether that script reads state
+the issuer keeps, and whether a third-party script can move it without the
+holder. No CIP-113 transfer is built, and a send of one is refused: each
+mainnet token's transfer logic is a script of its own whose redeemer is not
+published.
 
 An Asset Hub asset (`Asset Hub Asset`) is an `Assets` pallet asset, named
 by its `u32` ID in decimal: USDT is 1984 and USDC 1337 on Polkadot. Its
@@ -611,8 +640,9 @@ quote or conflate their 1:1000 denomination.
 
 Every EVM network holds ERC-721 and ERC-1155 tokens, each one a collection's
 contract and a token id, and an ERC-1155 holding a whole-number quantity of
-it. Neither is a balance: no token id or quantity is ever scaled by decimals,
-and no NFT is a holding, a price or part of the portfolio total.
+it; Cardano and its testnets hold CIP-25 and CIP-68 NFTs. None is a balance:
+no token id or quantity is ever scaled by decimals, and no NFT is a holding,
+a price or part of the portfolio total.
 
 | What | Source |
 | --- | --- |
@@ -637,6 +667,78 @@ one, and a tracked token whose contract turns out to be a collection holding
 something has its balance refused. Token images are not loaded, since a
 token's metadata can point at any host. Contracts that predate ERC-165's
 ERC-721 interface, such as CryptoKitties and CryptoPunks, are not NFTs here.
+
+A Cardano NFT is a native asset its Koios `asset_info` metadata makes one: a
+CIP-68 NFT by its name's CIP-67 label 222, named by its reference datum's
+`name`; else a CIP-25 NFT, of which exactly one was minted and which its
+minting transaction describes under label 721, keyed by its policy and by
+its name as text or hex. Its contract is the policy id and its token id the
+asset name, in hex. The wallet lists those its account's addresses hold,
+apart from its tokens. A transfer is a native-asset transfer of that asset
+alone to the recipient, carrying the minimum ADA its output needs, reviewed
+as ADA sent with it; it is refused for an asset the metadata does not make
+an NFT, the wallet's own address, or more than the account holds. History
+gives an NFT its own row as it does a native token. CIP-68's other labels
+are not NFTs: 333 is a fungible token, and 100 the reference NFT a script
+holds.
+
+## Cardano dApps
+
+A Cardano wallet that signs, and is not a multisig account, connects to dApps
+through CIP-30 (`apiVersion` 1, no extensions), on Cardano and its testnets.
+The front ends open a page in a browser of their own and inject core's
+provider (`dapp_provider_script`) into each https page's main frame as
+`window.cardano.spectra`; every call goes to core with the page's origin as
+the browser reports it, and core decides every answer. A frame inside a page
+is given no wallet, and an http page's calls are answered with CIP-30's
+`Refused`, as is every call to a wallet that does not connect.
+
+A page reads nothing until the user connects its origin to the wallet; the
+connection is core's, per wallet and origin, lasts until the user disconnects
+it and goes with the wallet.
+
+While Tor is on the browser does not open, and a browser open when Tor
+turns on closes (`dapp_browser_opens`). A web view's WebRTC reaches the
+network over UDP, which no proxy carries, and no web view offers a switch
+for it, so a page could learn the device's IP address around Tor.
+
+| Call | Answer |
+| --- | --- |
+| `getNetworkId` | 1 on mainnet, 0 on a testnet |
+| `getUtxos` | The account's unspent outputs, or with an amount the largest first until they cover it, `null` when they cannot; paginated |
+| `getCollateral` | The fewest pure-ADA outputs, largest first, covering the amount asked, 5 ADA when none is given; more than 5 ADA is refused |
+| `getBalance` | The account's ADA and native assets |
+| `getUsedAddresses` | Every address of the account, its own first; paginated |
+| `getUnusedAddresses` | None |
+| `getChangeAddress` | The wallet's own address |
+| `getRewardAddresses` | Its stake key's reward address |
+| `signTx` | The vkey witness set of the wallet's keys, after the user approves its review |
+| `signData` | A CIP-8 `COSE_Sign1` and `COSE_Key`, after the user approves it |
+| `submitTx` | Its id, once a broadcast endpoint accepts it |
+
+A transaction to sign is read in full or refused: its body is hashed as the
+page wrote it, and every input and collateral input is looked up on Koios.
+Its review is what it does to the wallet: the ADA and assets the account's
+addresses lose or gain, its fee, each output to an address that is not the
+wallet's and whether a script holds it, the collateral the wallet loses if a
+script fails, what it mints and burns, what its certificates and withdrawals
+do to the wallet's stake key, its CIP-20 message, whether it runs scripts,
+and the address each of the wallet's keys signs for. The wallet signs with
+the payment key of each of its addresses an input, collateral input or
+required signer names, and with its stake key where a certificate,
+withdrawal or required signer names it; a key only another wallet holds
+needs `partialSign`, and a transaction the wallet holds no key for is
+refused.
+
+The user approves a digest of the request and its review, and core reviews
+the request again before signing: one whose inputs were spent or whose
+review changed since is refused. Refused before any review: a transaction
+marked invalid, a field the body does not define for Conway, governance votes
+and proposals (CIP-95, which Spectra does not offer), pool, committee and DRep
+certificates, metadata other than the one its body names, and a transaction,
+output or withdrawal for another network. `signData` signs with the payment
+key of one of the wallet's addresses or with its stake key for its reward
+address, and refuses a script's address.
 
 ## Zcash shielded funds
 
@@ -851,7 +953,7 @@ every built-in endpoint's network and each capability it claims.
 
 ## Staking positions and execution
 
-The Solana, Sui, Aptos, NEAR, Polkadot and ICP mainnets expose owned live
+The Solana, Sui, Aptos, NEAR, Polkadot, ICP and Cardano mainnets expose owned live
 positions and real transaction preparation, signing and explicit broadcast. Core derives each
 action from current ownership, stake and unlock state. Watch-only wallets cannot
 sign. Unknown yield or reward amounts remain unknown. Reviews include exact
@@ -867,6 +969,7 @@ reads cannot switch wallet identity or overwrite a newer review.
 | NEAR | Verified delegation-pool deposit_and_stake, unstake and withdraw with full-access-key authority, storage and gas budgets. Existing pool discovery uses Fastnear plus durable core targets. |
 | Polkadot | Asset Hub nomination-pool join/top-up, unbond, withdraw and claim, using live runtime metadata, pool points, migration and slashing state. Required prerequisites execute atomically. |
 | ICP | Controller-owned NNS neuron funding/claim, explicit dissolve delay and following, whole-neuron dissolve, disbursement and delayed maturity payout. Hot keys cannot withdraw another controller's neuron. |
+| Cardano | The stake key a phrase wallet's base address names (CIP-1852 role 2, index 0): delegation to a pool, vote delegation to a DRep or a predefined DRep, whole reward withdrawal, and deregistration with its deposit's refund. A key's first delegation registers it for the current deposit. No action takes an amount. |
 
 ICP signs each funding and governance ingress locally. Each successful step
 requires a certificate verified against the pinned IC root key, exact canister
@@ -884,7 +987,31 @@ days, subject to governance modulation, and displayed separately from liquid ICP
 Principal disbursement fees are deducted from the reviewed amount once;
 full disbursement does not subtract already-accounted neuron fees again.
 
-Staking history distinguishes stake, unstake, withdraw and reward claims.
+A Cardano stake key stakes everything the addresses naming it hold, and the
+ADA stays spendable: a position is the registered key, with what Koios
+reports it staking, its rewards, its pool and its DRep. A staking
+transaction is a Conway transaction (`reg_cert`, `unreg_cert`,
+`stake_delegation`, `vote_deleg_cert`, a withdrawal from the key's reward
+account) paid from the wallet's account like a transfer and witnessed by
+each input address's key and then the stake key; a raw key's enterprise
+address and an address whose stake credential is a script name no key and
+offer no staking. Delegating to the pool or DRep the key already delegates to
+is refused, as are a pool that is not registered or has announced its
+retirement and a DRep that is not registered. CIP-1694 lets a key withdraw
+rewards only once its vote is delegated, so a reward claim, and a
+deregistration while rewards remain, is offered and built only then; a
+withdrawal takes the whole reward balance, and deregistering withdraws it and
+refunds the deposit the registration paid. The key's registration,
+delegations and rewards are read again before signing and before the first
+broadcast, and a transaction that would now certify or withdraw anything else
+is refused. The pool picker lists the hundred registered pools with the most
+active stake, none retiring; the DRep picker lists Always Abstain and Always
+No Confidence, then the hundred active DReps with the most voting power, named
+by their CIP-119 metadata. Byte-for-byte certificate, withdrawal and witness
+encoding is checked against cardano-serialization-lib.
+
+Staking history distinguishes stake, unstake, withdraw, reward claims and
+vote delegation.
 The four account chains compound rewards or pay them during withdrawal rather
 than exposing a separate reward-claim operation; DOT and ICP have explicit claims.
 NEAR native, token and staking fee budgets use live protocol action/receipt

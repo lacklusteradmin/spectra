@@ -673,13 +673,14 @@ impl WalletService {
             }
             // A transfer like any other, of an asset that is one token: the
             // indexer's row for it has this identity, and replaces this one.
+            // A Cardano NFT's is the native asset's own, as any token send's.
             Some(crate::send::stages::WalletOperation::TransferNft {
                 contract,
                 standard,
                 token_id,
                 collection,
                 ..
-            }) => {
+            }) if chain.is_evm() => {
                 history.deployment_id = Some(crate::catalog::tokens::nft_deployment_id(
                     chain, *standard, contract, token_id,
                 ));
@@ -692,7 +693,8 @@ impl WalletService {
             }
             Some(
                 crate::send::stages::WalletOperation::CloseAccount { .. }
-                | crate::send::stages::WalletOperation::ShieldedPayment { .. },
+                | crate::send::stages::WalletOperation::ShieldedPayment { .. }
+                | crate::send::stages::WalletOperation::TransferNft { .. },
             )
             | None => {}
         }
@@ -876,9 +878,10 @@ impl WalletService {
                 chain, standard, contract,
             )?);
             if !chain.sends_token_standard(standard) {
-                return Err(SpectraBridgeError::invalid(format!(
-                    "{standard} transfers are not supported"
-                )));
+                return Err(SpectraBridgeError::refused(
+                    "Sending %@ tokens is not supported on %@.",
+                    [standard.to_string(), chain.chain_display_name().to_string()],
+                ));
             }
             request.token_standard = Some(standard);
         }

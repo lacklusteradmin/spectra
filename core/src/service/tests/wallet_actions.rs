@@ -70,14 +70,26 @@ async fn performs(service: &WalletService, wallet: &WalletState, action: WalletA
         // The status is read from the wallet's own scan cache.
         WalletAction::MwebFunds => service.litecoin_mweb_status(id).await.is_ok(),
         // The inventory is an indexer's; a test asks only whether a wallet
-        // is refused as not an EVM one.
+        // is refused as neither an EVM nor a Cardano one.
         WalletAction::Nfts => {
-            chain.is_evm()
+            chain.holds_nfts()
                 || !service
                     .wallet_nfts(id)
                     .await
-                    .is_err_and(|error| error.to_string().contains("Only an EVM wallet"))
+                    .is_err_and(|error| error.to_string().contains("Only an EVM or Cardano wallet"))
         }
+        // Whether the page is connected is core's own record: a refusal is
+        // the wallet's, not the network's.
+        WalletAction::Dapps => !matches!(
+            service
+                .dapp_request(
+                    id,
+                    "https://dapp.example".into(),
+                    r#"{"id":1,"method":"isEnabled"}"#.into(),
+                )
+                .await,
+            DappReply::Answer { json } if json.contains("Only a Cardano wallet that signs")
+        ),
         // The account is read from a node; a test asks only for the refusal
         // of a network whose account is a balance, and of a Cardano address
         // with no stake key.
@@ -188,22 +200,23 @@ fn position(action: WalletAction) -> usize {
         WalletAction::HeldTokens => 9,
         WalletAction::TokenApprovals => 10,
         WalletAction::Nfts => 11,
-        WalletAction::ShieldedFunds => 12,
-        WalletAction::MwebFunds => 13,
-        WalletAction::NetworkAccount => 14,
-        WalletAction::AccessKeys => 15,
-        WalletAction::TokenStorage => 16,
-        WalletAction::CoinObjects => 17,
-        WalletAction::TokenAccounts => 18,
-        WalletAction::TrustLines => 19,
-        WalletAction::GetTestCoins => 20,
-        WalletAction::SignMessage => 21,
-        WalletAction::VerifyMessage => 22,
-        WalletAction::AddToNetwork => 23,
-        WalletAction::Rename => 24,
-        WalletAction::RevealPhrase => 25,
-        WalletAction::ExportKeys => 26,
-        WalletAction::Delete => 27,
+        WalletAction::Dapps => 12,
+        WalletAction::ShieldedFunds => 13,
+        WalletAction::MwebFunds => 14,
+        WalletAction::NetworkAccount => 15,
+        WalletAction::AccessKeys => 16,
+        WalletAction::TokenStorage => 17,
+        WalletAction::CoinObjects => 18,
+        WalletAction::TokenAccounts => 19,
+        WalletAction::TrustLines => 20,
+        WalletAction::GetTestCoins => 21,
+        WalletAction::SignMessage => 22,
+        WalletAction::VerifyMessage => 23,
+        WalletAction::AddToNetwork => 24,
+        WalletAction::Rename => 25,
+        WalletAction::RevealPhrase => 26,
+        WalletAction::ExportKeys => 27,
+        WalletAction::Delete => 28,
     }
 }
 

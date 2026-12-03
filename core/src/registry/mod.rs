@@ -49,6 +49,7 @@ mod vechain;
 pub(crate) use vechain::THOR_EXPIRATION_BLOCKS;
 
 pub(crate) mod cardano_asset;
+pub(crate) mod cip113;
 pub(crate) mod stellar_asset;
 pub(crate) mod xrpl_amount;
 pub use tokens::NftStandard;
@@ -340,6 +341,11 @@ pub enum TokenStandard {
     StellarAsset,
     #[serde(rename = "Cardano Native Token")]
     CardanoNativeToken,
+    /// A Cardano native token whose policy a CIP-113 registry lists: held at
+    /// its owner's smart wallet address and moved only by its issuer's
+    /// transfer logic.
+    #[serde(rename = "CIP-113")]
+    Cip113,
     #[serde(rename = "Asset Hub Asset")]
     AssetHubAsset,
     /// VeChainThor's fungible token, ERC-20's interface under its own VIP:
@@ -415,6 +421,12 @@ impl Chain {
             .map_or(self, |mainnet| {
                 Chain::from_str_id(mainnet).expect("the catalog checks each mainnet")
             })
+    }
+
+    /// Whether a wallet on this network connects to dapps in a front end's
+    /// browser: Cardano's, through CIP-30.
+    pub fn connects_dapps(self) -> bool {
+        self.mainnet_counterpart() == Chain::Cardano
     }
 
     /// `true` for every EVM-compatible chain (mainnet or testnet): the ones
@@ -533,9 +545,9 @@ pub enum PaymentUriFormat {
 pub enum PaymentMemoKind {
     /// XRP Ledger `DestinationTag`: an unsigned 32-bit integer.
     DestinationTag,
-    /// A text memo: Stellar's `MEMO_TEXT` and a Cosmos or Hedera
-    /// transaction's memo,
-    /// up to the network's `Chain::memo_text_limit` bytes of UTF-8.
+    /// A text memo: Stellar's `MEMO_TEXT`, a Cosmos or Hedera transaction's
+    /// memo and a Cardano transaction's CIP-20 message, up to the network's
+    /// `Chain::memo_text_limit` bytes of UTF-8.
     MemoText,
     /// Stellar `MEMO_ID`: an unsigned 64-bit integer.
     MemoId,

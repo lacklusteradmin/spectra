@@ -12,28 +12,22 @@ supported capability.
 
 ### Asset and privacy protocols
 
-- [ ] **Support CIP-113 programmable tokens on Cardano.** CIP-0113
-  (Proposed; merged on 2026-09-29 and launched by the Cardano Foundation on
-  2026-10-07) holds a programmable token at the shared `programmableLogicBase`
-  script address under its owner's stake credential, which a wallet sets to
-  its payment key hash. An on-chain registry keyed by policy ID marks a
-  policy programmable, and a transfer spends from the script address with the
-  protocol-parameters UTxO and the registry's nodes as reference inputs,
-  running the global and the token's own transfer logic as zero-amount
-  withdrawals; the issuer's logic can also freeze, seize or deny holders.
-  Spectra reads only the wallet's own address, so these tokens are invisible
-  to it today, and no plain transaction moves one. Derive the wallet's
-  programmable address from its payment key hash, read balances and history
-  there, identify a token by the registry, and give it its own standard,
-  `CIP-113`, beside `Cardano Native Token`. Build transfers with the script
-  executions, their execution units, collateral and reference inputs; refuse a
-  policy the registry does not list and a transfer its logic rejects, and say
-  in the review what the issuer's logic can do. Prove the address, the
-  registry proofs and the transaction bytes against the reference
-  implementation (`cardano-foundation/cip113-programmable-tokens`), and the
-  receive, transfer, refusal and recovery paths through the CLI. The standard
-  is Proposed and its reference substandards are marked for testnets: build
-  against what issuers deploy on mainnet.
+- [ ] **Send CIP-113 programmable tokens on Cardano.** Spectra shows a
+  wallet's CIP-113 tokens and their issuers' terms
+  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#fungible-assets)) and refuses to send
+  one. A transfer spends from the smart wallet with the protocol-parameters UTxO and
+  the registry's nodes as reference inputs, running the global, transfer and
+  token's own transfer logic as zero-amount withdrawals, with execution units,
+  collateral and the script data hash. Each token's own transfer logic takes
+  its substandard's redeemer and reference inputs: mainnet's five registered
+  policies each name a script of their own that none of the Cardano
+  Foundation's published modules compiles to, and the KYC modules also need an
+  attestation the issuer's service signs per transfer
+  ([record](../audits/networks/notes.md#cip-113-deployments-2026-12-02)).
+  Build transfers for a substandard once an issuer on mainnet publishes it,
+  refuse a policy the registry does not list and a transfer its logic rejects,
+  prove the transaction bytes against the reference implementation and the
+  transfer and refusal paths through the CLI.
 - [ ] **Spend Sui address balances.** Sui holds an address's funds in coin
   objects and in its address balance (the balance accumulator), and mainnet
   addresses already hold SUI and tokens in the latter. Spectra shows both but
@@ -127,9 +121,9 @@ cosigners as data, as PSBTs do. What remains:
 
 ### Staking coverage
 
-- [ ] **Extend staking beyond the six supported mainnets and enable supported
-  testnets.** Only SOL, SUI, APT, NEAR, DOT and ICP mainnets currently have
-  adapters; all testnets are refused. Add other staking integrations one
+- [ ] **Extend staking beyond the seven supported mainnets and enable supported
+  testnets.** Only SOL, SUI, APT, NEAR, DOT, ICP and ADA mainnets currently
+  have adapters; all testnets are refused. Add other staking integrations one
   protocol at a time, with owned positions, exact action prerequisites,
   preparation/signing, explicit broadcast, final execution proof and durable
   recovery. Prove the whole action lifecycle and wrong-owner/network refusal
@@ -141,6 +135,16 @@ cosigners as data, as PSBTs do. What remains:
   exchange rates at the stake's activation epoch and now, and read a departed
   pool's validator from the system state's inactive validators, checked
   against `@mysten/sui`'s staking reads.
+- [ ] **Sign Cardano governance for dApps (CIP-95).** A dApp connects to a
+  Cardano wallet through CIP-30 alone
+  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#cardano-dapps)): a transaction with
+  governance votes or proposals, or with DRep or committee certificates, is
+  refused, and `signData` signs with no DRep key. CIP-95 adds the wallet's
+  DRep key (CIP-105, `m/1852'/1815'/0'/3/0`), its public key and registered
+  stake keys as reads, and those fields to `signTx`. Derive and show the DRep
+  key, review each vote and proposal as the user casts it, prove the
+  witnesses against cardano-serialization-lib and the flow through the CLI
+  before advertising the extension.
 - [ ] **Implement Peercoin minting if it is brought into product scope.**
   Minting is explicitly excluded today. It needs an online node and its own
   authority, key-access, process-lifetime and recovery model; a staking catalog

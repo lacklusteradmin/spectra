@@ -3058,6 +3058,32 @@
    "artwork_name": "cbbtc",
    "checks": [
     {
+     "checked": "2026-12-02",
+     "check": "layout",
+     "kind": "layout",
+     "change": "white disc r 29.05, 90.8% of the disc, as cbETH's (before: r 29.023, 90.7%)",
+     "reason": "Coinbase's two wrapped assets share one ring; cbETH's follows Coinbase's own cbETH icon, and cbBTC has no official icon",
+     "ours_before": {
+      "mark_w_pct": 46.7,
+      "mark_h_pct": 61.7,
+      "mark_offset_pct": [
+       -1.4,
+       -0.1
+      ],
+      "white_disc_pct": 90.7
+     },
+     "after": {
+      "mark_w_pct": 46.7,
+      "mark_h_pct": 61.7,
+      "mark_offset_pct": [
+       -1.4,
+       -0.1
+      ],
+      "white_disc_pct": 90.8
+     },
+     "renderers": "the two rings measure the same width in CoreSVG"
+    },
+    {
      "checked": "2026-12-01",
      "check": "structure inventory",
      "kind": "structure",
@@ -3118,7 +3144,7 @@
     }
    ],
    "file": "icons/crypto/cbbtc.svg",
-   "latest_checked": "2026-12-01"
+   "latest_checked": "2026-12-02"
   },
   {
    "artwork_name": "cbeth",
@@ -17436,6 +17462,35 @@
    "artwork_name": "chain/avalanche",
    "checks": [
     {
+     "checked": "2026-12-02",
+     "check": "layout",
+     "kind": "layout",
+     "change": "mark scaled to 85% of the official proportion (before: 95%), box centred as the official touch icon",
+     "reason": "at 95% the mark still looked too large beside the library at 40 points",
+     "candidates": "85%, 80%, 75% and 70% of the official proportion, drawn beside the official touch icon and the current icon at full size and at 40 points on white and #1C1C1E",
+     "decision": "85%",
+     "owner_adjustment": "mark scaled to 85% of the official proportion at the owner's choice",
+     "ours_before": {
+      "container_colour": "#1d1d1d",
+      "mark_w_pct": 72.8,
+      "mark_h_pct": 63.8,
+      "mark_offset_pct": [
+       0,
+       -0.2
+      ]
+     },
+     "after": {
+      "container_colour": "#1d1d1d",
+      "mark_w_pct": 65.1,
+      "mark_h_pct": 57.1,
+      "mark_offset_pct": [
+       0,
+       -0.2
+      ]
+     },
+     "renderers": "CoreSVG and Chromium measure the same box"
+    },
+    {
      "checked": "2026-12-01",
      "check": "structure inventory",
      "kind": "structure",
@@ -17503,11 +17558,40 @@
     }
    ],
    "file": "icons/chain/avalanche.svg",
-   "latest_checked": "2026-12-01"
+   "latest_checked": "2026-12-02"
   },
   {
    "artwork_name": "chain/babylon",
    "checks": [
+    {
+     "checked": "2026-12-02",
+     "check": "layout",
+     "kind": "layout",
+     "change": "symbol scaled to 80% of babylonlabs.io's proportion about its box centre (before: 100%)",
+     "reason": "the square symbol at the official 75% filled the tile beside the library at 40 points",
+     "candidates": "92% (the GitHub avatar's proportion), 85% and 80%, drawn beside babylonlabs.io's icon, the GitHub avatar and the current icon at full size and at 40 points on white and #1C1C1E",
+     "decision": "80%",
+     "owner_adjustment": "mark scaled to 80% of the official proportion at the owner's choice",
+     "ours_before": {
+      "container_colour": "#ce6533",
+      "mark_w_pct": 75,
+      "mark_h_pct": 72.8,
+      "mark_offset_pct": [
+       0.5,
+       0
+      ]
+     },
+     "after": {
+      "container_colour": "#ce6533",
+      "mark_w_pct": 60.0,
+      "mark_h_pct": 58.2,
+      "mark_offset_pct": [
+       0.5,
+       0
+      ]
+     },
+     "renderers": "CoreSVG and Chromium measure the same box"
+    },
     {
      "checked": "2026-12-01",
      "check": "structure inventory",
@@ -17571,7 +17655,7 @@
     }
    ],
    "file": "icons/chain/babylon.svg",
-   "latest_checked": "2026-12-01"
+   "latest_checked": "2026-12-02"
   },
   {
    "artwork_name": "chain/band",
@@ -19656,6 +19740,37 @@
    "artwork_name": "chain/kaspa",
    "checks": [
     {
+     "checked": "2026-12-02",
+     "check": "layout",
+     "kind": "layout",
+     "change": "the K drawn white on the tile at the logo's own proportion to its blob, the tile standing in for the blob (before: the whole logo at 75% of the tile, its blob in the tile's colour over a white disc, so only the K showed, and an empty path)",
+     "reason": "the K was the smallest mark in the chain library",
+     "candidates": "the blob at 85%, 90% and 100% of the tile, drawn beside the official GitHub avatar, kaspa.org's icon and the current icon at full size and at 40 points on white and #1C1C1E",
+     "decision": "100%",
+     "owner_adjustment": "the K at the logo's own proportion to its blob, at the owner's choice",
+     "source_file": "icon.svg (kaspa.org's site icon, the K path)",
+     "source_sha256": "661189d5b74289214107f246fbfdf893487149bd3acd1b80982d38751af51f32",
+     "ours_before": {
+      "container_colour": "#6fc7ba",
+      "mark_w_pct": 30.4,
+      "mark_h_pct": 42.8,
+      "mark_offset_pct": [
+       -2.2,
+       -0.4
+      ]
+     },
+     "after": {
+      "container_colour": "#6fc7ba",
+      "mark_w_pct": 40.6,
+      "mark_h_pct": 57.1,
+      "mark_offset_pct": [
+       -3.0,
+       -0.5
+      ]
+     },
+     "renderers": "CoreSVG and Chromium measure the same box"
+    },
+    {
      "checked": "2026-12-01",
      "check": "structure inventory",
      "kind": "structure",
@@ -19704,7 +19819,7 @@
     }
    ],
    "file": "icons/chain/kaspa.svg",
-   "latest_checked": "2026-12-01"
+   "latest_checked": "2026-12-02"
   },
   {
    "artwork_name": "chain/katana",

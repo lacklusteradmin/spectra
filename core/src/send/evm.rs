@@ -631,6 +631,9 @@ pub(crate) fn encode_nft_transfer(
             out.extend(uint256_word(&num_bigint::BigUint::from(5u8 * 32)));
             out.extend([0u8; 32]);
         }
+        NftStandard::Cip25 | NftStandard::Cip68 => {
+            return Err(SendError::invalid("A Cardano NFT is no collection's call"));
+        }
     }
     Ok(out)
 }
@@ -889,11 +892,15 @@ mod nft_vectors {
             assert!(encode_nft_transfer(NftStandard::Erc1155, from, to, id, "0").is_err());
         }
         assert_eq!(
-            hex(supports_interface_call(NftStandard::Erc721.interface_id())),
+            hex(supports_interface_call(
+                crate::api::evm_nft::ERC721_INTERFACE
+            )),
             vectors["supports"]["erc721"]
         );
         assert_eq!(
-            hex(supports_interface_call(NftStandard::Erc1155.interface_id())),
+            hex(supports_interface_call(
+                crate::api::evm_nft::ERC1155_INTERFACE
+            )),
             vectors["supports"]["erc1155"]
         );
     }

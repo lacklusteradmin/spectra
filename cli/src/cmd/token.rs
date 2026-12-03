@@ -26,6 +26,9 @@ pub enum TokenCommand {
     Edit(AddArgs),
     /// Forget a custom token.
     Remove(RemoveArgs),
+    /// What a CIP-113 token's issuer can do with it, read from its network's
+    /// registry.
+    Terms(TermsArgs),
 }
 
 #[derive(Args)]
@@ -67,6 +70,16 @@ pub struct AddArgs {
 }
 
 #[derive(Args)]
+pub struct TermsArgs {
+    /// Chain the token is on.
+    #[arg(long)]
+    chain: String,
+    /// The token's `POLICY.NAME`.
+    #[arg(long)]
+    contract: String,
+}
+
+#[derive(Args)]
 pub struct RemoveArgs {
     /// Chain the token is on.
     #[arg(long)]
@@ -83,7 +96,31 @@ pub fn run(ctx: &Ctx, out: Out, command: TokenCommand) -> CliResult<()> {
         TokenCommand::Add(args) => add(ctx, out, args),
         TokenCommand::Edit(args) => edit(ctx, out, args),
         TokenCommand::Remove(args) => remove(ctx, out, args),
+        TokenCommand::Terms(args) => terms(ctx, out, args),
     }
+}
+
+/// What a CIP-113 token's issuer can do with it, as its registry node says.
+#[derive(Serialize)]
+struct TermsReport {
+    terms: Vec<String>,
+}
+
+impl Report for TermsReport {
+    fn render(&self) {
+        println!();
+        for term in &self.terms {
+            println!("  {term}");
+        }
+    }
+}
+
+fn terms(ctx: &Ctx, out: Out, args: TermsArgs) -> CliResult<()> {
+    let chain = resolve_chain(&args.chain)?;
+    let terms = ctx
+        .rt
+        .block_on(ctx.service()?.cip113_token_terms(chain, args.contract))?;
+    out.report(&TermsReport { terms })
 }
 
 #[derive(Serialize)]

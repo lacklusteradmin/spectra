@@ -80,6 +80,9 @@ enum ActionArg {
     Unstake,
     Withdraw,
     ClaimRewards,
+    /// Cardano: delegate the stake key's vote to the DRep `--validator`
+    /// names.
+    DelegateVote,
 }
 
 impl From<ActionArg> for spectra_core::staking::StakingAction {
@@ -89,6 +92,7 @@ impl From<ActionArg> for spectra_core::staking::StakingAction {
             ActionArg::Unstake => Self::Unstake,
             ActionArg::Withdraw => Self::Withdraw,
             ActionArg::ClaimRewards => Self::ClaimRewards,
+            ActionArg::DelegateVote => Self::DelegateVote,
         }
     }
 }
@@ -110,6 +114,10 @@ pub struct ValidatorsArgs {
     /// Most validators to show.
     #[arg(long, default_value_t = 20)]
     limit: usize,
+    /// The action to list targets for: `delegate-vote` lists Cardano's
+    /// DReps.
+    #[arg(long, value_enum, default_value_t = ActionArg::Stake)]
+    action: ActionArg,
 }
 
 pub fn run(ctx: &Ctx, out: Out, command: StakingCommand) -> CliResult<()> {
@@ -225,6 +233,12 @@ impl Report for PositionsReport {
                 amount(&position.unbonding_amount_smallest_unit),
                 amount(&position.withdrawable_amount_smallest_unit),
             );
+            if let Some(rewards) = &position.claimable_rewards_smallest_unit {
+                println!("     rewards {} {symbol}", amount(rewards));
+            }
+            if let Some(drep) = &position.vote_delegate_identifier {
+                println!("     vote delegated to {drep}");
+            }
             if !position.available_actions.is_empty() {
                 let actions: Vec<String> = position
                     .available_actions
@@ -344,9 +358,10 @@ impl Report for ValidatorsReport {
 
 fn validators(ctx: &Ctx, out: Out, args: ValidatorsArgs) -> CliResult<()> {
     let chain = resolve_chain(&args.chain)?;
-    let validators = ctx
-        .rt
-        .block_on(ctx.service()?.fetch_staking_validators(chain))?;
+    let validators = ctx.rt.block_on(
+        ctx.service()?
+            .fetch_staking_validators(chain, args.action.into()),
+    )?;
     out.report(&ValidatorsReport {
         chain,
         available: validators.len(),

@@ -114,6 +114,7 @@ impl NearblocksClient {
                     .or_decode("NEAR inventory: invalid amount")?;
                 let decimals = near_ft_decimals(&row["meta"])?;
                 held.push(crate::api::HeldToken {
+                    standard: None,
                     contract: contract.into(),
                     balance_raw,
                     decimals: Some(decimals),

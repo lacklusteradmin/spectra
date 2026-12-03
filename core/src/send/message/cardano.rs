@@ -36,11 +36,13 @@ fn sig_structure(protected: &[u8], payload: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// The address's payment key hash, where its payment credential is a
-/// key rather than a script.
-fn payment_key_hash(address: &[u8]) -> Option<&[u8]> {
+/// The key hash that signs for `address`: its payment key's, or a reward
+/// address's stake key's, as CIP-30's `signData` takes them; `None` where
+/// a script stands there.
+fn signing_key_hash(address: &[u8]) -> Option<&[u8]> {
     let header = *address.first()?;
-    (header >> 4 <= 7 && header & 0x10 == 0).then(|| address.get(1..29))?
+    let kind = header >> 4;
+    (kind <= 7 && header & 0x10 == 0 || kind == 14).then(|| address.get(1..29))?
 }
 
 fn key_hash(public: &[u8; 32]) -> [u8; 28] {
@@ -50,24 +52,37 @@ fn key_hash(public: &[u8; 32]) -> [u8; 28] {
 /// Whether `address` signs with a payment key at all.
 pub(super) fn signs(address: &str) -> bool {
     crate::derivation::cardano::decode_cardano_addr_bytes(address)
-        .is_ok_and(|bytes| payment_key_hash(&bytes).is_some())
+        .is_ok_and(|bytes| signing_key_hash(&bytes).is_some())
 }
 
 pub(super) fn sign(key: &[u8; 64], address: &str, message: &str) -> Result<String, SendError> {
     let address = crate::derivation::cardano::decode_cardano_addr_bytes(address)
         .map_err(|e| SendError::Invalid(e.to_string().into()))?;
+    let (signature, key) = sign_data(key, &address, message.as_bytes())?;
+    // CIP-30's DataSignature, signature first.
+    Ok(format!(r#"{{"signature":"{signature}","key":"{key}"}}"#))
+}
+
+/// CIP-30's `signData` of `payload` by `address`, its raw bytes: the
+/// COSE_Sign1 and the COSE_Key, each hex. `key` is the key the address
+/// names: its payment key, or a reward address's stake key.
+pub(crate) fn sign_data(
+    key: &[u8; 64],
+    address: &[u8],
+    payload: &[u8],
+) -> Result<(String, String), SendError> {
     let public = crate::derivation::ed25519_extended::public_key(key)
         .map_err(|e| SendError::Invalid(e.to_string().into()))?;
-    if payment_key_hash(&address) != Some(key_hash(&public).as_slice()) {
+    if signing_key_hash(address) != Some(key_hash(&public).as_slice()) {
         return Err(SendError::Invalid(
             "This key is not the address's payment key".into(),
         ));
     }
-    let protected = protected(&address);
+    let protected = protected(address);
     let signature = crate::derivation::ed25519_extended::sign(
         key,
         &public,
-        &sig_structure(&protected, message.as_bytes()),
+        &sig_structure(&protected, payload),
     )?;
     let sign1 = [
         &[0x84][..],
@@ -76,7 +91,7 @@ pub(super) fn sign(key: &[u8; 64], address: &str, message: &str) -> Result<Strin
         &[0xa1, 0x66],
         b"hashed",
         &[0xf4],
-        &bstr(message.as_bytes()),
+        &bstr(payload),
         &bstr(&signature),
     ]
     .concat();
@@ -86,12 +101,7 @@ pub(super) fn sign(key: &[u8; 64], address: &str, message: &str) -> Result<Strin
         &bstr(&public),
     ]
     .concat();
-    // CIP-30's DataSignature, signature first.
-    Ok(format!(
-        r#"{{"signature":"{}","key":"{}"}}"#,
-        hex::encode(sign1),
-        hex::encode(cose_key)
-    ))
+    Ok((hex::encode(sign1), hex::encode(cose_key)))
 }
 
 pub(super) fn verify(address: &str, message: &str, signature: &str) -> bool {
@@ -119,7 +129,7 @@ fn verified(address: &str, message: &str, signature: &str) -> Option<bool> {
         .ok()?;
     if entry(&cose_key, Value::from(1)) != Some(Value::from(1))
         || entry(&cose_key, Value::from(3)) != Some(Value::from(-8))
-        || payment_key_hash(&address) != Some(key_hash(&public).as_slice())
+        || signing_key_hash(&address) != Some(key_hash(&public).as_slice())
     {
         return Some(false);
     }

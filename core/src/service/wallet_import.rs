@@ -650,6 +650,32 @@ pub(super) fn plan_import(
             wallet.xpub = Some(xpub.clone());
         }
     }
+    // A Cardano phrase wallet holds its account's key: its balance, history
+    // and spends cover every address of the account it has used.
+    if let Some(seed) = commit
+        .seed_phrase
+        .as_deref()
+        .filter(|_| commit.request.kind == WalletImportKind::Phrase)
+        && chain.phrase_address_has_stake_key()
+    {
+        let path = crate::derivation::path::resolve_derivation_path(
+            chain,
+            commit.derivation_path.clone().unwrap_or_default(),
+        )?;
+        let key = crate::derivation::cardano::CardanoAccountKey::from_phrase(
+            seed,
+            commit
+                .derivation_overrides
+                .passphrase
+                .as_deref()
+                .unwrap_or_default(),
+            &path,
+        )?
+        .encode()?;
+        for wallet in &mut wallets {
+            wallet.xpub = Some(key.clone());
+        }
+    }
     Ok(ImportPlan {
         commit,
         wallets,

@@ -64,6 +64,13 @@ impl WalletService {
                     "Dissolve delay applies only to ICP neurons",
                 ));
             }
+            if request.action == crate::staking::StakingAction::DelegateVote
+                && model != StakingModel::StakeKey
+            {
+                return Err(SpectraBridgeError::invalid(
+                    "Only a Cardano stake key delegates a vote",
+                ));
+            }
             for value in [&request.validator_id, &request.position_id, &request.amount] {
                 if value
                     .as_ref()
@@ -88,7 +95,7 @@ impl WalletService {
                 ));
             }
             let mut resolved_amount = request.amount.clone();
-            if resolved_amount.is_none() {
+            if resolved_amount.is_none() && model != StakingModel::StakeKey {
                 let targets = this
                     .stored_staking_targets(&request.wallet_id, chain)
                     .await?;
@@ -140,12 +147,25 @@ impl WalletService {
                     this.prepare_substrate_staking(&request, &owner).await?
                 }
                 StakingModel::Neuron => this.prepare_icp_staking(&request, &identity).await?,
+                StakingModel::StakeKey => {
+                    let (prepared, lovelace) =
+                        this.prepare_cardano_staking(&request, &owner).await?;
+                    resolved_amount = Some(crate::amount::decimal::from_units(
+                        u128::from(lovelace),
+                        u32::from(chain.native_decimals()),
+                    ));
+                    prepared
+                }
             };
             let recipient = match (&prepared, request.action) {
                 (PreparedPayload::IcpStaking(p), crate::staking::StakingAction::Stake) => {
                     p.funding.as_ref().map(|funding| funding.recipient.clone())
                 }
-                (_, crate::staking::StakingAction::Stake) => request.validator_id.clone(),
+                (
+                    _,
+                    crate::staking::StakingAction::Stake
+                    | crate::staking::StakingAction::DelegateVote,
+                ) => request.validator_id.clone(),
                 _ => request.position_id.clone(),
             }
             .unwrap_or_else(|| owner.clone());
@@ -201,12 +221,16 @@ impl WalletService {
         .await
     }
 
+    /// What `action` on `chain_id` delegates to: its validators or pools,
+    /// or for a vote, its DReps.
     pub async fn fetch_staking_validators(
         &self,
         chain_id: crate::registry::Chain,
+        action: crate::staking::StakingAction,
     ) -> Result<Vec<StakingValidator>, SpectraBridgeError> {
         let this = self.clone();
-        crate::service::worker::run(async move { this.staking_validators(chain_id).await }).await
+        crate::service::worker::run(async move { this.staking_validators(chain_id, action).await })
+            .await
     }
 
     pub async fn staking_broadcast_endpoints(
@@ -222,7 +246,7 @@ impl WalletService {
                 )
                 .await
             }
-            StakingModel::Delegation | StakingModel::NominationPool => {
+            StakingModel::Delegation | StakingModel::NominationPool | StakingModel::StakeKey => {
                 self.send_endpoints(chain_id).await
             }
         }
@@ -291,7 +315,7 @@ impl WalletService {
                         })
                         .unwrap_or(crate::api::transaction_status::TransactionStatus::Pending)
                 }
-                StakingModel::Delegation => {
+                StakingModel::Delegation | StakingModel::StakeKey => {
                     let api = chain.default_api().ok_or_else(|| {
                         SpectraBridgeError::invalid("Missing staking verification API")
                     })?;
@@ -347,12 +371,22 @@ impl WalletService {
         Ok(owner)
     }
 
-    /// What `chain` stakes with, from the staking endpoints a query uses.
+    /// What `action` on `chain` delegates to, from the staking endpoints a
+    /// query uses: a vote goes to a DRep, anything else to a validator.
     pub(super) async fn staking_validators(
         &self,
         chain: Chain,
+        action: crate::staking::StakingAction,
     ) -> Result<Vec<StakingValidator>, SpectraBridgeError> {
         let endpoints = self.staking_endpoints(chain).await?;
+        if action == crate::staking::StakingAction::DelegateVote {
+            return crate::staking::fetch_vote_delegates(chain, endpoints)
+                .await
+                .ok_or_else(|| {
+                    SpectraBridgeError::invalid("Only a Cardano stake key delegates a vote")
+                })?
+                .map_err(Into::into);
+        }
         crate::staking::fetch_validators(chain, endpoints)
             .await
             .ok_or_else(|| {
@@ -382,6 +416,7 @@ impl WalletService {
                 })?;
                 self.fetch_icp_staking_positions(identity).await
             }
+            StakingModel::StakeKey => self.fetch_cardano_staking_positions(chain, owner).await,
         }
     }
 
@@ -417,6 +452,7 @@ impl WalletService {
             StakingModel::Delegation => self.validate_account_staking_state(stored).await,
             StakingModel::NominationPool => self.validate_substrate_staking_state(stored).await,
             StakingModel::Neuron => self.validate_icp_staking_state(stored).await,
+            StakingModel::StakeKey => self.validate_cardano_staking_state(stored).await,
         }
     }
 
@@ -496,6 +532,20 @@ fn staking_review(
         PreparedPayload::NearFunctionCall(p) => (p.fee_budget, AtMost, None),
         PreparedPayload::Substrate(p) => (p.fee, AtMost, None),
         PreparedPayload::IcpStaking(p) => (u128::from(p.fee), Exact, None),
+        // A stake key's registration deposit, which deregistering refunds.
+        PreparedPayload::Cardano(p) => (
+            u128::from(p.fee),
+            Exact,
+            p.staking
+                .iter()
+                .flat_map(|staking| &staking.certificates)
+                .find_map(|certificate| match certificate {
+                    crate::send::cardano::CardanoCertificate::Register { deposit } => {
+                        Some(u128::from(*deposit))
+                    }
+                    _ => None,
+                }),
+        ),
         _ => return Err(invalid()),
     };
     let decimals = u32::from(request.chain_id.native_decimals());
@@ -552,7 +602,12 @@ mod tests {
             );
         }
         for chain in [Chain::Bitcoin, Chain::SolanaDevnet] {
-            assert!(service.fetch_staking_validators(chain).await.is_err());
+            assert!(
+                service
+                    .fetch_staking_validators(chain, crate::staking::StakingAction::Stake)
+                    .await
+                    .is_err()
+            );
         }
         let explicit = WalletService::new_catalog().unwrap();
         explicit
@@ -640,7 +695,7 @@ mod tests {
             .await
             .unwrap();
         let validators = service
-            .fetch_staking_validators(Chain::Solana)
+            .fetch_staking_validators(Chain::Solana, crate::staking::StakingAction::Stake)
             .await
             .unwrap();
         assert_eq!(validators.len(), 1);

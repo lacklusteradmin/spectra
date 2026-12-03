@@ -236,10 +236,10 @@ async fn only_what_the_wallet_holds_is_sent() {
     assert!(error.contains("at least one"), "{error}");
 }
 
-/// Neither a network without EVM tokens nor a wallet that is gone is asked
+/// Neither a network without NFTs nor a wallet that is gone is asked
 /// anything.
 #[tokio::test]
-async fn only_an_evm_wallet_holds_nfts() {
+async fn only_an_evm_or_cardano_wallet_holds_nfts() {
     let (service, directory) = crate::derivation::setup::tests::service().await;
     let wallet = service
         .import_wallets(crate::derivation::setup::tests::fixture(
@@ -252,7 +252,10 @@ async fn only_an_evm_wallet_holds_nfts() {
         .id
         .clone();
     let error = service.wallet_nfts(wallet.clone()).await.unwrap_err();
-    assert!(error.to_string().contains("Only an EVM wallet"), "{error}");
+    assert!(
+        error.to_string().contains("Only an EVM or Cardano wallet"),
+        "{error}"
+    );
     let error = service
         .build_nft_transfer(
             wallet,
@@ -263,7 +266,10 @@ async fn only_an_evm_wallet_holds_nfts() {
         )
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("Only an EVM wallet"), "{error}");
+    assert!(
+        error.to_string().contains("Only an EVM or Cardano wallet"),
+        "{error}"
+    );
     assert!(service.wallet_nfts("missing".into()).await.is_err());
     drop(service);
     std::fs::remove_dir_all(directory).unwrap();
@@ -489,4 +495,171 @@ mod transfers {
         *items.lock().unwrap() = 5;
         assert_eq!(wallet.sign(&built).await.unwrap().stage, SendStage::Signed);
     }
+}
+
+/// A Cardano wallet's NFTs are the native assets its outputs hold whose
+/// metadata says they are: a CIP-25 asset of one, named under label 721 of
+/// its minting transaction, and a CIP-68 asset under label 222, named by its
+/// reference datum. They are listed apart from its tokens, and one is sent
+/// as a native-asset transfer carrying the ADA its output needs; an asset
+/// that is not an NFT is not sent as one.
+#[tokio::test]
+async fn a_cardano_wallet_lists_its_nfts_apart_from_its_tokens_and_sends_one() {
+    use crate::service::send_stage_support::{Secret, Wallet, node, refusal};
+    const SPACEBUDZ: &str = "d5e6bf0500378d4f0da4e8dde6becec7621cd8cbf5cbb9b87013d4cc";
+    const SPACEBUD: &str = "537061636542756430";
+    const HANDLES: &str = "f0ff48bbb7bbe9d59a40f1ce90e9e9d0ff5002ec48f232b49ca0fb9a";
+    const HANDLE: &str = "000de1402d2d302d2d";
+    let token = "a".repeat(56);
+    let asset = |policy: &str, name: &str, quantity: &str| json!({"policy_id": policy, "asset_name": name, "quantity": quantity});
+    let held = json!([
+        asset(SPACEBUDZ, SPACEBUD, "1"),
+        asset(HANDLES, HANDLE, "1"),
+        asset(&token, "01", "1000")
+    ]);
+    let info = move |policy: &str, name: &str| match (policy, name) {
+        (SPACEBUDZ, SPACEBUD) => json!({"policy_id": policy, "asset_name": name,
+            "total_supply": "1", "minting_tx_metadata": {"721": {SPACEBUDZ: {"SpaceBud0":
+                {"name": "SpaceBud #0", "image": "ipfs://QmNyHUZxfRxGpwg9QSbe3cMDkaT8so17TRvzXpNio5gbGf"}}}},
+            "token_registry_metadata": null, "cip68_metadata": null}),
+        (HANDLES, HANDLE) => json!({"policy_id": policy, "asset_name": name,
+            "total_supply": "1", "minting_tx_metadata": null, "token_registry_metadata": null,
+            "cip68_metadata": {"222": {"constructor": 0, "fields": [{"map": [
+                {"k": {"bytes": "6e616d65"}, "v": {"bytes": "242d2d302d2d"}}]}, {"int": 1}]}}}),
+        _ => json!({"policy_id": policy, "asset_name": name, "total_supply": "1000000",
+            "minting_tx_metadata": null, "token_registry_metadata": null, "cip68_metadata": null}),
+    };
+    let server = node(move |path, body| {
+        Some(match path {
+            "/epoch_params" => json!([{"epoch_no": 660, "min_fee_a": 44, "min_fee_b": 155381,
+                "coins_per_utxo_size": "4310", "max_tx_size": 16384, "max_val_size": 5000}]),
+            "/genesis" => json!([{"networkmagic": "764824073", "networkid": "Mainnet"}]),
+            "/tip" => json!([{"abs_slot": 0}]),
+            "/account_addresses" => json!([]),
+            // The wallet's CIP-113 smart wallet, `addr1z…`, holds nothing,
+            // and no policy it holds has a registry node.
+            "/address_utxos"
+                if body["_addresses"][0]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("addr1z") =>
+            {
+                json!([])
+            }
+            "/asset_utxos" => json!([]),
+            "/address_utxos" => {
+                json!([{"address": body["_addresses"][0], "tx_hash": "11".repeat(32),
+                "tx_index": 0, "value": "5000000", "is_spent": false, "asset_list": held}])
+            }
+            "/asset_info" => json!(
+                body["_asset_list"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|pair| info(pair[0].as_str().unwrap(), pair[1].as_str().unwrap()))
+                    .collect::<Vec<_>>()
+            ),
+            other => panic!("unexpected Koios request {other}"),
+        })
+    })
+    .await;
+    let vector: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/cardano-emurgo-witness.json"
+    ))
+    .unwrap();
+    let wallet = Wallet::import(
+        Chain::Cardano,
+        &server.uri(),
+        Secret::Phrase(vector["mnemonic"].as_str().unwrap()),
+    )
+    .await;
+    let listed = wallet.service.wallet_nfts(wallet.id.clone()).await.unwrap();
+    let nfts: Vec<_> = listed
+        .nfts
+        .iter()
+        .map(|nft| {
+            (
+                nft.standard,
+                nft.contract.as_str(),
+                nft.token_id.as_str(),
+                nft.quantity.as_str(),
+                nft.name.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        nfts,
+        [
+            (
+                NftStandard::Cip25,
+                SPACEBUDZ,
+                SPACEBUD,
+                "1",
+                Some("SpaceBud #0")
+            ),
+            (NftStandard::Cip68, HANDLES, HANDLE, "1", Some("$--0--")),
+        ]
+    );
+    assert!(listed.complete);
+    let tokens: Vec<String> = wallet
+        .service
+        .discover_token_balances(Chain::Cardano, wallet.address.clone())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.contract_address)
+        .collect();
+    assert_eq!(tokens, [format!("{token}.01")]);
+    let recipient = vector["address"].as_str().unwrap().to_string();
+    let send = |policy: &str, name: &str| {
+        wallet.service.build_nft_transfer(
+            wallet.id.clone(),
+            policy.into(),
+            name.into(),
+            "1".into(),
+            recipient.clone(),
+        )
+    };
+    // Typed in capitals, the asset is stored as decoded.
+    let built = send(&SPACEBUDZ.to_uppercase(), SPACEBUD).await.unwrap();
+    assert_eq!(
+        built.operation,
+        Some(WalletOperation::TransferNft {
+            contract: SPACEBUDZ.into(),
+            standard: NftStandard::Cip25,
+            token_id: SPACEBUD.into(),
+            quantity: "1".into(),
+            collection: "SpaceBud #0".into(),
+        })
+    );
+    assert!(built.review.network_fee.is_some());
+    let carried = built
+        .review
+        .transfer_terms
+        .clone()
+        .unwrap()
+        .carried_native
+        .unwrap();
+    let prepared = wallet.service.prepared_json(&built).await;
+    let output = &prepared["Cardano"]["outputs"][0];
+    assert_eq!(output["address"], recipient.as_str());
+    assert_eq!(
+        output["assets"],
+        json!([{"asset": format!("{SPACEBUDZ}.{SPACEBUD}"), "quantity": 1}])
+    );
+    assert_eq!(
+        crate::amount::decimal::from_units(u128::from(output["lovelace"].as_u64().unwrap()), 6),
+        carried
+    );
+    wallet.sign(&built).await.unwrap();
+    // A stored transfer whose first output no longer pays the token alone
+    // to the recipient is not signed.
+    let handle = send(HANDLES, HANDLE).await.unwrap();
+    wallet.rewrite(&handle, |payload| {
+        payload["prepared"]["Cardano"]["outputs"][0]["assets"] = json!([]);
+    });
+    let error = refusal(wallet.sign(&handle).await);
+    assert!(error.contains("altered"), "{error}");
+    let error = refusal(send(&token, "01").await);
+    assert!(error.contains("is not a CIP-25 or CIP-68 NFT"), "{error}");
 }

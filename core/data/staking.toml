@@ -55,3 +55,10 @@ short_mechanic = "Stake into an NNS governance neuron."
 unbonding_period = "The neuron's configured dissolve delay"
 minimum_stake = "Current NNS governance minimum"
 explanation = "The wallet funds a derived NNS neuron account, claims the neuron, sets an explicitly reviewed dissolve delay and follows a known neuron. Spectra accepts delays up to two years. Starting dissolution applies to the entire neuron; disbursement requires an unlocked controlled position. Claiming maturity queues a delayed, governance-modulated payout. Every funding and management ingress is signed locally and requires its own certified execution receipt."
+
+[[chains]]
+chain = "cardano"
+short_mechanic = "Register the stake key and delegate it to a pool; rewards each epoch (5 days)."
+unbonding_period = "None: the ADA never leaves the wallet"
+minimum_stake = "The current stake key deposit, refunded on deregistration"
+explanation = "The wallet's addresses name one stake key, which registers for a refundable deposit and delegates everything those addresses hold to one pool; the ADA stays spendable. Delegating the key's vote to a DRep, or to Always Abstain or Always No Confidence, is a separate certificate, and rewards can be withdrawn only once the vote is delegated. Rewards are withdrawn whole; deregistering withdraws them and refunds the deposit."

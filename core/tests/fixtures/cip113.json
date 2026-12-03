@@ -1,0 +1,152 @@
+{
+  "provenance": "@emurgo/cardano-serialization-lib-nodejs 17.0.0, bip39 3.1.0",
+  "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "deployments": {
+    "cardano": {
+      "network": 1,
+      "logic_base": "d91d08e381f8ef95ffbb3f8048f020d7361ded8f3abfdf66c25fa838"
+    },
+    "cardano-preprod": {
+      "network": 0,
+      "logic_base": "be59f7750a5d947bb649e70d574d066791ec34a1dfee2a087c8511e3"
+    }
+  },
+  "cip_example": {
+    "logic_base": "f2182b00a37bd746e20575c9af01ab31312213514cd31e872e0a2a3e",
+    "address": "addr_test1qra006fdksqadv3z09a8lqf4aw8n62nmgkra9narr683x9rn2r00tud22p3ylwhk4s85764ndh5zdpnmfmfqleagml4qkhan0d",
+    "printed": "addr_test1zreps2cq5daaw3hzq46untcp4vcnzgsn29xdx8589c9z50h67l5jmdqp66ezy7t607qnt6u08548k3v86t86x850zv2q8hv2dj",
+    "smart_wallet": "addr_test1zreps2cq5daaw3hzq46untcp4vcnzgsn29xdx8589c9z50h67l5jmdqp66ezy7t607qnt6u08548k3v86t86x850zv2q8hv2dj"
+  },
+  "phrase_vectors": [
+    {
+      "chain": "cardano",
+      "account": 0,
+      "address": "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv",
+      "smart_wallet": "addr1z8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swq0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqwk7s4u"
+    },
+    {
+      "chain": "cardano",
+      "account": 1,
+      "address": "addr1q9kjqjg3yfql7uspafzanp0xq4fvuqzgyewhqhcqnk94w4gk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqj9j8fm",
+      "smart_wallet": "addr1z8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swrdypy3zgjplaeqr6j9mxz7vp2jecqysfjawp0sp8vt2a2sffqqv7"
+    },
+    {
+      "chain": "cardano-preprod",
+      "account": 0,
+      "address": "addr_test1qq8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqkt5dmn",
+      "smart_wallet": "addr_test1zzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcc0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqurdfqj"
+    },
+    {
+      "chain": "cardano-preprod",
+      "account": 1,
+      "address": "addr_test1qpkjqjg3yfql7uspafzanp0xq4fvuqzgyewhqhcqnk94w4gk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsq3n089y",
+      "smart_wallet": "addr_test1zzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcmdypy3zgjplaeqr6j9mxz7vp2jecqysfjawp0sp8vt2a2smunees"
+    }
+  ],
+  "address_vectors": [
+    {
+      "chain": "cardano",
+      "address": "addr1zyrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpl927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqy97evv",
+      "smart_wallet": "addr1x8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swq8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurs8pegwj"
+    },
+    {
+      "chain": "cardano",
+      "address": "addr1yy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7ssfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyys32nemx",
+      "smart_wallet": "addr1z8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swq0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqwk7s4u"
+    },
+    {
+      "chain": "cardano",
+      "address": "addr1vy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7ss7lxrqp",
+      "smart_wallet": "addr1z8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swq0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqwk7s4u"
+    },
+    {
+      "chain": "cardano",
+      "address": "addr1wyrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcqwuenc",
+      "smart_wallet": "addr1x8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swq8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurs8pegwj"
+    },
+    {
+      "chain": "cardano",
+      "address": "addr1gy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7s5pnz75xxcr2g99pn",
+      "smart_wallet": "addr1z8v36z8rs8uwl90lhvlcqj8syrtnv80d3uatlhmxcf06swq0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqwk7s4u"
+    },
+    {
+      "chain": "cardano",
+      "address": "stake1u8j40zgr2gy4788kl54h6x3gu0pukq5lfr8nflufpg5dzaskqlx2l",
+      "smart_wallet": null
+    },
+    {
+      "chain": "cardano-preprod",
+      "address": "addr_test1zqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpl927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq8nreqn",
+      "smart_wallet": "addr_test1xzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurs4523mu"
+    },
+    {
+      "chain": "cardano-preprod",
+      "address": "addr_test1yq8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7ssfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjuwehe",
+      "smart_wallet": "addr_test1zzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcc0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqurdfqj"
+    },
+    {
+      "chain": "cardano-preprod",
+      "address": "addr_test1vq8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7ss9hjl0y",
+      "smart_wallet": "addr_test1zzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcc0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqurdfqj"
+    },
+    {
+      "chain": "cardano-preprod",
+      "address": "addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua",
+      "smart_wallet": "addr_test1xzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurs4523mu"
+    },
+    {
+      "chain": "cardano-preprod",
+      "address": "addr_test1gq8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7s5pnz75xxcr9xcvdp",
+      "smart_wallet": "addr_test1zzl9nam4pfweg7akf8ns646dqenermp55807u2sg0jz3rcc0m3uqqg7che7fluaxhhqd35ajvw7sesfyfrzqjj80hapqurdfqj"
+    },
+    {
+      "chain": "cardano-preprod",
+      "address": "stake_test1urj40zgr2gy4788kl54h6x3gu0pukq5lfr8nflufpg5dzas324ywz",
+      "smart_wallet": null
+    }
+  ],
+  "registry_nodes": [
+    {
+      "output": "8ee8f76ee5c8c119bd1ee61344eb07f813b8318f0d62cc969ed89791f23497e4#2",
+      "datum": "d8799f581c01c24df7941f8b5856762fcc8aa0bb61a8c24f0911ed6aef474034d0581cb025efe5b44b43ed154419c66b0efc9cf148fd98f464e261018c89e8d87a9f581c4e9ba4785eebbeb77fe694c8451f1abec411f7774c09bbacfa3ba1acffd87a9f581cddf0363f0d73f54778e792e16bad802df5fa50061319b1f01d280a37ffd87a9f581c446fc9584df8316cfab440c60d140e2007f236cdb65180917a374fb8ffd8799f40ff581c218ba0c5b7156b13c51e41096e34f0310823adf0e0d3fc70a741f3c2ff",
+      "key": "01c24df7941f8b5856762fcc8aa0bb61a8c24f0911ed6aef474034d0",
+      "transfer_logic": {
+        "kind": "script",
+        "hash": "ddf0363f0d73f54778e792e16bad802df5fa50061319b1f01d280a37"
+      },
+      "third_party_logic": {
+        "kind": "script",
+        "hash": "446fc9584df8316cfab440c60d140e2007f236cdb65180917a374fb8"
+      },
+      "global_state": "218ba0c5b7156b13c51e41096e34f0310823adf0e0d3fc70a741f3c2"
+    },
+    {
+      "output": "642aba06dcdba9c378d7fda6897d31b5f82909d7d3a10f95a0f01dd6aa2ef70d#2",
+      "datum": "d8799f581ced5f6bb66712a157f0219978e8a17c5b4f9a7cb59d54714bd5984344581effffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd87a9f581c708f442b9a2c48a40edcfcf84cff50eb059ec725e3a125aa1bf44718ffd87a9f581cc085c9c328a8a12ceeaf25bfd29cd1552b01a26d95682956da0cd7d0ffd87a9f581c87d71ef5f3ec494c21ec3d0f5804251be8afb2bff75a9ca02bdbe0abffd8799f40ff581c9c797108c48a6cef6354800921526526dde423ab86b735408eb160feff",
+      "key": "ed5f6bb66712a157f0219978e8a17c5b4f9a7cb59d54714bd5984344",
+      "transfer_logic": {
+        "kind": "script",
+        "hash": "c085c9c328a8a12ceeaf25bfd29cd1552b01a26d95682956da0cd7d0"
+      },
+      "third_party_logic": {
+        "kind": "script",
+        "hash": "87d71ef5f3ec494c21ec3d0f5804251be8afb2bff75a9ca02bdbe0ab"
+      },
+      "global_state": "9c797108c48a6cef6354800921526526dde423ab86b735408eb160fe"
+    },
+    {
+      "output": "93eb6868991e06cb2c806a76762261b135535eafa468a05a3b1de0bdff5dea80#0",
+      "datum": "d8799f581cb6f47e52441e75240712320fd152e7bbf8b7aa11c2c3b6f761e0bbe4581ce102a5c79164c057b24b5172eb909bdbdee6023f84d339024c7c5b1fd87a9f581cc34be15de6ba21909a5a600d61b36056064fe90594bdbd511ff117ceffd87a9f581c87cb2e1bd2d85450a7574c4ab243a28f2bf4eaabe19fd58b16d855aeffd87a9f581c3c343901382560cdd602f87f90eeb62d0b6ad97d9f0ca182ae86ff53ffd8799f40ff40ff",
+      "key": "b6f47e52441e75240712320fd152e7bbf8b7aa11c2c3b6f761e0bbe4",
+      "transfer_logic": {
+        "kind": "script",
+        "hash": "87cb2e1bd2d85450a7574c4ab243a28f2bf4eaabe19fd58b16d855ae"
+      },
+      "third_party_logic": {
+        "kind": "script",
+        "hash": "3c343901382560cdd602f87f90eeb62d0b6ad97d9f0ca182ae86ff53"
+      },
+      "global_state": null
+    }
+  ]
+}

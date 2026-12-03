@@ -795,6 +795,7 @@ fn parse_jetton_wallets(
             let master = wallet.get("jetton")?.as_str()?;
             let balance_raw: u128 = wallet.get("balance")?.as_str()?.parse().ok()?;
             (balance_raw > 0).then(|| crate::api::HeldToken {
+                standard: None,
                 contract: master.to_string(),
                 balance_raw,
                 decimals: decimals(master),

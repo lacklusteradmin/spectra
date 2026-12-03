@@ -408,7 +408,7 @@ pub fn verify_message(chain: Chain, address: String, message: String, signature:
 // messages and Monero's `SigV2`. Each binds the text to the purpose with a
 // prefix, a keyed hash or a COSE structure, so no signature here can
 // authorise a transaction.
-mod cardano;
+pub(crate) mod cardano;
 mod kaspa;
 mod monero;
 mod stellar;

@@ -31,6 +31,8 @@ pub enum TransactionKind {
     RemoveTrustLine,
     /// Moving a Zcash wallet's transparent funds into its own shielded pool.
     Shield,
+    /// Delegating a Cardano stake key's vote to a DRep.
+    DelegateVote,
 }
 impl TransactionKind {
     pub fn as_raw(self) -> &'static str {
@@ -49,6 +51,7 @@ impl TransactionKind {
             Self::TrustAsset => "trustAsset",
             Self::RemoveTrustLine => "removeTrustLine",
             Self::Shield => "shield",
+            Self::DelegateVote => "delegateVote",
         }
     }
     pub fn is_submitted(self) -> bool {
@@ -57,7 +60,7 @@ impl TransactionKind {
     pub fn is_staking(self) -> bool {
         matches!(
             self,
-            Self::Stake | Self::Unstake | Self::Withdraw | Self::ClaimRewards
+            Self::Stake | Self::Unstake | Self::Withdraw | Self::ClaimRewards | Self::DelegateVote
         )
     }
     /// A kind only core records, for an operation it built: a provider's
@@ -95,7 +98,8 @@ pub fn transaction_amount_direction(kind: TransactionKind, amount: &str) -> Tran
         | TransactionKind::RefundTokenStorage
         | TransactionKind::TrustAsset
         | TransactionKind::RemoveTrustLine
-        | TransactionKind::Shield => TransactionDirection::Neutral,
+        | TransactionKind::Shield
+        | TransactionKind::DelegateVote => TransactionDirection::Neutral,
     }
 }
 

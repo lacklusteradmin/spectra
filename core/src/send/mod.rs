@@ -25,6 +25,7 @@ mod bcs;
 pub mod bitcoin;
 pub(crate) mod bitcoin_wire;
 pub mod cardano;
+pub(crate) mod cardano_dapp;
 pub(crate) mod cardano_multisig;
 pub(crate) mod cosmos;
 pub mod decred;

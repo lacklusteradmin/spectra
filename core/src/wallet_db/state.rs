@@ -185,6 +185,7 @@ impl AppStateChanges {
                     "wallet_owned_addresses",
                     "utxo_discoveries",
                     "multisig_sessions",
+                    "dapp_connections",
                     "history_pagination",
                 ] {
                     tx.execute(

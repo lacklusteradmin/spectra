@@ -141,6 +141,12 @@ fn open_new(database_path: &str) -> Result<Connection, DbError> {
              updated_at             INTEGER NOT NULL,
              PRIMARY KEY (wallet_id, chain_id)
          );
+         CREATE TABLE IF NOT EXISTS dapp_connections (
+             wallet_id    TEXT    NOT NULL,
+             origin       TEXT    NOT NULL,
+             connected_at INTEGER NOT NULL,
+             PRIMARY KEY (wallet_id, origin)
+         );
          CREATE TABLE IF NOT EXISTS multisig_sessions (
              id        TEXT NOT NULL PRIMARY KEY,
              wallet_id TEXT NOT NULL,

@@ -14,6 +14,9 @@ const SEL_OWNER_OF: [u8; 4] = [0x63, 0x52, 0x21, 0x1e]; // ownerOf(uint256)
 const SEL_BALANCE_OF_ID: [u8; 4] = [0x00, 0xfd, 0xd5, 0x8e]; // balanceOf(address,uint256)
 /// ERC-165's own "no interface": a contract that claims it claims anything.
 pub(crate) const INVALID_INTERFACE: [u8; 4] = [0xff; 4];
+/// The ERC-165 interface ids an ERC-721 and an ERC-1155 collection report.
+pub(crate) const ERC721_INTERFACE: [u8; 4] = [0x80, 0xac, 0x58, 0xcd];
+pub(crate) const ERC1155_INTERFACE: [u8; 4] = [0xd9, 0xb6, 0x7a, 0x26];
 
 /// A token id or quantity written in decimal: digits only, below 2^256.
 pub(crate) fn parse_uint256(decimal: &str) -> Result<BigUint, ApiError> {

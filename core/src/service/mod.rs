@@ -97,6 +97,12 @@ mod network_balance;
 mod network_history;
 mod network_prices;
 pub use network_prices::QuoteRefreshState;
+mod dapp;
+pub use dapp::{
+    DappApproval, DappApprovalRequest, DappAssetAmount, DappConnection, DappDataReview,
+    DappOutputReview, DappReply, DappStakeAction, DappTransactionReview, dapp_browser_opens,
+    dapp_provider_script, decline_dapp_request,
+};
 mod endpoint_directory;
 mod network_tokens;
 pub use endpoint_directory::CustomEndpoint;
@@ -115,6 +121,7 @@ mod send_preflight;
 mod send_preview;
 mod send_records;
 mod staking;
+mod staking_cardano;
 mod staking_icp;
 mod staking_protocols;
 mod staking_substrate;
@@ -150,6 +157,8 @@ mod wallet_nfts;
 pub use wallet_nfts::WalletNfts;
 mod wallet_sui_coins;
 pub use wallet_sui_coins::SuiCoinType;
+pub(crate) mod cardano_account;
+mod cip113_terms;
 mod wallet_held_tokens;
 pub use wallet_held_tokens::WalletHeldToken;
 mod wallet_token_accounts;

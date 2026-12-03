@@ -357,6 +357,7 @@ pub fn endpoint_capability_options(
             TokenBalance,
             TokenDiscovery,
             TokenHistory,
+            Staking,
         ],
         // An account's balances name every trustline, and its payments every
         // asset.

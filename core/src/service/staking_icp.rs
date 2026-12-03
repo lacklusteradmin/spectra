@@ -142,7 +142,7 @@ fn validate_existing_neuron_intent(
                 && maturity_can_be_disbursed(neuron)?
                 && prepared.fee == 0
         }
-        StakingAction::Stake => false,
+        StakingAction::Stake | StakingAction::DelegateVote => false,
     };
     if !valid {
         return Err(fail(
@@ -168,7 +168,9 @@ fn validate_existing_neuron_intent(
             claim_maturity_command(&prepared.sender)?,
             IcpStakingCallKind::DisburseMaturity,
         ),
-        StakingAction::Stake => return Err(fail("Existing neuron action required")),
+        StakingAction::Stake | StakingAction::DelegateVote => {
+            return Err(fail("Existing neuron action required"));
+        }
     };
     let mut expected = vec![];
     let governance = candid::Principal::from_text(Chain::Icp.icp_governance_id()?).map_err(fail)?;
@@ -267,6 +269,7 @@ fn position(neuron: &Neuron, owner: &str, now: u64) -> Result<StakingPosition, S
         id: id.to_string(),
         owner: owner.into(),
         validator_identifier: String::new(),
+        vote_delegate_identifier: None,
         status,
         staked_amount_smallest_unit: stake.to_string(),
         unbonding_amount_smallest_unit: unbonding.to_string(),
@@ -528,7 +531,7 @@ impl WalletService {
                 .filter(|id| *id > 0 && id.to_string() == follow)
                 .ok_or_else(|| fail("Invalid neuron follow ID"))?;
             if !self
-                .staking_validators(Chain::Icp)
+                .staking_validators(Chain::Icp, StakingAction::Stake)
                 .await?
                 .iter()
                 .any(|n| n.identifier == follow)

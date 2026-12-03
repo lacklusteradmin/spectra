@@ -585,6 +585,7 @@ impl TronHttpClient {
                     async move {
                         let metadata = node.trc10_metadata_at(&id).await?;
                         Ok::<_, ApiError>(crate::api::HeldToken {
+                            standard: None,
                             contract: id,
                             balance_raw: u128::from(raw),
                             decimals: Some(metadata.decimals),

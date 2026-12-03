@@ -100,6 +100,8 @@ fn spends_sign_and_assemble_as_csl_does() {
                 .unwrap()
                 .iter()
                 .map(|input| CardanoInput {
+                    address: script.address(Chain::CardanoPreprod).unwrap(),
+                    path: None,
                     tx_hash: input["tx_hash"].as_str().unwrap().into(),
                     tx_index: input["tx_index"].as_u64().unwrap() as u32,
                     lovelace: number(&input["lovelace"]),
@@ -119,6 +121,8 @@ fn spends_sign_and_assemble_as_csl_does() {
             fee: number(&vector["fee"]),
             ttl: number(&vector["ttl"]),
             script: Some(spend(&script, None)),
+            message: Vec::new(),
+            staking: None,
         };
         assert_eq!(
             hex::encode(prepared.body().unwrap()),
@@ -184,6 +188,8 @@ fn foreign_spends_and_witnesses_are_refused() {
     let decoded = decode(&raw, &s1).unwrap();
     assert!(decoded.prepared(&s1, &[], &raw).is_err());
     let held = vec![CardanoInput {
+        address: s1.address(Chain::CardanoPreprod).unwrap(),
+        path: None,
         tx_hash: "aa".repeat(32),
         tx_index: 0,
         lovelace: 10_000_000,
@@ -202,4 +208,49 @@ fn foreign_spends_and_witnesses_are_refused() {
     let both = s2.key_hashes();
     assert!(s2.satisfied(&both, None, 90_000_000));
     assert!(!s2.satisfied(&both, None, 90_000_001));
+}
+
+/// A script spend's CIP-20 message reads back from a cosigner's copy as
+/// written; other auxiliary data, or a line past 64 bytes, is refused.
+#[test]
+fn a_spend_carries_its_message_between_cosigners() {
+    let fixture = fixture();
+    let s1 = script(&fixture, "s1");
+    let raw = hex::decode(
+        fixture["transactions"][0]["signed"][0]["transaction"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let held = vec![CardanoInput {
+        address: s1.address(Chain::CardanoPreprod).unwrap(),
+        path: None,
+        tx_hash: "aa".repeat(32),
+        tx_index: 0,
+        lovelace: 10_000_000,
+        assets: Vec::new(),
+    }];
+    let mut prepared = decode(&raw, &s1)
+        .unwrap()
+        .prepared(&s1, &held, &raw)
+        .unwrap();
+    prepared.message = crate::send::cardano::message_lines("Payroll, December");
+    let raw = prepared.encode_signed(&[]).unwrap();
+    assert_eq!(
+        decode(&raw, &s1)
+            .unwrap()
+            .prepared(&s1, &held, &raw)
+            .unwrap(),
+        prepared
+    );
+    // Label 675 in place of 674.
+    let label = raw
+        .windows(3)
+        .rposition(|bytes| bytes == [0x19, 0x02, 0xa2])
+        .unwrap();
+    let mut other = raw.clone();
+    other[label + 2] = 0xa3;
+    assert!(decode(&other, &s1).is_err());
+    prepared.message = vec!["x".repeat(65)];
+    assert!(decode(&prepared.encode_signed(&[]).unwrap(), &s1).is_err());
 }

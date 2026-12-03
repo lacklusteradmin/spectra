@@ -34,7 +34,8 @@ pub struct MemoArgs {
     #[arg(long, value_name = "TAG")]
     destination_tag: Option<String>,
     /// Text memo: Stellar's, up to 28 bytes, a Cosmos network's, up to its
-    /// own limit (256 or 512 bytes), or Hedera's, up to 100 bytes.
+    /// own limit (256 or 512 bytes), Hedera's, up to 100 bytes, or a
+    /// Cardano transaction's CIP-20 message, up to 256 bytes.
     #[arg(long, value_name = "TEXT")]
     memo_text: Option<String>,
     /// Stellar ID memo, a whole number.
