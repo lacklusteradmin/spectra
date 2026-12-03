@@ -87,6 +87,7 @@ impl WalletService {
                 id: position_id(member.pool_id),
                 owner: owner.into(),
                 validator_identifier: member.pool_id.to_string(),
+                vote_delegate_identifier: None,
                 status: if member.active_balance > 0 {
                     StakingPositionStatus::Active
                 } else if member.withdrawable_balance > 0 {
@@ -264,6 +265,9 @@ async fn prepare_pool_call(
                 return Err(refusal("Nomination pool has no claimable rewards"));
             }
             (PoolCall::Claim, 0)
+        }
+        StakingAction::DelegateVote => {
+            return Err(refusal("A nomination pool member does not delegate a vote"));
         }
     };
     let call = if prerequisites.is_empty() {

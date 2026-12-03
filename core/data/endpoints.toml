@@ -791,14 +791,14 @@ id = "cardano.koios.primary"
 api = "koios"
 chain_id = "cardano"
 endpoint = "https://api.koios.rest/api/v1"
-capabilities = ["balance", "history", "fee", "broadcast", "token-balance", "token-discovery", "token-history", "verification", "utxo"]
+capabilities = ["balance", "history", "fee", "broadcast", "token-balance", "token-discovery", "token-history", "verification", "utxo", "staking"]
 
 [[endpoints]]
 id = "cardano.koios.xray"
 api = "koios"
 chain_id = "cardano"
 endpoint = "https://graph.xray.app/output/services/koios/mainnet/api/v1"
-capabilities = ["balance", "history", "fee", "broadcast", "token-balance", "token-discovery", "token-history", "verification", "utxo"]
+capabilities = ["balance", "history", "fee", "broadcast", "token-balance", "token-discovery", "token-history", "verification", "utxo", "staking"]
 
 [[endpoints]]
 id = "cardano.preprod.koios.official"

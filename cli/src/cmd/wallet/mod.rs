@@ -102,13 +102,15 @@ pub enum WalletCommand {
     /// Build the transaction that sets an allowance back to zero; sign and
     /// broadcast it with `send sign` and `send broadcast-signed`.
     Revoke(account::RevokeArgs),
-    /// The ERC-721 and ERC-1155 tokens an EVM wallet holds, from its
-    /// network's Blockscout inventory.
+    /// The NFTs a wallet holds: an EVM wallet's ERC-721 and ERC-1155
+    /// tokens, from its network's Blockscout inventory, or a Cardano
+    /// wallet's CIP-25 and CIP-68 assets, from their Koios metadata.
     Nfts(WalletArg),
-    /// Build the transaction that sends an NFT: one ERC-721 token, or a
-    /// quantity of an ERC-1155 id. The standard and the wallet's ownership
-    /// are read from the contract; sign and broadcast it with `send sign`
-    /// and `send broadcast-signed`.
+    /// Build the transaction that sends an NFT: one ERC-721 token, a
+    /// quantity of an ERC-1155 id, or a Cardano NFT with the ADA its output
+    /// needs. The standard and the wallet's holding are read from the
+    /// contract or the asset's metadata; sign and broadcast it with `send
+    /// sign` and `send broadcast-signed`.
     SendNft(account::SendNftArgs),
     /// Build the transaction that closes an XRP or Stellar account into
     /// another existing account, recovering its reserve: everything it

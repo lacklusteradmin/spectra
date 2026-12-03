@@ -394,17 +394,22 @@ pub enum WalletOperation {
         reserve: String,
     },
     /// Sends an NFT: the artifact's recipient receives it and its `amount` is
-    /// the quantity, a whole number; the prepared call is the collection's
-    /// `safeTransferFrom` from the wallet, with no value.
+    /// the quantity, a whole number. On an EVM network the prepared call is
+    /// the collection's `safeTransferFrom` from the wallet, with no value; on
+    /// Cardano, a native-asset transfer whose first output pays the recipient
+    /// the token with the minimum ADA it needs.
     TransferNft {
-        /// The collection's contract, which the transaction calls.
+        /// The collection's contract, which the transaction calls; a Cardano
+        /// NFT's policy, in hex.
         contract: String,
         standard: crate::registry::NftStandard,
-        /// The token's id, a whole number in decimal.
+        /// The token's id, a whole number in decimal; a Cardano NFT's asset
+        /// name, in hex.
         token_id: String,
         /// How many: one for an ERC-721 token.
         quantity: String,
-        /// The collection's name as its contract gives it, or empty.
+        /// The collection's name as its contract gives it, or a Cardano
+        /// NFT's own name as its metadata does; or empty.
         collection: String,
     },
     /// Moves a Zcash wallet's transparent funds into its own shielded pool:
@@ -855,6 +860,35 @@ impl StoredSend {
                 prepared.maximum_fee_wei()?,
                 AtMost,
             ),
+            // The token, and only it, paid to the reviewed recipient
+            // first, with no staking or message riding along.
+            (
+                WalletOperation::TransferNft {
+                    contract,
+                    token_id,
+                    quantity,
+                    ..
+                },
+                PreparedPayload::Cardano(prepared),
+            ) => {
+                let asset = crate::registry::cardano_asset::CardanoAssetId::new(contract, token_id)
+                    .map_err(|_| SendError::invalid("The wallet operation was altered"))?
+                    .identifier();
+                fee(
+                    prepared.staking.is_none()
+                        && prepared.message.is_empty()
+                        && self.view.asset == asset
+                        && self.view.amount == *quantity
+                        && prepared.outputs.first().is_some_and(|output| {
+                            output.address == self.view.recipient
+                                && matches!(output.assets.as_slice(), [sent]
+                                    if sent.asset == asset
+                                        && sent.quantity.to_string() == *quantity)
+                        }),
+                    u128::from(prepared.fee),
+                    Exact,
+                )
+            }
             (
                 WalletOperation::CloseAccount { destination, .. },
                 PreparedPayload::XrpAccountDelete {

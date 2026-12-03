@@ -89,6 +89,10 @@ pub(crate) mod zcash_parameters;
 /// carried: an on-chain symbol is whatever the deployer wrote.
 #[derive(Debug, Clone)]
 pub struct HeldToken {
+    /// The holding's protocol where the listing knows it beyond the
+    /// identifier's shape (a CIP-113 token, which a registry names); `None`
+    /// resolves from the identifier.
+    pub standard: Option<crate::registry::TokenStandard>,
     pub contract: String,
     pub balance_raw: u128,
     pub decimals: Option<u8>,

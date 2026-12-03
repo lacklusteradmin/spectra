@@ -16,6 +16,10 @@
 # derived from the registry and refused here.
 # `faucet` is a test network's faucet page, checked live to name that exact
 # network (audits/faucets/faucets.json); testnets only.
+# `cip113` names the CIP-113 deployment a Cardano network's programmable tokens
+# live under: its `programmableLogicBase` and registry script hashes, from the
+# Cardano Foundation's bootstrap records (audits/networks/). It is written
+# exactly on the networks that list the `CIP-113` standard.
 
 [[chains]]
 id = "bitcoin"
@@ -178,7 +182,7 @@ state_model = "Account state + trustline objects"
 [[chains]]
 id = "cardano"
 name = "Cardano"
-token_standards = ["Cardano Native Token"]
+token_standards = ["Cardano Native Token", "CIP-113"]
 derivation_path = [
   { tag = "standard", path = "m/1852'/1815'/{account}'/0/0", is_default = true },
 ]
@@ -191,6 +195,7 @@ description = "Native-asset transfers, staking, and eUTXO-based smart contract w
 family = "Extended-UTXO smart contract network"
 consensus = "Ouroboros Proof of Stake"
 state_model = "eUTXO"
+cip113 = { logic_base = "d91d08e381f8ef95ffbb3f8048f020d7361ded8f3abfdf66c25fa838", registry = "484e733d122af44e6101988bcc47ed261a7af5c43c797e89d60e3075" }
 
 [[chains]]
 id = "polkadot"
@@ -1960,13 +1965,14 @@ id = "cardano-preprod"
 name = "Cardano Preprod"
 mainnet = "cardano"
 faucet = "https://docs.cardano.org/cardano-testnets/tools/faucet"
-token_standards = ["Cardano Native Token"]
+token_standards = ["Cardano Native Token", "CIP-113"]
 derivation_path = [
   { tag = "standard", path = "m/1852'/1815'/{account}'/0/0", is_default = true },
 ]
 search_keywords = ["Cardano Preprod", "Preprod", "tADA"]
 color = "indigo"
 address_prefix_hint = "addr_test1…"
+cip113 = { logic_base = "be59f7750a5d947bb649e70d574d066791ec34a1dfee2a087c8511e3", registry = "3083d387537f9318b6ff5aeab7de5f5629d26495319b8fafd409222a" }
 
 [[chains]]
 id = "sui-testnet"

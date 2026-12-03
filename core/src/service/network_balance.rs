@@ -194,11 +194,18 @@ async fn single_api_balance(
             .await?
             .drops
             .to_string(),
-        Api::Koios => KoiosClient::new(endpoints)
-            .fetch_balance(address)
-            .await?
-            .lovelace
-            .to_string(),
+        // Every address of the wallet's account that it has used.
+        Api::Koios => {
+            let client = KoiosClient::new(endpoints);
+            let owned = service
+                .cardano_owned_addresses(&client, chain, address)
+                .await?;
+            client
+                .fetch_balance(&crate::service::cardano_account::addresses(&owned))
+                .await?
+                .lovelace
+                .to_string()
+        }
         Api::SubstrateJsonRpc => {
             let account = crate::derivation::polkadot::decode_ss58(chain, address)?;
             let client = SubstrateClient::new(endpoints);

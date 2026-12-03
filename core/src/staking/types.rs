@@ -9,6 +9,8 @@ pub enum StakingAction {
     Unstake,
     Withdraw,
     ClaimRewards,
+    /// Delegating a Cardano stake key's vote to a DRep.
+    DelegateVote,
 }
 
 impl StakingAction {
@@ -19,6 +21,7 @@ impl StakingAction {
             Self::Unstake => K::Unstake,
             Self::Withdraw => K::Withdraw,
             Self::ClaimRewards => K::ClaimRewards,
+            Self::DelegateVote => K::DelegateVote,
         }
     }
 }
@@ -64,6 +67,9 @@ pub struct StakingPosition {
     pub id: String,
     pub owner: String,
     pub validator_identifier: String,
+    /// Where its vote goes: a Cardano stake key's DRep, by its id.
+    #[uniffi(default = None)]
+    pub vote_delegate_identifier: Option<String>,
     pub status: StakingPositionStatus,
     pub staked_amount_smallest_unit: String,
     pub unbonding_amount_smallest_unit: String,
@@ -95,19 +101,28 @@ pub fn staking_input_rules(
     action: StakingAction,
 ) -> StakingInputRules {
     use crate::registry::Chain;
+    // A Cardano stake key stakes everything it holds: no action takes an
+    // amount.
     let amount_required = match chain {
         Chain::Polkadot => matches!(action, StakingAction::Stake | StakingAction::Unstake),
         Chain::Icp => action == StakingAction::Stake,
-        Chain::Solana | Chain::Sui | Chain::Aptos | Chain::Near => {
-            action != StakingAction::ClaimRewards
-        }
+        Chain::Solana | Chain::Sui | Chain::Aptos | Chain::Near => !matches!(
+            action,
+            StakingAction::ClaimRewards | StakingAction::DelegateVote
+        ),
         _ => false,
     };
     StakingInputRules {
         amount_required,
         amount_allowed: amount_required
             || (chain == Chain::Icp && action == StakingAction::Withdraw),
-        validator_required: action == StakingAction::Stake && chain.supports_staking(),
+        // A pool to stake with, or a DRep to vote through.
+        validator_required: chain.supports_staking()
+            && match action {
+                StakingAction::Stake => true,
+                StakingAction::DelegateVote => chain == Chain::Cardano,
+                _ => false,
+            },
         lockup_required: chain == Chain::Icp && action == StakingAction::Stake,
         positions_require_authorization: chain.staking_reads_require_authorization(),
     }

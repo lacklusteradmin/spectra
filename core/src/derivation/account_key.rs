@@ -65,7 +65,9 @@ pub(crate) fn same_account(a: &str, b: &str) -> bool {
             .ok()
             .map(|(key, _)| (key.public_key, key.chain_code, key.depth, key.child_number))
     };
+    let cardano = |text: &str| super::cardano::CardanoAccountKey::parse(text).ok();
     identity(a).is_some_and(|a| Some(a) == identity(b))
+        || cardano(a).is_some_and(|a| Some(a) == cardano(b))
 }
 
 /// The account's first receive address, `0/0`, as `chain` encodes it.

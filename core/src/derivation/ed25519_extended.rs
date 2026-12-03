@@ -95,6 +95,52 @@ pub(crate) fn derive_child(
     Ok(child)
 }
 
+/// The soft child at `index` of the extended public key `A ‖ chain code`:
+/// the public key of the private child `derive_child` gives, without the
+/// private key.
+///
+/// ```text
+///   Z  = HMAC-SHA512(c, 0x02 ‖ A ‖ index_le)
+///   c' = HMAC-SHA512(c, 0x03 ‖ A ‖ index_le)[32..64]
+///   A' = A + 8 · trunc(ZL, kept_bits) · B
+/// ```
+///
+/// A hardened index has no public child and is refused.
+pub(crate) fn derive_public_child(
+    public: &[u8; 32],
+    chain_code: &[u8; 32],
+    index: u32,
+    kept_bits: u32,
+) -> Result<([u8; 32], [u8; 32]), DerivationError> {
+    use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
+    use curve25519_dalek::edwards::CompressedEdwardsY;
+    use curve25519_dalek::scalar::Scalar;
+
+    if index >= 0x8000_0000 {
+        return Err(DerivationError::invalid(
+            "A hardened step has no public BIP32-Ed25519 child",
+        ));
+    }
+    let index_le = index.to_le_bytes();
+    let z = hmac_sha512(chain_code, &[&[0x02], public, &index_le])?;
+    let chain = hmac_sha512(chain_code, &[&[0x03], public, &index_le])?;
+    let mut zl = [0u8; 32];
+    zl.copy_from_slice(&z[0..32]);
+    for bit in kept_bits..256 {
+        zl[(bit / 8) as usize] &= !(1 << (bit % 8));
+    }
+    let parent = CompressedEdwardsY(*public)
+        .decompress()
+        .ok_or_else(|| DerivationError::invalid("Invalid Ed25519 public key"))?;
+    let tweak = Scalar::from_bytes_mod_order(zl) * Scalar::from(8u8);
+    let child = (parent + tweak * ED25519_BASEPOINT_POINT)
+        .compress()
+        .to_bytes();
+    let mut child_chain = [0u8; 32];
+    child_chain.copy_from_slice(&chain[32..64]);
+    Ok((child, child_chain))
+}
+
 /// The public key of the extended key `kL ‖ kR`: `kL · B`. Refused unless
 /// `kL` has the shape every BIP32-Ed25519 key keeps, a multiple of eight
 /// with bit 254 set and bit 255 clear.

@@ -8,7 +8,7 @@ newest check; the column before it lists each check with its date.
 | File | What it holds |
 |---|---|
 | [network-facts.json](network-facts.json) | Per Cosmos SDK network: chain id, software, keys, fees, parameters, block time, and each endpoint's answers. |
-| [evidence.json](evidence.json) | EVM and Substrate probes, OP Stack and Zcash sources, network identities, NEAR receipts, Tron TRC-10 rules. |
+| [evidence.json](evidence.json) | EVM and Substrate probes, OP Stack and Zcash sources, network identities, CIP-113 deployments, NEAR receipts, Tron TRC-10 rules. |
 | [op-stack/](op-stack/) | The OP Stack networks' configurations. |
 | [notes.md](notes.md) | What each check found and the registry encodes. |
 
@@ -23,7 +23,7 @@ newest check; the column before it lists each check with its date.
 | Bitcoin Cash (`bitcoin-cash`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | TRON (`tron`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; network identity (evidence.json) 2026-10-04; TRC-10 fees and name activation (evidence.json) 2026-10-04 | 2026-11-26 |
 | Stellar (`stellar`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
-| Cardano (`cardano`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
+| Cardano (`cardano`) | CIP-113 deployment (evidence.json `cip113_deployments`) 2026-12-02; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-12-02 |
 | Polkadot Asset Hub (`polkadot`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Arbitrum One (`arbitrum`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | OP Mainnet (`optimism`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; OP Stack configuration (op-stack/) 2026-10-04 | 2026-11-26 |
@@ -137,7 +137,7 @@ newest check; the column before it lists each check with its date.
 | Solana Devnet (`solana-devnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; network identity (evidence.json) 2026-10-04 | 2026-11-26 |
 | XRP Ledger Testnet (`xrp-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; network identity (evidence.json) 2026-10-04 | 2026-11-26 |
 | Stellar Testnet (`stellar-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
-| Cardano Preprod (`cardano-preprod`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
+| Cardano Preprod (`cardano-preprod`) | CIP-113 deployment (evidence.json `cip113_deployments`) 2026-12-02; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-12-02 |
 | Sui Testnet (`sui-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; network identity (evidence.json) 2026-10-04 | 2026-11-26 |
 | Aptos Testnet (`aptos-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | TON Testnet (`ton-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; network identity (evidence.json) 2026-10-04 | 2026-11-26 |

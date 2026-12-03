@@ -483,6 +483,7 @@ impl WalletService {
                                 id: account.address,
                                 owner: owner.clone(),
                                 validator_identifier: account.vote.unwrap_or_default(),
+                                vote_delegate_identifier: None,
                                 status: if fully_withdrawable {
                                     StakingPositionStatus::Withdrawable
                                 } else if unbonding {
@@ -531,6 +532,7 @@ impl WalletService {
                             // A pool whose validator left the active set is
                             // named by its own id.
                             validator_identifier: stake.validator.unwrap_or(stake.object.pool_id),
+                            vote_delegate_identifier: None,
                             staked_amount_smallest_unit: stake.object.principal.to_string(),
                             unbonding_amount_smallest_unit: "0".into(),
                             withdrawable_amount_smallest_unit: "0".into(),
@@ -576,6 +578,7 @@ impl WalletService {
                                                 id: pool.clone(),
                                                 owner: owner.clone(),
                                                 validator_identifier: pool.clone(),
+                                                vote_delegate_identifier: None,
                                                 status: if value.withdrawable > 0 {
                                                     StakingPositionStatus::Withdrawable
                                                 } else if unlocked > 0 {
@@ -642,6 +645,7 @@ impl WalletService {
                                             id: pool.clone(),
                                             owner: owner.clone(),
                                             validator_identifier: pool.clone(),
+                                            vote_delegate_identifier: None,
                                             status: if ready {
                                                 StakingPositionStatus::Withdrawable
                                             } else if unlocked > 0 {

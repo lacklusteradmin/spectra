@@ -4,6 +4,7 @@ pub mod address;
 pub mod address_pool;
 pub mod alert;
 pub mod chain;
+pub mod dapp;
 pub mod diagnostics;
 pub mod market;
 pub mod multisig;

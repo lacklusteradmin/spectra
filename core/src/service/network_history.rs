@@ -516,10 +516,20 @@ async fn fetch_history_page(
             .fetch_history_page(address, cursor)
             .await?
             .filter_map(crate::api::xrpl_json_rpc::XrpHistoryEntry::history_entry)),
-        Api::Koios => Ok(KoiosClient::new(endpoints)
-            .fetch_history_page(address, cursor)
-            .await?
-            .filter_map(crate::api::koios::CardanoHistoryEntry::history_entry)),
+        Api::Koios => {
+            let client = KoiosClient::new(endpoints);
+            let owned = service
+                .cardano_owned_addresses(&client, chain, address)
+                .await?;
+            Ok(client
+                .fetch_history_page(
+                    chain,
+                    &crate::service::cardano_account::addresses(&owned),
+                    cursor,
+                )
+                .await?
+                .filter_map(crate::api::koios::CardanoHistoryEntry::history_entry))
+        }
         Api::SubstrateJsonRpc => Err(SpectraBridgeError::failure(format!(
             "{}: no keyless history source configured",
             chain.chain_display_name()

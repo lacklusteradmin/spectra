@@ -306,6 +306,7 @@ impl SuiClient {
                 let balance_raw = digits(&node["totalBalance"], "Sui balances: missing total")?;
                 if contract != SUI_COIN_TYPE && balance_raw > 0 {
                     held.push(crate::api::HeldToken {
+                        standard: None,
                         contract,
                         balance_raw,
                         decimals: None,

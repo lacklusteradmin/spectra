@@ -3,6 +3,7 @@
 use super::*;
 use crate::api::endpoint::EndpointApi;
 use crate::api::error::{ApiError, OrDecode};
+use crate::registry::TokenStandard;
 
 /// Keep the tokens that answered; leave out the ones that did not.
 ///
@@ -136,6 +137,7 @@ impl WalletService {
                     .into_iter()
                     .map(|b| {
                         Ok(crate::api::HeldToken {
+                            standard: None,
                             balance_raw: b.balance_raw,
                             contract: b.mint,
                             decimals: Some(b.decimals),
@@ -199,6 +201,7 @@ impl WalletService {
                         .await?
                         .into_iter()
                         .map(|(contract, balance_raw)| crate::api::HeldToken {
+                            standard: None,
                             contract,
                             balance_raw,
                             decimals: None,
@@ -234,6 +237,7 @@ impl WalletService {
                     .into_iter()
                     .filter_map(|line| {
                         Some(crate::api::HeldToken {
+                            standard: None,
                             contract: line.issue.identifier(),
                             balance_raw: line.balance.to_units(places)?,
                             decimals: Some(places as u8),
@@ -241,34 +245,48 @@ impl WalletService {
                     })
                     .collect()
             }
-            // Every unspent output names the assets it holds; their sum is
-            // what the address holds, at decimals read in one request.
+            // Every unspent output names the assets it holds; their sum over
+            // the wallet's addresses is what it holds, at the decimals its
+            // metadata gives, NFTs aside. A CIP-113 token is held at its owner's smart
+            // wallet instead.
             Chain::Cardano => {
                 let endpoints = self.endpoints_for(chain, &discovery).await?;
                 if endpoints.is_empty() {
                     return Ok(None);
                 }
                 let client = crate::api::koios::KoiosClient::new(endpoints);
-                let mut held: std::collections::BTreeMap<
-                    crate::registry::cardano_asset::CardanoAssetId,
-                    u128,
-                > = Default::default();
-                for utxo in client.fetch_utxos(address).await? {
-                    for asset in &utxo.assets {
-                        let sum = held.entry(asset.id()?).or_default();
-                        *sum = sum
-                            .checked_add(u128::from(asset.amount()?))
-                            .ok_or_else(|| SpectraBridgeError::failure("Cardano asset overflow"))?;
-                    }
-                }
-                let decimals = client
-                    .fetch_asset_decimals(&held.keys().cloned().collect::<Vec<_>>())
+                let owned = self
+                    .cardano_owned_addresses(&client, chain, address)
                     .await?;
+                let native = client
+                    .fetch_held_assets(&crate::service::cardano_account::addresses(&owned))
+                    .await?;
+                let programmable = client.fetch_cip113_holdings(chain, address).await?;
+                let held: Vec<_> = native
+                    .into_iter()
+                    .map(|holding| (TokenStandard::CardanoNativeToken, holding))
+                    .chain(
+                        programmable
+                            .into_iter()
+                            .map(|holding| (TokenStandard::Cip113, holding)),
+                    )
+                    .collect();
+                let info = client
+                    .fetch_asset_info(
+                        &held
+                            .iter()
+                            .map(|(_, (asset, _))| asset.clone())
+                            .collect::<Vec<_>>(),
+                    )
+                    .await?;
+                // An NFT is listed with the wallet's NFTs, not its tokens.
                 held.into_iter()
-                    .map(|(asset, balance_raw)| crate::api::HeldToken {
+                    .filter(|(_, (asset, _))| info.get(asset).is_none_or(|info| info.nft.is_none()))
+                    .map(|(standard, (asset, balance_raw))| crate::api::HeldToken {
+                        standard: Some(standard),
                         contract: asset.identifier(),
                         balance_raw,
-                        decimals: decimals.get(&asset).copied(),
+                        decimals: info.get(&asset).map(|info| info.decimals),
                     })
                     .collect()
             }
@@ -286,6 +304,7 @@ impl WalletService {
                     .into_iter()
                     .filter_map(|line| {
                         Some(crate::api::HeldToken {
+                            standard: None,
                             contract: line.asset.identifier(),
                             balance_raw: u128::try_from(line.balance).ok()?,
                             decimals: Some(7),
@@ -456,7 +475,11 @@ impl WalletService {
             .filter_map(|holding| Some((holding_key(chain, &holding.contract)?, holding)))
             .collect();
         let reads = tokens.iter().map(|token| {
-            let holding = holding_key(chain, &token.contract).and_then(|key| held.get(&key));
+            // A holding of another protocol under the same identifier is not
+            // this token's.
+            let holding = holding_key(chain, &token.contract)
+                .and_then(|key| held.get(&key))
+                .filter(|holding| holding.standard.is_none_or(|s| Some(s) == token.standard));
             async move {
                 let (raw, decimals) = match holding {
                     None => (0, token.decimals),
@@ -569,8 +592,9 @@ impl WalletService {
                     .or_else(|| entry.and_then(|e| u8::try_from(e.decimals).ok()))
                     .unwrap_or(0);
                     TokenBalanceResult {
-                        standard: entry
-                            .and_then(|e| e.token_standard)
+                        standard: b
+                            .standard
+                            .or_else(|| entry.and_then(|e| e.token_standard))
                             .or_else(|| chain.token_standard_for_identifier(&b.contract)),
                         contract_address: entry.map_or(b.contract, |e| e.contract.clone()),
                         symbol: entry.map(|e| e.symbol.clone()).unwrap_or_default(),

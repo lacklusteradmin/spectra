@@ -3,7 +3,7 @@
 use super::*;
 
 impl TokenStandard {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Erc20,
         Self::Bep20,
         Self::Arc20,
@@ -18,6 +18,7 @@ impl TokenStandard {
         Self::TrustLineToken,
         Self::StellarAsset,
         Self::CardanoNativeToken,
+        Self::Cip113,
         Self::AssetHubAsset,
         Self::Vip180,
     ];
@@ -39,6 +40,7 @@ impl TokenStandard {
             Self::TrustLineToken => "Trust Line Token",
             Self::StellarAsset => "Stellar Asset",
             Self::CardanoNativeToken => "Cardano Native Token",
+            Self::Cip113 => "CIP-113",
             Self::AssetHubAsset => "Asset Hub Asset",
             Self::Vip180 => "VIP-180",
         }
@@ -66,7 +68,7 @@ impl TokenStandard {
             Self::Aip21 => "Fungible Asset Metadata Address",
             Self::TrustLineToken => "Currency Code and Issuer (CODE.rIssuer)",
             Self::StellarAsset => "Asset Code and Issuer (CODE:ISSUER)",
-            Self::CardanoNativeToken => "Policy ID and Asset Name (POLICY.NAME)",
+            Self::CardanoNativeToken | Self::Cip113 => "Policy ID and Asset Name (POLICY.NAME)",
             Self::AssetHubAsset => "Asset ID",
         }
     }
@@ -153,9 +155,13 @@ impl Chain {
         })
     }
 
-    /// Whether core has a transfer builder for this actual protocol.
+    /// Whether core has a transfer builder for this actual protocol. A
+    /// CIP-113 token moves only through its issuer's transfer logic, which
+    /// core does not build.
     pub fn sends_token_standard(self, standard: TokenStandard) -> bool {
-        self.allows_token_standard(standard) && self.sends_tokens()
+        self.allows_token_standard(standard)
+            && self.sends_tokens()
+            && standard != TokenStandard::Cip113
     }
 
     /// Whether a tracked token on this chain can be sent. Every chain sends
@@ -180,9 +186,17 @@ impl Chain {
             _ => chain.is_evm(),
         }
     }
+
+    /// Whether a wallet on this network lists and sends NFTs: an EVM
+    /// network's ERC-721 and ERC-1155 tokens, or Cardano's CIP-25 and
+    /// CIP-68 native assets.
+    pub fn holds_nfts(self) -> bool {
+        self.is_evm() || self.mainnet_counterpart() == Chain::Cardano
+    }
 }
 
-/// A non-fungible token standard, as a contract reports it through ERC-165.
+/// A non-fungible token standard: on an EVM network, as a contract reports
+/// it through ERC-165; on Cardano, as the asset's metadata names it.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, uniffi::Enum,
 )]
@@ -193,6 +207,14 @@ pub enum NftStandard {
     /// A quantity of each token id per owner.
     #[serde(rename = "ERC-1155")]
     Erc1155,
+    /// A Cardano native asset of one, whose minting transaction's metadata
+    /// (label 721) describes it.
+    #[serde(rename = "CIP-25")]
+    Cip25,
+    /// A Cardano native asset under CIP-67's label 222, described by the
+    /// datum of its reference token (label 100).
+    #[serde(rename = "CIP-68")]
+    Cip68,
 }
 
 impl NftStandard {
@@ -201,22 +223,14 @@ impl NftStandard {
         match self {
             Self::Erc721 => "ERC-721",
             Self::Erc1155 => "ERC-1155",
+            Self::Cip25 => "CIP-25",
+            Self::Cip68 => "CIP-68",
         }
     }
 
     pub fn parse(label: &str) -> Option<Self> {
-        match label {
-            "ERC-721" => Some(Self::Erc721),
-            "ERC-1155" => Some(Self::Erc1155),
-            _ => None,
-        }
-    }
-
-    /// The ERC-165 interface id a collection of this standard reports.
-    pub(crate) fn interface_id(self) -> [u8; 4] {
-        match self {
-            Self::Erc721 => [0x80, 0xac, 0x58, 0xcd],
-            Self::Erc1155 => [0xd9, 0xb6, 0x7a, 0x26],
-        }
+        [Self::Erc721, Self::Erc1155, Self::Cip25, Self::Cip68]
+            .into_iter()
+            .find(|standard| standard.label() == label)
     }
 }

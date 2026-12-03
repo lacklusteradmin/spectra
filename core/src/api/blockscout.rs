@@ -506,6 +506,9 @@ impl BlockscoutClient {
         let action = match standard {
             NftStandard::Erc721 => "tokennfttx",
             NftStandard::Erc1155 => "token1155tx",
+            NftStandard::Cip25 | NftStandard::Cip68 => {
+                return Err(ApiError::invalid("Not an EVM NFT standard"));
+            }
         };
         let url = explorer_query_url(
             base,
@@ -529,12 +532,12 @@ impl BlockscoutClient {
                 // transfer states its whole-number quantity.
                 let quantity = match standard {
                     NftStandard::Erc721 => "1".to_string(),
-                    NftStandard::Erc1155 => {
-                        tx.token_value
-                            .as_deref()
-                            .and_then(canonical_uint256)
-                            .ok_or_else(|| ApiError::decode("NFT transfer: invalid quantity"))?
-                    }
+                    // ERC-1155, the only other standard read here.
+                    _ => tx
+                        .token_value
+                        .as_deref()
+                        .and_then(canonical_uint256)
+                        .ok_or_else(|| ApiError::decode("NFT transfer: invalid quantity"))?,
                 };
                 Ok(EvmNftTransferEntry {
                     standard,
@@ -626,6 +629,7 @@ fn parse_nft_inventory(page: &Value) -> Result<(Vec<EvmNftHolding>, bool), ApiEr
             .get("token_type")
             .and_then(Value::as_str)
             .and_then(NftStandard::parse)
+            .filter(|standard| matches!(standard, NftStandard::Erc721 | NftStandard::Erc1155))
         else {
             continue;
         };
@@ -639,7 +643,8 @@ fn parse_nft_inventory(page: &Value) -> Result<(Vec<EvmNftHolding>, bool), ApiEr
         let token_id = text(item.get("id")).as_deref().and_then(canonical_uint256);
         let quantity = match standard {
             NftStandard::Erc721 => Some("1".to_string()),
-            NftStandard::Erc1155 => text(item.get("value"))
+            // ERC-1155, the only other standard kept above.
+            _ => text(item.get("value"))
                 .as_deref()
                 .and_then(canonical_uint256),
         };
@@ -699,6 +704,7 @@ fn parse_token_list(response: Value) -> Result<Vec<crate::api::HeldToken>, ApiEr
                 .and_then(|d| d.parse::<u128>().ok())
                 .and_then(|d| crate::api::checked_token_decimals(d).ok());
             Some(crate::api::HeldToken {
+                standard: None,
                 contract,
                 balance_raw,
                 decimals,
@@ -1033,9 +1039,10 @@ mod nft_answers {
             ),
         ] {
             let server = MockServer::start().await;
-            let action = match standard {
-                NftStandard::Erc721 => "tokennfttx",
-                NftStandard::Erc1155 => "token1155tx",
+            let action = if standard == NftStandard::Erc721 {
+                "tokennfttx"
+            } else {
+                "token1155tx"
             };
             Mock::given(query_param("action", action))
                 .respond_with(ResponseTemplate::new(200).set_body_json(answer))

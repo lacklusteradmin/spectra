@@ -232,7 +232,7 @@ domains and `error.rs` holds `SpectraBridgeError` and `LocalizableMessage`, and
 nothing else sits at the root. `registry/` is `Chain` with one `impl Chain` sibling per topic
 (`keys`, `address`, `accounts`, `endpoints`, `tokens`, `send`, `staking`,
 `utxo`, `networks`, `evm`, and one per protocol family: `substrate`, `cosmos`,
-`algorand`, `vechain`, `tezos`, `starknet`, `hedera`), and the asset identities a token is named by
+`algorand`, `vechain`, `tezos`, `starknet`, `hedera`, and Cardano's `cip113`), and the asset identities a token is named by
 (`NftStandard` in `tokens`, `xrpl_amount`, `stellar_asset`,
 `cardano_asset`), which `catalog/`, `api/` and `send/` share; `catalog/` parses the embedded `core/data/` files (chains
 with their staking copy, tokens and test-network tokens, endpoints,
@@ -345,17 +345,23 @@ build defect.
   every configured one, and its indexers stay as configured.
 - `service/wallet_actions.rs::offers` decides what a wallet's page lists. The
   account operations behind that page (staking, NEAR keys and token storage,
-  Sui coins, Solana token accounts, EVM approvals and NFTs, trust lines) fetch
-  their wallet through `action_wallet`, which asks it again.
+  Sui coins, Solana token accounts, EVM approvals, EVM and Cardano NFTs,
+  trust lines) fetch their wallet through `action_wallet`, which asks it
+  again.
 - Staking: `registry::StakingModel` says how a network stakes — delegation
-  (Solana, Sui, Aptos, NEAR), nomination pools (Polkadot) or neurons (ICP).
-  `service/staking.rs` dispatches each operation once on it, to
-  `staking_protocols.rs`, `staking_substrate.rs` or `staking_icp.rs`;
-  `staking::fetch_validators` reads each network's validator directory.
+  (Solana, Sui, Aptos, NEAR), nomination pools (Polkadot), neurons (ICP) or
+  a stake key (Cardano). `service/staking.rs` dispatches each operation once
+  on it, to `staking_protocols.rs`, `staking_substrate.rs`, `staking_icp.rs`
+  or `staking_cardano.rs`; `staking::fetch_validators` reads each network's
+  validator directory, and `staking::fetch_vote_delegates` Cardano's DReps.
 - `service/history_refresh.rs` reads an account UTXO wallet's history over
   every address its account is known to hold. `service/bitcoin_history.rs`
   owns provider pagination and buffered block-cohort aggregation; a display
-  limit never means provider exhaustion.
+  limit never means provider exhaustion. `service/cardano_account.rs` gives
+  a Cardano wallet's addresses from its stored account key, read again on
+  every balance, token, history and send read rather than stored: the used
+  addresses Koios lists under its stake key that the account derives within
+  the gap.
 - Multisig accounts: `derivation/multisig_policy.rs` reads a policy the
   address derives from, each network's form in its own module
   (`multisig.rs` for UTXO descriptors, `sui_multisig.rs`,
@@ -380,7 +386,7 @@ build defect.
   list across all instructions before signing.
 - `wallet_db/` separates connection/schema, keypool, addresses, history (with
   `history_query` and `history_pagination`), wallets, sends, multisig, the scan
-  cache and state. A history row is its `TransactionRecord`; the
+  cache, dApp connections and state. A history row is its `TransactionRecord`; the
   indexed columns beside it (lowercased id, wallet and hash, network, sort
   key) are derived from the record when it is written. A send made here keeps
   its signed transaction only in its send record, which a rebroadcast
@@ -395,6 +401,14 @@ build defect.
   Litecoin wallet's MWEB outputs — encrypted under a key derived from that
   scan key, which the SecretStore keeps device-sealed as
   `{wallet id}.scan-key`.
+- Cardano dApps: `send/cardano_dapp.rs` reads a dApp's transaction and
+  weighs it against the wallet's addresses and keys without I/O.
+  `service/dapp.rs` answers each CIP-30 call a front end forwards, owns the
+  provider script the front ends inject (`service/dapp_provider.js`),
+  whether their browser opens (`dapp_browser_opens`: not while Tor is on)
+  and the connected origins (`wallet_db/dapp.rs`), and reviews a request
+  again before signing it. The front ends hold the browser and nothing the
+  page asks.
 
 ### Persistent send stages
 

@@ -1,5 +1,50 @@
 {
- "about": "Network evidence that is not one Cosmos network's facts: EVM and Substrate probes, OP Stack and Zcash sources, network identities, NEAR receipts and Tron TRC-10 rules. Each entry carries its check date.",
+ "about": "Network evidence that is not one Cosmos network's facts: EVM and Substrate probes, OP Stack and Zcash sources, network identities, CIP-113 deployments, NEAR receipts and Tron TRC-10 rules. Each entry carries its check date.",
+ "cip113_deployments": {
+  "checked": "2026-12-02",
+  "check": "CIP-113 deployments behind core/data/chains.toml's cip113 columns",
+  "method": "Constants read from the Cardano Foundation's bootstrap records; each network's registry and holders read live from Koios, read-only; nothing was signed or submitted.",
+  "source": {
+   "repository": "https://github.com/cardano-foundation/cip113-programmable-tokens-platform",
+   "commit": "dd94999ef9cb3af7d192e621fd30890fb7282931",
+   "files": [
+    "src/programmable-tokens-offchain-java/src/main/resources/protocol-bootstraps-mainnet.json",
+    "src/programmable-tokens-offchain-java/src/main/resources/protocol-bootstraps-preprod.json",
+    "src/programmable-tokens-frontend/lib/rwa/trusted-registry-deployments.generated.ts"
+   ],
+   "standard": "https://github.com/cardano-foundation/CIPs/blob/master/CIP-0113/README.md",
+   "validators": "https://github.com/cardano-foundation/cip113-programmable-tokens (369e8c280609208b388c77937dc3a18e02561b0a)"
+  },
+  "networks": {
+   "cardano": {
+    "bootstrap_tx": "bfefbd222e40d88f5d4454e92b24062533070f41a3e25c0a23383264650cdb72",
+    "logic_base": "d91d08e381f8ef95ffbb3f8048f020d7361ded8f3abfdf66c25fa838",
+    "registry": "484e733d122af44e6101988bcc47ed261a7af5c43c797e89d60e3075",
+    "registry_address": "addr1w9yyuueazg40gnnpqxvghnz8a5np57h4cs78jl5f6c8rqagga85v8",
+    "endpoint": "https://api.koios.rest/api/v1",
+    "registry_nodes": 6,
+    "registered_policies": {
+     "01c24df7941f8b5856762fcc8aa0bb61a8c24f0911ed6aef474034d0": "RWAMintingTest, supply 1005",
+     "b025efe5b44b43ed154419c66b0efc9cf148fd98f464e261018c89e8": "DIS987, supply 1",
+     "b6f47e52441e75240712320fd152e7bbf8b7aa11c2c3b6f761e0bbe4": "SBC, supply 0",
+     "e102a5c79164c057b24b5172eb909bdbdee6023f84d339024c7c5b1f": "SBC, supply 1000000 and 1",
+     "ed5f6bb66712a157f0219978e8a17c5b4f9a7cb59d54714bd5984344": "CDSA Holding AG registered share, supply 850000"
+    },
+    "holders": "Every holder of 01c24df7… and ed5f6bb6… is an addr1z… address: header 0x11, payment credential the logic base, stake credential a key hash.",
+    "transfer_logic": "Each registered policy names its own transfer-logic script (3 to 6 KB of Plutus V3, parameterized by the token's policy); none is the compiled code of the platform's dummy, freeze-and-seize, kyc or kyc-extended modules, so their redeemers are not published.",
+    "third_party_logic": "Every registered policy names a third-party logic script."
+   },
+   "cardano-preprod": {
+    "bootstrap_tx": "f4118e53fc0fac1dddf96c6dcc3b4670265f25558d9943feb4ee564488f5c896",
+    "logic_base": "be59f7750a5d947bb649e70d574d066791ec34a1dfee2a087c8511e3",
+    "registry": "3083d387537f9318b6ff5aeab7de5f5629d26495319b8fafd409222a",
+    "registry_address": "addr_test1wqcg85u82dlexx9kladw4d77tatzn5nyj5cehra06syjy2sm6vrdw",
+    "endpoint": "https://preprod.koios.rest/api/v1",
+    "registry_nodes": 132
+   }
+  },
+  "address_example": "The CIP's Preview example (logic base f2182b00…) rebuilds byte for byte in cardano-serialization-lib 17.0.0 and in core (core/tests/fixtures/cip113.json)."
+ },
  "evm_mainnets": {
   "checked": "2026-11-24",
   "check": "sixteen EVM mainnets",

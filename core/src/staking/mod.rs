@@ -5,6 +5,7 @@ mod types;
 pub use types::*;
 
 mod aptos;
+mod cardano;
 mod icp;
 mod near;
 mod polkadot;
@@ -34,8 +35,22 @@ pub(crate) async fn fetch_validators(
         Chain::Near => near::fetch_validators(endpoints).await,
         Chain::Polkadot => polkadot::fetch_validators(endpoints).await,
         Chain::Icp => icp::fetch_validators(endpoints).await,
+        Chain::Cardano => cardano::fetch_validators(endpoints).await,
         _ => return None,
     })
+}
+
+/// Where `chain` delegates a vote, read from `endpoints`: Cardano's DReps,
+/// the two predefined ones first. `None` for a chain whose staking has no
+/// vote of its own.
+pub(crate) async fn fetch_vote_delegates(
+    chain: Chain,
+    endpoints: Vec<String>,
+) -> Option<Result<Vec<StakingValidator>, crate::api::error::ApiError>> {
+    match chain {
+        Chain::Cardano => Some(cardano::fetch_vote_delegates(endpoints).await),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

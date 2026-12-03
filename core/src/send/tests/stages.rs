@@ -210,6 +210,129 @@ mod nft_tests {
         reseal(&mut stored);
         assert!(stored.validate().is_err());
     }
+
+    const ME: &str = "addr1qx2kd28nq8ac5prwg32hhvudlwggpgfp8utlyqxu6wqgz62f79qsdmm5dsknt9ecr5w468r9ey0fxwkdrwh08ly3tu9sy0f4qd";
+    const THEM: &str = "addr1q8zup8m9ue3p98kxlxl9q8rnyan8hw3ul282tsl9s326dfj088lvedv4zckcj24arcpasr0gua4c5gq4zw2rpcpjk2lq8cmd9l";
+    const POLICY: &str = "d5e6bf0500378d4f0da4e8dde6becec7621cd8cbf5cbb9b87013d4cc";
+    const NAME: &str = "537061636542756430";
+
+    fn cardano(stored: &mut StoredSend) -> &mut crate::send::cardano::PreparedCardanoTransaction {
+        match &mut stored.prepared {
+            PreparedPayload::Cardano(prepared) => prepared,
+            _ => unreachable!(),
+        }
+    }
+
+    /// A stored Cardano NFT transfer as `build_nft_transfer` stores one:
+    /// SpaceBud #0 and the ADA it needs to the recipient, the rest back.
+    fn cardano_transfer() -> StoredSend {
+        use crate::send::cardano::{CardanoAssetAmount, CardanoInput, CardanoOutput};
+        let asset = format!("{POLICY}.{NAME}");
+        let held = |quantity| {
+            vec![CardanoAssetAmount {
+                asset: asset.clone(),
+                quantity,
+            }]
+        };
+        let mut stored = transfer(NftStandard::Erc721, "1", "1");
+        stored.prepared =
+            PreparedPayload::Cardano(crate::send::cardano::PreparedCardanoTransaction {
+                inputs: vec![CardanoInput {
+                    address: ME.into(),
+                    path: None,
+                    tx_hash: "11".repeat(32),
+                    tx_index: 0,
+                    lovelace: 5_000_000,
+                    assets: held(1),
+                }],
+                outputs: vec![
+                    CardanoOutput {
+                        address: THEM.into(),
+                        lovelace: 1_150_000,
+                        assets: held(1),
+                    },
+                    CardanoOutput {
+                        address: ME.into(),
+                        lovelace: 3_680_000,
+                        assets: vec![],
+                    },
+                ],
+                fee: 170_000,
+                ttl: 7200,
+                script: None,
+                message: vec![],
+                staking: None,
+            });
+        stored.view.chain_id = crate::registry::Chain::Cardano;
+        stored.request.chain_id = crate::registry::Chain::Cardano;
+        (stored.view.sender, stored.view.recipient) = (ME.into(), THEM.into());
+        stored.request.to_address = THEM.into();
+        (stored.view.asset, stored.view.symbol) = (asset.clone(), "SpaceBud #0".into());
+        stored.request.contract_address = Some(asset);
+        stored.request.token_decimals = Some(0);
+        stored.view.operation = Some(WalletOperation::TransferNft {
+            contract: POLICY.into(),
+            standard: NftStandard::Cip25,
+            token_id: NAME.into(),
+            quantity: "1".into(),
+            collection: "SpaceBud #0".into(),
+        });
+        stored.view.review.network_fee = Some(NetworkFee {
+            amount: "0.17".into(),
+            bound: FeeBound::Exact,
+            value: None,
+        });
+        reseal(&mut stored);
+        stored
+    }
+
+    /// A Cardano NFT transfer signs exactly the reviewed payment: the token
+    /// alone to the reviewed recipient first, with no message or staking.
+    /// Any other transaction under its name, even one consistent with
+    /// itself, is refused.
+    #[test]
+    fn only_the_reviewed_cardano_transfer_is_signed() {
+        use crate::send::cardano::CardanoAssetAmount;
+        cardano_transfer().validate().unwrap();
+        let tampers: Vec<(&str, Box<dyn Fn(&mut StoredSend)>)> = vec![
+            ("another token", Box::new(|s| *operation(s).0 = "00".into())),
+            (
+                "the token kept",
+                Box::new(|s| {
+                    let outputs = &mut cardano(s).outputs;
+                    outputs[1].assets = std::mem::take(&mut outputs[0].assets);
+                }),
+            ),
+            (
+                "another asset with it",
+                Box::new(|s| {
+                    cardano(s).outputs[0].assets.push(CardanoAssetAmount {
+                        asset: format!("{}.01", "a".repeat(56)),
+                        quantity: 1,
+                    })
+                }),
+            ),
+            (
+                "a message",
+                Box::new(|s| cardano(s).message = vec!["hi".into()]),
+            ),
+            (
+                "another recipient",
+                Box::new(|s| {
+                    s.view.recipient = ME.into();
+                    s.request.to_address = ME.into();
+                }),
+            ),
+            ("another fee", Box::new(|s| cardano(s).fee = 180_000)),
+        ];
+        for (what, tamper) in tampers {
+            let mut stored = cardano_transfer();
+            tamper(&mut stored);
+            reseal(&mut stored);
+            let error = stored.validate().unwrap_err().to_string();
+            assert!(error.contains("altered"), "{what}: {error}");
+        }
+    }
 }
 
 mod zcash_shielded_tests {

@@ -43,6 +43,10 @@ pub enum WalletAction {
     TokenApprovals,
     /// The ERC-721 and ERC-1155 tokens an EVM wallet holds, and sending one.
     Nfts,
+    /// Dapps opened in the front end's browser and connected to the wallet
+    /// through CIP-30: the sites it is connected to, and approving what
+    /// they ask it to sign.
+    Dapps,
     /// A Zcash wallet's shielded funds: scanning for them, the address that
     /// receives them, shielding transparent funds and sending.
     ShieldedFunds,
@@ -99,7 +103,7 @@ pub enum WalletActionSection {
 
 impl WalletAction {
     /// Every action, in the order a wallet's page offers them.
-    pub(crate) const ALL: [Self; 28] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Send,
         Self::Multisig,
         Self::Receive,
@@ -112,6 +116,7 @@ impl WalletAction {
         Self::HeldTokens,
         Self::TokenApprovals,
         Self::Nfts,
+        Self::Dapps,
         Self::ShieldedFunds,
         Self::MwebFunds,
         Self::NetworkAccount,
@@ -142,6 +147,7 @@ impl WalletAction {
             | Self::HeldTokens
             | Self::TokenApprovals
             | Self::Nfts
+            | Self::Dapps
             | Self::ShieldedFunds
             | Self::MwebFunds
             | Self::NetworkAccount
@@ -202,6 +208,9 @@ impl WalletAction {
                 "Contracts this wallet has let spend its tokens, and taking that back."
             }
             Self::Nfts => "The NFTs this wallet holds, and sending one.",
+            Self::Dapps => {
+                "Open dapps in Spectra's browser, connect this wallet to them and approve what they ask it to sign."
+            }
             Self::ShieldedFunds => {
                 "Scan for shielded ZEC, receive it privately, move transparent ZEC into the shielded pool, and send from it."
             }
@@ -285,14 +294,27 @@ pub(crate) fn offers(wallet: &WalletState, action: WalletAction) -> bool {
             .is_some(),
         WalletAction::AddKeys => !upgrade_methods(wallet).is_empty(),
         // Positions are read from the address, so a watched wallet sees them;
-        // every staking action still needs the key.
-        WalletAction::Stake => !chain.is_testnet() && chain.supports_staking(),
+        // every staking action still needs the key. A Cardano address stakes
+        // only through a stake key it names.
+        WalletAction::Stake => {
+            !chain.is_testnet()
+                && chain.supports_staking()
+                && (chain != Chain::Cardano
+                    || wallet.address_on(chain).is_some_and(|address| {
+                        matches!(
+                            crate::derivation::cardano::cardano_stake_key_hash(address),
+                            Ok(Some(_))
+                        )
+                    }))
+        }
         // The scan reads with the wallet's own keys, or a view-only
         // wallet's view key.
         WalletAction::ScanBlocks => chain.scans_for_balance(),
         WalletAction::Coins => chain.lists_account_coins(),
         WalletAction::HeldTokens => chain.lists_held_tokens(),
-        WalletAction::TokenApprovals | WalletAction::Nfts => chain.is_evm(),
+        WalletAction::TokenApprovals => chain.is_evm(),
+        WalletAction::Nfts => chain.holds_nfts(),
+        WalletAction::Dapps => signs && wallet.multisig_policy.is_none() && chain.connects_dapps(),
         WalletAction::ShieldedFunds => super::zcash_shielded::shielded_account(wallet).is_ok(),
         WalletAction::MwebFunds => super::litecoin_mweb::holds_mweb_keys(wallet).is_ok(),
         WalletAction::NetworkAccount => super::wallet_network_account::has_network_account(wallet),

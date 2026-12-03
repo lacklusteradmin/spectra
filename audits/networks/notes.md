@@ -2,6 +2,24 @@
 
 What each network check found and the registry encodes, newest first. The per-network table is in [README.md](README.md); the data is in the JSON files beside it.
 
+## CIP-113 deployments, 2026-12-02
+
+Checked: 2026-12-02.
+
+The `cip113` columns of Cardano and Cardano Preprod in `core/data/chains.toml`
+are the `programmableLogicBase` and registry script hashes of the Cardano
+Foundation's bootstrap records, in [evidence.json](evidence.json)
+(`cip113_deployments`) with their source commit. Read-only Koios reads
+confirmed each: the registry's node NFTs exist under its policy and sit at its
+script's enterprise address (6 nodes on mainnet, the origin among them; 132 on
+Preprod), and mainnet's holders sit at `addr1z…` addresses whose payment
+credential is the logic base. The CIP's Preview smart wallet example rebuilds
+in cardano-serialization-lib and in core.
+
+Mainnet's five registered policies are four test tokens and CDSA Holding AG's
+registered share. Each names its own transfer-logic script, none of them one of
+the platform's published modules, and each names a third-party logic script.
+
 ## Zcash NU7, 2026-11-29
 
 Checked: 2026-11-29.

@@ -73,7 +73,12 @@ pub(crate) fn copy_targets(wallet: &WalletState) -> Vec<Chain> {
 /// `chain`: an account key where the wallet watches one, its address
 /// otherwise.
 fn watch_commit(wallet: &WalletState, chain: Chain) -> Option<WalletImportCommit> {
-    let kind = match &wallet.xpub {
+    // A Cardano wallet's account key is not one a watched wallet takes.
+    let kind = match wallet
+        .xpub
+        .as_ref()
+        .filter(|_| chain.accepts_account_xpub())
+    {
         Some(xpub) => WalletImportKind::WatchAccountXpub { xpub: xpub.clone() },
         None => WalletImportKind::WatchAddresses {
             addresses: vec![wallet.address_on(wallet.chain_id)?.to_string()],

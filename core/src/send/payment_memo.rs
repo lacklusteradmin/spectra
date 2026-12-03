@@ -1,11 +1,12 @@
 //! A payment's destination tag or memo: what tells a recipient that shares
 //! one account among many — an exchange's deposit address — whose deposit
 //! it is. XRP Ledger payments carry a `DestinationTag`, Stellar transactions
-//! a text or ID memo, TON messages a text comment, and Cosmos and Hedera
-//! transactions a text memo. A send takes one, binds it into the review
-//! digest, and is refused without one when the destination asks for it:
-//! XRP's `lsfRequireDestTag`, Stellar's SEP-29 `config.memo_required`. TON,
-//! the Cosmos SDK and Hedera have no such flag.
+//! a text or ID memo, TON messages a text comment, Cosmos and Hedera
+//! transactions a text memo, and Cardano transactions a CIP-20 message. A
+//! send takes one, binds it into the review digest, and is refused without
+//! one when the destination asks for it: XRP's `lsfRequireDestTag`,
+//! Stellar's SEP-29 `config.memo_required`. TON, the Cosmos SDK, Hedera and
+//! Cardano have no such flag.
 
 use crate::registry::{Chain, PaymentMemoKind};
 use crate::send::error::SendError;
@@ -143,8 +144,8 @@ impl PaymentMemo {
         }
     }
 
-    /// The text memo a Cosmos or Hedera transaction on `chain` carries for
-    /// `memo`, empty when it names none.
+    /// The text memo a Cosmos, Hedera or Cardano transaction on `chain`
+    /// carries for `memo`, empty when it names none.
     pub(crate) fn text(memo: Option<&Self>, chain: Chain) -> Result<&str, SendError> {
         match memo {
             None => Ok(""),
@@ -228,6 +229,12 @@ mod tests {
             ),
             (Chain::Hedera, MemoText, "104857600", "104857600"),
             (Chain::Hedera, MemoText, &"é".repeat(50), &"é".repeat(50)),
+            (
+                Chain::CardanoPreprod,
+                MemoText,
+                &"房".repeat(85),
+                &"房".repeat(85),
+            ),
         ] {
             assert_eq!(
                 memo(kind, value).validated(chain).unwrap(),
@@ -262,6 +269,8 @@ mod tests {
             // A Hedera memo is text, up to 100 bytes, without a zero byte.
             (Chain::Hedera, MemoText, ""),
             (Chain::Hedera, MemoText, &"x".repeat(101)),
+            (Chain::Cardano, MemoText, &"x".repeat(257)),
+            (Chain::CardanoPreprod, MemoId, "1"),
             (Chain::Hedera, MemoText, "dep\0osit"),
             (Chain::Hedera, MemoId, "1"),
             (Chain::Hedera, DestinationTag, "1"),
@@ -274,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn only_xrp_stellar_ton_cosmos_and_hedera_payments_carry_one() {
+    fn only_xrp_stellar_ton_cosmos_hedera_and_cardano_payments_carry_one() {
         for chain in Chain::all() {
             let kinds = payment_memo_kinds(chain);
             match chain.mainnet_counterpart() {
@@ -284,7 +293,7 @@ mod tests {
                     assert_eq!(kinds, [PaymentMemoKind::MemoText, PaymentMemoKind::MemoId])
                 }
                 Chain::Ton => assert_eq!(kinds, [PaymentMemoKind::Comment]),
-                Chain::Hedera => assert_eq!(kinds, [PaymentMemoKind::MemoText]),
+                Chain::Hedera | Chain::Cardano => assert_eq!(kinds, [PaymentMemoKind::MemoText]),
                 _ => assert!(kinds.is_empty(), "{chain}"),
             }
         }

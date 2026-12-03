@@ -77,6 +77,11 @@ pub(crate) fn apply_policy(tor_enabled: bool) {
     TOR_WANTED.store(tor_enabled, Ordering::Relaxed);
 }
 
+/// Whether the user asked for Tor, whatever Tor is doing.
+pub(crate) fn tor_wanted() -> bool {
+    TOR_WANTED.load(Ordering::Relaxed)
+}
+
 /// True when the user asked for Tor and Tor is not carrying traffic — the
 /// moment a request would otherwise go out in the clear.
 pub(crate) fn kill_switch_engaged() -> bool {

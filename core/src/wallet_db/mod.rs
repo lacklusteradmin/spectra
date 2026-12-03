@@ -16,6 +16,7 @@ pub(crate) use submitted_kind;
 
 mod addresses;
 mod connection;
+mod dapp;
 pub mod error;
 mod history;
 mod history_pagination;
@@ -30,6 +31,7 @@ pub use addresses::*;
 pub use connection::WalletDatabase;
 use connection::with_conn;
 pub(crate) use connection::{delete_sqlite_files, now_secs, stored_wallet_ids};
+pub(crate) use dapp::*;
 pub use history::*;
 pub use keypool::*;
 pub(crate) use multisig::*;

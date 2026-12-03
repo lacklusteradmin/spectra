@@ -31,13 +31,14 @@ pub struct RevokeArgs {
 pub struct SendNftArgs {
     #[command(flatten)]
     wallet: WalletArg,
-    /// The collection's contract.
+    /// The collection's contract; on Cardano, the asset's policy id.
     #[arg(long)]
     contract: String,
-    /// The token's id, a whole number in decimal.
+    /// The token's id, a whole number in decimal; on Cardano, the asset
+    /// name in hex.
     #[arg(long)]
     token_id: String,
-    /// How many of an ERC-1155 token; an ERC-721 token is one.
+    /// How many to send; an ERC-721 token is one.
     #[arg(long, default_value = "1")]
     quantity: String,
     /// The address that receives it.

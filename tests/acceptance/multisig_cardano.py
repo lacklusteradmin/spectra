@@ -66,7 +66,8 @@ class Koios(Handler):
             return self.reply(transaction_id(body), 202)
         request = json.loads(body)
         assert self.path.endswith('/address_utxos') and request['_addresses'] == [ADDRESS], request
-        self.reply([dict(tx_hash='aa' * 32, tx_index=0, value='10000000', is_spent=False, asset_list=[])])
+        self.reply([dict(address=ADDRESS, tx_hash='aa' * 32, tx_index=0, value='10000000', is_spent=False,
+                         asset_list=[])])
 
 
 if __name__ == '__main__':

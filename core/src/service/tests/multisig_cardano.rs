@@ -73,8 +73,10 @@ async fn koios() -> (MockServer, Arc<Mutex<Koios>>) {
                     let query: Value = serde_json::from_slice(&request.body).unwrap();
                     assert_eq!(query["_addresses"], json!([address]));
                     let utxos = if live.unspent {
-                        vec![json!({"tx_hash": "aa".repeat(32), "tx_index": 0,
-                            "value": INPUT.to_string(), "is_spent": false, "asset_list": []})]
+                        vec![
+                            json!({"address": address, "tx_hash": "aa".repeat(32), "tx_index": 0,
+                            "value": INPUT.to_string(), "is_spent": false, "asset_list": []}),
+                        ]
                     } else {
                         Vec::new()
                     };

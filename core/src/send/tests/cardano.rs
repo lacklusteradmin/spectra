@@ -64,6 +64,8 @@ fn extended_witness_matches_independent_emurgo_transaction() {
     let to = vector["address"].as_str().unwrap().to_string();
     let transaction = PreparedCardanoTransaction {
         inputs: vec![CardanoInput {
+            address: SENDER.into(),
+            path: None,
             tx_hash: "00".repeat(32),
             tx_index: 0,
             lovelace: 1_170_000,
@@ -77,6 +79,8 @@ fn extended_witness_matches_independent_emurgo_transaction() {
         fee: 170_000,
         ttl: 100,
         script: None,
+        message: Vec::new(),
+        staking: None,
     };
     assert_eq!(
         hex::encode(transaction.encode_body().unwrap()),
@@ -91,7 +95,7 @@ fn extended_witness_matches_independent_emurgo_transaction() {
         .verify_strict(&hash, &ed25519_dalek::Signature::from_bytes(&signature))
         .unwrap();
     assert_eq!(
-        transaction.sign(&key, &public).unwrap(),
+        transaction.sign(&[(&key, public)]).unwrap(),
         vector["transaction"]
     );
     assert!(crate::derivation::ed25519_extended::sign(&key, &[0; 32], &hash).is_err());
@@ -114,6 +118,8 @@ fn native_asset_transactions_match_csl() {
                 .unwrap()
                 .iter()
                 .map(|input| CardanoInput {
+                    address: SENDER.into(),
+                    path: None,
                     tx_hash: input["tx_hash"].as_str().unwrap().into(),
                     tx_index: input["tx_index"].as_u64().unwrap() as u32,
                     lovelace: number(&input["lovelace"]),
@@ -133,6 +139,8 @@ fn native_asset_transactions_match_csl() {
             fee: number(&case["fee"]),
             ttl: number(&case["ttl"]),
             script: None,
+            message: Vec::new(),
+            staking: None,
         };
         let name = &case["name"];
         assert_eq!(
@@ -141,7 +149,7 @@ fn native_asset_transactions_match_csl() {
             "{name}"
         );
         assert_eq!(
-            transaction.sign(&key, &public).unwrap(),
+            transaction.sign(&[(&key, public)]).unwrap(),
             case["transaction"],
             "{name}"
         );
@@ -179,6 +187,8 @@ fn token(name: &str) -> String {
 
 fn utxo(n: u8, lovelace: u64, held: &[(&str, u64)]) -> CardanoInput {
     CardanoInput {
+        address: SENDER.into(),
+        path: None,
         tx_hash: format!("{n:02x}").repeat(32),
         tx_index: 0,
         lovelace,
@@ -196,7 +206,16 @@ fn plan(
     utxos: &[CardanoInput],
     transfer: CardanoTransfer,
 ) -> Result<PreparedCardanoTransaction, SendError> {
-    PreparedCardanoTransaction::plan(utxos, &params(), SENDER, &recipient(), &transfer, 100, None)
+    PreparedCardanoTransaction::plan(
+        utxos,
+        &params(),
+        SENDER,
+        &recipient(),
+        &transfer,
+        100,
+        None,
+        &[],
+    )
 }
 
 /// ADA held beside tokens can pay: the token-bearing input is spent and its
@@ -329,8 +348,271 @@ fn an_unbalanced_transaction_is_refused() {
     transaction.outputs[1].assets.clear();
     assert!(transaction.conserves().is_err());
     let (key, public) = test_key();
-    assert!(transaction.sign(&key, &public).is_err());
+    assert!(transaction.sign(&[(&key, public)]).is_err());
     let mut transaction = plan(&utxos, CardanoTransfer::Ada(1_000_000)).unwrap();
     transaction.fee -= 1;
     assert!(transaction.clone().within_limits(&params()).is_err());
+}
+
+/// CIP-20 messages: lines split between characters as the vectors split
+/// them, and the auxiliary data, body, signed transaction and minimum fee
+/// cardano-serialization-lib computes.
+#[test]
+fn cip20_messages_match_csl() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/cardano-memo.json")).unwrap();
+    let (key, public) = test_key();
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_string();
+    for case in fixture["transfers"].as_array().unwrap() {
+        let lines = message_lines(case["memo"].as_str().unwrap());
+        assert_eq!(serde_json::json!(lines), case["lines"]);
+        let transaction = PreparedCardanoTransaction {
+            inputs: vec![CardanoInput {
+                address: text(&fixture["sender"]),
+                path: None,
+                tx_hash: text(&case["input"]["tx_hash"]),
+                tx_index: 0,
+                lovelace: number(&case["input"]["lovelace"]),
+                assets: Vec::new(),
+            }],
+            outputs: vec![
+                CardanoOutput {
+                    address: text(&case["recipient"]),
+                    lovelace: 2_000_000,
+                    assets: Vec::new(),
+                },
+                CardanoOutput {
+                    address: text(&case["change"]),
+                    lovelace: 2_800_000,
+                    assets: Vec::new(),
+                },
+            ],
+            fee: number(&case["fee"]),
+            ttl: number(&case["ttl"]),
+            script: None,
+            message: lines,
+            staking: None,
+        };
+        assert_eq!(
+            hex::encode(transaction.auxiliary_data().unwrap()),
+            case["auxiliary_data"]
+        );
+        assert_eq!(
+            hex::encode(transaction.encode_body().unwrap()),
+            case["body"]
+        );
+        assert_eq!(
+            transaction.sign(&[(&key, public)]).unwrap(),
+            case["transaction"]
+        );
+        assert_eq!(
+            transaction.minimum_fee(&params()).unwrap(),
+            number(&case["min_fee"])
+        );
+        assert_eq!(transaction.memo().as_deref(), case["memo"].as_str());
+    }
+    assert!(message_lines("").is_empty());
+}
+
+/// The most ADA a preview offers to send still pays the fee of a transfer
+/// carrying the longest message a memo holds: 256 bytes in five lines.
+#[test]
+fn the_most_a_preview_offers_carries_the_longest_message() {
+    // A four-byte character after 61 bytes starts the next line.
+    let longest = [
+        "a".repeat(61),
+        format!("𝄞{}", "a".repeat(57)).repeat(3),
+        format!("𝄞{}", "a".repeat(8)),
+    ]
+    .concat();
+    assert_eq!(
+        Some(longest.len()),
+        crate::registry::Chain::Cardano.memo_text_limit()
+    );
+    let message = message_lines(&longest);
+    assert_eq!(message.len(), 5);
+    let utxos = [utxo(1, 3_000_000, &[]), utxo(2, 2_500_000, &[])];
+    let (_, max) = ada_preview(&utxos, &params(), SENDER).unwrap();
+    for message in [Vec::new(), message] {
+        let transaction = PreparedCardanoTransaction::plan(
+            &utxos,
+            &params(),
+            SENDER,
+            &recipient(),
+            &CardanoTransfer::Ada(max),
+            100,
+            None,
+            &message,
+        )
+        .unwrap();
+        assert_eq!(transaction.message, message);
+        assert_eq!(transaction.outputs.len(), 1);
+    }
+}
+
+/// Registering and delegating, delegating the vote, withdrawing and
+/// deregistering: bodies, signed transactions and minimum fees as
+/// cardano-serialization-lib writes them, witnessed by the payment key and
+/// then the stake key.
+#[test]
+fn staking_transactions_match_csl() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/cardano-staking.json")).unwrap();
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_string();
+    let pool = pool_key_hash(fixture["pool"].as_str().unwrap()).unwrap();
+    assert_eq!(pool, fixture["pool_key_hash"]);
+    let drep = CardanoDrep::parse(fixture["drep"].as_str().unwrap()).unwrap();
+    assert_eq!(drep, CardanoDrep::Key(text(&fixture["drep_key_hash"])));
+    assert_eq!(drep.id().unwrap(), fixture["drep"]);
+    let deposit = number(&fixture["deposit"]);
+    let phrase = fixture["phrase"].as_str().unwrap();
+    let account =
+        crate::derivation::cardano::account_signing_key(phrase, "", "m/1852'/1815'/0'/0/0")
+            .unwrap();
+    let (payment, payment_public) =
+        crate::derivation::cardano::payment_signing_key(&account, (0, 0)).unwrap();
+    let (stake, stake_public) = crate::derivation::cardano::stake_signing_key(&account).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let certificates = match case["name"].as_str().unwrap() {
+            "register-and-delegate" => vec![
+                CardanoCertificate::Register { deposit },
+                CardanoCertificate::DelegateStake { pool: pool.clone() },
+            ],
+            "delegate-vote-key" => vec![CardanoCertificate::DelegateVote { drep: drep.clone() }],
+            "delegate-vote-abstain" => vec![CardanoCertificate::DelegateVote {
+                drep: CardanoDrep::parse("drep_always_abstain").unwrap(),
+            }],
+            "delegate-vote-no-confidence" => vec![CardanoCertificate::DelegateVote {
+                drep: CardanoDrep::parse("drep_always_no_confidence").unwrap(),
+            }],
+            "withdraw" => Vec::new(),
+            "withdraw-and-deregister" => {
+                vec![CardanoCertificate::Deregister { refund: deposit }]
+            }
+            other => panic!("unknown case {other}"),
+        };
+        let transaction = PreparedCardanoTransaction {
+            inputs: vec![CardanoInput {
+                address: text(&fixture["sender"]),
+                path: None,
+                tx_hash: text(&fixture["input"]["tx_hash"]),
+                tx_index: 0,
+                lovelace: number(&fixture["input"]["lovelace"]),
+                assets: Vec::new(),
+            }],
+            outputs: vec![CardanoOutput {
+                address: text(&fixture["sender"]),
+                lovelace: number(&case["change"]),
+                assets: Vec::new(),
+            }],
+            fee: number(&fixture["fee"]),
+            ttl: number(&fixture["ttl"]),
+            script: None,
+            message: Vec::new(),
+            staking: Some(CardanoStaking {
+                stake_key_hash: text(&fixture["stake_key_hash"]),
+                is_mainnet: true,
+                certificates,
+                withdrawal: number(&case["withdrawal"]),
+            }),
+        };
+        let name = &case["name"];
+        assert_eq!(
+            hex::encode(transaction.encode_body().unwrap()),
+            case["body"],
+            "{name}"
+        );
+        assert_eq!(
+            transaction
+                .sign(&[(&payment, payment_public), (&stake, stake_public)])
+                .unwrap(),
+            case["transaction"],
+            "{name}"
+        );
+        assert_eq!(
+            transaction.minimum_fee(&params()).unwrap(),
+            number(&case["min_fee"]),
+            "{name}"
+        );
+        // The stake key signs last, and nothing else signs for it.
+        assert!(transaction.sign(&[(&payment, payment_public)]).is_err());
+        assert!(
+            transaction
+                .sign(&[(&payment, payment_public), (&payment, payment_public)])
+                .is_err()
+        );
+    }
+    assert!(CardanoDrep::parse(fixture["pool"].as_str().unwrap()).is_err());
+    assert!(pool_key_hash(fixture["drep"].as_str().unwrap()).is_err());
+}
+
+/// A staking transaction's change carries every input, refund and
+/// withdrawal less the deposits and the fee; one its inputs cannot pay for
+/// is refused.
+#[test]
+fn a_staking_transaction_returns_its_refunds_and_rewards_as_change() {
+    let staking = |certificates, withdrawal| CardanoStaking {
+        stake_key_hash: "e557890352095f1cf6fd2b7d1a28e3c3cb029f48cf34ff890a28d176".into(),
+        is_mainnet: true,
+        certificates,
+        withdrawal,
+    };
+    let utxos = [utxo(1, 5_000_000, &[]), utxo(2, 3_000_000, &[])];
+    let register = PreparedCardanoTransaction::plan_staking(
+        &utxos,
+        &params(),
+        SENDER,
+        100,
+        staking(
+            vec![
+                CardanoCertificate::Register { deposit: 2_000_000 },
+                CardanoCertificate::DelegateStake {
+                    pool: "aa".repeat(28),
+                },
+            ],
+            0,
+        ),
+    )
+    .unwrap();
+    assert_eq!(register.inputs.len(), 1);
+    assert_eq!(
+        register.outputs[0].lovelace + register.fee + 2_000_000,
+        5_000_000
+    );
+    let leave = PreparedCardanoTransaction::plan_staking(
+        &utxos,
+        &params(),
+        SENDER,
+        100,
+        staking(
+            vec![CardanoCertificate::Deregister { refund: 2_000_000 }],
+            700_000,
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        leave.outputs[0].lovelace + leave.fee,
+        5_000_000 + 2_000_000 + 700_000
+    );
+    leave.conserves().unwrap();
+    assert!(
+        PreparedCardanoTransaction::plan_staking(
+            &[utxo(1, 2_100_000, &[])],
+            &params(),
+            SENDER,
+            100,
+            staking(vec![CardanoCertificate::Register { deposit: 2_000_000 }], 0),
+        )
+        .is_err()
+    );
+    assert!(
+        PreparedCardanoTransaction::plan_staking(
+            &utxos,
+            &params(),
+            SENDER,
+            100,
+            staking(vec![], 0)
+        )
+        .is_err()
+    );
 }

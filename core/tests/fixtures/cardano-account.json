@@ -1,0 +1,235 @@
+{
+  "provenance": "@emurgo/cardano-serialization-lib-nodejs 17.0.0, bip39 3.1.0, bech32 2.0.0",
+  "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "accounts": [
+    {
+      "chain": "cardano",
+      "account": 0,
+      "passphrase": "",
+      "account_key": "acct_xvk1h6m7wu9n6rcex2c29uaxx2zml8hh60jxr425gmt28yga3u8w2hqtpcklzefc2zqyveyapek4kv5kj426y0e0r6ljmv5pjdvmpkyt69sv4hxhf",
+      "stake_address": "stake1u8j40zgr2gy4788kl54h6x3gu0pukq5lfr8nflufpg5dzaskqlx2l",
+      "addresses": [
+        {
+          "role": 0,
+          "index": 0,
+          "address": "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv"
+        },
+        {
+          "role": 0,
+          "index": 1,
+          "address": "addr1qyz85693g4fr8c55mfyxhae8j2u04pydxrgqr73vmwpx3a8927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqu2c0f9"
+        },
+        {
+          "role": 0,
+          "index": 2,
+          "address": "addr1qxfysvkldcs0u35d8esynksfqapfdahfknur6dzx7sgqsvh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqhmhg9q"
+        },
+        {
+          "role": 0,
+          "index": 19,
+          "address": "addr1qxsmefx3c6rg990xu4sv3xgqw03uzhcs0ha6vm5hkmt4dvl927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq0y2g7s"
+        },
+        {
+          "role": 0,
+          "index": 20,
+          "address": "addr1qykckqjjdk7davfwecamjwzsednvw4cwf62mr5q2q5h36mh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqsjw59a"
+        },
+        {
+          "role": 0,
+          "index": 45,
+          "address": "addr1q8nvm8r5es9p63xy4xfx3lzgqppfudj7a073y34lec73auh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqtxmajq"
+        },
+        {
+          "role": 1,
+          "index": 0,
+          "address": "addr1qykhadtnvjpkxh76xgr0mu4huc9tg800x2sxsqemn9uz8jh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq28kufu"
+        },
+        {
+          "role": 1,
+          "index": 3,
+          "address": "addr1qxh0wchaevnn5myadwcjva3p6z0uekjta24hzhwy3cwzu78927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq9cfn4a"
+        }
+      ]
+    },
+    {
+      "chain": "cardano",
+      "account": 1,
+      "passphrase": "",
+      "account_key": "acct_xvk1mr4psne9y3uwdgkdkvuzfx2n2l8unpfsu9pcrgx7787dev8cdu6yhj7467wq84w54hxuq7hf5nhlazrfl735j86hsr24msfx3clterge6af6n",
+      "stake_address": "stake1uytze07evrznjvz5r3ny883pkcq3lmtf06l4gzlcdtkr0cqwlxrdw",
+      "addresses": [
+        {
+          "role": 0,
+          "index": 0,
+          "address": "addr1q9kjqjg3yfql7uspafzanp0xq4fvuqzgyewhqhcqnk94w4gk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqj9j8fm"
+        },
+        {
+          "role": 0,
+          "index": 1,
+          "address": "addr1q9qpnlzea675gev4k3au8glawvnsqe7md65rjse9e49qw2sk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqgxljf3"
+        },
+        {
+          "role": 0,
+          "index": 2,
+          "address": "addr1qxrl5nv5pgn325zt84qqetc5ng8snp3w5yma0npxxsaeyssk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqaacccx"
+        },
+        {
+          "role": 0,
+          "index": 19,
+          "address": "addr1qxatftxnrtz6htx7mmjq0hj62wrndepg9zhwtrwqak3zuhqk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsq2wzynt"
+        },
+        {
+          "role": 0,
+          "index": 20,
+          "address": "addr1qyfn0p4rlxvwm37l8t35x94henq7g4agm23srz4asv6rdhgk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqush527"
+        },
+        {
+          "role": 0,
+          "index": 45,
+          "address": "addr1qykhe7jaqqfzrgf7mdgswdajn8dde3nhtz26hzwjg9mpdcgk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqk29e2t"
+        },
+        {
+          "role": 1,
+          "index": 0,
+          "address": "addr1qyhzvnv77n298v2qkuxhkssjt4k86skpqkfggd640ndc5sgk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsq3lk0ru"
+        },
+        {
+          "role": 1,
+          "index": 3,
+          "address": "addr1q8dfu7ypr2jav58ma8ajcc4pr424pmfa9wyvfvhmem0up7sk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqjamqn5"
+        }
+      ]
+    },
+    {
+      "chain": "cardano-preprod",
+      "account": 0,
+      "passphrase": "",
+      "account_key": "acct_xvk1h6m7wu9n6rcex2c29uaxx2zml8hh60jxr425gmt28yga3u8w2hqtpcklzefc2zqyveyapek4kv5kj426y0e0r6ljmv5pjdvmpkyt69sv4hxhf",
+      "stake_address": "stake_test1urj40zgr2gy4788kl54h6x3gu0pukq5lfr8nflufpg5dzas324ywz",
+      "addresses": [
+        {
+          "role": 0,
+          "index": 0,
+          "address": "addr_test1qq8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqkt5dmn"
+        },
+        {
+          "role": 0,
+          "index": 1,
+          "address": "addr_test1qqz85693g4fr8c55mfyxhae8j2u04pydxrgqr73vmwpx3a8927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqlu9096"
+        },
+        {
+          "role": 0,
+          "index": 2,
+          "address": "addr_test1qzfysvkldcs0u35d8esynksfqapfdahfknur6dzx7sgqsvh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq5d2gfl"
+        },
+        {
+          "role": 0,
+          "index": 19,
+          "address": "addr_test1qzsmefx3c6rg990xu4sv3xgqw03uzhcs0ha6vm5hkmt4dvl927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqvjhgj0"
+        },
+        {
+          "role": 0,
+          "index": 20,
+          "address": "addr_test1qqkckqjjdk7davfwecamjwzsednvw4cwf62mr5q2q5h36mh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqnyn5fz"
+        },
+        {
+          "role": 0,
+          "index": 45,
+          "address": "addr_test1qrnvm8r5es9p63xy4xfx3lzgqppfudj7a073y34lec73auh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqgsxa7l"
+        },
+        {
+          "role": 1,
+          "index": 0,
+          "address": "addr_test1qqkhadtnvjpkxh76xgr0mu4huc9tg800x2sxsqemn9uz8jh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqf3tu9r"
+        },
+        {
+          "role": 1,
+          "index": 3,
+          "address": "addr_test1qzh0wchaevnn5myadwcjva3p6z0uekjta24hzhwy3cwzu78927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqxw5nez"
+        }
+      ]
+    },
+    {
+      "chain": "cardano",
+      "account": 0,
+      "passphrase": "spectra",
+      "account_key": "acct_xvk15p3c2pf7zqcez7aglastl5ezdch9atu5r2kx3lg0vn8g3g038x8hze88nl00g2exuhddd0gkfng9af2mwwawfvgwynvaxzq6kjaszdqtcsaru",
+      "stake_address": "stake1uyv796ksxgrk4anl9e4f202q6em0auuvf6p0zranlgxukhqxkju74",
+      "addresses": [
+        {
+          "role": 0,
+          "index": 0,
+          "address": "addr1qyyvwug68vv6tw9xsldjr09uyu4pxev8pvp9cpkpc3w9zgceut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwq9e6x7f"
+        },
+        {
+          "role": 0,
+          "index": 1,
+          "address": "addr1q8qrzdyrqsxtz6k2qqe7eqgq8fllf29uuwlk2l5r8u487rgeut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqqutteg"
+        },
+        {
+          "role": 0,
+          "index": 2,
+          "address": "addr1qxks8rkkuc2j74mrs8e2cl2een2dech2xwxd9qtm705td6geut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqwnee2v"
+        },
+        {
+          "role": 0,
+          "index": 19,
+          "address": "addr1q98866v5qe7m8faxygnark0rjauuccx0d6z08lwxntxctuqeut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqzkj95p"
+        },
+        {
+          "role": 0,
+          "index": 20,
+          "address": "addr1qydmelh9vzt90gf7qnug05mq50a4ug6y8kmch0l32d75uwgeut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqrmumsl"
+        },
+        {
+          "role": 0,
+          "index": 45,
+          "address": "addr1q9el5cv36y2xzhdtqr0sczcvvty8ghdz3dk6fyhsr66nmageut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqg0phfh"
+        },
+        {
+          "role": 1,
+          "index": 0,
+          "address": "addr1q928at0n4jcvdmuz909gpfv5x5yah4ez8z4df28hp5q8ufgeut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqv53g7c"
+        },
+        {
+          "role": 1,
+          "index": 3,
+          "address": "addr1q82zv46mcuv6h243zx6jclpjspl68e4pdzmg0ly7thzyrkgeut4dqvs8dtm87tn2j575p4nklmeccn5z7y8m87sdedwqevjlp8"
+        }
+      ]
+    }
+  ],
+  "franken": "addr1q9kjqjg3yfql7uspafzanp0xq4fvuqzgyewhqhcqnk94w40927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqjngvgp",
+  "transfer": {
+    "inputs": [
+      {
+        "role": 0,
+        "index": 0,
+        "address": "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv",
+        "tx_hash": "0101010101010101010101010101010101010101010101010101010101010101",
+        "tx_index": 0,
+        "lovelace": "2000000"
+      },
+      {
+        "role": 0,
+        "index": 1,
+        "address": "addr1qyz85693g4fr8c55mfyxhae8j2u04pydxrgqr73vmwpx3a8927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mqu2c0f9",
+        "tx_hash": "0202020202020202020202020202020202020202020202020202020202020202",
+        "tx_index": 1,
+        "lovelace": "2000000"
+      },
+      {
+        "role": 1,
+        "index": 0,
+        "address": "addr1qykhadtnvjpkxh76xgr0mu4huc9tg800x2sxsqemn9uz8jh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq28kufu",
+        "tx_hash": "0303030303030303030303030303030303030303030303030303030303030303",
+        "tx_index": 2,
+        "lovelace": "2000000"
+      }
+    ],
+    "recipient": "addr1q9kjqjg3yfql7uspafzanp0xq4fvuqzgyewhqhcqnk94w4gk9jlajcx98yc9g8rxgw0zrdsprlkkjl4l2s9ls6hvxlsqj9j8fm",
+    "change": "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv",
+    "body": "a400d90102838258200101010101010101010101010101010101010101010101010101010101010101008258200202020202020202020202020202020202020202020202020202020202020202018258200303030303030303030303030303030303030303030303030303030303030303020182825839016d2049112241ff7201ea45d985e60552ce0048265d705f009d8b5755162cbfd960c53930541c66439e21b6011fed697ebf540bf86aec37e01a003d0900825839010fdc780023d8be7c9ff3a6bdc0d8d3b263bd0cc12448c40948efbf42e557890352095f1cf6fd2b7d1a28e3c3cb029f48cf34ff890a28d1761a001b7740021a00030d4003191388",
+    "transaction": "84a400d90102838258200101010101010101010101010101010101010101010101010101010101010101008258200202020202020202020202020202020202020202020202020202020202020202018258200303030303030303030303030303030303030303030303030303030303030303020182825839016d2049112241ff7201ea45d985e60552ce0048265d705f009d8b5755162cbfd960c53930541c66439e21b6011fed697ebf540bf86aec37e01a003d0900825839010fdc780023d8be7c9ff3a6bdc0d8d3b263bd0cc12448c40948efbf42e557890352095f1cf6fd2b7d1a28e3c3cb029f48cf34ff890a28d1761a001b7740021a00030d4003191388a100d90102838258207ea09a34aebb13c9841c71397b1cabfec5ddf950405293dee496cac2f437480a5840b8b081d7391b6297b65f2da5ec744d6001fc1f091a07c6564e238c138d0575fc999269feb5c3c8b61ef07651ea860977dcbb81d7c475a75b575865d69537a20f82582086e24e36b7f0d1ad2afa266179207eb04f02642898bb58a2b6f80e491b6580605840e2fccf747dc2eeaca390195cdc764a59c0d492c605b760952e3f0a458b96617602e213a61a564d1c4e6f57fe781d8a2846d470ea5ad142fde32e35b52dc8d80c82582003bc23b895900a001548d2f6ce9da1dd9a43ae15f4af9ee85a5e937b291b39c05840fb230453cfe7832755e787702ea9da19c978ae6d452407880c2692088c56b8df080190f039b5ae29d9c24e6057c031ff4977c97dc12200ad8a4679b21af69307f5f6"
+  }
+}

@@ -102,6 +102,10 @@ enum Command {
     /// Price alerts.
     #[command(subcommand)]
     Alert(cmd::alert::AlertCommand),
+    /// A Cardano wallet's dapps: the CIP-30 calls a page makes, approving
+    /// them, and the sites the wallet is connected to.
+    #[command(subcommand)]
+    Dapp(cmd::dapp::DappCommand),
 }
 
 fn main() {
@@ -157,6 +161,7 @@ fn dispatch(ctx: &Ctx, out: Out, command: Command) -> Result<(), CliError> {
         Command::Pool(command) => cmd::address_pool::run(ctx, out, command),
         Command::Multisig(command) => cmd::multisig::run(ctx, out, command),
         Command::Alert(command) => cmd::alert::run(ctx, out, command),
+        Command::Dapp(command) => cmd::dapp::run(ctx, out, command),
     }
 }
 

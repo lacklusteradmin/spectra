@@ -28,6 +28,8 @@ pub(crate) struct DecodedTransaction {
     pub ttl: u64,
     pub validity_start: Option<u64>,
     pub witnesses: Vec<Witness>,
+    /// Its CIP-20 message's lines; empty for none.
+    pub message: Vec<String>,
 }
 
 fn unread() -> SendError {
@@ -119,10 +121,14 @@ pub(crate) fn decode(raw: &[u8], script: &NativeScript) -> Result<DecodedTransac
         Value::Map(body),
         Value::Map(witness_set),
         Value::Bool(true),
-        Value::Null,
+        auxiliary,
     ] = array(&value)?
     else {
         return Err(unread());
+    };
+    let message = match auxiliary {
+        Value::Null => Vec::new(),
+        auxiliary => message(auxiliary)?,
     };
     let (mut inputs, mut outputs, mut fee, mut ttl, mut start) = (None, None, None, None, None);
     for (key, value) in body {
@@ -153,6 +159,9 @@ pub(crate) fn decode(raw: &[u8], script: &NativeScript) -> Result<DecodedTransac
             }
             2 => fee = Some(uint(value)?),
             3 => ttl = Some(uint(value)?),
+            // The auxiliary data's hash, which encoding the message again
+            // reproduces.
+            7 => {}
             8 => start = Some(uint(value)?),
             _ => return Err(unread()),
         }
@@ -190,7 +199,36 @@ pub(crate) fn decode(raw: &[u8], script: &NativeScript) -> Result<DecodedTransac
         ttl: ttl.ok_or_else(unread)?,
         validity_start: start,
         witnesses,
+        message,
     })
+}
+
+/// The lines of a CIP-20 message, the only auxiliary data read:
+/// `{674: {"msg": [line, …]}}`.
+fn message(auxiliary: &Value) -> Result<Vec<String>, SendError> {
+    let refused =
+        || SendError::invalid("The transaction carries data other than a CIP-20 message.");
+    let Value::Map(labels) = auxiliary else {
+        return Err(refused());
+    };
+    let [(label, Value::Map(fields))] = labels.as_slice() else {
+        return Err(refused());
+    };
+    let [(Value::Text(key), Value::Array(lines))] = fields.as_slice() else {
+        return Err(refused());
+    };
+    if uint(label)? != 674 || key != "msg" {
+        return Err(refused());
+    }
+    lines
+        .iter()
+        .map(|line| match line {
+            Value::Text(line) if line.len() <= crate::send::cardano::MESSAGE_LINE_BYTES => {
+                Ok(line.clone())
+            }
+            _ => Err(refused()),
+        })
+        .collect()
 }
 
 /// The script spend a transaction of `script` takes: the script, every key
@@ -233,6 +271,8 @@ impl DecodedTransaction {
             fee: self.fee,
             ttl: self.ttl,
             script: Some(spend(script, self.validity_start)),
+            message: self.message.clone(),
+            staking: None,
         };
         if prepared.encode_signed(&self.witnesses)? != raw {
             return Err(unread());

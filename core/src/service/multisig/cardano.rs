@@ -120,22 +120,26 @@ pub(super) fn review(
         outputs: transaction
             .outputs
             .iter()
-            .map(|output| MultisigOutput {
-                address: output.address.clone(),
-                value: output.lovelace.to_string(),
-                is_change: script
+            .map(|output| {
+                let is_change = script
                     .address(wallet.chain_id)
-                    .is_ok_and(|own| own == output.address),
-                data: None,
-                asset: (!output.assets.is_empty()).then(|| {
-                    output
-                        .assets
-                        .iter()
-                        .map(|asset| format!("{} {}", asset.quantity, asset.asset))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }),
-                memo: None,
+                    .is_ok_and(|own| own == output.address);
+                MultisigOutput {
+                    address: output.address.clone(),
+                    value: output.lovelace.to_string(),
+                    is_change,
+                    data: None,
+                    asset: (!output.assets.is_empty()).then(|| {
+                        output
+                            .assets
+                            .iter()
+                            .map(|asset| format!("{} {}", asset.quantity, asset.asset))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }),
+                    // The transaction's message, shown on its payment.
+                    memo: (!is_change).then(|| transaction.memo()).flatten(),
+                }
             })
             .collect(),
         fee: transaction.fee.to_string(),
@@ -225,7 +229,7 @@ impl WalletService {
 
     /// An ADA transfer from the script's outputs, valid for
     /// `spend.expires_in_secs` slots and within every bound the script
-    /// names.
+    /// names, carrying `spend.memo` as its CIP-20 message.
     pub(super) async fn create_cardano(
         &self,
         wallet: &WalletState,
@@ -280,6 +284,10 @@ impl WalletService {
             &CardanoTransfer::Ada(lovelace),
             ttl,
             Some(&cardano::spend(&script, after)),
+            &crate::send::cardano::message_lines(crate::send::payment_memo::PaymentMemo::text(
+                spend.memo.as_ref(),
+                chain,
+            )?),
         )?;
         Ok(SessionBody::Cardano(CardanoSession {
             transaction,

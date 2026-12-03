@@ -169,6 +169,10 @@ pub(crate) struct TomlChain {
     consensus: Option<String>,
     #[serde(default)]
     state_model: Option<String>,
+    /// The CIP-113 deployment whose programmable tokens the network shows.
+    /// Written exactly on the networks that list the `CIP-113` standard.
+    #[serde(default)]
+    pub(crate) cip113: Option<crate::registry::cip113::Deployment>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -405,6 +409,13 @@ fn load_catalog(parsed: &TomlFile) -> Vec<ChainEntry> {
                         .as_deref()
                         .is_some_and(|url| url.starts_with("https://")),
             "{} faucet must be an https page on a testnet",
+            c.id
+        );
+        assert_eq!(
+            c.cip113.is_some(),
+            c.token_standards
+                .contains(&crate::registry::TokenStandard::Cip113),
+            "{} lists CIP-113 exactly when it names a CIP-113 deployment",
             c.id
         );
         // A profile is one template with one account segment, and a chain

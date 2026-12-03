@@ -16,6 +16,10 @@ pub(crate) enum StakingModel {
     /// canister, funded by a ledger transfer and read with the wallet's key:
     /// ICP.
     Neuron,
+    /// The stake key the wallet's address names, registered for a
+    /// refundable deposit, delegates everything it stakes to a pool and its
+    /// vote to a DRep, and withdraws its rewards: Cardano.
+    StakeKey,
 }
 
 impl Chain {
@@ -29,6 +33,7 @@ impl Chain {
             }
             Chain::Polkadot => Some(StakingModel::NominationPool),
             Chain::Icp => Some(StakingModel::Neuron),
+            Chain::Cardano => Some(StakingModel::StakeKey),
             _ => None,
         }
     }

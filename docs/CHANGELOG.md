@@ -1,5 +1,238 @@
 # Changelog
 
+## Beta Commit 284
+
+- **Three chain icons are resized** (`icons/chain/`,
+  [record](../audits/icons/notes.md#chain-icon-sizes-avalanche-kaspa-and-babylon-2026-12-02))
+  - Avalanche's mark is at 85% of the official proportion, 65.1% × 57.1% of
+    the tile (before: 95%).
+  - Kaspa's K is drawn white on the tile by itself at 40.6% × 57.1%, its
+    proportion to the blob in the official logo (before: the whole logo at
+    75% of the tile, its blob in the tile's colour, so a K of 30.4% × 42.8%).
+  - Babylon's symbol is at 80% of babylonlabs.io's proportion, 60.0% × 58.2%
+    (before: 100%, 75.0% × 72.8%).
+- **cbBTC's ring is cbETH's** (`icons/crypto/cbbtc.svg`,
+  [record](../audits/icons/notes.md#cbbtcs-ring-2026-12-02)): white disc r
+  29.05, 90.8% of the disc (before: r 29.023).
+- **CIP-113 programmable tokens show on Cardano and Cardano Preprod**
+  (`core/src/registry/cip113.rs`, `core/src/api/koios.rs`,
+  `core/data/chains.toml`,
+  [record](../audits/networks/notes.md#cip-113-deployments-2026-12-02))
+  - A token standard, `CIP-113` (`TokenStandard::Cip113`), listed on both
+    networks, which name their deployment's `programmableLogicBase` and
+    registry script hashes in a new `cip113` column.
+  - Balances and discovery also read the wallet's smart wallet and list an
+    asset there only where the registry holds a checked node for its policy
+    (before: these tokens did not show).
+  - History reads the address and its smart wallet in one page, with a row
+    for each registered token the smart wallet gained or lost and none for
+    its ADA.
+  - A listing carries each holding's standard (`HeldToken::standard`), and a
+    token tracked under another standard no longer takes its balance.
+  - `cip113_token_terms` (new export) and `spectra token terms` read a
+    token's registry node and say what its issuer's scripts can do.
+  - A send of a CIP-113 token is refused. A staged send of any standard the
+    network cannot send is refused with "Sending %@ tokens is not supported
+    on %@." (before: an untranslated "… transfers are not supported").
+- **A Cardano phrase wallet reads and spends every address of its account it
+  has used** (`core/src/service/cardano_account.rs`,
+  `core/src/derivation/cardano.rs`, `core/src/send/cardano.rs`)
+  - Import stores the CIP-1852 account's public key, as CIP-5 `acct_xvk`, in
+    the wallet's `xpub`; a second import of the same account at another
+    address is refused as a duplicate.
+  - Balance, token listing, history and send inputs cover the account's base
+    addresses Koios lists under its stake key (`/account_addresses`), on the
+    receive and change chains to 20 unused past each one's last used (before:
+    the wallet's own address alone).
+  - An address naming the stake key under a payment key the account does not
+    derive is left out.
+  - A spend draws on several addresses, witnesses each with its own payment
+    key, and sizes its fee for one witness per address (before: one witness).
+  - A Koios UTxO row must name its address, and one at an address not asked
+    for is refused.
+- **A Cardano transfer carries a memo as its CIP-20 message**
+  (`core/src/send/cardano.rs`, `core/src/registry/send.rs`)
+  - Cardano and Cardano Preprod take a text memo of up to 256 bytes, written
+    under metadata label 674 as lines of at most 64 bytes split between
+    characters (before: no memo).
+  - A native-script spend carries one too, shown on its payment output; a
+    cosigner's copy is read with its message and refused with any other
+    auxiliary data.
+  - The send preview's fee and most-sendable amount allow for the longest
+    message.
+- **A Cardano phrase wallet stakes through its stake key**
+  (`core/src/service/staking_cardano.rs`, new; `core/src/send/cardano.rs`,
+  `core/src/registry/staking.rs`, `core/src/staking/cardano.rs`, new)
+  - Cardano mainnet stakes (before: no staking): a key's first delegation
+    registers it for the current deposit, then it delegates to a pool,
+    withdraws its rewards whole, and deregisters for the deposit's refund. No
+    action takes an amount.
+  - A new action, `StakingAction::DelegateVote` (and
+    `TransactionKind::DelegateVote`), delegates the key's vote to a DRep or a
+    predefined DRep. A reward claim, and a deregistration while rewards
+    remain, is offered and built only once the vote is delegated (CIP-1694).
+  - A delegation to the pool or DRep already chosen, to a pool not registered
+    or retiring, or to a DRep not registered is refused. The key's
+    registration, delegations and rewards are read again before signing and
+    before the first broadcast.
+  - A Cardano wallet offers staking only when its address names a stake key.
+  - `fetch_staking_validators` takes the action: a vote's targets are the two
+    predefined DReps and the 100 active DReps with the most voting power, a
+    stake's the 100 registered pools with the most active stake, none
+    retiring.
+  - `StakingPosition.vote_delegate_identifier` names the DRep a Cardano key
+    delegates its vote to.
+  - Koios endpoints take the `staking` capability, and both Cardano mainnet
+    endpoints in `endpoints.toml` carry it.
+  - `staking.toml` has a Cardano row.
+  - The CLI's `staking positions` shows rewards and the vote delegate, and
+    `staking validators --action delegate-vote` lists DReps.
+- **A Cardano wallet holds CIP-25 and CIP-68 NFTs**
+  (`core/src/service/wallet_nfts.rs`, `core/src/api/koios.rs`,
+  `core/src/registry/tokens.rs`)
+  - `wallet_nfts` lists the NFTs a Cardano wallet's account holds, as
+    `NftStandard::Cip25` and `Cip68`, read from Koios `asset_info` metadata
+    (before: only an EVM wallet held NFTs, and its page offered them).
+  - `build_nft_transfer` sends one as a native-asset transfer of that asset
+    alone, carrying the minimum ADA its output needs; an asset the metadata
+    does not make an NFT is refused.
+  - Token balances and discovery leave NFTs out (before: listed as tokens of
+    no decimals).
+  - Signing checks a Cardano NFT transfer's first output pays the token
+    alone to the reviewed recipient, with no message or staking.
+  - A wallet of any other network is refused with "Only an EVM or Cardano
+    wallet holds NFTs." (before: "Only an EVM wallet holds ERC-721 and
+    ERC-1155 tokens.").
+  - The CLI's `wallet send-nft` takes a Cardano asset as `--contract POLICY
+    --token-id NAME`, both in hex.
+- **A Cardano wallet connects to dApps through CIP-30**
+  (`core/src/service/dapp.rs`, `core/src/send/cardano_dapp.rs`,
+  `core/src/wallet_db/dapp.rs`, `cli/src/cmd/dapp.rs`, all new)
+  - New exports: `dapp_request` answers every call a page makes, an http
+    page's and a refusal included, or returns the approval it needs with its
+    review and digest; `approve_dapp_request` reviews it again and answers
+    only for that digest; and `decline_dapp_request`, `dapp_connections`,
+    `disconnect_dapp` and `dapp_provider_script`, the
+    `window.cardano.spectra` provider the front ends inject, which defines
+    nothing in a frame inside the page.
+  - A wallet action, `WalletAction::Dapps`, offered to a Cardano wallet that
+    signs and is not a multisig account, on mainnet and its testnets.
+  - The origins a wallet is connected to are kept in a new
+    `dapp_connections` table and removed with the wallet.
+  - A transaction to sign is read in full, its inputs and collateral looked
+    up on Koios (`/utxo_info`), and reviewed as what it does to the wallet;
+    governance votes and proposals and pool, committee and DRep certificates
+    are refused (CIP-95 is not offered).
+  - `signData` signs CIP-8 with one of the wallet's addresses' payment keys,
+    or with the stake key for its reward address.
+  - `dapp_browser_opens` (new export): a front end's browser does not open
+    while Tor is on, since a web view's WebRTC reaches the network outside
+    any proxy.
+  - `spectra dapp request`, `approve`, `decline`, `connections` and
+    `disconnect` hand core a page's calls as a front end does.
+- **Sixty-eight sentences in the string tables** (`strings/`), one removed
+  - The four CIP-113 terms, the refusal of a policy the registry does not
+    list, and "Issuer Controls".
+  - The vote delegation action, picker, field and position labels, and
+    core's eighteen Cardano staking and signing refusals.
+  - The two NFT refusals, "Asset Name" and "Policy ID"; the EVM-only NFT
+    refusal is gone.
+  - The dApps action and its note, the dApps page and browser, its refusal
+    while Tor is on, and the connection and signing reviews.
+- Measured: 2026-12-02, the three chain icons in CoreSVG and Chromium: marks
+  of 65.0% × 57.0% (Avalanche), 40.6% × 57.0% (Kaspa) and 60.0% × 58.0%
+  (Babylon), alike in both.
+- Tests: 46 new, and four acceptance suites
+  - Registry 7: a smart wallet address or registry node that differs from
+    cardano-serialization-lib's, a node of another shape taken as one, and a
+    network that lists CIP-113 without a deployment or sends it.
+  - Koios 3: a registry node at another address, under another NFT or naming
+    another policy taken as one, a smart wallet asset counted without a
+    node, and the smart wallet's ADA counted in history.
+  - Network tokens (updated): a Cardano read naming an address other than
+    the wallet's own and its smart wallet.
+  - Cardano account 3: an account key, stake address, address or
+    multi-address spend that differs from cardano-serialization-lib's, an
+    address past the gap or under another payment key counted as the
+    wallet's, and an address signed for by another's key or not at all.
+  - Cardano send 4: a message's lines, auxiliary data, body, signed
+    transaction or minimum fee that differ from cardano-serialization-lib's,
+    a most-sendable amount that cannot pay for the longest message, a
+    staking certificate, withdrawal or stake key witness that differs from
+    cardano-serialization-lib's, and a deposit refund or reward withdrawal
+    not returned as change.
+  - Cardano staking 5: a first delegation without its registration or stake
+    key witness, a reward claim or deregistration built before the vote is
+    delegated, a key changed since the review signed, an amount, a repeated
+    pool or DRep, a retiring pool or an unregistered DRep accepted, and an
+    enterprise address naming a stake key.
+  - Cardano pools and DReps 3: pools ordered by their stake as text or
+    listed while retiring, inactive DReps listed or the predefined ones not
+    first, and a DRep Koios was not asked about accepted.
+  - Cardano NFTs 4: a CIP-25 entry keyed by text or hex, or a name in
+    parts, not read; an asset of more than one, or a CIP-68 fungible token
+    or reference NFT, taken for an NFT; an NFT listed as a token or a
+    fungible token sent as an NFT; and a stored transfer that pays the token
+    elsewhere, adds an asset, a message or another fee, signed.
+  - Cardano multisig 1: a cosigner's message lost, or other auxiliary data or
+    a line past 64 bytes read as one.
+  - Cardano send stage 2: a phrase wallet's spend reading an address under
+    another payment key or leaving one of its addresses unwitnessed, and a
+    memo not signed as the message or one past 256 bytes built.
+  - Cardano dApps 8: a dApp's transaction, its id, the wallet's witnesses,
+    an unspent output, the balance or a data signature that differs from
+    cardano-serialization-lib's or cardano-message-signing's, a field,
+    certificate or network the review does not read signed, and the
+    wallet's change, collateral or signers misread.
+  - dApp service 6: a page that reads before it is connected or from http,
+    a provider defined in a frame, a read that differs from the SDK's, a
+    transaction signed after its review changed or its input was spent,
+    another key's input signed without `partialSign`, data signed for a
+    script's address, a submission not through the wallet's node, a
+    wallet that does not sign connected, and a browser that does not open
+    with Tor off.
+  - CLI acceptance (`dapp_cardano.py`): a connection that does not outlive
+    its process, a transaction not signed in another process with the
+    review's digest or not with cardano-serialization-lib's witnesses, a
+    wrong digest accepted, an http page not refused, and a disconnected page
+    that still reads.
+  - CLI acceptance (`cip113.py`): a CIP-113 token lost between listing,
+    refresh, history and a restored data directory, its terms, and a send of
+    it built.
+  - CLI acceptance (`staking_cardano.py`): a stake key's registration,
+    vote delegation or reward claim not signed in another process or not
+    broadcast once as signed, and a reward claim that exits 0 before the
+    vote is delegated.
+  - CLI acceptance (`nfts_cardano.py`): a Cardano NFT not listed, listed
+    as a token, or sent without signing in another process and
+    broadcasting once as signed.
+  - CLI acceptance (`send_cardano.py`, updated): a balance not summed over
+    the account's used addresses, an address under another payment key
+    counted, a send from two addresses that does not sign in another
+    process, and a memo missing from the signed transaction.
+- Docs: `audits/icons/` (README, `icons.json`, `notes.md`);
+  `docs/CHAIN-SUPPORT.md` (Wallets and transfers, Fungible assets,
+  Non-fungible tokens, Cardano dApps, new, Staking positions and execution);
+  `docs/ARCHITECTURE.md` (Core module boundaries);
+  `docs/OPEN-ITEMS.md` (the CIP-113 item, Staking coverage, with a CIP-95
+  item);
+  `tests/README.md` (CLI acceptance, Test reference data generation);
+  `audits/networks/` (README, `evidence.json`, `notes.md`).
+- Total: 81 .rs files changed (14 new), +8130 −400 lines; data files:
+  `core/data/chains.toml`, `endpoints.toml` and `staking.toml`, the three
+  string tables, `core/src/service/dapp_provider.js` (new),
+  `core/tests/fixtures/cip113.json`, `cardano-account.json`,
+  `cardano-memo.json`, `cardano-staking.json` and `cardano-dapp.json` (new),
+  `icons/chain/avalanche.svg`, `babylon.svg` and `kaspa.svg`,
+  `icons/crypto/cbbtc.svg`; scripts `tests/acceptance/cip113.py`,
+  `staking_cardano.py`, `nfts_cardano.py` and `dapp_cardano.py` (new),
+  `send_cardano.py`, `multisig_cardano.py` and `__main__.py`, and
+  `tests/vectors/generate-cip113-vectors.cjs`,
+  `generate-cardano-account-vectors.cjs`, `generate-cardano-memo-vectors.cjs`,
+  `generate-cardano-staking-vectors.cjs` and
+  `generate-cardano-dapp-vectors.cjs` (new); dependencies unchanged;
+  `cargo test` 1762 → 1808 passing.
+
 ## Beta Commit 283
 
 - **109 icons follow their issuer's own artwork** (`icons/chain/` 54,

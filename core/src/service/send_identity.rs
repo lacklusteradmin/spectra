@@ -8,6 +8,9 @@ pub(super) struct ResolvedSendIdentity {
     pub private_key_hex: Zeroizing<String>,
     pub public_key_hex: Option<String>,
     pub account_utxo_sources: Vec<super::send_utxo_sources::UtxoSigningSource>,
+    /// A Cardano phrase wallet's account key, which signs for the other
+    /// addresses of its account.
+    pub cardano_account: Option<Zeroizing<[u8; 96]>>,
 }
 
 impl ResolvedSendIdentity {
@@ -129,6 +132,7 @@ impl WalletService {
         } else {
             Vec::new()
         };
+        let mut cardano_account = None;
         let (derived, private_key_hex) = match material {
             SigningMaterial::Mnemonic(mnemonic) => {
                 let path = wallet
@@ -157,6 +161,13 @@ impl WalletService {
                     .private_key_hex
                     .take()
                     .ok_or_else(|| invalid("derivation returned no private key"))?;
+                if chain.phrase_address_has_stake_key() {
+                    cardano_account = Some(crate::derivation::cardano::account_signing_key(
+                        &mnemonic.phrase,
+                        mnemonic.overrides.passphrase().unwrap_or(""),
+                        &path,
+                    )?);
+                }
                 (derived, key)
             }
             SigningMaterial::PrivateKey(key) => {
@@ -211,6 +222,7 @@ impl WalletService {
             private_key_hex,
             public_key_hex: derived.public_key_hex,
             account_utxo_sources,
+            cardano_account,
         })
     }
 }

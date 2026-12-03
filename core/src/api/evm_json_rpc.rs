@@ -16,8 +16,8 @@ use crate::registry::NftStandard;
 /// it implement ERC-721, ERC-1155, and ERC-165's own invalid interface.
 fn nft_interface_calls(contract: &str) -> Vec<(&'static str, Value)> {
     [
-        NftStandard::Erc721.interface_id(),
-        NftStandard::Erc1155.interface_id(),
+        crate::api::evm_nft::ERC721_INTERFACE,
+        crate::api::evm_nft::ERC1155_INTERFACE,
         crate::api::evm_nft::INVALID_INTERFACE,
     ]
     .into_iter()

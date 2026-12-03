@@ -101,6 +101,140 @@ pub(crate) fn derive_cardano_base_keys(
     Ok((private_key, payment_public, stake_public))
 }
 
+/// A CIP-1852 account's extended public key, `m/1852'/1815'/account'`:
+/// every address of the account follows from it without the phrase, the
+/// payment keys at role 0 (receive) and 1 (change) and the stake key at
+/// role 2, index 0. Written as CIP-5's `acct_xvk` bech32.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CardanoAccountKey {
+    public: [u8; 32],
+    chain_code: [u8; 32],
+}
+
+const ACCOUNT_KEY_HRP: &str = "acct_xvk";
+
+/// A CIP-1852 address's role and index under its account.
+pub(crate) type CardanoKeyPath = (u32, u32);
+
+impl CardanoAccountKey {
+    /// The account the payment path `derivation_path` is on.
+    pub(crate) fn from_phrase(
+        seed_phrase: &str,
+        passphrase: &str,
+        derivation_path: &str,
+    ) -> Result<Self, DerivationError> {
+        let account = account_signing_key(seed_phrase, passphrase, derivation_path)?;
+        let mut key = [0u8; 64];
+        key.copy_from_slice(&account[..64]);
+        let key = Zeroizing::new(key);
+        Ok(Self {
+            public: crate::derivation::ed25519_extended::public_key(&key)?,
+            chain_code: account[64..96].try_into().expect("96-byte extended key"),
+        })
+    }
+
+    pub(crate) fn parse(text: &str) -> Result<Self, DerivationError> {
+        let (hrp, data) = bech32::decode(text.trim())
+            .map_err(|_| DerivationError::invalid("A Cardano account key is acct_xvk bech32"))?;
+        if hrp.as_str() != ACCOUNT_KEY_HRP || data.len() != 64 {
+            return Err(DerivationError::invalid(
+                "A Cardano account key is acct_xvk bech32",
+            ));
+        }
+        Ok(Self {
+            public: data[..32].try_into().expect("checked length"),
+            chain_code: data[32..].try_into().expect("checked length"),
+        })
+    }
+
+    pub(crate) fn encode(&self) -> Result<String, DerivationError> {
+        let hrp = bech32::Hrp::parse(ACCOUNT_KEY_HRP).map_err(DerivationError::invalid)?;
+        bech32::encode::<bech32::Bech32>(hrp, &[self.public, self.chain_code].concat())
+            .map_err(DerivationError::invalid)
+    }
+
+    /// The public key at `role`, `index`.
+    fn public_key(&self, (role, index): CardanoKeyPath) -> Result<[u8; 32], DerivationError> {
+        use crate::derivation::ed25519_extended::{KHOVRATOVICH_BITS, derive_public_child};
+        let (role_key, role_chain) =
+            derive_public_child(&self.public, &self.chain_code, role, KHOVRATOVICH_BITS)?;
+        Ok(derive_public_child(&role_key, &role_chain, index, KHOVRATOVICH_BITS)?.0)
+    }
+
+    /// The reward address of the account's stake key, where its rewards and
+    /// delegation live (CIP-19 type 14).
+    pub(crate) fn stake_address(&self, is_mainnet: bool) -> Result<String, DerivationError> {
+        let mut reward = vec![0xe0 | u8::from(is_mainnet)];
+        reward.extend_from_slice(&key_hash(&self.public_key((2, 0))?));
+        let hrp = bech32::Hrp::parse(if is_mainnet { "stake" } else { "stake_test" })
+            .map_err(DerivationError::invalid)?;
+        bech32::encode::<bech32::Bech32>(hrp, &reward).map_err(DerivationError::invalid)
+    }
+
+    /// The base address of the payment key at `path` (role 0 or 1) and the
+    /// account's stake key.
+    pub(crate) fn base_address(
+        &self,
+        path: CardanoKeyPath,
+        is_mainnet: bool,
+    ) -> Result<String, DerivationError> {
+        if path.0 > 1 {
+            return Err(DerivationError::invalid(
+                "A Cardano payment key is at role 0 or 1",
+            ));
+        }
+        cardano_base_address(
+            &self.public_key(path)?,
+            &self.public_key((2, 0))?,
+            is_mainnet,
+        )
+    }
+}
+
+/// The extended private key of the account the payment path
+/// `derivation_path` is on.
+pub(crate) fn account_signing_key(
+    seed_phrase: &str,
+    passphrase: &str,
+    derivation_path: &str,
+) -> Result<Zeroizing<[u8; 96]>, DerivationError> {
+    let payment_path = parse_bip32_path_segments(derivation_path)?;
+    stake_key_path(&payment_path)?;
+    let mut xprv = derive_cardano_icarus_xprv_root(seed_phrase, passphrase, None, 0)?;
+    for index in &payment_path[..3] {
+        xprv = crate::derivation::ed25519_extended::derive_child(
+            &xprv,
+            *index,
+            crate::derivation::ed25519_extended::KHOVRATOVICH_BITS,
+        )?;
+    }
+    Ok(xprv)
+}
+
+/// The payment signing key at `path` under the account's extended private
+/// key, and its public key.
+pub(crate) fn payment_signing_key(
+    account: &[u8; 96],
+    path: CardanoKeyPath,
+) -> Result<(Zeroizing<[u8; 64]>, [u8; 32]), DerivationError> {
+    if path.0 > 1 || path.1 >= HARDENED {
+        return Err(DerivationError::invalid(
+            "A Cardano payment key is at role 0 or 1 and a soft index",
+        ));
+    }
+    let (private, public) = derive_icarus_child_key(account, &[path.0, path.1])?;
+    Ok((Zeroizing::new(private), public))
+}
+
+/// The account's stake signing key, at role 2 index 0 as CIP-11 places
+/// it, and its public key.
+pub(crate) fn stake_signing_key(
+    account: &[u8; 96],
+) -> Result<(Zeroizing<[u8; 64]>, [u8; 32]), DerivationError> {
+    let (private, public) = derive_icarus_child_key(account, &[2, 0])?;
+    Ok((Zeroizing::new(private), public))
+}
+
 // CIP-3 Icarus root xprv: PBKDF2-HMAC-SHA512(passphrase, entropy, 4096, 96) then Khovratovich-Law clamp.
 pub(crate) fn derive_cardano_icarus_xprv_root(
     mnemonic: &str,
@@ -241,6 +375,17 @@ pub(crate) fn cardano_stake_address(address: &str) -> Result<Option<String>, Der
     Ok(Some(
         bech32::encode::<bech32::Bech32>(hrp, &reward).map_err(DerivationError::invalid)?,
     ))
+}
+
+/// The stake key hash a base address names as its stake credential: types
+/// 0 and 1, whose stake credential is a key. `None` for any other address,
+/// whose stake credential is a script or that has none.
+pub(crate) fn cardano_stake_key_hash(address: &str) -> Result<Option<[u8; 28]>, DerivationError> {
+    if cardano_stake_address(address)?.is_none() {
+        return Ok(None);
+    }
+    let data = decode_cardano_addr_bytes(address)?;
+    Ok((data[0] >> 4 <= 1).then(|| data[29..].try_into().expect("a base address's 28 bytes")))
 }
 
 /// Derive a phrase's Cardano base address on `chain`'s network, payment

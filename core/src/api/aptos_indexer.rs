@@ -142,6 +142,7 @@ impl AptosIndexerClient {
                     .into_iter()
                     .filter(|(_, (amount, _))| *amount > 0)
                     .map(|(contract, (balance_raw, decimals))| HeldToken {
+                        standard: None,
                         contract,
                         balance_raw,
                         decimals: Some(decimals),

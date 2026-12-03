@@ -58,7 +58,7 @@ exists.
 | `btt` | [bt.io](https://bt.io/favicon.png) (compared) | not verified: the official source was not reachable | 2026-12-01 |
 | `cake` | [docs.pancake.xyz](https://docs.pancake.xyz/welcome-to-pancake/about-us/brand) (compared) | matches the official artwork | 2026-12-01 |
 | `cardano` | [cardano.org](https://cardano.org/brand-assets/) (compared) | matches the official mark; no official container to compare | 2026-12-01 |
-| `cbbtc` | [coinbase.com](https://www.coinbase.com/cbbtc) (compared) | not verified: the official source was not reachable | 2026-12-01 |
+| `cbbtc` | [coinbase.com](https://www.coinbase.com/cbbtc) (compared) | not verified: the official source was not reachable; ring as cbETH's | 2026-12-02 |
 | `cbeth` | [raw.githubusercontent.com](https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/e23b0d8642a9d2abb3222d410302058705346b1c/data/cbETH/logo.svg) | re-laid to the official proportions | 2026-12-01 |
 | `celestia` | [celestia.org](https://celestia.org/images/brand/celestia-symbol-white.svg) | matches the official mark; no official container to compare | 2026-12-01 |
 | `celo` | [celo.org](https://celo.org/brand-kit) (compared) | re-laid to the official proportions | 2026-12-01 |
@@ -249,8 +249,8 @@ exists.
 | `chain/arbitrum` | [arbitrumfoundation.notion.site](https://arbitrumfoundation.notion.site/) | redrawn from the official artwork | 2026-12-01 |
 | `chain/arc` | [cdn.prod.website-files.com](https://cdn.prod.website-files.com/685311a976e7c248b5dfde95/68926aad995d4eae931403a4_arc-favicon-256x256.png) | recoloured to the official artwork | 2026-12-01 |
 | `chain/astar` | [portal.astar.network](https://portal.astar.network/favicon/apple-touch-icon.png) | matches the official artwork | 2026-12-01 |
-| `chain/avalanche` | [www.avalanche.com](https://www.avalanche.com/touchicon.svg) | recoloured to the official artwork | 2026-12-01 |
-| `chain/babylon` | [cdn.prod.website-files.com](https://cdn.prod.website-files.com/671f8903fede075d021ba774/6a671445a7ba200af2d0de83_FAVICON.png) | re-laid to the official proportions | 2026-12-01 |
+| `chain/avalanche` | [www.avalanche.com](https://www.avalanche.com/touchicon.svg) | recoloured to the official artwork; mark at 85% of the official proportion | 2026-12-02 |
+| `chain/babylon` | [cdn.prod.website-files.com](https://cdn.prod.website-files.com/671f8903fede075d021ba774/6a671445a7ba200af2d0de83_FAVICON.png) | re-laid to the official proportions; mark at 80% of them | 2026-12-02 |
 | `chain/band` | [github.com](https://github.com/bandprotocol.png) | matches the official mark; no official container to compare | 2026-12-01 |
 | `chain/base` | [brand.base.org](https://brand.base.org/base-brand.zip) | recoloured to the official artwork | 2026-12-01 |
 | `chain/berachain` | [github.com](https://github.com/berachain.png) | differs from the official artwork; kept (no change proposed) | 2026-12-01 |
@@ -286,7 +286,7 @@ exists.
 | `chain/ink` | [github.com](https://github.com/inkonchain/docs/blob/afbb9bc8d22429467c97e70ced937a0d07cd6537/public/downloads/ink-brand-kit.zip) | recoloured to the official artwork | 2026-12-01 |
 | `chain/internet-computer` | [internetcomputer.org](https://internetcomputer.org/apple-touch-icon.png) | matches the official artwork | 2026-12-01 |
 | `chain/kaia` | [cdn.prod.website-files.com](https://cdn.prod.website-files.com/666642b50954b5d26bc84836/6667a85f241d5c033f976181_KAIA%20256.png) | matches the official artwork | 2026-12-01 |
-| `chain/kaspa` | [github.com](https://github.com/kaspanet.png) | matches the official mark; no official container to compare | 2026-12-01 |
+| `chain/kaspa` | [kaspa.org](https://kaspa.org/icon.svg?icon.2mq9y8vb0g1m8.svg) | matches the official mark; no official container to compare; the K at the logo's proportion to its blob | 2026-12-02 |
 | `chain/katana` | [t90131276658.p.clickup-attachments.com](https://t90131276658.p.clickup-attachments.com/t90131276658/217f2f32-2627-4857-b06d-5dd04028ce8b/00%20LOGO.zip) | matches the official artwork | 2026-12-01 |
 | `chain/kava` | [www.kava.io](https://www.kava.io/branding) | redrawn from the official artwork | 2026-12-01 |
 | `chain/kava-evm` | [www.kava.io](https://www.kava.io/branding) | redrawn from the official artwork | 2026-12-01 |
