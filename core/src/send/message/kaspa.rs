@@ -15,10 +15,8 @@ fn digest(message: &str) -> [u8; 32] {
 
 /// The x-only key of a Schnorr address on `chain`'s network.
 fn public(chain: Chain, address: &str) -> Option<secp256k1::XOnlyPublicKey> {
-    let (version, payload, testnet) =
-        crate::derivation::kaspa::decode_kaspa_address(address).ok()?;
-    (version == 0 && testnet == chain.is_testnet())
-        .then(|| secp256k1::XOnlyPublicKey::from_slice(&payload).ok())?
+    let (version, payload) = crate::derivation::kaspa::decode_kaspa_address(chain, address).ok()?;
+    (version == 0).then(|| secp256k1::XOnlyPublicKey::from_slice(&payload).ok())?
 }
 
 pub(super) fn signs(chain: Chain, address: &str) -> bool {

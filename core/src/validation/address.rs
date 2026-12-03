@@ -67,7 +67,7 @@ pub fn validate_address(chain: Chain, value: &str) -> AddressValidationResult {
         Chain::Decred | Chain::DecredTestnet => validate_decred_address(value, chain),
         Chain::Zcash => validate_zcash_address(value, false),
         Chain::ZcashTestnet => validate_zcash_address(value, true),
-        Chain::Kaspa | Chain::KaspaTestnet => validate_kaspa_address(value),
+        Chain::Kaspa | Chain::KaspaTestnet => validate_kaspa_address(chain, value),
         Chain::Tron | Chain::TronNile => validate_tron_address(value),
         Chain::Solana | Chain::SolanaDevnet => validate_solana_address(value),
         Chain::Stellar | Chain::StellarTestnet => validate_stellar_address(value),
@@ -78,9 +78,8 @@ pub fn validate_address(chain: Chain, value: &str) -> AddressValidationResult {
         Chain::TonTestnet => validate_ton_address(value, true),
         Chain::Icp => validate_icp_address(value),
         Chain::Near | Chain::NearTestnet => validate_near_address(value),
-        Chain::Monero => validate_monero_address(value, false),
-        Chain::MoneroStagenet => validate_monero_address(value, true),
-        Chain::Cardano | Chain::CardanoPreprod => validate_cardano_address(value),
+        Chain::Monero | Chain::MoneroStagenet => validate_monero_address(chain, value),
+        Chain::Cardano | Chain::CardanoPreprod => validate_cardano_address(chain, value),
         Chain::Algorand | Chain::AlgorandTestnet => validate_algorand_address(value),
         Chain::Filecoin | Chain::FilecoinCalibration => {
             match crate::derivation::filecoin::decode_address(chain, value) {
@@ -254,8 +253,10 @@ fn validate_decred_address(value: &str, chain: crate::registry::Chain) -> Addres
     invalid_result()
 }
 
-fn validate_kaspa_address(value: &str) -> AddressValidationResult {
-    if crate::derivation::kaspa::validate_kaspa_address(value) {
+/// A Kaspa address of `chain`'s own network: its prefix names the network
+/// (`kaspa` or `kaspatest`), and the checksum is keyed on it.
+fn validate_kaspa_address(chain: Chain, value: &str) -> AddressValidationResult {
+    if crate::derivation::kaspa::decode_kaspa_address(chain, value).is_ok() {
         return make_result(value.trim().to_ascii_lowercase());
     }
     invalid_result()
@@ -427,44 +428,53 @@ fn validate_substrate_address(chain: Chain, value: &str) -> AddressValidationRes
     invalid_result()
 }
 
-fn validate_monero_address(value: &str, stagenet: bool) -> AddressValidationResult {
-    if !is_base58(value) {
+/// A Monero standard address, subaddress or integrated address of `chain`'s
+/// own network, its Keccak checksum checked. A featured address, which only
+/// one library reads, is refused.
+fn validate_monero_address(chain: Chain, value: &str) -> AddressValidationResult {
+    use monero_wallet::address::{AddressType, MoneroAddress};
+    let Ok(network) = crate::derivation::monero::address_network(chain) else {
         return invalid_result();
-    }
-    if value.len() != 95 && value.len() != 106 {
-        return invalid_result();
-    }
-    let valid = if stagenet {
-        // Stagenet primary: starts with `5`. Sub-addresses: `7`.
-        value.starts_with('5') || value.starts_with('7')
-    } else {
-        value.starts_with('4') || value.starts_with('8')
     };
-    if valid {
-        make_result(value.to_string())
-    } else {
-        invalid_result()
-    }
-}
-
-/// A Shelley address is bech32, and bech32 carries a checksum.
-///
-/// This checked the prefix and a minimum length and nothing else, so a
-/// truncated or mistyped address passed — which is the one thing the checksum
-/// exists to catch.
-fn validate_cardano_address(value: &str) -> AddressValidationResult {
-    let lowered = value.to_lowercase();
-    if !(lowered.starts_with("addr1") || lowered.starts_with("addr_test1")) {
-        return invalid_result();
-    }
-    match bech32::decode(&lowered) {
-        Ok((hrp, data))
-            if !data.is_empty() && (hrp.as_str() == "addr" || hrp.as_str() == "addr_test") =>
-        {
+    match MoneroAddress::from_str(network, value).map(|address| *address.kind()) {
+        Ok(AddressType::Legacy | AddressType::LegacyIntegrated(_) | AddressType::Subaddress) => {
             make_result(value.to_string())
         }
         _ => invalid_result(),
     }
+}
+
+/// A Shelley payment address of `chain`'s own network, written in lowercase:
+/// bech32 under `addr` on mainnet or `addr_test` on a test network, its
+/// checksum checked, and a CIP-19 header whose network nibble agrees (1
+/// mainnet, 0 a test network) and whose type's length matches. A Byron
+/// address is refused.
+fn validate_cardano_address(chain: Chain, value: &str) -> AddressValidationResult {
+    let lowered = value.to_lowercase();
+    let mainnet = !chain.is_testnet();
+    let Ok((hrp, data)) = bech32::decode(&lowered) else {
+        return invalid_result();
+    };
+    if hrp.as_str() != if mainnet { "addr" } else { "addr_test" } {
+        return invalid_result();
+    }
+    let Some(&header) = data.first() else {
+        return invalid_result();
+    };
+    let length_fits = match header >> 4 {
+        // Base addresses: a payment and a stake credential.
+        0..=3 => data.len() == 57,
+        // Pointer addresses: a payment credential, then three naturals of
+        // at least a byte each.
+        4 | 5 => data.len() >= 32,
+        // Enterprise addresses: a payment credential alone.
+        6 | 7 => data.len() == 29,
+        _ => false,
+    };
+    if !length_fits || header & 0x0f != u8::from(mainnet) {
+        return invalid_result();
+    }
+    make_result(lowered)
 }
 
 /// A Sui coin type: a package address, or `0xADDR::module::NAME`.
@@ -547,6 +557,22 @@ mod tests {
         out.pop();
         out.push(replacement);
         out
+    }
+
+    /// BSV pays P2PKH alone: since Genesis its consensus refuses a
+    /// transaction with a P2SH output, so a P2SH address is refused there,
+    /// while Bitcoin Cash, which shares the versions, still pays it.
+    #[test]
+    fn bsv_refuses_a_p2sh_recipient() {
+        use crate::derivation::bitcoin::base58check_encode;
+        for (bsv, bch, version) in [
+            (Chain::BitcoinSV, Chain::BitcoinCash, 0x05),
+            (Chain::BitcoinSVTestnet, Chain::BitcoinCashTestnet, 0xc4),
+        ] {
+            let p2sh = base58check_encode(&[[version].as_slice(), &[0x11; 20]].concat());
+            assert!(validate(bch, p2sh.clone()).is_valid, "{p2sh}");
+            assert!(!validate(bsv, p2sh.clone()).is_valid, "{p2sh}");
+        }
     }
 
     /// Every Zcash address form is an address on its network — transparent
@@ -1024,5 +1050,119 @@ mod ton_validation_tests {
             Chain::Ton
         ));
         assert!(check(&format!("-1:{}", "ab".repeat(32)), Chain::Ton));
+    }
+}
+
+#[cfg(test)]
+mod a_sibling_networks_address_is_refused {
+    use crate::registry::Chain;
+    use monero_wallet::address::{AddressType, MoneroAddress, Network};
+
+    const MNEMONIC: &str =
+        "legal winner thank year wave sausage worth useful legal winner thank yellow";
+
+    fn derive(chain: Chain) -> Option<String> {
+        let path = crate::derivation::path::default_path_from_catalog(chain).ok()?;
+        crate::derivation::dispatch::derive_for_chain(
+            chain,
+            MNEMONIC,
+            &path,
+            None,
+            None,
+            None,
+            crate::derivation::types::Wants::ADDRESS,
+        )
+        .ok()?
+        .address
+    }
+
+    /// Where a test network's address differs from its mainnet's, each
+    /// network's validator refuses the other's: the address names a network,
+    /// and a send to it on the wrong one pays nobody. (Cardano's, Kaspa's
+    /// and Monero's validators read only the form, so either network's
+    /// address passed on both.)
+    #[test]
+    fn where_the_address_names_its_network() {
+        let mut compared = 0;
+        let mut failures = Vec::new();
+        for testnet in Chain::all().filter(|chain| chain.is_testnet()) {
+            let mainnet = testnet.mainnet_counterpart();
+            let (Some(on_testnet), Some(on_mainnet)) = (derive(testnet), derive(mainnet)) else {
+                continue;
+            };
+            if on_testnet == on_mainnet {
+                continue;
+            }
+            compared += 1;
+            for (chain, address) in [(mainnet, &on_testnet), (testnet, &on_mainnet)] {
+                if super::validate_address(chain, address).is_valid {
+                    failures.push(format!("{} accepts {address}", chain.str_id()));
+                }
+            }
+        }
+        assert!(compared >= 14, "only {compared} pairs derived");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// Monero's standard address, subaddress and integrated address pass on
+    /// their own network only, a changed character fails the checksum, and
+    /// a featured address is refused on either.
+    #[test]
+    fn monero() {
+        let point = monero_wallet::ed25519::Point::from(
+            curve25519_dalek::constants::ED25519_BASEPOINT_POINT,
+        );
+        let address = |network, kind| MoneroAddress::new(network, kind, point, point).to_string();
+        for kind in [
+            AddressType::Legacy,
+            AddressType::Subaddress,
+            AddressType::LegacyIntegrated([7; 8]),
+        ] {
+            let mainnet = address(Network::Mainnet, kind);
+            let stagenet = address(Network::Stagenet, kind);
+            assert!(super::validate_address(Chain::Monero, &mainnet).is_valid);
+            assert!(super::validate_address(Chain::MoneroStagenet, &stagenet).is_valid);
+            assert!(!super::validate_address(Chain::Monero, &stagenet).is_valid);
+            assert!(!super::validate_address(Chain::MoneroStagenet, &mainnet).is_valid);
+            let mut changed = mainnet.clone();
+            let last = changed.pop().unwrap();
+            changed.push(if last == 'a' { 'b' } else { 'a' });
+            assert!(!super::validate_address(Chain::Monero, &changed).is_valid);
+        }
+        let featured = AddressType::Featured {
+            subaddress: false,
+            payment_id: None,
+            guaranteed: true,
+        };
+        assert!(
+            !super::validate_address(Chain::Monero, &address(Network::Mainnet, featured)).is_valid
+        );
+    }
+
+    /// A Cardano address whose header names another network than its
+    /// prefix, or whose length does not fit its type, is refused.
+    #[test]
+    fn cardano_header() {
+        let encode = |hrp: &str, data: &[u8]| {
+            bech32::encode::<bech32::Bech32>(bech32::Hrp::parse(hrp).unwrap(), data).unwrap()
+        };
+        let base = [[0x01].as_slice(), &[0x11; 56]].concat();
+        assert!(super::validate_address(Chain::Cardano, &encode("addr", &base)).is_valid);
+        let testnet_header = [[0x00].as_slice(), &[0x11; 56]].concat();
+        assert!(
+            !super::validate_address(Chain::Cardano, &encode("addr", &testnet_header)).is_valid
+        );
+        assert!(!super::validate_address(Chain::Cardano, &encode("addr", &base[..29])).is_valid);
+        let enterprise = [[0x60].as_slice(), &[0x11; 28]].concat();
+        assert!(
+            super::validate_address(Chain::CardanoPreprod, &encode("addr_test", &enterprise))
+                .is_valid
+        );
+        assert!(!super::validate_address(Chain::Cardano, &encode("stake", &enterprise)).is_valid);
+        let upper = encode("addr", &base).to_ascii_uppercase();
+        assert_eq!(
+            super::validate_address(Chain::Cardano, &upper).normalized_value,
+            Some(upper.to_ascii_lowercase())
+        );
     }
 }

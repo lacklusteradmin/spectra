@@ -1,5 +1,106 @@
 # Changelog
 
+## Beta Commit 285
+
+- **CHAIN-SUPPORT.md is arranged by network and checked against the code**
+  (`docs/CHAIN-SUPPORT.md`)
+  - An overview table gives each network's test networks, token protocols,
+    multisig scheme, staking, memo, message-signing scheme and payment code.
+  - The rules every network shares come first, then one section per network;
+    the UTXO, EVM, Substrate and Cosmos SDK networks each share a section that
+    names where each network differs (before: sections by topic, with one
+    network's rules spread across them).
+  - Claims the code contradicts are corrected, among them: raw-key import
+    covers 89 mainnets; Bitcoin's test networks share one set of account-key
+    versions; Litecoin's dust is per script; a custom indexer on the Bitcoin
+    Cash, Dogecoin, Dash and Decred test networks serves reads but no send;
+    the EVM tip is the latest block's 25th-percentile reward; nine OP Stack
+    networks and three of their test networks read Fjord's bound and the
+    operator fee; Ethereum Classic derives at coin type 61 and its built-in
+    nodes read no ERC-20 balances; seven more EVM test networks have no
+    built-in indexer; CIP-30's `getCollateral` and `getUtxos` selection; TON
+    multisig approvals are on chain; Sui and Aptos multisig members may be
+    other key types.
+  - What the code does and the doc lacked is added: each network's derivation
+    paths and address forms, message signing, Monero sends, EVM send
+    overrides, replacement and token approvals, Safe proxy checks, XRP and
+    Stellar account closing, Solana token-account closing, Sui coin merging,
+    NEAR access keys and Polkadot pool rules.
+  - The token-audit history, the Peercoin audit narrative and "Avalanche
+    defaults read ERC-20 balances" are removed; `audits/` holds the record.
+- **A recipient of the other network is refused on Cardano, Kaspa and
+  Monero** (`validation/address.rs`, `derivation/kaspa.rs`)
+  - Cardano takes a Shelley address whose prefix and header both name the
+    wallet's network and whose length fits its header's type, and keeps it
+    in lowercase (before: either network's `addr1…` or `addr_test1…` passed
+    on both, with any header or length, and was kept as typed).
+  - Kaspa's decoder takes the network and refuses the other one's prefix, for
+    validation, sends and message signing alike (before: validation passed
+    either network's address, which a send then refused).
+  - Monero's is parsed on the wallet's network by `MoneroAddress::from_str`,
+    its Keccak checksum checked, and a featured address is refused (before:
+    its base58 alphabet, first character and a length of 95 or 106).
+- **BSV refuses a P2SH recipient** (`registry/utxo.rs`): since Genesis its
+  consensus refuses a transaction with a P2SH output
+  ([audits/networks](../audits/networks/notes.md)).
+- **An EVM replacement's fees are a fifth over the pending transaction's**
+  (`send/flow.rs`, `service/owned_send.rs`, `api/evm_json_rpc.rs`): the
+  pending fees are read with its nonce from `eth_getTransactionByHash` (a
+  legacy transaction's gas price as both), and each new fee is never below a
+  fresh estimate or 0.1 gwei (before: 20% over a fresh estimate, which after
+  fees fell offered less than a node's minimum bump and was refused).
+- **Scroll's and Mantle's quotes and receipts include their rollup fees**
+  (`registry/mod.rs` `RollupFeeModel`, `api/evm_json_rpc.rs`)
+  - Scroll's quote adds `getL1Fee` from its oracle at `0x5300…0002`, asked
+    about the payload padded by 68 bytes to a signed transaction's length
+    (before: nothing, while its L1 fee was about 4,500 times the execution
+    cost).
+  - Mantle's quote adds Fjord's bound times the oracle's `tokenRatio`, and the
+    operator fee (before: neither).
+  - A receipt's cost on either adds its `l1Fee`, and on Mantle the operator
+    fee the oracle gives at the mined block (before: the execution gas
+    alone).
+- **An approval scan asks for 1,000 logs a page** (`api/blockscout.rs`):
+  Routescan answered 100 without an `offset`, which the scan took for the
+  whole list and called complete.
+- **Cardano's setup limit "token-bearing inputs untouched" is removed**
+  (`WalletSetupLimit::TokenBearingInputsUntouched`, `cli/src/cmd/mod.rs`,
+  `strings/`): a Cardano send spends outputs holding native assets, so the
+  limit was false.
+- **The Zcash shielded account's custom-HMAC-key refusal is removed**
+  (`service/zcash_shielded.rs`, `strings/`): a wallet's derivation flags
+  refuse an HMAC key outside Solana, Stellar and Polkadot, so no Zcash wallet
+  holds one.
+- Measured:
+  - 2026-12-03, Scroll and Mantle mainnets, five recent type-2 transactions
+    each, quote against charge at their blocks: 1.01–2.38× on Scroll,
+    1.09–2.41× on Mantle, none below
+    ([audits/networks](../audits/networks/notes.md)).
+  - 2026-12-03, Routescan `getLogs` for one Avalanche Fuji owner: 100 rows
+    without an `offset` → 160 with `offset=1000`
+    ([audits/endpoints](../audits/endpoints/notes.md)).
+  - 2026-12-03, the NFT inventory of Chiliz's, Manta Pacific's, Metis's,
+    Flare's, MegaETH's, Merlin's and Somnia's Blockscout explorers: all seven
+    answer ([audits/endpoints](../audits/endpoints/notes.md)).
+- Tests: 9 new
+  - Address validation 4: a validator that accepts the sibling network's
+    address where the address names its network; a Monero address with a
+    bad checksum, of the other network or featured; a Cardano header naming
+    the other network or of the wrong length; a BSV P2SH address.
+  - EVM replacement 1, and one updated: fees below the pending transaction's,
+    or below a fresh estimate.
+  - Rollup fees 3: a Mantle quote without its token ratio or operator fee; a
+    Scroll quote from another oracle or about the unsigned length; a Scroll
+    receipt left without a cost for want of an operator fee.
+  - Explorer logs 1: an approval scan cut short at an explorer's default page.
+- Docs: `docs/CHAIN-SUPPORT.md` (whole: Monero sends, BSV addresses, Cardano
+  recipients, EVM replacement, approvals and network differences among the
+  code changes above); `docs/OPEN-ITEMS.md` (the CIP-113 item's link);
+  `audits/networks/` and `audits/endpoints/` (README, `notes.md`).
+- Total: 21 .rs files changed (0 new), +599 −195 lines; data files: the
+  three string tables; dependencies unchanged; `cargo test` 1808 → 1817
+  passing.
+
 ## Beta Commit 284
 
 - **Three chain icons are resized** (`icons/chain/`,

@@ -264,12 +264,40 @@ pub enum RegistryError {
     ZcashExpiryOutOfRange(u32),
 }
 
-/// The fee-oracle methods deployed by each supported OP Stack network.
+/// How a rollup charges for the data it posts to its parent chain, on top
+/// of execution gas: the oracle a quote asks and what the charge adds to its
+/// answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OpStackFeeModel {
+pub(crate) enum RollupFeeModel {
+    /// OP Stack's oracle at `0x42…0F` after Fjord: `getL1FeeUpperBound`,
+    /// and Isthmus's `getOperatorFee`.
     FjordWithOperator,
+    /// OP Stack's oracle after Fjord, with no operator fee.
     Fjord,
+    /// OP Stack's Bedrock oracle: `getL1Fee` over the unsigned transaction.
     Bedrock,
+    /// Mantle's Arsia oracle at `0x42…0F`: Fjord's bound, which Mantle's
+    /// op-geth charges multiplied by the oracle's `tokenRatio` (MNT per
+    /// ETH), and the operator fee.
+    MantleArsia,
+    /// Scroll's L1GasPriceOracle at `0x5300…0002`: `getL1Fee` over the
+    /// signed transaction, which l2geth charges on its compressed size.
+    Scroll,
+}
+
+impl RollupFeeModel {
+    /// The predeployed oracle the model's fees are read from.
+    pub(crate) fn oracle(self) -> &'static str {
+        match self {
+            Self::Scroll => "0x5300000000000000000000000000000000000002",
+            _ => "0x420000000000000000000000000000000000000F",
+        }
+    }
+
+    /// Whether a transaction also pays an operator fee by its gas used.
+    pub(crate) fn charges_operator_fee(self) -> bool {
+        matches!(self, Self::FjordWithOperator | Self::MantleArsia)
+    }
 }
 
 impl From<RegistryError> for crate::error::SpectraBridgeError {

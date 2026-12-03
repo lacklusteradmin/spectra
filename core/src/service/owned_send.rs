@@ -772,11 +772,11 @@ impl WalletService {
             } else {
                 pending.amount.to_string()
             };
-            let nonce = i64::try_from(
-                this.fetch_evm_tx_nonce(pending.chain_id, pending.transaction_hash)
-                    .await?,
-            )
-            .map_err(|_| SpectraBridgeError::failure("nonce exceeds supported range"))?;
+            let submitted = this
+                .fetch_evm_submitted_transaction(pending.chain_id, pending.transaction_hash)
+                .await?;
+            let nonce = i64::try_from(submitted.nonce)
+                .map_err(|_| SpectraBridgeError::failure("nonce exceeds supported range"))?;
             let preview = this
                 .preview_owned_evm_send(
                     wallet.id.clone(),
@@ -795,6 +795,7 @@ impl WalletService {
             let bump = crate::send::flow::evm_replacement_fee_bump(
                 &terms.max_fee_per_gas_gwei,
                 &terms.max_priority_fee_per_gas_gwei,
+                &submitted.fees,
             )
             .ok_or_else(|| SpectraBridgeError::failure("Unable to estimate replacement fees"))?;
             Ok(OwnedReplacementDraft {

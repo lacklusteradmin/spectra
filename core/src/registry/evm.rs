@@ -135,9 +135,9 @@ impl Chain {
 
     /// Additional rollup fees use the oracle methods deployed on the
     /// concrete network; a missing method must never become a zero fee.
-    pub(crate) fn evm_rollup_fee_model(self) -> Option<OpStackFeeModel> {
+    pub(crate) fn evm_rollup_fee_model(self) -> Option<RollupFeeModel> {
         if self == Self::CeloSepolia {
-            return Some(OpStackFeeModel::Fjord);
+            return Some(RollupFeeModel::Fjord);
         }
         match self.mainnet_counterpart() {
             Self::Optimism
@@ -148,9 +148,11 @@ impl Chain {
             | Self::WorldChain
             | Self::MantaPacific
             | Self::Katana
-            | Self::MegaEth => Some(OpStackFeeModel::FjordWithOperator),
-            Self::OpBnb => Some(OpStackFeeModel::Fjord),
-            Self::Metis => Some(OpStackFeeModel::Bedrock),
+            | Self::MegaEth => Some(RollupFeeModel::FjordWithOperator),
+            Self::OpBnb => Some(RollupFeeModel::Fjord),
+            Self::Metis => Some(RollupFeeModel::Bedrock),
+            Self::Mantle => Some(RollupFeeModel::MantleArsia),
+            Self::Scroll => Some(RollupFeeModel::Scroll),
             _ => None,
         }
     }

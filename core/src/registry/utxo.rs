@@ -64,8 +64,12 @@ impl Chain {
             Self::BitcoinTestnet | Self::BitcoinTestnet4 | Self::BitcoinSignet => {
                 Ok((0x6f, &[0xc4]))
             }
-            Self::BitcoinCash | Self::BitcoinSV => Ok((0x00, &[0x05])),
-            Self::BitcoinCashTestnet | Self::BitcoinSVTestnet => Ok((0x6f, &[0xc4])),
+            Self::BitcoinCash => Ok((0x00, &[0x05])),
+            Self::BitcoinCashTestnet => Ok((0x6f, &[0xc4])),
+            // Since Genesis, BSV's consensus refuses a transaction with a P2SH
+            // output (`bad-txns-vout-p2sh` in bitcoin-sv's validation.cpp).
+            Self::BitcoinSV => Ok((0x00, &[])),
+            Self::BitcoinSVTestnet => Ok((0x6f, &[])),
             Self::Dogecoin => Ok((0x1e, &[0x16])),
             Self::DogecoinTestnet => Ok((0x71, &[0xc4])),
             Self::Litecoin => Ok((0x30, &[0x32, 0x05])),

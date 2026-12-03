@@ -340,14 +340,25 @@ mod transaction_reads {
         assert_eq!(status.block_height, Some(100));
     }
 
+    /// A replacement reads the pending transaction's nonce and the fees it
+    /// offered: a type-2 transaction's two, or a legacy one's gas price in
+    /// both. Any of them missing is an error.
     #[tokio::test]
-    async fn replacement_nonce_is_read_from_the_transaction_and_missing_is_an_error() {
+    async fn a_submitted_transactions_nonce_and_fees_are_read_and_missing_is_an_error() {
         let server = MockServer::start().await;
         let svc = service(crate::registry::Chain::Ethereum, &server);
         for (result, expected) in [
-            (json!({"nonce":"0x2a"}), Some(42)),
+            (
+                json!({"nonce":"0x2a","maxFeePerGas":"0x64","maxPriorityFeePerGas":"0x5","gasPrice":"0x32"}),
+                Some((42, 100, 5)),
+            ),
+            (
+                json!({"nonce":"0x2a","gasPrice":"0x32"}),
+                Some((42, 50, 50)),
+            ),
+            (json!({"nonce":"0x2a"}), None),
             (json!(null), None),
-            (json!({"nonce":"invalid"}), None),
+            (json!({"nonce":"invalid","gasPrice":"0x32"}), None),
         ] {
             server.reset().await;
             Mock::given(method("POST"))
@@ -362,10 +373,20 @@ mod transaction_reads {
                 .mount(&server)
                 .await;
             let result = svc
-                .fetch_evm_tx_nonce(crate::registry::Chain::Ethereum, "hash".into())
+                .fetch_evm_submitted_transaction(crate::registry::Chain::Ethereum, "hash".into())
                 .await;
             match expected {
-                Some(n) => assert_eq!(result.unwrap(), n),
+                Some(expected) => {
+                    let submitted = result.unwrap();
+                    assert_eq!(
+                        (
+                            submitted.nonce,
+                            submitted.fees.max_fee_per_gas_wei,
+                            submitted.fees.priority_fee_wei
+                        ),
+                        expected
+                    );
+                }
                 None => assert!(result.is_err()),
             }
         }

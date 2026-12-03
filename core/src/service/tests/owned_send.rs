@@ -32,7 +32,13 @@ async fn node() -> MockServer {
                     "eth_feeHistory" => {
                         json!({"baseFeePerGas":["0x3b9aca00"],"reward":[["0x77359400"]]})
                     }
-                    "eth_getTransactionByHash" => json!({"nonce": "0x7"}),
+                    // Offered 10 gwei and a 3 gwei tip, above what the
+                    // network asks now.
+                    "eth_getTransactionByHash" => json!({
+                        "nonce": "0x7",
+                        "maxFeePerGas": "0x2540be400",
+                        "maxPriorityFeePerGas": "0xb2d05e00"
+                    }),
                     other => panic!("unexpected RPC {other}"),
                 };
                 json!({"jsonrpc":"2.0","id":call["id"],"result":result})
@@ -241,7 +247,8 @@ async fn transfer_ends_and_destinations_are_named_by_their_holder() {
 }
 
 /// A replacement re-sends the pending transfer's exact amount to its
-/// recipient at its nonce; a cancellation sends nothing, to the wallet
+/// recipient at its nonce, its fees 20% over the pending transaction's when
+/// the network asks less now; a cancellation sends nothing, to the wallet
 /// itself.
 #[tokio::test]
 async fn a_replacement_resends_the_exact_amount_and_a_cancellation_sends_nothing_home() {
@@ -267,8 +274,10 @@ async fn a_replacement_resends_the_exact_amount_and_a_cancellation_sends_nothing
             speed_up.destination.as_str(),
             speed_up.amount.as_str(),
             speed_up.nonce,
+            speed_up.max_fee_gwei.as_str(),
+            speed_up.priority_fee_gwei.as_str(),
         ),
-        ("source", HOLDING, OTHER, "0.123456789012", 7)
+        ("source", HOLDING, OTHER, "0.123456789012", 7, "12", "3.6")
     );
     let cancel = service
         .replacement_draft("pending".into(), true)

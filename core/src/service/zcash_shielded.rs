@@ -123,11 +123,6 @@ pub(super) fn shielded_account(wallet: &WalletState) -> Result<u32, SpectraBridg
             "Shielded funds need a Zcash wallet restored from its seed phrase.",
         ));
     }
-    if wallet.derivation_flags.hmac_key {
-        return Err(SpectraBridgeError::invalid(
-            "Shielded funds use the standard key derivation; this wallet's custom HMAC key has none.",
-        ));
-    }
     let coin = if chain == Chain::Zcash { 133 } else { 1 };
     let path = wallet.derivation_path.as_deref().unwrap_or("");
     use bitcoin::bip32::ChildNumber::{Hardened, Normal};

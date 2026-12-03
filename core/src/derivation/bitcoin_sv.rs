@@ -1,5 +1,5 @@
-//! Bitcoin SV: its networks' P2PKH and P2SH version bytes. Its keys and
-//! addresses derive with the Bitcoin family (`bitcoin::derive_from_seed_phrase`).
+//! Bitcoin SV: its networks' P2PKH version bytes. Its keys and addresses
+//! derive with the Bitcoin family (`bitcoin::derive_from_seed_phrase`).
 
 /// A version byte names a network, and BSV has two of them.
 #[cfg(test)]
@@ -23,22 +23,10 @@ mod a_bsv_address_belongs_to_one_network {
                 "mainnet P2PKH",
             ),
             (
-                0x05,
-                Chain::BitcoinSV,
-                Chain::BitcoinSVTestnet,
-                "mainnet P2SH",
-            ),
-            (
                 0x6f,
                 Chain::BitcoinSVTestnet,
                 Chain::BitcoinSV,
                 "testnet P2PKH",
-            ),
-            (
-                0xc4,
-                Chain::BitcoinSVTestnet,
-                Chain::BitcoinSV,
-                "testnet P2SH",
             ),
         ] {
             let address = address(version);
@@ -53,12 +41,16 @@ mod a_bsv_address_belongs_to_one_network {
         }
     }
 
+    /// A P2SH version, too: since Genesis, BSV's consensus refuses a
+    /// transaction with a P2SH output.
     #[test]
     fn an_unknown_version_or_bad_checksum_is_refused_on_both() {
         let mut corrupt = bs58::decode(address(0x00)).into_vec().unwrap();
         *corrupt.last_mut().unwrap() ^= 1;
         for candidate in [
             address(0x01),
+            address(0x05),
+            address(0xc4),
             address(0x80),
             bs58::encode(corrupt).into_string(),
             "not-an-address".to_string(),

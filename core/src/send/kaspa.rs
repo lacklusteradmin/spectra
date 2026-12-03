@@ -70,21 +70,10 @@ pub(crate) fn storage_mass(inputs: &[u64], outputs: &[u64]) -> Option<u64> {
     Some(outs.saturating_sub(ins))
 }
 
-/// The version and payload of an address on `chain`'s own network.
-fn network_address(chain: Chain, address: &str) -> Result<(u8, Vec<u8>), SendError> {
-    let (version, payload, is_testnet) = decode_kaspa_address(address)?;
-    if is_testnet != chain.is_testnet() {
-        return Err(SendError::Invalid(
-            "kaspa address belongs to another network".into(),
-        ));
-    }
-    Ok((version, payload))
-}
-
 /// The script a wallet's own address pays: a Schnorr key's P2PK, the only
 /// kind a Kaspa wallet signs for.
 pub(crate) fn sender_script(chain: Chain, address: &str) -> Result<Vec<u8>, SendError> {
-    let (version, payload) = network_address(chain, address)?;
+    let (version, payload) = decode_kaspa_address(chain, address)?;
     if version != 0 {
         return Err(SendError::Invalid(
             "kaspa: only Schnorr (version 0) sender addresses supported".into(),
@@ -96,7 +85,7 @@ pub(crate) fn sender_script(chain: Chain, address: &str) -> Result<Vec<u8>, Send
 /// The script paying `address`: a Schnorr or ECDSA key's P2PK, or P2SH, on
 /// `chain`'s own network.
 pub(crate) fn recipient_script(chain: Chain, address: &str) -> Result<Vec<u8>, SendError> {
-    let (version, payload) = network_address(chain, address)?;
+    let (version, payload) = decode_kaspa_address(chain, address)?;
     kaspa_payment_script(version, &payload)
 }
 

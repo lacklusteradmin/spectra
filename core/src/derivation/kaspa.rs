@@ -133,17 +133,21 @@ pub(crate) fn encode_kaspa_schnorr(pubkey_x_only: &[u8; 32]) -> String {
     .expect("schnorr payload is always valid")
 }
 
-/// Decode a Kaspa address into `(version, payload, is_testnet)`.
-pub(crate) fn decode_kaspa_address(address: &str) -> Result<(u8, Vec<u8>, bool), DerivationError> {
+/// Decode a Kaspa address of `chain`'s own network into `(version,
+/// payload)`; an address of the other network is refused.
+pub(crate) fn decode_kaspa_address(
+    chain: Chain,
+    address: &str,
+) -> Result<(u8, Vec<u8>), DerivationError> {
     let lower = address.trim().to_ascii_lowercase();
     let (hrp, body) = lower
         .split_once(':')
         .ok_or_else(|| DerivationError::Invalid("kaspa address missing HRP separator".into()))?;
-    let is_testnet = [Chain::Kaspa, Chain::KaspaTestnet]
-        .into_iter()
-        .find(|chain| chain.kaspa_address_hrp().ok() == Some(hrp))
-        .map(Chain::is_testnet)
-        .ok_or_else(|| DerivationError::Invalid(format!("unknown kaspa hrp: {hrp}").into()))?;
+    if hrp != chain.kaspa_address_hrp()? {
+        return Err(DerivationError::Invalid(
+            "kaspa address belongs to another network".into(),
+        ));
+    }
     let mut data = Vec::with_capacity(body.len());
     for ch in body.bytes() {
         let pos = CHARSET.iter().position(|&c| c == ch).ok_or_else(|| {
@@ -187,12 +191,7 @@ pub(crate) fn decode_kaspa_address(address: &str) -> Result<(u8, Vec<u8>, bool),
             payload.len()
         ).into()));
     }
-    Ok((version, payload, is_testnet))
-}
-
-/// True if address is a structurally valid Kaspa address (correct HRP, checksum, and payload length).
-pub fn validate_kaspa_address(address: &str) -> bool {
-    decode_kaspa_address(address).is_ok()
+    Ok((version, payload))
 }
 
 #[cfg(test)]
@@ -213,17 +212,17 @@ mod tests {
         let pubkey = [0x11u8; 32];
         let addr = encode_kaspa_schnorr(&pubkey);
         assert!(addr.starts_with("kaspa:"));
-        let (version, payload, testnet) = decode_kaspa_address(&addr).unwrap();
+        let (version, payload) = decode_kaspa_address(Chain::Kaspa, &addr).unwrap();
         assert_eq!(version, KASPA_VERSION_SCHNORR);
         assert_eq!(payload, pubkey);
-        assert!(!testnet);
+        assert!(decode_kaspa_address(Chain::KaspaTestnet, &addr).is_err());
     }
 
     #[test]
     fn rejects_garbage() {
-        assert!(!validate_kaspa_address(""));
-        assert!(!validate_kaspa_address("kaspa:notavalidaddress"));
-        assert!(!validate_kaspa_address("notkaspa:qq"));
+        for address in ["", "kaspa:notavalidaddress", "notkaspa:qq"] {
+            assert!(decode_kaspa_address(Chain::Kaspa, address).is_err());
+        }
     }
 
     #[test]
@@ -235,6 +234,6 @@ mod tests {
         let last = addr.as_bytes()[last_idx];
         let replacement = if last == b'q' { b'p' } else { b'q' };
         addr.replace_range(last_idx..last_idx + 1, &(replacement as char).to_string());
-        assert!(!validate_kaspa_address(&addr));
+        assert!(decode_kaspa_address(Chain::Kaspa, &addr).is_err());
     }
 }
