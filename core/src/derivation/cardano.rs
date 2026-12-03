@@ -1,8 +1,9 @@
-//! Cardano: address validation, decoding, BIP-32-Ed25519 (Icarus / CIP-3 +
-//! CIP-1852) key derivation, and CIP-19 Shelley address encoding
+//! Cardano: address decoding, BIP-32-Ed25519 (Icarus / CIP-3 + CIP-1852)
+//! key derivation, and CIP-19 Shelley address encoding
 //!
-//! - Address validation accepts Shelley bech32 (`addr1` / `addr_test1`) and
-//!   Byron base58.
+//! - Decoding reads Shelley bech32 (`addr1` / `addr_test1`) and Byron
+//!   base58, as a dApp's transaction may carry either; a recipient must be a
+//!   Shelley address of its network (`validation/address.rs`).
 //! - Derivation uses CIP-3 Icarus + CIP-1852: BIP-39 entropy → PBKDF2 root
 //!   xprv → BIP-32-Ed25519 (Khovratovich-Law) child walk → ed25519 keypair.
 //! - A phrase derives a CIP-19 base address (header type 0): the payment key
@@ -17,7 +18,7 @@ use crate::derivation::error::DerivationError;
 use crate::derivation::primitives::{mnemonic_entropy, parse_mnemonic};
 use zeroize::Zeroizing;
 
-// ── Address validation + decoding (preserved) ────────────────────────────
+// ── Address decoding ─────────────────────────────────────────────────────
 
 // Decode a Cardano address: bech32 for Shelley (addr1/addr_test1), base58check for Byron.
 pub(crate) fn decode_cardano_addr_bytes(address: &str) -> Result<Vec<u8>, DerivationError> {

@@ -194,18 +194,22 @@ impl WalletService {
 }
 
 impl WalletService {
-    /// Read the live nonce for a core-owned replacement draft.
-    pub async fn fetch_evm_tx_nonce(
+    /// The nonce and fees of a submitted transaction, read from the
+    /// network, for a core-owned replacement draft.
+    pub async fn fetch_evm_submitted_transaction(
         &self,
         chain_id: crate::registry::Chain,
         tx_hash: String,
-    ) -> Result<u64, SpectraBridgeError> {
+    ) -> Result<crate::api::evm_json_rpc::SubmittedEvmTransaction, SpectraBridgeError> {
         let chain = evm_network(chain_id)?;
         let eps = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
             .await?;
         let client = EvmClient::new(eps, chain.evm_chain_id()?);
-        client.fetch_tx_nonce(&tx_hash).await.map_err(Into::into)
+        client
+            .fetch_submitted_transaction(&tx_hash)
+            .await
+            .map_err(Into::into)
     }
 }
 

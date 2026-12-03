@@ -561,21 +561,29 @@ fn rollup_fees_follow_deployed_oracle_methods() {
     ] {
         assert_eq!(
             chain.evm_rollup_fee_model(),
-            Some(OpStackFeeModel::FjordWithOperator),
+            Some(RollupFeeModel::FjordWithOperator),
             "{chain}"
         );
     }
     assert_eq!(
         Chain::CeloSepolia.evm_rollup_fee_model(),
-        Some(OpStackFeeModel::Fjord)
+        Some(RollupFeeModel::Fjord)
     );
     assert_eq!(
         Chain::OpBnb.evm_rollup_fee_model(),
-        Some(OpStackFeeModel::Fjord)
+        Some(RollupFeeModel::Fjord)
     );
     assert_eq!(
         Chain::Metis.evm_rollup_fee_model(),
-        Some(OpStackFeeModel::Bedrock)
+        Some(RollupFeeModel::Bedrock)
+    );
+    assert_eq!(
+        Chain::Mantle.evm_rollup_fee_model(),
+        Some(RollupFeeModel::MantleArsia)
+    );
+    assert_eq!(
+        Chain::Scroll.evm_rollup_fee_model(),
+        Some(RollupFeeModel::Scroll)
     );
     // Arbitrum Orbit folds the L1 cost into gas, as Arbitrum does.
     assert_eq!(Chain::RobinhoodChain.evm_rollup_fee_model(), None);

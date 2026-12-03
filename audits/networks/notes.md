@@ -2,6 +2,57 @@
 
 What each network check found and the registry encodes, newest first. The per-network table is in [README.md](README.md); the data is in the JSON files beside it.
 
+## Scroll and Mantle rollup fees, and BSV P2SH outputs, 2026-12-03
+
+Checked: 2026-12-03, between 11:40 and 12:00 UTC, read-only: `eth_call`,
+receipts, raw transactions and balances at a block, through the built-in
+nodes `rpc.scroll.io`, `scroll-rpc.publicnode.com`, `rpc.mantle.xyz` and
+`mantle-rpc.publicnode.com`.
+
+**Scroll.** A sender's balance fell by exactly its value, `gasUsed` ×
+`effectiveGasPrice` and the receipt's `l1Fee` (blocks 36,236,127 and
+36,236,128). The L1 fee was about 4,500 times the execution cost: 2.24×10¹³
+wei against 4.96×10⁹ for 41,292 gas at 120,107 wei. The fee comes from
+Scroll's L1GasPriceOracle at `0x5300000000000000000000000000000000000002`,
+whose `getL1Fee(bytes)` takes the signed RLP transaction (zstd-compressed
+since the Galileo fork) and grows with its length
+([scroll-contracts `L1GasPriceOracle.sol`](https://github.com/scroll-tech/scroll-contracts/blob/main/src/L2/predeploys/L1GasPriceOracle.sol));
+l2geth charges it on `tx.MarshalBinary()`
+([`rollup/fees/rollup_fee.go`](https://github.com/scroll-tech/go-ethereum/blob/develop/rollup/fees/rollup_fee.go)).
+The oracle reverts on OP Stack's `getL1FeeUpperBound` and `getOperatorFee`.
+`chains.toml` gave Scroll no rollup fee model, so a quote left the L1 fee out.
+
+**Mantle.** A sender's balance fell by exactly `gasUsed` × `effectiveGasPrice`,
+the receipt's `l1Fee` and the oracle's `getOperatorFee(gasUsed)` at the mined
+block (blocks 104,084,029 and 104,084,036; operator fees 4.84×10¹⁴ and
+1.16×10¹⁵ wei). The oracle at `0x42…0F` is Mantle's Arsia version
+(`isArsia()` true; `isFjord()`, `isIsthmus()` and `isJovian()` revert): it
+answers Fjord's `getL1FeeUpperBound` and Jovian's operator fee (`gasUsed` ×
+scalar × 100 + constant), and its fee answers leave out `tokenRatio()`
+(4,244), which Mantle's op-geth multiplies the Fjord cost by when it charges
+([mantle-v2 `GasPriceOracle.sol`](https://github.com/mantlenetworkio/mantle-v2/blob/main/packages/contracts-bedrock/src/L2/GasPriceOracle.sol),
+[op-geth `core/types/rollup_cost.go`](https://github.com/mantlenetworkio/op-geth/blob/main/core/types/rollup_cost.go)).
+A receipt's `l1Fee` already includes it. `chains.toml` gave Mantle no
+rollup fee model either.
+
+**Quotes against charges.** The registry now gives Scroll `Scroll` and Mantle
+`MantleArsia`. Each quote was compared with what five recent type-2
+transactions were charged, at their own blocks, from their raw signed sizes:
+
+| Network | Signed bytes | Quote ÷ charged |
+|---|---|---|
+| Mantle | 126, 379, 1,275, 3,707, 3,708 | 1.09, 1.72, 2.03, 2.40, 2.41 |
+| Scroll | 119, 180, 236, 699, 1,304 | 1.01, 1.15, 1.57, 1.69, 2.38 |
+
+No quote fell below its charge.
+
+**BSV P2SH outputs.** Since Genesis, bitcoin-sv's `CheckRegularTransaction`
+refuses a transaction with any P2SH output as `bad-txns-vout-p2sh`
+([`src/validation.cpp`](https://github.com/bitcoin-sv/bitcoin-sv/blob/master/src/validation.cpp)),
+and its `Solver` classes a P2SH script as non-standard
+([`src/script/standard.cpp`](https://github.com/bitcoin-sv/bitcoin-sv/blob/master/src/script/standard.cpp)).
+BSV and BSV Testnet now take P2PKH addresses alone.
+
 ## CIP-113 deployments, 2026-12-02
 
 Checked: 2026-12-02.

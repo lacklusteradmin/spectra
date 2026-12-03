@@ -14,7 +14,7 @@ supported capability.
 
 - [ ] **Send CIP-113 programmable tokens on Cardano.** Spectra shows a
   wallet's CIP-113 tokens and their issuers' terms
-  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#fungible-assets)) and refuses to send
+  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#cip-113-programmable-tokens)) and refuses to send
   one. A transfer spends from the smart wallet with the protocol-parameters UTxO and
   the registry's nodes as reference inputs, running the global, transfer and
   token's own transfer logic as zero-amount withdrawals, with execution units,

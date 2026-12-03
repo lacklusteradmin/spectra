@@ -105,7 +105,6 @@ pub fn limit_text(limit: &spectra_core::service::WalletSetupLimit) -> &'static s
     use spectra_core::service::WalletSetupLimit as Limit;
     match limit {
         Limit::AccountReserve => "an account opens only once it holds the network's reserve",
-        Limit::TokenBearingInputsUntouched => "coin held beside native assets cannot pay",
         Limit::ShieldedScan => {
             "shielded funds are found by scanning from the restore height, \
              and only a wallet restored from its phrase holds them"

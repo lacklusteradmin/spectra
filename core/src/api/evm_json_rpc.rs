@@ -117,6 +117,14 @@ pub struct EvmFeeEstimate {
     pub max_fee_per_gas_wei: u128,
 }
 
+/// What a submitted transaction committed to: its nonce and the fees it
+/// offered.
+#[derive(Debug, Clone)]
+pub struct SubmittedEvmTransaction {
+    pub nonce: u64,
+    pub fees: EvmFeeEstimate,
+}
+
 /// Lightweight ERC-20 metadata (symbol + decimals).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Erc20Metadata {
@@ -339,18 +347,22 @@ impl EvmClient {
         Ok(gas)
     }
 
-    /// OP Stack's oracle prices L1 data separately from EIP-1559 execution gas.
-    /// The upper bound includes the signature; operator fees use the reviewed gas limit.
+    /// A rollup's charge for the data it posts, priced by its oracle apart
+    /// from execution gas: OP Stack's upper bound includes the signature,
+    /// and the operator fee uses the reviewed gas limit; Mantle charges its
+    /// bound at the oracle's `tokenRatio`; Scroll's `getL1Fee` is asked
+    /// about the payload padded to a signed transaction's length, which it
+    /// charges at or below.
     pub(crate) async fn fetch_rollup_fee(
         &self,
         unsigned_transaction: &[u8],
         gas: u64,
     ) -> Result<u128, ApiError> {
-        use crate::registry::OpStackFeeModel;
+        use crate::registry::RollupFeeModel;
         let Some(model) = self.chain()?.evm_rollup_fee_model() else {
             return Ok(0);
         };
-        let oracle = "0x420000000000000000000000000000000000000F";
+        let oracle = model.oracle();
         let read = async |data: String| {
             let result = self
                 .call(
@@ -372,24 +384,40 @@ impl EvmClient {
         };
         let size = unsigned_transaction.len();
         let upper_bound = format!("0xf1c7a58b{size:064x}");
+        let operator_fee = format!("0x275aedd2{gas:064x}");
+        let overflow = || ApiError::Decode("rollup fee overflow".into());
+        // `getL1Fee(bytes)` over `data`.
+        let l1_fee = |data: &[u8]| {
+            let padded = data.len().div_ceil(32) * 64;
+            format!(
+                "0x49948e0e{:064x}{:064x}{:0<padded$}",
+                32,
+                data.len(),
+                hex::encode(data)
+            )
+        };
         match model {
-            OpStackFeeModel::FjordWithOperator => {
-                let (data, operator) =
-                    tokio::try_join!(read(upper_bound), read(format!("0x275aedd2{gas:064x}")),)?;
-                data.checked_add(operator)
-                    .ok_or_else(|| ApiError::Decode("rollup fee overflow".into()))
+            RollupFeeModel::FjordWithOperator => {
+                let (data, operator) = tokio::try_join!(read(upper_bound), read(operator_fee))?;
+                data.checked_add(operator).ok_or_else(overflow)
             }
-            OpStackFeeModel::Fjord => read(upper_bound).await,
-            OpStackFeeModel::Bedrock => {
-                use sha3::Digest;
-                let selector = hex::encode(&sha3::Keccak256::digest(b"getL1Fee(bytes)")[..4]);
-                let padded = size.div_ceil(32) * 64;
-                let data = format!(
-                    "0x{selector}{:064x}{size:064x}{:0<padded$}",
-                    32,
-                    hex::encode(unsigned_transaction)
-                );
-                read(data).await
+            RollupFeeModel::Fjord => read(upper_bound).await,
+            RollupFeeModel::Bedrock => read(l1_fee(unsigned_transaction)).await,
+            RollupFeeModel::MantleArsia => {
+                let (data, ratio, operator) = tokio::try_join!(
+                    read(upper_bound),
+                    read("0x06f837d3".into()),
+                    read(operator_fee)
+                )?;
+                data.checked_mul(ratio)
+                    .and_then(|data| data.checked_add(operator))
+                    .ok_or_else(overflow)
+            }
+            RollupFeeModel::Scroll => {
+                // A signature adds at most 68 bytes to the RLP; nonzero bytes
+                // cost the most under every formula the oracle has had.
+                let signed = [unsigned_transaction, &[0xff; 68]].concat();
+                read(l1_fee(&signed)).await
             }
         }
     }
@@ -802,10 +830,9 @@ impl EvmClient {
     /// Query the deployed oracle at the mined block, so Isthmus, Jovian and
     /// later operator formulas are never inferred from today's deployment.
     async fn receipt_operator_fee(&self, block: u64, gas: &str) -> Option<u128> {
-        use crate::registry::OpStackFeeModel;
         let chain = self.chain().ok()?;
         let model = chain.evm_rollup_fee_model()?;
-        if model != OpStackFeeModel::FjordWithOperator {
+        if !model.charges_operator_fee() {
             return Some(0);
         }
         let gas = gas.parse::<u64>().ok()?;
@@ -814,7 +841,7 @@ impl EvmClient {
             .call(
                 "eth_call",
                 json!([{
-                "to": "0x420000000000000000000000000000000000000F",
+                "to": model.oracle(),
                 "data": format!("0x275aedd2{gas:064x}")
             }, block_tag]),
             )
@@ -851,16 +878,35 @@ impl EvmClient {
             .or_decode("eth_getCode: expected string")
     }
 
-    /// Fetch the nonce of an already-submitted transaction by hash.
-    pub async fn fetch_tx_nonce(&self, tx_hash: &str) -> Result<u64, ApiError> {
+    /// The nonce and fees of an already-submitted transaction, by hash: its
+    /// `maxFeePerGas` and `maxPriorityFeePerGas`, or a legacy transaction's
+    /// `gasPrice` in both.
+    pub async fn fetch_submitted_transaction(
+        &self,
+        tx_hash: &str,
+    ) -> Result<SubmittedEvmTransaction, ApiError> {
         let result = self
             .call("eth_getTransactionByHash", json!([tx_hash]))
             .await?;
-        let nonce_hex = result
-            .get("nonce")
-            .and_then(|v| v.as_str())
-            .or_decode("eth_getTransactionByHash: missing nonce")?;
-        parse_hex_u64(nonce_hex)
+        let field = |name: &str| result.get(name).and_then(Value::as_str);
+        let nonce =
+            parse_hex_u64(field("nonce").or_decode("eth_getTransactionByHash: missing nonce")?)?;
+        let fees = match (field("maxFeePerGas"), field("maxPriorityFeePerGas")) {
+            (Some(max_fee), Some(priority_fee)) => EvmFeeEstimate {
+                priority_fee_wei: parse_hex_u128(priority_fee)?,
+                max_fee_per_gas_wei: parse_hex_u128(max_fee)?,
+            },
+            _ => {
+                let price = parse_hex_u128(
+                    field("gasPrice").or_decode("eth_getTransactionByHash: missing gasPrice")?,
+                )?;
+                EvmFeeEstimate {
+                    priority_fee_wei: price,
+                    max_fee_per_gas_wei: price,
+                }
+            }
+        };
+        Ok(SubmittedEvmTransaction { nonce, fees })
     }
 
     /// Fetch token metadata (symbol + decimals) in a single batch request.
@@ -1518,5 +1564,115 @@ mod ens_tests {
             assert!(client.resolve_ens(name).await.is_err(), "{name}");
         }
         assert!(server.received_requests().await.unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod rollup_fee_tests {
+    use super::*;
+    use crate::registry::Chain;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
+
+    /// A node whose oracle answers `answer(oracle, selector, data)`; every
+    /// call is recorded.
+    async fn oracle_node(
+        answer: impl Fn(&str, &str, &str) -> u128 + Send + Sync + 'static,
+    ) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(move |request: &Request| {
+                let call: Value = request.body_json().unwrap();
+                assert_eq!(call["method"], "eth_call");
+                let to = call["params"][0]["to"].as_str().unwrap().to_lowercase();
+                let data = call["params"][0]["data"].as_str().unwrap();
+                let fee = answer(&to, &data[2..10], &data[10..]);
+                ResponseTemplate::new(200).set_body_json(
+                    json!({"jsonrpc": "2.0", "id": call["id"], "result": format!("0x{fee:064x}")}),
+                )
+            })
+            .mount(&server)
+            .await;
+        server
+    }
+
+    fn client(server: &MockServer, chain: Chain) -> EvmClient {
+        EvmClient::new(
+            std::sync::Arc::new(vec![server.uri()]),
+            chain.evm_chain_id().unwrap(),
+        )
+    }
+
+    /// Mantle charges Fjord's bound in MNT at the oracle's `tokenRatio`, and
+    /// the operator fee on top. (Mantle had no rollup fee model, so a quote
+    /// left out a charge larger than the execution gas.)
+    #[tokio::test]
+    async fn mantle_quotes_its_bound_at_the_token_ratio_and_the_operator_fee() {
+        let server = oracle_node(|to, selector, argument| {
+            assert_eq!(to, "0x420000000000000000000000000000000000000f");
+            match selector {
+                "f1c7a58b" => {
+                    assert_eq!(u64::from_str_radix(argument, 16).unwrap(), 3);
+                    1_000
+                }
+                "06f837d3" => 4_244,
+                "275aedd2" => {
+                    assert_eq!(u64::from_str_radix(argument, 16).unwrap(), 21_000);
+                    77
+                }
+                other => panic!("unexpected selector {other}"),
+            }
+        })
+        .await;
+        let fee = client(&server, Chain::Mantle)
+            .fetch_rollup_fee(&[2, 0xc0, 0x01], 21_000)
+            .await
+            .unwrap();
+        assert_eq!(fee, 1_000 * 4_244 + 77);
+    }
+
+    /// Scroll's own oracle is asked `getL1Fee` about the payload padded by a
+    /// signature's 68 bytes, the most a signed transaction adds. (Scroll had
+    /// no rollup fee model, and its L1 fee was thousands of times its
+    /// execution gas.)
+    #[tokio::test]
+    async fn scroll_asks_its_oracle_about_a_signed_length() {
+        let server = oracle_node(|to, selector, argument| {
+            assert_eq!(to, "0x5300000000000000000000000000000000000002");
+            assert_eq!(selector, "49948e0e");
+            let length = u64::from_str_radix(&argument[64..128], 16).unwrap();
+            assert_eq!(length, 3 + 68);
+            assert!(argument[128..].starts_with(&format!("02c001{}", "ff".repeat(68))));
+            5_000
+        })
+        .await;
+        let fee = client(&server, Chain::Scroll)
+            .fetch_rollup_fee(&[2, 0xc0, 0x01], 21_000)
+            .await
+            .unwrap();
+        assert_eq!(fee, 5_000);
+    }
+
+    /// A Scroll receipt's cost is its execution and its `l1Fee`, with no
+    /// operator fee to ask an oracle for.
+    #[tokio::test]
+    async fn a_scroll_receipt_costs_its_l1_fee_and_no_operator_fee() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(|request: &Request| {
+                let call: Value = request.body_json().unwrap();
+                assert_eq!(call["method"], "eth_getTransactionReceipt");
+                ResponseTemplate::new(200).set_body_json(json!({"jsonrpc": "2.0", "id": call["id"],
+                    "result": {"blockNumber": "0x7", "status": "0x1", "gasUsed": "0x5208",
+                        "effectiveGasPrice": "0x2", "l1Fee": "0x64"}}))
+            })
+            .mount(&server)
+            .await;
+        let receipt = client(&server, Chain::Scroll)
+            .fetch_receipt("0x11")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(receipt.l1_fee_wei.as_deref(), Some("100"));
+        assert_eq!(receipt.operator_fee_wei.as_deref(), Some("0"));
     }
 }

@@ -137,8 +137,9 @@ fn etherscan_result_rows(
 pub(crate) const APPROVAL_TOPIC: &str =
     "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
 
-/// The most rows one `getLogs` answer holds; a full page means there may be
-/// more from its last block on.
+/// The most rows one `getLogs` answer holds, asked for as its `offset`
+/// (Routescan answers 100 without one, Blockscout at most 1,000); a full page
+/// means there may be more from its last block on.
 const LOG_PAGE: usize = 1000;
 /// How many pages one scan reads before saying it stopped short.
 const LOG_PAGES: usize = 20;
@@ -211,7 +212,8 @@ impl BlockscoutClient {
                 base,
                 &format!(
                     "module=logs&action=getLogs&fromBlock={from_block}&toBlock=latest\
-                     &topic0={APPROVAL_TOPIC}&topic1={owner_topic}&topic0_1_opr=and"
+                     &topic0={APPROVAL_TOPIC}&topic1={owner_topic}&topic0_1_opr=and\
+                     &page=1&offset={LOG_PAGE}"
                 ),
             );
             let response: ApiResp = self.client.get_json(&url, RetryProfile::ChainRead).await?;
@@ -1110,5 +1112,49 @@ mod nft_answers {
                 .iter()
                 .all(|e| e.amount_raw == "1000" && e.contract == "0xc")
         );
+    }
+}
+
+#[cfg(test)]
+mod approval_logs {
+    use super::{APPROVAL_TOPIC, BlockscoutClient};
+    use serde_json::json;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
+
+    /// An owner with more approvals than an explorer answers by default gets
+    /// them all. (Routescan answers 100 rows unless asked for an `offset`;
+    /// the scan asked for none and read a page of 100 as the whole list.)
+    #[tokio::test]
+    async fn the_scan_asks_for_its_page_size() {
+        let owner = format!("0x{}", "11".repeat(20));
+        let topic = |hex: &str| format!("0x{hex:0>64}");
+        let rows: Vec<_> = (0..150u64)
+            .map(|index| {
+                json!({"address": format!("0x{index:040x}"), "blockNumber": format!("0x{:x}", 100 + index),
+                    "logIndex": "0x0", "transactionHash": format!("0x{index:064x}"),
+                    "topics": [APPROVAL_TOPIC, topic(&owner[2..]), topic("22")]})
+            })
+            .collect();
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(move |request: &Request| {
+                let query: std::collections::HashMap<String, String> =
+                    request.url.query_pairs().into_owned().collect();
+                let limit = query
+                    .get("offset")
+                    .and_then(|offset| offset.parse().ok())
+                    .unwrap_or(100);
+                let answer: Vec<_> = rows.iter().take(limit).cloned().collect();
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"status": "1", "message": "OK", "result": answer}))
+            })
+            .mount(&server)
+            .await;
+        let logs = BlockscoutClient::new()
+            .fetch_approval_logs(&owner, &server.uri())
+            .await
+            .unwrap();
+        assert_eq!(logs.logs.len(), 150);
+        assert!(logs.complete);
     }
 }

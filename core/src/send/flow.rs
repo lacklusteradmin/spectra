@@ -349,39 +349,41 @@ pub fn evm_has_contract_code(code: String) -> bool {
         && !trimmed.eq_ignore_ascii_case("0x0")
 }
 
-// When preparing a speed-up / cancel replacement, Swift bumps existing custom
-// fees by 20% with a 0.1 gwei floor (or falls back to defaults if either input
-// is missing / blank). Returns formatted strings (3 decimals) the way Swift
-// renders them into the composer fields.
-
 #[derive(Debug, Clone)]
 pub struct EvmReplacementFeeBump {
     pub max_fee_gwei: String,
     pub priority_fee_gwei: String,
 }
 
-/// Fees for a replacement: 20% over the pending transaction's, rounded up to
-/// a whole wei and never below 0.1 gwei. `None` when a fee is not a gwei
-/// decimal.
+/// Fees for a replacement of a transaction that offered `pending`: each 20%
+/// over the pending transaction's, rounded up to a whole wei, and never below
+/// the network's current estimate or 0.1 gwei. A node refuses a replacement
+/// that does not raise both fees by its minimum bump (10% on geth), however
+/// the market moved since. `None` when an estimate is not a gwei decimal.
 pub fn evm_replacement_fee_bump(
-    max_fee_gwei: &str,
-    priority_fee_gwei: &str,
+    estimate_max_fee_gwei: &str,
+    estimate_priority_fee_gwei: &str,
+    pending: &crate::api::evm_json_rpc::EvmFeeEstimate,
 ) -> Option<EvmReplacementFeeBump> {
     const FLOOR_WEI: u128 = 100_000_000;
-    let bump = |gwei: &str| -> Option<String> {
-        let wei = crate::amount::decimal::to_units(gwei, 9)?;
-        let bumped = wei.checked_mul(12)?.div_ceil(10).max(FLOOR_WEI);
-        Some(crate::amount::decimal::from_units(bumped, 9))
+    let bump = |estimate_gwei: &str, pending_wei: u128| -> Option<String> {
+        let estimate = crate::amount::decimal::to_units(estimate_gwei, 9)?;
+        let bumped = pending_wei.checked_mul(12)?.div_ceil(10);
+        Some(crate::amount::decimal::from_units(
+            bumped.max(estimate).max(FLOOR_WEI),
+            9,
+        ))
     };
     Some(EvmReplacementFeeBump {
-        max_fee_gwei: bump(max_fee_gwei)?,
-        priority_fee_gwei: bump(priority_fee_gwei)?,
+        max_fee_gwei: bump(estimate_max_fee_gwei, pending.max_fee_per_gas_wei)?,
+        priority_fee_gwei: bump(estimate_priority_fee_gwei, pending.priority_fee_wei)?,
     })
 }
 
 #[cfg(test)]
 mod flow_helpers_tests {
     use super::*;
+    use crate::api::evm_json_rpc::EvmFeeEstimate;
 
     /// The validator is the registry's, so every mainnet has addresses the
     /// send flow accepts.
@@ -411,25 +413,45 @@ mod flow_helpers_tests {
         assert!(evm_has_contract_code("0x60806040".to_string()));
     }
 
-    #[test]
-    fn evm_bump_refuses_what_is_not_a_fee() {
-        assert!(evm_replacement_fee_bump(" ", "2").is_none());
-        assert!(evm_replacement_fee_bump("1.0000000001", "2").is_none());
+    fn pending(max_fee_gwei: &str, priority_fee_gwei: &str) -> EvmFeeEstimate {
+        EvmFeeEstimate {
+            max_fee_per_gas_wei: crate::amount::decimal::to_units(max_fee_gwei, 9).unwrap(),
+            priority_fee_wei: crate::amount::decimal::to_units(priority_fee_gwei, 9).unwrap(),
+        }
     }
 
     #[test]
-    fn evm_bump_scales_existing_to_the_wei() {
-        let r = evm_replacement_fee_bump("5.0", "2.5").unwrap();
+    fn evm_bump_refuses_what_is_not_a_fee() {
+        let fees = pending("1", "1");
+        assert!(evm_replacement_fee_bump(" ", "2", &fees).is_none());
+        assert!(evm_replacement_fee_bump("1.0000000001", "2", &fees).is_none());
+    }
+
+    /// Each fee is 20% over the pending transaction's, to the wei, even when
+    /// the network's estimate has fallen below it since. (The bump was taken
+    /// over a fresh estimate, so after the market fell a replacement offered
+    /// less than its node's minimum bump and was refused.)
+    #[test]
+    fn evm_bump_is_over_the_pending_fees() {
+        let r = evm_replacement_fee_bump("2", "1", &pending("5.0", "2.5")).unwrap();
         assert_eq!(r.max_fee_gwei, "6");
         assert_eq!(r.priority_fee_gwei, "3");
         // 20% of 1 wei rounds up, never down to the same fee.
-        let r = evm_replacement_fee_bump("1.000000001", "1.000000001").unwrap();
+        let r = evm_replacement_fee_bump("1", "1", &pending("1.000000001", "1.000000001")).unwrap();
         assert_eq!(r.max_fee_gwei, "1.200000002");
+    }
+
+    /// An estimate above the bumped fee is what the replacement offers.
+    #[test]
+    fn evm_bump_never_falls_below_the_estimate() {
+        let r = evm_replacement_fee_bump("40", "4", &pending("10", "1")).unwrap();
+        assert_eq!(r.max_fee_gwei, "40");
+        assert_eq!(r.priority_fee_gwei, "4");
     }
 
     #[test]
     fn evm_bump_respects_floor() {
-        let r = evm_replacement_fee_bump("0.01", "0.01").unwrap();
+        let r = evm_replacement_fee_bump("0.01", "0.01", &pending("0.01", "0.01")).unwrap();
         assert_eq!(r.max_fee_gwei, "0.1");
         assert_eq!(r.priority_fee_gwei, "0.1");
     }

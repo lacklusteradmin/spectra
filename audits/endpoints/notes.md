@@ -2,6 +2,31 @@
 
 What each endpoint check found, newest first. The per-endpoint table is in [README.md](README.md).
 
+## Explorer NFT inventories and approval logs, 2026-12-03
+
+Checked: 2026-12-03, between 11:30 and 11:50 UTC, with GETs and node reads
+only.
+
+**NFT inventory.** Each Blockscout explorer of Chiliz, Manta Pacific, Metis,
+Flare, MegaETH, Merlin and Somnia answered
+`/api/v2/addresses/{address}/nft?type=ERC-721%2CERC-1155` for
+`0x…0001` with HTTP 200 and an `items` list. Chiliz, Manta Pacific, Flare,
+MegaETH and Merlin listed holdings, each item carrying the fields core reads
+(`token.address_hash`, `token_type`, `id`, `value`) and a `next_page_params`
+cursor; Metis and Somnia answered an empty list with a null cursor.
+
+**Approval logs.** Routescan's Etherscan-compatible `getLogs`
+(`module=logs&action=getLogs`, an `Approval` topic and an owner) answers at
+most 100 rows unless given an `offset`. For one Avalanche Fuji owner it
+answered 100 rows (blocks 61,176,738 to 61,769,938); with `page=1&offset=1000`
+it answered all 160, through block 62,021,864. Core asked for no offset and
+read anything under 1,000 rows as the whole list, so an owner with more than
+100 approvals had the rest left out and the list called complete. It now asks
+for `page=1&offset=1000`. Flare's Blockscout answered the same 2 rows with and
+without those parameters, and MegaETH's the same empty answer. On Avalanche
+and Mantle, Routescan returned approvals the node's `eth_getLogs` showed; one
+mined seconds before the query was not yet indexed.
+
 ## Cosmos node retention — 2026-11-29
 
 Checked: 2026-11-29.

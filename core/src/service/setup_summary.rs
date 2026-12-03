@@ -28,9 +28,6 @@ pub enum WalletSetupLimit {
     /// The ledger creates an account only once it holds the network's
     /// reserve, so a first receive below it fails (XRP, Stellar).
     AccountReserve,
-    /// ADA payments leave token-bearing inputs untouched, so ADA held beside
-    /// native assets cannot pay (Cardano).
-    TokenBearingInputsUntouched,
     /// Shielded funds are found by scanning blocks on this device from the
     /// restore height on, and only a wallet restored from its seed phrase
     /// holds them (Zcash).
@@ -91,17 +88,15 @@ const REFRESH_READS: [EndpointCapability; 6] = [
 
 /// The limits a wallet on `chain` lives with, from the registry.
 pub(crate) fn wallet_setup_limits(chain: Chain) -> Vec<WalletSetupLimit> {
-    let family = chain.mainnet_counterpart();
     [
         (
             chain.requires_account_reserve(),
             WalletSetupLimit::AccountReserve,
         ),
         (
-            family == Chain::Cardano,
-            WalletSetupLimit::TokenBearingInputsUntouched,
+            chain.mainnet_counterpart() == Chain::Zcash,
+            WalletSetupLimit::ShieldedScan,
         ),
-        (family == Chain::Zcash, WalletSetupLimit::ShieldedScan),
         (chain.scans_for_balance(), WalletSetupLimit::ScansOnDevice),
     ]
     .into_iter()
@@ -505,10 +500,8 @@ mod tests {
         use WalletSetupLimit::*;
         assert_eq!(wallet_setup_limits(Chain::Xrp), [AccountReserve]);
         assert_eq!(wallet_setup_limits(Chain::StellarTestnet), [AccountReserve]);
-        assert_eq!(
-            wallet_setup_limits(Chain::Cardano),
-            [TokenBearingInputsUntouched]
-        );
+        // A Cardano send spends outputs that hold native assets too.
+        assert!(wallet_setup_limits(Chain::Cardano).is_empty());
         assert_eq!(wallet_setup_limits(Chain::Zcash), [ShieldedScan]);
         assert_eq!(wallet_setup_limits(Chain::Monero), [ScansOnDevice]);
         assert!(wallet_setup_limits(Chain::Bitcoin).is_empty());

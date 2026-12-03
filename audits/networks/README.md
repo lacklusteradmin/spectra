@@ -36,13 +36,13 @@ newest check; the column before it lists each check with its date.
 | Monero (`monero`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Base (`base`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; OP Stack configuration (op-stack/) 2026-10-04 | 2026-11-26 |
 | Ethereum Classic (`ethereum-classic`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
-| BSV (`bitcoin-sv`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
+| BSV (`bitcoin-sv`) | P2SH outputs (notes.md) 2026-12-03; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-12-03 |
 | BNB Smart Chain (`bnb`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | HyperEVM (`hyperliquid`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Polygon PoS (`polygon`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Linea (`linea`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
-| Scroll (`scroll`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
-| Mantle (`mantle`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
+| Scroll (`scroll`) | rollup fees (notes.md) 2026-12-03; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-12-03 |
+| Mantle (`mantle`) | rollup fees (notes.md) 2026-12-03; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-12-03 |
 | Zcash (`zcash`) | NU7 activation (evidence.json) 2026-11-29; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-29 |
 | Bitcoin Gold (`bitcoin-gold`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Decred (`decred`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
@@ -109,7 +109,7 @@ newest check; the column before it lists each check with its date.
 | Bitcoin Signet (`bitcoin-signet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Litecoin Testnet (`litecoin-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Bitcoin Cash Testnet 3 (`bitcoin-cash-testnet`) | — | not checked |
-| BSV Testnet (`bitcoin-sv-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
+| BSV Testnet (`bitcoin-sv-testnet`) | P2SH outputs (notes.md) 2026-12-03; every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-12-03 |
 | Dogecoin Testnet (`dogecoin-testnet`) | — | not checked |
 | Zcash Testnet (`zcash-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Decred Testnet 3 (`decred-testnet`) | — | not checked |
