@@ -1,0 +1,93 @@
+{
+  "generator": "bitcoinjs-lib 7.0.2",
+  "network": "testnet",
+  "keys": [
+    "e3c31d5f1d25255203ed54460ffe6b27d4704bbe60f79ba98556111bedbe043a",
+    "e662304d304bc8777bfa81a2c81c4698bd51710b5d50144fe87a5fff46daf37a",
+    "f9e06228154c660b3d29b801b09ac322f92d1a4eb81b52f95b0de67ae97af61d"
+  ],
+  "cases": [
+    {
+      "name": "segwit and legacy",
+      "psbt": "cHNidP8BAOwCAAAABAWb1085kar1QUmfiauy5vTIaUt5YVsykuzCY+gKMOvrAAAAAAD9////ac866xUcI8ya1iGWGhnvCf+5/ge96p0UT5GOtYkflVQBAAAAAP3///8J5bYCAFr1989Av0/o2MzPqW+ziqyZyuavQTtPU2QT6wAAAAAA/f////lu084ARvHAYhqekOGM8+n6JZNEZvgMbkSfWQNJR2IAAQAAAAD9////AvBJAgAAAAAAFgAUXq69PScuX65KSbHtVU8ZwkxiFXXA1AEAAAAAABYAFODN4QGcTqCnpZHTBwI9hfVGptz5AAAAAAABAR+ghgEAAAAAABYAFODN4QGcTqCnpZHTBwI9hfVGptz5AAEBH5BfAQAAAAAAFgAUXq69PScuX65KSbHtVU8ZwkxiFXUAAQEggDgBAAAAAAAXqRRkrXORugw9SdiGhHORe22S94AY9YcBAwSBAAAAAQQWABS6OsfZCapu0iDZMhKim2g34seI9wABAHQCAAAAAain6gc1aUlEDqdR1r3xgMsyaSmRUJiSvin/xP3NMEwVAAAAAAD/////AugDAAAAAAAAFgAUXq69PScuX65KSbHtVU8ZwkxiFXVwEQEAAAAAABl2qRTgzeEBnE6gp6WR0wcCPYX1Rqbc+YisAAAAAAAAAA==",
+      "prevouts": [
+        {
+          "txid": "ebeb300ae863c2ec92325b61794b69c8f4e6b2ab899f4941f5aa91394fd79b05",
+          "vout": 0,
+          "hex": "0200000001e7d929918a1cd5d5409bc51a2081a9684f6da7a1add883c0531ca0e215ed7d510000000000ffffffff01a086010000000000160014e0cde1019c4ea0a7a591d307023d85f546a6dcf900000000"
+        },
+        {
+          "txid": "54951f89b58e914f149deabd07feb9ff09ef191a9621d69acc231c15eb3acf69",
+          "vout": 1,
+          "hex": "02000000012cb73d187b0f0797f848f2c4cf1ce18ae311e7724fb63d18333b56127c7b9bb50000000000ffffffff02e8030000000000001600145eaebd3d272e5fae4a49b1ed554f19c24c621575905f0100000000001600145eaebd3d272e5fae4a49b1ed554f19c24c62157500000000"
+        },
+        {
+          "txid": "eb1364534f3b41afe6ca99ac8ab36fa9cfccd8e84fbf40cff7f55a0002b6e509",
+          "vout": 0,
+          "hex": "0200000001bee04505698f4548828752923062a66bc768e5dcc802da12016d40544fce2a8b0000000000ffffffff01803801000000000017a91464ad7391ba0c3d49d8868473917b6d92f78018f58700000000"
+        },
+        {
+          "txid": "0062474903599f446e0cf866449325fae9f38ce1909e1a62c0f14600ced36ef9",
+          "vout": 1,
+          "hex": "0200000001a8a7ea07356949440ea751d6bdf180cb32692991509892be29ffc4fdcd304c150000000000ffffffff02e8030000000000001600145eaebd3d272e5fae4a49b1ed554f19c24c62157570110100000000001976a914e0cde1019c4ea0a7a591d307023d85f546a6dcf988ac00000000"
+        }
+      ],
+      "signed": [
+        {
+          "index": 0,
+          "finalScriptSig": "",
+          "finalScriptWitness": "02483045022100bed594cf5074807404246e346a1d3addc9e96c74549559e6cb91e08f287e123602200e17806a9cc197c3ff682eaf214fcb2f1cf3b2d147f06046ac0bb39e5473956d0121034d14298946d726943774cb05f987d4d5b00965fefd26c8cd5d1a8f3829e82528"
+        },
+        {
+          "index": 2,
+          "finalScriptSig": "160014ba3ac7d909aa6ed220d93212a29b6837e2c788f7",
+          "finalScriptWitness": "02483045022100fc108b89ff2af6365a89846bcbe13aaae3b492264c77b2ede8b170ea2c333e4a02201a03df2240aa5ee73bdd8f77526d3cb7cff95b6cb4278f27ac2b65875e692d0b81210311a2b31036e4334bb28efce93b62cda89b3099ee0bec4fb476e3326705014db4"
+        },
+        {
+          "index": 3,
+          "finalScriptSig": "473044022012ddb39f81d47aab973c3f9b95e96ec65440c0b0dec4880ec60c590fa1a7ab54022043e0a3004c5ff5dd517e83c7d658e9c3975d9ed01980568e1111169eb256b34b0121034d14298946d726943774cb05f987d4d5b00965fefd26c8cd5d1a8f3829e82528",
+          "finalScriptWitness": ""
+        }
+      ],
+      "unsignedTxid": "0b4f844220bfbb61fcdde600b1bab61cf745136f2ddf5fb42d3079c77d60f510"
+    },
+    {
+      "name": "taproot",
+      "psbt": "cHNidP8BAMMCAAAAA4txITEzgUxxy4hIIaymN2DHGhOO4BpkjSKE1cXfCZ7CAAAAAAD9////9h6fSVQ9iAQN7egkL5kz6nq2kwo9UkPdqk9bulxHT+4BAAAAAP3///8qlCsi+dS4q7SuB7o36CSQraqZ9un3NLiG3mroA/D4LQAAAAAA/f///wLwSQIAAAAAABYAFF6uvT0nLl+uSkmx7VVPGcJMYhV1wNQBAAAAAAAWABTgzeEBnE6gp6WR0wcCPYX1Rqbc+QAAAAAAAQErQA0DAAAAAAAiUSAYs17DTb3fWck5dC4OpRsgJ6pWSW563wx8xoBYuTD1xwEXIE0UKYlG1yaUN3TLBfmH1NWwCWX+/SbIzV0ajzgp6CUoAAEBH2DqAAAAAAAAFgAUXq69PScuX65KSbHtVU8ZwkxiFXUAAQErUMMAAAAAAAAiUSBa6LOGXyeiWzKIKIlsRmDDDFYckke6RQb7aHFCWPTAvAEDBIEAAAABFyARorMQNuQzS7KO/Ok7Ys2omzCZ7gvsT7R24zJnBQFNtAAAAA==",
+      "prevouts": [
+        {
+          "txid": "c29e09dfc5d584228d641ae08e131ac76037a6ac214888cb714c81333121718b",
+          "vout": 0,
+          "hex": "020000000172175d34a0b2bba86476c8be721e4b85ad2e391668cd52a64bd36ce61bc1d8c80000000000ffffffff01400d03000000000022512018b35ec34dbddf59c939742e0ea51b2027aa56496e7adf0c7cc68058b930f5c700000000"
+        },
+        {
+          "txid": "ee4f475cba5b4faadd43523d0a93b67aea33992f24e8ed0d04883d54499f1ef6",
+          "vout": 1,
+          "hex": "0200000001ad85abe7965d13fa9439b39ed66afad84ac966c099f67a1faa06334c147291540000000000ffffffff02e8030000000000001600145eaebd3d272e5fae4a49b1ed554f19c24c62157560ea0000000000001600145eaebd3d272e5fae4a49b1ed554f19c24c62157500000000"
+        },
+        {
+          "txid": "2df8f003e86ade86b834f7e9f699aaad9024e837ba07aeb4abb8d4f9222b942a",
+          "vout": 0,
+          "hex": "02000000011ba8d488ac16634711e06199033db39794616328cbb542fd0e6049ab6f7847350000000000ffffffff0150c30000000000002251205ae8b3865f27a25b328828896c4660c30c561c9247ba4506fb68714258f4c0bc00000000"
+        }
+      ],
+      "signed": [
+        {
+          "index": 0,
+          "finalScriptSig": "",
+          "finalScriptWitness": "",
+          "sighash": "71205154353d40f5cfeef2d72367591da7e1126c66fba77527ecbbdfbdaec0a5",
+          "outputKey": "18b35ec34dbddf59c939742e0ea51b2027aa56496e7adf0c7cc68058b930f5c7"
+        },
+        {
+          "index": 2,
+          "finalScriptSig": "",
+          "finalScriptWitness": "",
+          "sighash": "26a785d0e840fbb8f01f07c6343d2064dea93c5fc9006d621b36bbf7deaa6d92",
+          "outputKey": "5ae8b3865f27a25b328828896c4660c30c561c9247ba4506fb68714258f4c0bc"
+        }
+      ],
+      "unsignedTxid": "46a1552ed2a3da4406a2211a17070f44044a791bf4e509d6d12f12dc90314ae1"
+    }
+  ]
+}

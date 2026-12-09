@@ -82,16 +82,16 @@ impl Chain {
 
     /// What a payment on this network can say about whose deposit it is,
     /// the first the default: XRP's destination tag, Stellar's text and ID
-    /// memos, TON's text comment, a Cosmos or Hedera transaction's memo and
-    /// a Cardano transaction's CIP-20 message. Empty where payments carry
-    /// none.
+    /// memos, TON's text comment, a Cosmos or Hedera transaction's memo, a
+    /// Cardano transaction's CIP-20 message and a Bitcoin transaction's
+    /// `OP_RETURN` text. Empty where payments carry none.
     pub fn payment_memo_kinds(self) -> &'static [PaymentMemoKind] {
         match self.mainnet_counterpart() {
             cosmos if cosmos.is_cosmos() => &[PaymentMemoKind::MemoText],
             Self::Xrp => &[PaymentMemoKind::DestinationTag],
             Self::Stellar => &[PaymentMemoKind::MemoText, PaymentMemoKind::MemoId],
             Self::Ton => &[PaymentMemoKind::Comment],
-            Self::Hedera | Self::Cardano => &[PaymentMemoKind::MemoText],
+            Self::Hedera | Self::Cardano | Self::Bitcoin => &[PaymentMemoKind::MemoText],
             _ => &[],
         }
     }
@@ -234,6 +234,9 @@ impl Chain {
             Self::Stellar => Some(28),
             Self::Hedera => Some(super::hedera::MEMO_MAX_BYTES),
             Self::Cardano => Some(256),
+            // An `OP_RETURN` output's data, at the size every relay policy
+            // has carried since Bitcoin Core 0.12.
+            Self::Bitcoin => Some(80),
             _ => None,
         }
     }

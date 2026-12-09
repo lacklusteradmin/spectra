@@ -2,16 +2,16 @@
 // document start; it defines nothing in a frame inside the page. Every call
 // is posted as JSON, `{id, method, params}`, to the front end, which hands
 // it to core and posts core's answer back: `{id, result}` or `{id, error}`. On Apple
-// platforms the `spectraCardano` message handler answers each post's
-// promise; on Android the `spectraCardano` web message listener answers by
+// platforms the `spectraDapp` message handler answers each post's
+// promise; on Android the `spectraDapp` web message listener answers by
 // posting back the answer, matched here by its id.
 (() => {
   // Only the page reaches the wallet, never a frame inside it, which can be
   // any site's.
   if (window.top !== window) return;
   const ios = window.webkit && window.webkit.messageHandlers
-    && window.webkit.messageHandlers.spectraCardano;
-  const android = window.spectraCardano;
+    && window.webkit.messageHandlers.spectraDapp;
+  const android = window.spectraDapp;
   if ((!ios && !android) || (window.cardano && window.cardano.spectra)) return;
   const pending = new Map();
   let next = 0;

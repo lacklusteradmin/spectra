@@ -65,7 +65,7 @@ pub(crate) type Place = (u32, u32);
 /// The key version a descriptor on `chain` writes its keys in: `xpub`
 /// on a mainnet, `tpub` on a test network, as every descriptor wallet
 /// writes them.
-fn network_kind(chain: Chain) -> NetworkKind {
+pub(crate) fn network_kind(chain: Chain) -> NetworkKind {
     if chain.is_testnet() {
         NetworkKind::Test
     } else {
@@ -83,18 +83,8 @@ impl MultisigPolicy {
         let script = chain.utxo_multisig_script().ok_or_else(|| {
             DerivationError::refused("%@ has no multisig wallets.", [chain.chain_display_name()])
         })?;
-        let text: String = text.split_whitespace().collect();
-        let (body, checksum) = match text.split_once('#') {
-            Some((body, checksum)) => (body, Some(checksum)),
-            None => (text.as_str(), None),
-        };
-        if let Some(checksum) = checksum
-            && descriptor_checksum(body).as_deref() != Some(checksum)
-        {
-            return Err(DerivationError::invalid(
-                "The descriptor's checksum does not match it.",
-            ));
-        }
+        let body = checked_body(text)?;
+        let body = body.as_str();
         let not_one = || {
             DerivationError::refused(
                 "A multisig wallet on %@ is a %@(sortedmulti(…)) descriptor whose keys name their origin.",
@@ -142,29 +132,13 @@ impl MultisigPolicy {
     /// this module writes: `h` for hardened steps and `<0;1>` for the
     /// branches.
     pub(crate) fn descriptor(&self) -> String {
-        let keys: Vec<String> = self
-            .cosigners
-            .iter()
-            .map(|cosigner| {
-                let mut origin = cosigner.fingerprint.to_string();
-                for step in &cosigner.origin {
-                    origin.push('/');
-                    origin.push_str(&match step {
-                        ChildNumber::Hardened { index } => format!("{index}h"),
-                        ChildNumber::Normal { index } => index.to_string(),
-                    });
-                }
-                format!("[{origin}]{}/<0;1>/*", cosigner.key)
-            })
-            .collect();
-        let body = format!(
+        let keys: Vec<String> = self.cosigners.iter().map(Cosigner::expression).collect();
+        with_checksum(format!(
             "{}(sortedmulti({},{}))",
             self.script.name(),
             self.threshold,
             keys.join(",")
-        );
-        let checksum = descriptor_checksum(&body).unwrap_or_default();
-        format!("{body}#{checksum}")
+        ))
     }
 
     /// Each cosigner's key at `place`, in cosigner order, with the
@@ -300,9 +274,49 @@ impl MultisigPolicy {
     }
 }
 
+impl Cosigner {
+    /// The key as a descriptor writes it, in the one spelling this module
+    /// writes: `h` for hardened steps and `<0;1>` for the branches.
+    pub(crate) fn expression(&self) -> String {
+        let mut origin = self.fingerprint.to_string();
+        for step in &self.origin {
+            origin.push('/');
+            origin.push_str(&match step {
+                ChildNumber::Hardened { index } => format!("{index}h"),
+                ChildNumber::Normal { index } => index.to_string(),
+            });
+        }
+        format!("[{origin}]{}/<0;1>/*", self.key)
+    }
+}
+
+/// A descriptor's body, its whitespace dropped, once the checksum after its
+/// `#`, when there is one, is found to be the body's.
+pub(crate) fn checked_body(text: &str) -> Result<String, DerivationError> {
+    let text: String = text.split_whitespace().collect();
+    let (body, checksum) = match text.split_once('#') {
+        Some((body, checksum)) => (body, Some(checksum)),
+        None => (text.as_str(), None),
+    };
+    if let Some(checksum) = checksum
+        && descriptor_checksum(body).as_deref() != Some(checksum)
+    {
+        return Err(DerivationError::invalid(
+            "The descriptor's checksum does not match it.",
+        ));
+    }
+    Ok(body.to_string())
+}
+
+/// `body` followed by its checksum.
+pub(crate) fn with_checksum(body: String) -> String {
+    let checksum = descriptor_checksum(&body).unwrap_or_default();
+    format!("{body}#{checksum}")
+}
+
 /// `[fingerprint/path]key/<0;1>/*` or `[fingerprint/path]key/0/*`, the key
 /// in `network`'s version, its depth and child number its origin's.
-fn parse_key(text: &str, network: NetworkKind) -> Option<Cosigner> {
+pub(crate) fn parse_key(text: &str, network: NetworkKind) -> Option<Cosigner> {
     let (origin, rest) = text.strip_prefix('[')?.split_once(']')?;
     let key = rest
         .strip_suffix("/<0;1>/*")

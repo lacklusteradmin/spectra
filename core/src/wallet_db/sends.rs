@@ -94,8 +94,9 @@ pub(crate) fn send_save(
                     .map_err(|e| DbError::Corrupt(e.to_string()))?;
                 if previous.view.id != stored.view.id
                     && !permits_evm_replacement(&stored, &previous)
+                    && !permits_utxo_replacement(&stored, &previous)
                 {
-                    return Err(DbError::Invalid("Transaction input is already reserved by another signed transaction; an EVM replacement requires an explicit nonce and higher fees".into()));
+                    return Err(DbError::Invalid("Transaction input is already reserved by another signed transaction; a replacement names the transaction it replaces and pays a higher fee".into()));
                 }
                 tx.execute(
                     "UPDATE send_reservations SET artifact_id=?2 WHERE resource=?1",
@@ -310,6 +311,36 @@ fn permits_evm_replacement(next: &StoredSend, prior: &StoredSend) -> bool {
         )
 }
 
+/// A Bitcoin replacement takes over the outpoints of the transaction its
+/// operation names: of the same wallet and network, spending every input
+/// it spent, for a higher fee.
+fn permits_utxo_replacement(next: &StoredSend, prior: &StoredSend) -> bool {
+    use crate::send::stages::{PreparedPayload, WalletOperation};
+    let (PreparedPayload::AccountTransfer(next_tx), PreparedPayload::AccountTransfer(prior_tx)) =
+        (&next.prepared, &prior.prepared)
+    else {
+        return false;
+    };
+    let Some(WalletOperation::ReplaceTransaction { replaced, .. }) = &next.view.operation else {
+        return false;
+    };
+    let outpoints = |tx: &crate::send::account_utxo::PreparedAccountTransfer| {
+        tx.inputs
+            .iter()
+            .map(|input| (input.utxo.txid, input.utxo.vout))
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    prior
+        .view
+        .transaction_hash
+        .as_deref()
+        .is_some_and(|hash| hash.eq_ignore_ascii_case(replaced))
+        && next.view.wallet_id == prior.view.wallet_id
+        && next.view.chain_id == prior.view.chain_id
+        && outpoints(prior_tx).is_subset(&outpoints(next_tx))
+        && next_tx.fee > prior_tx.fee
+}
+
 #[cfg(test)]
 mod query_tests {
     use super::*;
@@ -344,6 +375,7 @@ mod query_tests {
                 attempts: vec![],
                 selected_endpoints: vec![],
                 memo: None,
+                additional_payments: Vec::new(),
             },
             request: crate::send::SendExecutionRequest {
                 chain_id: crate::registry::Chain::Icp,
@@ -360,6 +392,8 @@ mod query_tests {
                 fee_amount: None,
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             },
             prepared: PreparedPayload::IcpStaking(prepared),
             submission: None,

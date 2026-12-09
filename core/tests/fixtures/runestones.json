@@ -1,0 +1,47 @@
+{
+  "provenance": "@magiceden-oss/runestone-lib 1.0.2 (tests/vectors/generate-runestone-vectors.cjs)",
+  "transfers": [
+    {
+      "id": "1:0",
+      "amount": "1",
+      "output": 0,
+      "pointer": 1,
+      "script": "6a5d0716010001000100"
+    },
+    {
+      "id": "840000:3",
+      "amount": "1000",
+      "output": 0,
+      "pointer": 1,
+      "script": "6a5d0a160100c0a23303e80700"
+    },
+    {
+      "id": "840000:28",
+      "amount": "2100000000000000",
+      "output": 0,
+      "pointer": 1,
+      "script": "6a5d10160100c0a2331c80809dd085bedd0300"
+    },
+    {
+      "id": "865193:4006",
+      "amount": "123456789012345678901234567890",
+      "output": 0,
+      "pointer": 1,
+      "script": "6a5d17160100a9e734a61fd295fcf1e49df8b9c3edbfc8ee3100"
+    },
+    {
+      "id": "840000:3",
+      "amount": "340282366920938463463374607431768211455",
+      "output": 0,
+      "pointer": 1,
+      "script": "6a5d1b160100c0a23303ffffffffffffffffffffffffffffffffffff0300"
+    },
+    {
+      "id": "2585359:1",
+      "amount": "500",
+      "output": 2,
+      "pointer": 0,
+      "script": "6a5d0b1600008fe69d0101f40302"
+    }
+  ]
+}

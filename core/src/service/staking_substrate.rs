@@ -436,6 +436,7 @@ mod tests {
                 transaction_hash: None,
                 attempts: vec![],
                 selected_endpoints: vec![],
+                additional_payments: Vec::new(),
             },
             request: crate::send::SendExecutionRequest {
                 chain_id: Chain::Polkadot,
@@ -452,6 +453,8 @@ mod tests {
                 fee_amount: None,
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             },
             prepared: PreparedPayload::Substrate(prepared),
             submission: None,

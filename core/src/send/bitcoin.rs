@@ -236,6 +236,24 @@ fn ecdsa(
     signature
 }
 
+/// The zero-value output a Bitcoin send's text memo rides in: `OP_RETURN`
+/// and one push of the text's bytes, within the 80 bytes nodes relay by
+/// default.
+pub(crate) fn op_return_script(
+    chain: crate::registry::Chain,
+    memo: &super::payment_memo::PaymentMemo,
+) -> Result<Vec<u8>, SendError> {
+    let memo = memo.validated(chain)?;
+    if memo.kind != crate::registry::PaymentMemoKind::MemoText || !chain.takes_utxo_send_options() {
+        return Err(SendError::invalid(
+            "Only a Bitcoin send carries a text memo",
+        ));
+    }
+    let push = bitcoin::script::PushBytesBuf::try_from(memo.value.into_bytes())
+        .map_err(SendError::invalid)?;
+    Ok(ScriptBuf::new_op_return(push).into_bytes())
+}
+
 /// Upper bound for a signed transaction's virtual size, with mixed legacy,
 /// witness and Taproot inputs and CompactSize count boundaries, under
 /// BIP141 weight. A low-S DER signature plus its SIGHASH byte is at most 72

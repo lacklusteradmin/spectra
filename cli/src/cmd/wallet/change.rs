@@ -36,6 +36,15 @@ pub struct HoldingArgs {
 }
 
 #[derive(Args)]
+pub struct CoinArgs {
+    #[command(flatten)]
+    wallet: WalletArg,
+    /// The coin, as `wallet coins` lists it.
+    #[arg(value_name = "TXID:VOUT")]
+    coin: String,
+}
+
+#[derive(Args)]
 pub struct DeleteArgs {
     #[command(flatten)]
     wallet: WalletArg,
@@ -137,6 +146,41 @@ pub fn set_hidden(ctx: &Ctx, out: Out, args: HoldingArgs, hidden: bool) -> CliRe
     out.report(&HiddenReport {
         deployment_id,
         hidden,
+    })
+}
+
+#[derive(Serialize)]
+struct FrozenReport {
+    coin: String,
+    frozen: bool,
+}
+
+impl Report for FrozenReport {
+    fn render(&self) {
+        println!(
+            "  {} {} {}",
+            out::ok_mark(),
+            if self.frozen { "froze" } else { "thawed" },
+            self.coin
+        );
+    }
+}
+
+pub fn set_frozen(ctx: &Ctx, out: Out, args: CoinArgs, frozen: bool) -> CliResult<()> {
+    let wallet = args.wallet.find(ctx)?;
+    let (txid, vout) = args
+        .coin
+        .trim()
+        .rsplit_once(':')
+        .and_then(|(txid, vout)| Some((txid.to_string(), vout.parse::<u32>().ok()?)))
+        .ok_or_else(|| CliError::usage(format!("{}: expected TXID:VOUT", args.coin)))?;
+    ctx.rt.block_on(
+        ctx.service()?
+            .set_coin_frozen(wallet.id, txid.clone(), vout, frozen),
+    )?;
+    out.report(&FrozenReport {
+        coin: format!("{txid}:{vout}"),
+        frozen,
     })
 }
 

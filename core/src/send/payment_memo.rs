@@ -283,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn only_xrp_stellar_ton_cosmos_hedera_and_cardano_payments_carry_one() {
+    fn only_xrp_stellar_ton_cosmos_hedera_cardano_and_bitcoin_payments_carry_one() {
         for chain in Chain::all() {
             let kinds = payment_memo_kinds(chain);
             match chain.mainnet_counterpart() {
@@ -293,7 +293,9 @@ mod tests {
                     assert_eq!(kinds, [PaymentMemoKind::MemoText, PaymentMemoKind::MemoId])
                 }
                 Chain::Ton => assert_eq!(kinds, [PaymentMemoKind::Comment]),
-                Chain::Hedera | Chain::Cardano => assert_eq!(kinds, [PaymentMemoKind::MemoText]),
+                Chain::Hedera | Chain::Cardano | Chain::Bitcoin => {
+                    assert_eq!(kinds, [PaymentMemoKind::MemoText])
+                }
                 _ => assert!(kinds.is_empty(), "{chain}"),
             }
         }

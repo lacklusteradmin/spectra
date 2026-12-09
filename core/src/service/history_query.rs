@@ -172,6 +172,8 @@ pub(crate) fn transaction_endpoints_for(
         | crate::store::wallet_domain::TransactionKind::RefundTokenStorage
         | crate::store::wallet_domain::TransactionKind::TrustAsset
         | crate::store::wallet_domain::TransactionKind::Shield
+        | crate::store::wallet_domain::TransactionKind::CancelSend
+        | crate::store::wallet_domain::TransactionKind::SpeedUp
         | crate::store::wallet_domain::TransactionKind::RemoveTrustLine => {
             let to = counterparty.filter(|c| !same(&Some(c.clone()), &source));
             (source, to)

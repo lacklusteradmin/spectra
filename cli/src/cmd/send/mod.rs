@@ -34,8 +34,9 @@ pub struct MemoArgs {
     #[arg(long, value_name = "TAG")]
     destination_tag: Option<String>,
     /// Text memo: Stellar's, up to 28 bytes, a Cosmos network's, up to its
-    /// own limit (256 or 512 bytes), Hedera's, up to 100 bytes, or a
-    /// Cardano transaction's CIP-20 message, up to 256 bytes.
+    /// own limit (256 or 512 bytes), Hedera's, up to 100 bytes, a Cardano
+    /// transaction's CIP-20 message, up to 256 bytes, or a Bitcoin
+    /// transaction's `OP_RETURN` text, up to 80 bytes.
     #[arg(long, value_name = "TEXT")]
     memo_text: Option<String>,
     /// Stellar ID memo, a whole number.
@@ -92,6 +93,12 @@ pub enum SendCommand {
         #[arg(long)]
         cancel: bool,
     },
+    /// Replace the wallet's own pending Bitcoin send at a higher fee rate:
+    /// the same recipients, or with --cancel everything back to the wallet.
+    BumpFee(stages::BumpFeeArgs),
+    /// Speed up a pending Bitcoin transaction paying the wallet by spending
+    /// its output back to the wallet (child pays for parent).
+    Cpfp(stages::CpfpArgs),
     /// Show the actual configured endpoint table offline, in service order.
     ConfiguredEndpoints { chain: String },
     /// Check a stored holding can be sent offline; never signs.
@@ -145,6 +152,8 @@ pub fn run(ctx: &Ctx, out: Out, command: SendCommand) -> CliResult<()> {
             transaction_id,
             cancel,
         } => stages::replacement(ctx, out, transaction_id, cancel),
+        SendCommand::BumpFee(args) => stages::bump_fee(ctx, out, args),
+        SendCommand::Cpfp(args) => stages::cpfp(ctx, out, args),
         SendCommand::ConfiguredEndpoints { chain } => {
             stages::configured_endpoints(ctx, out, &chain)
         }
@@ -399,6 +408,17 @@ fn render_operation(artifact: &SendArtifact, operation: &WalletOperation) {
         WalletOperation::RefundTokenStorage { contract, refund } => {
             field("leaves", contract);
             field("refund", &format!("{refund} {symbol}"));
+        }
+        WalletOperation::ReplaceTransaction { replaced, cancel } => {
+            field(if *cancel { "cancels" } else { "speeds up" }, replaced);
+        }
+        WalletOperation::ChildPaysForParent {
+            parent,
+            vout,
+            package_fee_rate,
+        } => {
+            field("speeds up", &format!("{parent}:{vout}"));
+            field("together", &format!("{package_fee_rate} sat/vB"));
         }
     }
 }

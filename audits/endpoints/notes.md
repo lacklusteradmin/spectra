@@ -2,6 +2,27 @@
 
 What each endpoint check found, newest first. The per-endpoint table is in [README.md](README.md).
 
+## UniSat Open API for Bitcoin's networks, 2026-12-09
+
+Checked: 2026-12-09, with GETs only and no credentials: the capability
+probe's UniSat check, given an `ordinals` check (an address's
+`inscription-utxo-data`, `runes/balance-list` and `brc20/summary`), and
+core's network check (`spectra --json endpoints probe --chain …`).
+
+**Bitcoin, Testnet 3 and Testnet 4.** `open-api.unisat.io`,
+`open-api-testnet.unisat.io` and `open-api-testnet4.unisat.io` answered
+every request keyless: each sample transaction confirmed, each sample
+address's inscription, rune and BRC-20 lists with code 0 and none listed,
+and block 1 (each test network's genesis) as the network's own.
+
+**Signet.** `open-api-signet.unisat.io` answered HTTP 403, code `-2004`,
+"exceeded the request limit for unauthenticated requests", to the first
+request of the check and to one more a minute later, while Testnet 4 answered
+HTTP 200. With no answer from its Ordinals indexer a Signet send is refused.
+
+**Fractal Bitcoin.** Core verified the network; the probe found no sample
+address on Fractal's mempool, so `ordinals` is unchecked.
+
 ## Explorer NFT inventories and approval logs, 2026-12-03
 
 Checked: 2026-12-03, with GETs and node reads

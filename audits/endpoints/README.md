@@ -75,6 +75,10 @@ with their networks.
 | Bitcoin Testnet 4 | `mempool.emzy.de/testnet4/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | Bitcoin Signet | `blockstream.info/signet/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | Bitcoin Signet | `mempool.space/signet/api` | esplora | all claims pass; network verified | 2026-11-26 |
+| Bitcoin | `open-api.unisat.io` | unisat-open-api | all claims pass; network verified | 2026-12-09 |
+| Bitcoin Testnet 3 | `open-api-testnet.unisat.io` | unisat-open-api | all claims pass; network verified | 2026-12-09 |
+| Bitcoin Testnet 4 | `open-api-testnet4.unisat.io` | unisat-open-api | all claims pass; network verified | 2026-12-09 |
+| Bitcoin Signet | `open-api-signet.unisat.io` | unisat-open-api | failed: verification, ordinals; network: HTTP 403, unauthenticated requests refused | 2026-12-09 |
 | Bitcoin Signet | `mempool.emzy.de/signet/api` | esplora | all claims pass; network verified | 2026-11-26 |
 | BSV | `api.whatsonchain.com/v1/bsv/main` | whatsonchain | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | BSV Testnet | `api.whatsonchain.com/v1/bsv/test` | whatsonchain | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
@@ -101,7 +105,7 @@ with their networks.
 | Dash | `dash.atomicwallet.io` | blockbook | all claims pass; network answered; its API cannot name its network | 2026-11-26 |
 | Qtum | `qtum.atomicwallet.io` | blockbook | all claims pass; network verified | 2026-11-26 |
 | Fractal Bitcoin | `mempool.fractalbitcoin.io/api` | esplora | failed: verification; network verified | 2026-11-26 |
-| Fractal Bitcoin | `open-api-fractal.unisat.io` | unisat-open-api | all claims pass; network verified | 2026-11-26 |
+| Fractal Bitcoin | `open-api-fractal.unisat.io` | unisat-open-api | ordinals unchecked (no sample address); the other claims pass (2026-11-26); network verified | 2026-12-09 |
 | eCash | `chronik.e.cash` | chronik | all claims pass; network verified | 2026-11-26 |
 | eCash | `chronik-native1.fabien.cash` | chronik | all claims pass; network verified | 2026-11-26 |
 | eCash | `chronik-native2.fabien.cash` | chronik | all claims pass; network verified | 2026-11-26 |

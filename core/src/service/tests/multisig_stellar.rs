@@ -218,6 +218,8 @@ async fn an_ordinary_send_the_master_key_cannot_make_alone_is_refused_before_it_
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         })
         .await
         .unwrap_err()

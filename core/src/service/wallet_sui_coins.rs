@@ -200,6 +200,8 @@ impl WalletService {
                 fee_amount: Some(network_fee.clone()),
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             };
             let prepared = PreparedPayload::SuiMerge(prepared);
             this.save_prepared_send(crate::send::stages::NewArtifact {

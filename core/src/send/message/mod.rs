@@ -439,6 +439,17 @@ fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
     })
 }
 
+/// The hash a Bitcoin message signature in `scheme` commits to: the
+/// signed-message digest, or BIP-322's tagged hash of the message.
+pub(crate) fn bitcoin_message_hash(chain: Chain, scheme: MessageScheme, message: &str) -> [u8; 32] {
+    match scheme {
+        MessageScheme::SignedMessage => {
+            signed_message_digest(magic(chain).unwrap_or_default(), message)
+        }
+        _ => bip322::message_hash(message),
+    }
+}
+
 /// SHA-256d of the magic and the message, each after its varint length.
 fn signed_message_digest(magic: &str, message: &str) -> [u8; 32] {
     use crate::send::bitcoin_wire::{dsha256, varint};
@@ -498,7 +509,7 @@ mod bip322 {
     use bitcoin::{Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness};
 
     /// The tagged hash of the message.
-    fn message_hash(message: &str) -> [u8; 32] {
+    pub(super) fn message_hash(message: &str) -> [u8; 32] {
         let tag = Sha256::digest(b"BIP0322-signed-message");
         let mut hasher = Sha256::new();
         hasher.update(tag);

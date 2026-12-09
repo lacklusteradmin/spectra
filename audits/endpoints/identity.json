@@ -79,6 +79,18 @@
    "detail": "network: all 3 attempts failed: HTTP 429 Too Many Requests"
   },
   {
+   "chain": "bitcoin",
+   "endpoint": "https://open-api.unisat.io",
+   "api": "unisat-open-api",
+   "capabilities": [
+    "verification",
+    "ordinals"
+   ],
+   "checked": true,
+   "reachable": true,
+   "detail": "network verified (2026-12-09)"
+  },
+  {
    "chain": "ethereum",
    "endpoint": "https://ethereum-rpc.publicnode.com",
    "api": "evm-json-rpc",
@@ -3035,7 +3047,8 @@
     "history",
     "utxo",
     "broadcast",
-    "verification"
+    "verification",
+    "ordinals"
    ],
    "checked": true,
    "reachable": true,
@@ -3413,6 +3426,18 @@
    "detail": "network verified"
   },
   {
+   "chain": "bitcoin-testnet",
+   "endpoint": "https://open-api-testnet.unisat.io",
+   "api": "unisat-open-api",
+   "capabilities": [
+    "verification",
+    "ordinals"
+   ],
+   "checked": true,
+   "reachable": true,
+   "detail": "network verified (2026-12-09)"
+  },
+  {
    "chain": "bitcoin-testnet-4",
    "endpoint": "https://mempool.space/testnet4/api",
    "api": "esplora",
@@ -3440,6 +3465,18 @@
    "checked": true,
    "reachable": true,
    "detail": "network verified"
+  },
+  {
+   "chain": "bitcoin-testnet-4",
+   "endpoint": "https://open-api-testnet4.unisat.io",
+   "api": "unisat-open-api",
+   "capabilities": [
+    "verification",
+    "ordinals"
+   ],
+   "checked": true,
+   "reachable": true,
+   "detail": "network verified (2026-12-09)"
   },
   {
    "chain": "bitcoin-signet",
@@ -3485,6 +3522,18 @@
    "checked": true,
    "reachable": true,
    "detail": "network verified"
+  },
+  {
+   "chain": "bitcoin-signet",
+   "endpoint": "https://open-api-signet.unisat.io",
+   "api": "unisat-open-api",
+   "capabilities": [
+    "verification",
+    "ordinals"
+   ],
+   "checked": true,
+   "reachable": false,
+   "detail": "network: HTTP 403: {\"code\":-2004,\"msg\":\"exceeded the request limit for unauthenticated requests. Please provide Authorization header with format `Bearer {token}` to continue\",\"data\":null} (2026-12-09)"
   },
   {
    "chain": "litecoin-testnet",

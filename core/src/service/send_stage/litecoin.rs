@@ -120,7 +120,7 @@ impl WalletService {
             return Err(SpectraBridgeError::invalid("Expected Litecoin transaction"));
         };
         let keys = self
-            .unspent_input_keys(chain, &prepared.inputs, signer)
+            .unspent_input_keys(chain, &prepared.inputs, signer, &Default::default())
             .await?;
         let raw = sign_inputs(
             chain,
@@ -152,7 +152,7 @@ impl WalletService {
             return Err(SpectraBridgeError::invalid("Expected a Litecoin peg-in"));
         };
         let keys = self
-            .unspent_input_keys(chain, &prepared.inputs, signer)
+            .unspent_input_keys(chain, &prepared.inputs, signer, &Default::default())
             .await?;
         let signed =
             crate::send::litecoin_mweb::prepared::sign_pegin(chain, prepared, |script, value| {

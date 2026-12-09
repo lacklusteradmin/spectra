@@ -185,8 +185,13 @@ impl WalletService {
             | Chain::FractalBitcoin
             | Chain::Ecash
             | Chain::Digibyte => {
-                self.prepare_account_transfer(chain, request, sender, protocol_u64(amount)?)
-                    .await?
+                if request.contract_address.is_some() {
+                    self.prepare_rune_transfer(chain, request, sender, amount)
+                        .await?
+                } else {
+                    self.prepare_account_transfer(chain, request, sender, protocol_u64(amount)?)
+                        .await?
+                }
             }
             Chain::Litecoin => {
                 self.prepare_litecoin(chain, request, sender, protocol_u64(amount)?)

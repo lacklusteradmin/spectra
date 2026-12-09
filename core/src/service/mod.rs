@@ -100,11 +100,13 @@ pub use network_prices::QuoteRefreshState;
 mod dapp;
 pub use dapp::{
     DappApproval, DappApprovalRequest, DappAssetAmount, DappConnection, DappDataReview,
-    DappOutputReview, DappReply, DappStakeAction, DappTransactionReview, dapp_browser_opens,
-    dapp_provider_script, decline_dapp_request,
+    DappMessageReview, DappOutputReview, DappPaymentReview, DappPsbtReview, DappReply,
+    DappStakeAction, DappTransactionReview, dapp_browser_opens, dapp_provider_script,
+    decline_dapp_request,
 };
 mod endpoint_directory;
 mod network_tokens;
+mod ordinals_tokens;
 pub use endpoint_directory::CustomEndpoint;
 mod operational_events;
 mod pending_status;
@@ -139,7 +141,7 @@ pub use wallet_actions::WalletActions;
 mod wallet_approvals;
 pub use wallet_approvals::TokenApprovals;
 mod wallet_coins;
-pub use wallet_coins::{AddressBranch, WalletCoins};
+pub use wallet_coins::{AddressBranch, CoinHold, WalletCoins};
 mod wallet_copy;
 pub use wallet_copy::WalletCopyCommit;
 mod wallet_keys;

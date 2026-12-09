@@ -122,6 +122,9 @@ impl WalletService {
         if !chain.lists_held_tokens() {
             return Ok(None);
         }
+        if chain.carries_ordinals() {
+            return self.ordinals_held_tokens(chain, address).await;
+        }
         let discovery = [crate::api::endpoint::EndpointCapability::TokenDiscovery];
         // Choose the service by family; every read keeps the concrete
         // network's endpoints and identity.
@@ -354,6 +357,11 @@ impl WalletService {
         }
         if let Some(places) = standard.fixed_decimals() {
             return Ok(crate::api::checked_token_decimals(u128::from(places))?);
+        }
+        if chain.carries_ordinals() {
+            return self
+                .ordinals_token_decimals(chain, standard, contract)
+                .await;
         }
         let endpoints = self
             .endpoints_for(
@@ -631,6 +639,16 @@ impl WalletService {
             return Ok(Vec::new());
         }
         validate_token_reads(chain, &mut tokens)?;
+        // Runes and BRC-20 balances are read off the Ordinals indexer's
+        // listing of what the address holds.
+        if chain.carries_ordinals() {
+            let held = self.ordinals_held_tokens(chain, &address).await?.ok_or_else(|| {
+                SpectraBridgeError::failure(
+                    "No Ordinals indexer is enabled for this network, so Spectra cannot read its runes or BRC-20 tokens",
+                )
+            })?;
+            return Ok(self.balances_from_holdings(chain, held, &tokens).await);
+        }
         let endpoints = self
             .endpoints_for(
                 chain,

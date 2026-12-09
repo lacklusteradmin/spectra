@@ -96,6 +96,9 @@ pub enum WalletSecretFormat {
     /// A BIP-32 account public key: xpub, ypub or zpub, or tpub, upub or vpub
     /// on a test network.
     AccountXpub,
+    /// A `pkh`, `sh(wpkh)`, `wpkh` or `tr` output descriptor of one account
+    /// key that names its origin, where the network reads descriptors.
+    AccountDescriptor,
     /// A Monero private view key, 64 hex digits.
     MoneroViewKey,
     /// A `wsh(sortedmulti(k, …))` or, without SegWit, `sh(sortedmulti(k,
@@ -136,6 +139,7 @@ impl WalletSecretFormat {
             Self::HederaPrivateKey => "DER key in hex (302e… or 3030…)",
             Self::Address => "Addresses, one per line",
             Self::AccountXpub => "Account public key",
+            Self::AccountDescriptor => "Output descriptor of one key, pkh(…), wpkh(…) or tr(…)",
             Self::MoneroViewKey => "Private view key, 64 hex digits",
             Self::MultisigDescriptor => "Output descriptor, sortedmulti(…)",
             Self::SuiMultisigPublicKey => {
@@ -285,7 +289,15 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     if chain.accepts_account_xpub() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchAccountXpub,
-            formats: noted(vec![WalletSecretFormat::AccountXpub]),
+            formats: noted(
+                std::iter::once(WalletSecretFormat::AccountXpub)
+                    .chain(
+                        chain
+                            .reads_descriptors()
+                            .then_some(WalletSecretFormat::AccountDescriptor),
+                    )
+                    .collect(),
+            ),
             profiles: Vec::new(),
             fields: Vec::new(),
         });

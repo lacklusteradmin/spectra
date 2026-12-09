@@ -39,6 +39,7 @@ fn artifact(stage: SendStage, outcomes: &[SubmissionOutcome]) -> SendArtifact {
             })
             .collect(),
         selected_endpoints: Vec::new(),
+        additional_payments: Vec::new(),
     }
 }
 

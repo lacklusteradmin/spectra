@@ -23,7 +23,10 @@ pub fn is_valid_send_address(chain: Chain, address: String) -> bool {
     // `AddressNormalization::LowercaseHexPrefixed` has added the prefix.
     // Answering about the normalized form makes the two orders agree by
     // construction, and it is the form that gets stored and sent either way.
+    // A silent payment address (BIP-352) is one a Bitcoin send pays, though
+    // it names no output of its own.
     validate_address(chain, &normalize_address(chain, &address)).is_valid
+        || super::silent_payment::parse(chain, &address).is_some()
 }
 
 /// The spelling core stores and sends an address in; it normalizes wherever

@@ -138,7 +138,7 @@ async fn an_account_lists_its_addresses_in_place_its_coins_and_its_next_receive_
             (
                 output.amount.as_str(),
                 output.confirmations,
-                output.spendable,
+                output.hold.is_none(),
             )
         })
         .collect();
@@ -267,7 +267,7 @@ async fn a_peercoin_reward_still_maturing_is_held_and_not_spendable() {
             (
                 output.txid.clone(),
                 output.amount.as_str(),
-                output.spendable,
+                output.hold.is_none(),
             )
         })
         .collect();
@@ -287,5 +287,148 @@ async fn a_peercoin_reward_still_maturing_is_held_and_not_spendable() {
             coins.addresses[0].balance.as_str()
         ),
         (address.as_str(), "6")
+    );
+}
+
+/// On Bitcoin a coin carrying an inscription lists its inscriptions, one
+/// the Ordinals indexer lists as carrying neither nothing nor inscriptions
+/// carries other assets, and an unconfirmed coin is not asked about. A coin
+/// the user freezes says so until thawed.
+#[tokio::test]
+async fn a_bitcoin_coin_says_what_it_carries_and_whether_it_is_frozen() {
+    let chain = Chain::Bitcoin;
+    let path = "m/84'/0'/0'/0/0";
+    let address = UtxoDerivation::new(chain, SEED, path.into())
+        .unwrap()
+        .derive(0)
+        .unwrap()
+        .0;
+    let script = hex::encode(crate::send::account_utxo::source_script(chain, &address).unwrap());
+    let (plain, inscribed, runes, pending) = (
+        "aa".repeat(32),
+        "bb".repeat(32),
+        "dd".repeat(32),
+        "ee".repeat(32),
+    );
+    let inscription = format!("{}i0", "cc".repeat(32));
+    let held = vec![
+        (plain.clone(), 0u32, 300_000u64, true),
+        (inscribed.clone(), 1, 546, true),
+        (runes.clone(), 2, 10_000, true),
+        (pending.clone(), 0, 5_000, false),
+    ];
+    let (listed, served_address) = (held.clone(), address.clone());
+    let (plain_listed, inscribed_listed, inscription_listed) =
+        (plain.clone(), inscribed.clone(), inscription.clone());
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(move |request: &Request| {
+            let path = request.url.path().to_string();
+            let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+            let body = match parts.as_slice() {
+                ["blocks", "tip", "height"] => json!(100),
+                ["address", address, "utxo"] if *address == served_address => json!(
+                    listed
+                        .iter()
+                        .map(|(txid, vout, value, confirmed)| json!({
+                            "txid": txid, "vout": vout, "value": value,
+                            "status": if *confirmed {
+                                json!({"confirmed": true, "block_height": 91})
+                            } else {
+                                json!({"confirmed": false})
+                            },
+                        }))
+                        .collect::<Vec<_>>()
+                ),
+                [
+                    "ordinals",
+                    "v1",
+                    "indexer",
+                    "address",
+                    address,
+                    "available-utxo-data",
+                ] => crate::api::unisat_open_api::available_answer(
+                    chain,
+                    address,
+                    &[(plain_listed.clone(), 0, 300_000)],
+                ),
+                [
+                    "ordinals",
+                    "v1",
+                    "indexer",
+                    "address",
+                    _,
+                    "inscription-utxo-data",
+                ] => {
+                    json!({"code": 0, "msg": "ok", "data": {"cursor": 0, "total": 1, "utxo": [{
+                        "txid": inscribed_listed, "vout": 1, "satoshi": 546, "scriptPk": script,
+                        "height": 91, "confirmations": 10, "isSpent": false,
+                        "inscriptions": [{"inscriptionId": inscription_listed,
+                            "inscriptionNumber": 12, "offset": 0, "contentType": "text/plain"}],
+                    }]}})
+                }
+                _ => panic!("unexpected indexer read {path}"),
+            };
+            ResponseTemplate::new(200).set_body_json(body)
+        })
+        .mount(&server)
+        .await;
+    let service = account(chain, &server, path).await;
+    let read = |coins: WalletCoins| {
+        coins
+            .outputs
+            .into_iter()
+            .map(|output| {
+                (
+                    output.txid,
+                    output.confirmations,
+                    output.hold,
+                    output.frozen,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = |frozen: bool| {
+        vec![
+            (plain.clone(), 10, None, frozen),
+            (runes.clone(), 10, Some(CoinHold::Assets), false),
+            (pending.clone(), 0, None, false),
+            (
+                inscribed.clone(),
+                10,
+                Some(CoinHold::Inscribed {
+                    inscriptions: vec![inscription.clone()],
+                }),
+                false,
+            ),
+        ]
+    };
+    assert_eq!(
+        read(service.wallet_coins("w".into()).await.unwrap()),
+        expected(false)
+    );
+
+    // A txid in either case names one coin.
+    service
+        .set_coin_frozen("w".into(), plain.to_uppercase(), 0, true)
+        .await
+        .unwrap();
+    assert_eq!(
+        read(service.wallet_coins("w".into()).await.unwrap()),
+        expected(true)
+    );
+    service
+        .set_coin_frozen("w".into(), plain.clone(), 0, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        read(service.wallet_coins("w".into()).await.unwrap()),
+        expected(false)
+    );
+    assert!(
+        service
+            .set_coin_frozen("w".into(), "zz".into(), 0, true)
+            .await
+            .is_err()
     );
 }

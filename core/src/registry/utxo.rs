@@ -111,6 +111,34 @@ impl Chain {
         self.utxo_transfer().is_some()
     }
 
+    /// Whether the network's outputs can carry inscriptions and runes beside
+    /// the coin, which a plain send would hand to its recipient or the fee:
+    /// Bitcoin, its test networks and Fractal Bitcoin. A send there spends
+    /// only the coins an Ordinals indexer lists as carrying nothing else.
+    pub fn carries_ordinals(self) -> bool {
+        matches!(
+            self.mainnet_counterpart(),
+            Self::Bitcoin | Self::FractalBitcoin
+        )
+    }
+
+    /// Whether a send chooses its coins, pays more than one recipient and
+    /// takes a fee rate ([`crate::send::UtxoSendOptions`]): Bitcoin and its
+    /// test networks.
+    pub fn takes_utxo_send_options(self) -> bool {
+        self.mainnet_counterpart() == Self::Bitcoin
+    }
+
+    /// The prefix of the silent payment addresses (BIP-352) a send on this
+    /// network pays: `sp` on Bitcoin, `tsp` on its test networks.
+    pub(crate) fn silent_payment_hrp(self) -> Option<&'static str> {
+        match self {
+            Self::Bitcoin => Some("sp"),
+            Self::BitcoinTestnet | Self::BitcoinTestnet4 | Self::BitcoinSignet => Some("tsp"),
+            _ => None,
+        }
+    }
+
     /// Peercoin Core amount.h: amount range sanity bound, not a supply cap.
     pub(crate) fn peercoin_max_money(self) -> Result<u64, RegistryError> {
         match self.mainnet_counterpart() {
@@ -550,5 +578,12 @@ impl Chain {
             Self::BitcoinCash | Self::Dogecoin => Some(UtxoMultisigScript::Sh),
             _ => None,
         }
+    }
+
+    /// Whether this network's wallets write their accounts as output
+    /// descriptors (BIP-380): a multisig account and a watched single-key
+    /// account are both read from one.
+    pub(crate) fn reads_descriptors(self) -> bool {
+        self.utxo_multisig_script().is_some()
     }
 }

@@ -428,7 +428,8 @@ impl ChainEndpoints {
             return vec![];
         };
         let supported = crate::api::endpoint::endpoint_capability_options(self.chain_id, api);
-        self.endpoints
+        let mut records: Vec<EndpointRecord> = self
+            .endpoints
             .iter()
             .map(|url| EndpointRecord {
                 id: format!("test:{}:{url}", self.chain_id),
@@ -442,7 +443,22 @@ impl ChainEndpoints {
                     .filter(|c| supported.contains(c))
                     .collect(),
             })
-            .collect()
+            .collect();
+        // A network whose outputs carry inscriptions has its Ordinals
+        // indexer served under `/ordinals` of the same server: one URL is
+        // one endpoint.
+        if self.chain_id.carries_ordinals()
+            && self.capabilities.contains(&EndpointCapability::Ordinals)
+        {
+            records.extend(self.endpoints.iter().map(|url| EndpointRecord {
+                id: format!("test:{}:ordinals:{url}", self.chain_id),
+                api: crate::api::endpoint::EndpointApi::UnisatOpenApi,
+                chain_id: self.chain_id,
+                endpoint: format!("{}/ordinals", url.trim_end_matches('/')),
+                capabilities: vec![EndpointCapability::Ordinals],
+            }));
+        }
+        records
     }
 }
 

@@ -33,6 +33,12 @@ pub enum TransactionKind {
     Shield,
     /// Delegating a Cardano stake key's vote to a DRep.
     DelegateVote,
+    /// Cancelling the wallet's own pending Bitcoin send by replacing it with
+    /// one that returns its funds to the wallet.
+    CancelSend,
+    /// Speeding up a pending Bitcoin transaction that pays the wallet by
+    /// spending its output back to the wallet (child pays for parent).
+    SpeedUp,
 }
 impl TransactionKind {
     pub fn as_raw(self) -> &'static str {
@@ -52,6 +58,8 @@ impl TransactionKind {
             Self::RemoveTrustLine => "removeTrustLine",
             Self::Shield => "shield",
             Self::DelegateVote => "delegateVote",
+            Self::CancelSend => "cancelSend",
+            Self::SpeedUp => "speedUp",
         }
     }
     pub fn is_submitted(self) -> bool {
@@ -99,6 +107,8 @@ pub fn transaction_amount_direction(kind: TransactionKind, amount: &str) -> Tran
         | TransactionKind::TrustAsset
         | TransactionKind::RemoveTrustLine
         | TransactionKind::Shield
+        | TransactionKind::CancelSend
+        | TransactionKind::SpeedUp
         | TransactionKind::DelegateVote => TransactionDirection::Neutral,
     }
 }

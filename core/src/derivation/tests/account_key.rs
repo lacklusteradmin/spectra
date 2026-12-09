@@ -36,18 +36,24 @@ fn every_networks_account_keys_watch_its_profile_addresses() {
     for vector in keys["vectors"].as_array().unwrap() {
         let chain = Chain::from_str_id(vector["chain"].as_str().unwrap()).unwrap();
         let xpub = vector["xpub"].as_str().unwrap();
+        let prefix = vector["prefix"].as_str().unwrap();
         let account = parse(chain, &format!("  {xpub}  ")).unwrap();
-        assert_eq!(account.version.prefix, vector["prefix"].as_str().unwrap());
+        let version = chain
+            .account_key_versions()
+            .iter()
+            .find(|version| version.prefix == prefix && xpub.starts_with(prefix))
+            .unwrap_or_else(|| panic!("{chain} {prefix}"));
+        assert_eq!(account.script, version.script, "{chain} {prefix}");
+        assert_eq!(account.canonical, xpub);
         assert_eq!(
             first_receive_address(chain, xpub).unwrap(),
             address(
                 vector["chain"].as_str().unwrap(),
                 vector["profile"].as_str().unwrap()
             ),
-            "{chain} {}",
-            account.version.prefix
+            "{chain} {prefix}"
         );
-        read.insert((chain, account.version.prefix));
+        read.insert((chain, version.prefix));
     }
     for chain in Chain::all() {
         for version in chain.account_key_versions() {
@@ -99,7 +105,7 @@ fn a_key_is_read_only_as_its_networks_account() {
     assert!(
         refusal(
             Chain::Bitcoin,
-            &crate::derivation::bip32::encode_xpub(&child, account.version.version)
+            &crate::derivation::bip32::encode_xpub(&child, 0x0488_b21e_u32.to_be_bytes())
         )
         .contains("depth")
     );
@@ -108,7 +114,7 @@ fn a_key_is_read_only_as_its_networks_account() {
     assert!(
         refusal(
             Chain::Bitcoin,
-            &crate::derivation::bip32::encode_xpub(&unhardened, account.version.version)
+            &crate::derivation::bip32::encode_xpub(&unhardened, 0x0488_b21e_u32.to_be_bytes())
         )
         .contains("depth")
     );
@@ -133,9 +139,131 @@ fn a_key_is_read_only_as_its_networks_account() {
         );
     }
 
-    assert!(same_account(&key("dash", "xpub"), &key("dash", "drkp")));
+    assert!(same_account(
+        Chain::Dash,
+        &key("dash", "xpub"),
+        &key("dash", "drkp")
+    ));
     assert!(!same_account(
+        Chain::Bitcoin,
         &key("bitcoin", "xpub"),
         &key("bitcoin", "zpub")
     ));
+}
+
+fn descriptors() -> Vec<serde_json::Value> {
+    fixture("account-keys.json")["descriptors"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// Every single-key descriptor bitcoinjs-lib's addresses were derived for
+/// watches them, on its receive and change branches, in the spelling
+/// written whatever spelling was read, and is how the phrase's wallet on
+/// that path exports its account.
+#[test]
+fn a_single_key_descriptor_watches_the_accounts_addresses() {
+    use crate::service::address_discovery::UtxoDerivation;
+    let phrase = fixture("account-keys.json")["phrase"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for vector in descriptors() {
+        let chain = Chain::from_str_id(vector["chain"].as_str().unwrap()).unwrap();
+        let descriptor = vector["descriptor"].as_str().unwrap();
+        let body = descriptor.split_once('#').unwrap().0;
+        let account = parse(chain, descriptor).unwrap();
+        assert_eq!(account.canonical, descriptor);
+        // Apostrophes, one branch, no checksum and line breaks are read as
+        // the same account.
+        let (script, rest) = body.split_once('[').unwrap();
+        let (origin, key) = rest.split_once(']').unwrap();
+        for spelling in [
+            format!("{script}[{}]{key}", origin.replace('h', "'")),
+            body.replace("/<0;1>/*", "/0/*"),
+            format!("  {}\n", body.replace(']', "]\n")),
+        ] {
+            assert_eq!(parse(chain, &spelling).unwrap().canonical, descriptor);
+        }
+        let watched = UtxoDerivation::from_watched_xpub(chain, descriptor).unwrap();
+        let place = |branch, index| watched.derive_on_branch(branch, index).unwrap().0;
+        for (index, address) in vector["receive"].as_array().unwrap().iter().enumerate() {
+            assert_eq!(
+                place(0, index as u32),
+                address.as_str().unwrap(),
+                "{descriptor}"
+            );
+        }
+        assert_eq!(place(1, 0), vector["change"][0].as_str().unwrap());
+        assert_eq!(
+            first_receive_address(chain, descriptor).unwrap(),
+            vector["receive"][0].as_str().unwrap()
+        );
+        let purpose = match vector["script"].as_str().unwrap() {
+            "pkh" => 44,
+            "sh(wpkh)" => 49,
+            "wpkh" => 84,
+            _ => 86,
+        };
+        let path = origin.split_once('/').unwrap().1.replace('h', "'");
+        assert!(path.starts_with(&format!("{purpose}'")), "{path}");
+        assert_eq!(
+            UtxoDerivation::account_descriptor(
+                chain,
+                &phrase,
+                &format!("m/{path}/0/0"),
+                &Default::default()
+            )
+            .unwrap(),
+            descriptor
+        );
+        assert!(same_account(
+            chain,
+            descriptor,
+            &body.replace("/<0;1>/*", "/0/*")
+        ));
+    }
+}
+
+/// A descriptor is refused unless its checksum is its own, it is one key
+/// naming its origin at an account's depth in the network's version, and
+/// the network reads descriptors and its wallets pay the script.
+#[test]
+fn a_descriptor_is_read_only_as_a_single_key_account_its_network_pays() {
+    let find = |chain: &str, script: &str| {
+        descriptors()
+            .into_iter()
+            .find(|v| v["chain"] == chain && v["script"] == script)
+            .unwrap()["descriptor"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let refusal = |chain, text: &str| parse(chain, text).err().unwrap().to_string();
+    let taproot = find("bitcoin", "tr");
+    let body = taproot.split_once('#').unwrap().0.to_string();
+    let key = body.strip_prefix("tr(").unwrap().strip_suffix(')').unwrap();
+    let mut wrong = taproot.clone();
+    wrong.pop();
+    wrong.push(if taproot.ends_with('q') { 'p' } else { 'q' });
+    assert!(refusal(Chain::Bitcoin, &wrong).contains("checksum"));
+    for text in [
+        // No origin, a script path, a multi-key script, and a key with no
+        // branches.
+        format!("tr({})", key.split_once(']').unwrap().1),
+        format!("tr({key},pk({key}))"),
+        format!("wsh({key})"),
+        format!("tr({})", key.strip_suffix("/<0;1>/*").unwrap()),
+    ] {
+        assert!(refusal(Chain::Bitcoin, &text).contains("one key"), "{text}");
+    }
+    // A mainnet key on a test network.
+    assert!(refusal(Chain::BitcoinTestnet, &body).contains("one key"));
+    // A Taproot account where the network's wallets pay no Taproot output,
+    // and a network that reads no descriptors.
+    let litecoin = find("litecoin", "wpkh").replace("wpkh(", "tr(");
+    let litecoin = litecoin.split_once('#').unwrap().0;
+    assert!(refusal(Chain::Litecoin, litecoin).contains("do not pay tr"));
+    assert!(refusal(Chain::Peercoin, &body).contains("Not an account public key"));
 }

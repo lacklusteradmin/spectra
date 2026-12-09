@@ -51,6 +51,15 @@ impl std::str::FromStr for Txid {
     }
 }
 
+impl From<bitcoin::Txid> for Txid {
+    fn from(txid: bitcoin::Txid) -> Self {
+        use bitcoin::hashes::Hash;
+        let mut bytes = txid.to_byte_array();
+        bytes.reverse();
+        Self(bytes)
+    }
+}
+
 impl From<Txid> for bitcoin::Txid {
     fn from(txid: Txid) -> Self {
         use bitcoin::hashes::Hash;
@@ -464,6 +473,18 @@ impl UtxoClient {
                 Adapter::Chronik(c) => c.fetch_tx_status(txid).await,
                 Adapter::Unisat(c) => c.fetch_tx_status(txid).await,
             }
+        })
+        .await
+    }
+
+    /// The transaction `txid`, read from bytes that must hash to it.
+    pub(crate) async fn fetch_verified_transaction(
+        &self,
+        txid: Txid,
+    ) -> Result<bitcoin::Transaction, ApiError> {
+        let chain = self.chain;
+        self.race(|adapter| async move {
+            decode_transaction(chain, &adapter.fetch_raw_transaction(txid).await?, txid)
         })
         .await
     }

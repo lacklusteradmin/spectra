@@ -631,8 +631,8 @@ pub(crate) fn encode_nft_transfer(
             out.extend(uint256_word(&num_bigint::BigUint::from(5u8 * 32)));
             out.extend([0u8; 32]);
         }
-        NftStandard::Cip25 | NftStandard::Cip68 => {
-            return Err(SendError::invalid("A Cardano NFT is no collection's call"));
+        NftStandard::Cip25 | NftStandard::Cip68 | NftStandard::Ordinals => {
+            return Err(SendError::invalid("Only an EVM NFT is a collection's call"));
         }
     }
     Ok(out)

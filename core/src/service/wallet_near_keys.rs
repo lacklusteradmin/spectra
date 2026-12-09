@@ -209,6 +209,8 @@ impl WalletService {
                 fee_amount: Some(network_fee.clone()),
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             };
             let signing_payload_hex = match &prepared {
                 PreparedPayload::NearDeleteKey(p) => hex::encode(&p.message),

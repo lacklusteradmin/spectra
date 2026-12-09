@@ -4,7 +4,9 @@
 use colored::Colorize as _;
 use serde::Serialize;
 use spectra_core::registry::Chain;
-use spectra_core::service::{AddressBranch, WalletActions, WalletCoins, WalletDerivedState};
+use spectra_core::service::{
+    AddressBranch, CoinHold, WalletActions, WalletCoins, WalletDerivedState,
+};
 
 use super::WalletView;
 use crate::ctx::{Ctx, WalletArg};
@@ -181,14 +183,24 @@ impl Report for CoinsReport {
         }
         println!();
         for output in &coins.outputs {
+            let hold = match &output.hold {
+                None => String::new(),
+                Some(CoinHold::Maturing) => "  maturing".into(),
+                Some(CoinHold::Inscribed { inscriptions }) => {
+                    format!("  inscribed {}", inscriptions.join(", "))
+                }
+                Some(CoinHold::Assets) => "  carries runes or other assets".into(),
+                Some(CoinHold::Unlisted) => "  not listed by the Ordinals indexer".into(),
+            };
             println!(
-                "  {}:{}  {} {}  {} conf{}",
+                "  {}:{}  {} {}  {} conf{}{}",
                 output.txid,
                 output.vout,
                 output.amount,
                 coins.symbol,
                 output.confirmations,
-                if output.spendable { "" } else { "  maturing" }
+                hold,
+                if output.frozen { "  frozen" } else { "" }
             );
         }
     }

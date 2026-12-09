@@ -855,9 +855,67 @@ fn send_execution_request_scrubs_secret_fields() {
         fee_amount: None,
         evm_overrides: None,
         memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     };
     request.zeroize_sensitive_fields();
     assert_eq!(request.password.as_deref(), Some(""));
+}
+
+/// A Bitcoin send's options carry into its request, its fee rate written
+/// exactly; another network's send, or a token's, takes none.
+#[test]
+fn utxo_send_options_carry_into_a_bitcoin_request_only() {
+    let request = |chain| SendExecutionRequest {
+        token_standard: None,
+        chain_id: chain,
+        wallet_id: "w".into(),
+        password: None,
+        to_address: "to".into(),
+        amount_str: "1".into(),
+        contract_address: None,
+        token_decimals: None,
+        fee_rate_svb: None,
+        fee_sat: None,
+        gas_budget: None,
+        fee_amount: None,
+        evm_overrides: None,
+        memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
+    };
+    let options = UtxoSendOptions {
+        fee_rate: Some("2.50".into()),
+        coins: vec![CoinOutpoint {
+            txid: "aa".repeat(32),
+            vout: 1,
+        }],
+        additional_payments: vec![SendPayment {
+            address: "second".into(),
+            amount: "0.1".into(),
+        }],
+    };
+    let mut bitcoin = request(Chain::BitcoinSignet);
+    options.apply(&mut bitcoin).unwrap();
+    assert_eq!(bitcoin.fee_rate_svb.as_deref(), Some("2.5"));
+    assert_eq!(
+        (bitcoin.coins, bitcoin.additional_payments),
+        (options.coins.clone(), options.additional_payments.clone())
+    );
+    for rate in ["0", "-1", "fast"] {
+        let options = UtxoSendOptions {
+            fee_rate: Some(rate.into()),
+            ..Default::default()
+        };
+        assert!(
+            options.apply(&mut request(Chain::Bitcoin)).is_err(),
+            "{rate}"
+        );
+    }
+    assert!(options.apply(&mut request(Chain::Litecoin)).is_err());
+    let mut token = request(Chain::Bitcoin);
+    token.contract_address = Some("rune".into());
+    assert!(options.apply(&mut token).is_err());
 }
 
 mod the_generic_submit_chains_can_name_a_fee {

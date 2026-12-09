@@ -397,14 +397,16 @@ pub enum WalletOperation {
     /// the quantity, a whole number. On an EVM network the prepared call is
     /// the collection's `safeTransferFrom` from the wallet, with no value; on
     /// Cardano, a native-asset transfer whose first output pays the recipient
-    /// the token with the minimum ADA it needs.
+    /// the token with the minimum ADA it needs; on Bitcoin, an account
+    /// transfer spending the inscription's output first and paying all of it
+    /// to the recipient first.
     TransferNft {
         /// The collection's contract, which the transaction calls; a Cardano
-        /// NFT's policy, in hex.
+        /// NFT's policy, in hex; an inscription's id, `<txid>i<index>`.
         contract: String,
         standard: crate::registry::NftStandard,
         /// The token's id, a whole number in decimal; a Cardano NFT's asset
-        /// name, in hex.
+        /// name, in hex; an inscription's number.
         token_id: String,
         /// How many: one for an ERC-721 token.
         quantity: String,
@@ -442,6 +444,29 @@ pub enum WalletOperation {
         /// The deposit returned, as an exact decimal of NEAR.
         refund: String,
     },
+    /// Replaces the wallet's own pending Bitcoin transaction (BIP-125),
+    /// spending every input it spent again at a higher fee. A speed-up pays
+    /// the same recipients, amounts and memo with less change; a cancel
+    /// pays everything back to the wallet's own address, the recipient, and
+    /// `amount` is what returns.
+    ReplaceTransaction {
+        /// The replaced transaction's id.
+        replaced: String,
+        cancel: bool,
+    },
+    /// Speeds up a pending Bitcoin transaction that pays the wallet by
+    /// spending its output to the wallet's own address, the recipient, at a
+    /// fee that lifts the two together (child pays for parent): `amount` is
+    /// what arrives.
+    ChildPaysForParent {
+        /// The pending transaction's id.
+        parent: String,
+        /// Its output the child spends first.
+        vout: u32,
+        /// What the parent and the child pay together per virtual byte, in
+        /// sat/vB.
+        package_fee_rate: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
@@ -454,9 +479,14 @@ pub struct SendArtifact {
     pub sender: String,
     pub recipient: String,
     /// The XRP destination tag, Stellar memo or TON comment the transaction
-    /// carries to the recipient: the request's, reviewed with it.
+    /// carries to the recipient, or a Bitcoin transaction's `OP_RETURN`
+    /// text: the request's, reviewed with it.
     pub memo: Option<super::payment_memo::PaymentMemo>,
+    /// What `recipient` is paid: the first payment.
     pub amount: String,
+    /// The recipients a Bitcoin transaction pays after `recipient`, in
+    /// order: the request's, reviewed with it.
+    pub additional_payments: Vec<super::SendPayment>,
     /// Native symbol or exact token contract/mint identity.
     pub asset: String,
     /// What the asset is called on screen: the coin's symbol, the known
@@ -547,6 +577,7 @@ impl StoredSend {
                 recipient: request.to_address.clone(),
                 memo: request.memo.clone(),
                 amount: request.amount_str.clone(),
+                additional_payments: request.additional_payments.clone(),
                 asset,
                 symbol,
                 staking,
@@ -660,6 +691,7 @@ impl StoredSend {
             || self.request.to_address != self.view.recipient
             || self.request.memo != self.view.memo
             || self.request.amount_str != self.view.amount
+            || self.request.additional_payments != self.view.additional_payments
         {
             return Err(SendError::Invalid(
                 "Transaction identity was altered".into(),
@@ -756,6 +788,77 @@ impl StoredSend {
             return Err(altered());
         }
         Ok(())
+    }
+
+    /// Whether an account transfer is a Bitcoin one, signalling
+    /// replace-by-fee on a network that takes Bitcoin's send options.
+    fn replaces_on_bitcoin(&self, prepared: &super::account_utxo::PreparedAccountTransfer) -> bool {
+        prepared.protocol == super::account_utxo::AccountProtocol::Bitcoin
+            && self.view.chain_id.takes_utxo_send_options()
+    }
+
+    /// Whether an account transfer's outputs are the reviewed payments in
+    /// order (the recipient's, each additional one's, the memo's), each
+    /// silent payment's waiting for its key, then at most one output of
+    /// change to the sender.
+    fn pays_as_reviewed(
+        &self,
+        prepared: &super::account_utxo::PreparedAccountTransfer,
+    ) -> Result<bool, SendError> {
+        let chain = self.view.chain_id;
+        let decimals = u32::from(chain.native_decimals());
+        let mut payments = Vec::new();
+        let mut silent_payments = Vec::new();
+        let reviewed = std::iter::once((&self.view.recipient, &self.view.amount)).chain(
+            self.view
+                .additional_payments
+                .iter()
+                .map(|payment| (&payment.address, &payment.amount)),
+        );
+        for (address, amount) in reviewed {
+            let (script, silent) = super::account_utxo::payment_script(chain, address)?;
+            if let Some(address) = silent {
+                silent_payments.push(super::account_utxo::SilentPaymentOutput {
+                    output: payments.len(),
+                    address,
+                });
+            }
+            payments.push((
+                script,
+                crate::amount::decimal::to_units(amount, decimals)
+                    .and_then(|units| u64::try_from(units).ok())
+                    .ok_or_else(|| SendError::invalid("Invalid amount"))?,
+            ));
+        }
+        if let Some(memo) = &self.view.memo {
+            payments.push((super::bitcoin::op_return_script(chain, memo)?, 0));
+        }
+        let change = super::account_utxo::source_script(chain, &self.view.sender)?;
+        Ok(prepared.outputs.starts_with(&payments)
+            && prepared.silent_payments == silent_payments
+            && match &prepared.outputs[payments.len().min(prepared.outputs.len())..] {
+                [] => true,
+                [(script, _)] => *script == change,
+                _ => false,
+            })
+    }
+
+    /// Whether an account transfer pays one output, the reviewed amount, to
+    /// the sender's own address, the recipient, with nothing else reviewed.
+    fn returns_to_sender(
+        &self,
+        prepared: &super::account_utxo::PreparedAccountTransfer,
+    ) -> Result<bool, SendError> {
+        let chain = self.view.chain_id;
+        Ok(self.view.recipient == self.view.sender
+            && self.view.memo.is_none()
+            && self.view.additional_payments.is_empty()
+            && matches!(prepared.outputs.as_slice(), [(script, value)]
+                if *script == super::account_utxo::source_script(chain, &self.view.sender)?
+                    && crate::amount::decimal::from_units(
+                        u128::from(*value),
+                        u32::from(chain.native_decimals()),
+                    ) == self.view.amount))
     }
 
     /// What the prepared payload pays the network, in base units of the
@@ -889,6 +992,60 @@ impl StoredSend {
                     Exact,
                 )
             }
+            // The output holding the inscription spent first and paid
+            // whole to the reviewed recipient first, so every satoshi of
+            // it, the inscribed one included, lands there; then at most
+            // change to the sender.
+            (
+                WalletOperation::TransferNft {
+                    contract,
+                    standard: crate::registry::NftStandard::Ordinals,
+                    token_id,
+                    quantity,
+                    collection,
+                },
+                PreparedPayload::AccountTransfer(prepared),
+            ) => {
+                let chain = self.view.chain_id;
+                let (script, silent) =
+                    super::account_utxo::payment_script(chain, &self.view.recipient)?;
+                let change = super::account_utxo::source_script(chain, &self.view.sender)?;
+                fee(
+                    chain.carries_ordinals()
+                        && prepared.protocol == super::account_utxo::AccountProtocol::Bitcoin
+                        && crate::api::unisat_open_api::inscription_id(contract).as_ref()
+                            == Some(contract)
+                        && token_id.parse::<i64>().is_ok()
+                        && collection.is_empty()
+                        && *quantity == "1"
+                        && self.view.amount == "1"
+                        && self.view.asset == *contract
+                        && self.view.memo.is_none()
+                        && self.view.additional_payments.is_empty()
+                        && prepared.silent_payments
+                            == silent
+                                .map(|address| super::account_utxo::SilentPaymentOutput {
+                                    output: 0,
+                                    address,
+                                })
+                                .into_iter()
+                                .collect::<Vec<_>>()
+                        && match (prepared.inputs.first(), prepared.outputs.as_slice()) {
+                            (Some(first), [(paid, value), rest @ ..]) => {
+                                *paid == script
+                                    && *value == first.utxo.value
+                                    && match rest {
+                                        [] => true,
+                                        [(script, _)] => *script == change,
+                                        _ => false,
+                                    }
+                            }
+                            _ => false,
+                        },
+                    u128::from(prepared.fee),
+                    Exact,
+                )
+            }
             (
                 WalletOperation::CloseAccount { destination, .. },
                 PreparedPayload::XrpAccountDelete {
@@ -970,6 +1127,42 @@ impl StoredSend {
                     Exact,
                 )
             }
+            // A speed-up's outputs are its reviewed payments; a cancel's
+            // one output returns the rest to the wallet.
+            (
+                WalletOperation::ReplaceTransaction { replaced, cancel },
+                PreparedPayload::AccountTransfer(prepared),
+            ) => fee(
+                self.replaces_on_bitcoin(prepared)
+                    && is_txid(replaced)
+                    && if *cancel {
+                        self.returns_to_sender(prepared)?
+                    } else {
+                        self.pays_as_reviewed(prepared)?
+                    },
+                u128::from(prepared.fee),
+                Exact,
+            ),
+            // The parent's output first, and everything back to the wallet.
+            (
+                WalletOperation::ChildPaysForParent {
+                    parent,
+                    vout,
+                    package_fee_rate,
+                },
+                PreparedPayload::AccountTransfer(prepared),
+            ) => fee(
+                self.replaces_on_bitcoin(prepared)
+                    && is_txid(parent)
+                    && crate::amount::decimal::canonical(package_fee_rate).as_ref()
+                        == Some(package_fee_rate)
+                    && prepared.inputs.first().is_some_and(|input| {
+                        input.utxo.txid.to_string() == *parent && input.utxo.vout == *vout
+                    })
+                    && self.returns_to_sender(prepared)?,
+                u128::from(prepared.fee),
+                Exact,
+            ),
             // A NEAR call's fee is the gas it may burn at most.
             (
                 WalletOperation::DeleteAccessKey { public_key, .. },
@@ -1001,6 +1194,12 @@ impl StoredSend {
             _ => None,
         })
     }
+}
+
+/// Whether `text` is a transaction id as core writes one: 64 lowercase hex
+/// digits.
+fn is_txid(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]

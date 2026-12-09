@@ -93,6 +93,8 @@ pub fn build(ctx: &Ctx, out: Out, args: BuildArgs) -> CliResult<()> {
         fee_amount: None,
         evm_overrides: overrides,
         memo: args.memo.memo(),
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     }))?;
     out.report(&ArtifactReport { artifact })
 }
@@ -176,6 +178,60 @@ pub fn replacement(ctx: &Ctx, out: Out, transaction_id: String, cancel: bool) ->
         .rt
         .block_on(ctx.service()?.replacement_draft(transaction_id, cancel))?;
     out.report(&ReplacementReport { draft })
+}
+
+#[derive(clap::Args)]
+pub struct BumpFeeArgs {
+    /// The pending send's transaction id, as `history list` shows it.
+    pub transaction_id: String,
+    /// The replacement's fee rate, in sat/vB.
+    #[arg(long)]
+    pub fee_rate: String,
+    /// Return everything the send spent to the wallet instead.
+    #[arg(long)]
+    pub cancel: bool,
+}
+
+pub fn bump_fee(ctx: &Ctx, out: Out, args: BumpFeeArgs) -> CliResult<()> {
+    let artifact = ctx.rt.block_on(ctx.service()?.build_bitcoin_replacement(
+        args.transaction_id,
+        args.fee_rate,
+        args.cancel,
+    ))?;
+    out.report(&super::ArtifactReport { artifact })
+}
+
+#[derive(clap::Args)]
+pub struct CpfpArgs {
+    #[command(flatten)]
+    pub wallet: crate::ctx::WalletArg,
+    /// The pending output paying the wallet, as `wallet coins` lists it.
+    #[arg(value_name = "TXID:VOUT")]
+    pub coin: String,
+    /// What the pending transaction and the child pay together, in sat/vB.
+    #[arg(long)]
+    pub fee_rate: String,
+}
+
+pub fn cpfp(ctx: &Ctx, out: Out, args: CpfpArgs) -> CliResult<()> {
+    let wallet = args.wallet.find(ctx)?;
+    let (txid, vout) = args
+        .coin
+        .trim()
+        .rsplit_once(':')
+        .and_then(|(txid, vout)| Some((txid.to_string(), vout.parse::<u32>().ok()?)))
+        .ok_or_else(|| {
+            crate::error::CliError::usage(format!("{}: expected TXID:VOUT", args.coin))
+        })?;
+    let artifact = ctx
+        .rt
+        .block_on(ctx.service()?.build_bitcoin_child_pays_for_parent(
+            wallet.id,
+            txid,
+            vout,
+            args.fee_rate,
+        ))?;
+    out.report(&super::ArtifactReport { artifact })
 }
 
 /// The endpoints a send on a network goes to, in the order it tries them.

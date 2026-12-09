@@ -70,13 +70,14 @@ async fn performs(service: &WalletService, wallet: &WalletState, action: WalletA
         // The status is read from the wallet's own scan cache.
         WalletAction::MwebFunds => service.litecoin_mweb_status(id).await.is_ok(),
         // The inventory is an indexer's; a test asks only whether a wallet
-        // is refused as neither an EVM nor a Cardano one.
+        // is refused as neither an EVM, a Cardano nor a Bitcoin one.
         WalletAction::Nfts => {
             chain.holds_nfts()
-                || !service
-                    .wallet_nfts(id)
-                    .await
-                    .is_err_and(|error| error.to_string().contains("Only an EVM or Cardano wallet"))
+                || !service.wallet_nfts(id).await.is_err_and(|error| {
+                    error
+                        .to_string()
+                        .contains("Only an EVM, Cardano or Bitcoin wallet")
+                })
         }
         // Whether the page is connected is core's own record: a refusal is
         // the wallet's, not the network's.
@@ -88,7 +89,7 @@ async fn performs(service: &WalletService, wallet: &WalletState, action: WalletA
                     r#"{"id":1,"method":"isEnabled"}"#.into(),
                 )
                 .await,
-            DappReply::Answer { json } if json.contains("Only a Cardano wallet that signs")
+            DappReply::Answer { json } if json.contains("does not connect to dapps")
         ),
         // The account is read from a node; a test asks only for the refusal
         // of a network whose account is a balance, and of a Cardano address

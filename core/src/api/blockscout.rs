@@ -508,7 +508,7 @@ impl BlockscoutClient {
         let action = match standard {
             NftStandard::Erc721 => "tokennfttx",
             NftStandard::Erc1155 => "token1155tx",
-            NftStandard::Cip25 | NftStandard::Cip68 => {
+            NftStandard::Cip25 | NftStandard::Cip68 | NftStandard::Ordinals => {
                 return Err(ApiError::invalid("Not an EVM NFT standard"));
             }
         };

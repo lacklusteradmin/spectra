@@ -23,6 +23,7 @@ pub mod aptos;
 pub(crate) mod aptos_multikey;
 mod bcs;
 pub mod bitcoin;
+pub(crate) mod bitcoin_dapp;
 pub(crate) mod bitcoin_wire;
 pub mod cardano;
 pub(crate) mod cardano_dapp;
@@ -48,7 +49,9 @@ pub mod polkadot;
 pub mod polkadot_pools;
 pub(crate) mod psbt;
 pub(crate) mod reservation;
+pub(crate) mod runes;
 pub(crate) mod safe;
+pub(crate) mod silent_payment;
 pub mod solana;
 pub(crate) mod solana_token;
 pub(crate) mod starknet;
@@ -127,6 +130,76 @@ pub struct SendExecutionRequest {
     pub evm_overrides: Option<crate::send::ethereum::EvmSendOverridesInput>,
     /// The XRP destination tag, Stellar memo or TON comment the payment carries.
     pub memo: Option<payment_memo::PaymentMemo>,
+    /// The coins a Bitcoin send spends, all of them; empty lets the wallet
+    /// choose.
+    pub coins: Vec<CoinOutpoint>,
+    /// The recipients a Bitcoin send pays after `to_address`, in order.
+    pub additional_payments: Vec<SendPayment>,
+}
+
+/// One unspent output, by its transaction and index.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, uniffi::Record,
+)]
+pub struct CoinOutpoint {
+    pub txid: String,
+    pub vout: u32,
+}
+
+/// A recipient and what it is paid, as an exact decimal of the coin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SendPayment {
+    pub address: String,
+    pub amount: String,
+}
+
+/// Whether a send on `chain` takes [`UtxoSendOptions`]: what a send
+/// composer offers beside the recipient and amount, and whether a coin
+/// waiting to confirm can be sped up by a child.
+#[uniffi::export]
+pub fn takes_utxo_send_options(chain: crate::registry::Chain) -> bool {
+    chain.takes_utxo_send_options()
+}
+
+/// What a send from a Bitcoin wallet says beyond its recipient and amount.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct UtxoSendOptions {
+    /// The fee rate in sat/vB, an exact decimal no lower than the network's
+    /// floor; `None` for the network's current rate.
+    pub fee_rate: Option<String>,
+    /// The coins to spend, all of them; empty lets the wallet choose.
+    pub coins: Vec<CoinOutpoint>,
+    /// Further recipients, paid in the same transaction after the first.
+    pub additional_payments: Vec<SendPayment>,
+}
+
+impl UtxoSendOptions {
+    /// Whether these options ask for anything: a send on a network that
+    /// takes none is refused when they do.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.fee_rate.is_none() && self.coins.is_empty() && self.additional_payments.is_empty()
+    }
+
+    /// Carry these options into `request`, refused on a network that takes
+    /// none. A fee rate below the network's minimum is refused when the
+    /// transaction is built.
+    pub(crate) fn apply(&self, request: &mut SendExecutionRequest) -> Result<(), error::SendError> {
+        if !request.chain_id.takes_utxo_send_options() || request.contract_address.is_some() {
+            return Err(error::SendError::invalid(
+                "Only a Bitcoin send takes a fee rate, chosen coins or more recipients",
+            ));
+        }
+        if let Some(rate) = &self.fee_rate {
+            request.fee_rate_svb = Some(
+                crate::amount::decimal::canonical(rate)
+                    .filter(|rate| rate != "0" && !rate.starts_with('-'))
+                    .ok_or_else(|| error::SendError::invalid("Invalid fee rate"))?,
+            );
+        }
+        request.coins = self.coins.clone();
+        request.additional_payments = self.additional_payments.clone();
+        Ok(())
+    }
 }
 
 impl SendExecutionRequest {

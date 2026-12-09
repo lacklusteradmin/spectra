@@ -579,6 +579,18 @@ pub fn validate_protocol_identifier(
                 .ok_or_else(|| E::invalid("invalid TRC-10 token ID"))?;
             return Ok(id.to_string());
         }
+        S::Rune => {
+            return crate::send::runes::RuneId::parse(&identifier)
+                .map(|id| id.to_string())
+                .ok_or_else(|| E::invalid("invalid rune ID"));
+        }
+        // Four bytes, or five for a self-minted token, matched without case.
+        S::Brc20 => {
+            return (matches!(identifier.len(), 4 | 5)
+                && !identifier.chars().any(char::is_control))
+            .then(|| identifier.to_lowercase())
+            .ok_or_else(|| E::invalid("invalid BRC-20 ticker"));
+        }
         // An `Assets` pallet id: a `u32`, in canonical decimal.
         S::AssetHubAsset => {
             let id = identifier

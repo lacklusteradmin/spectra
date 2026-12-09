@@ -6,9 +6,12 @@
 //! holds, the next receive address, and every unspent output with its
 //! confirmations. On Peercoin and Qtum a staking reward still maturing is in
 //! the total and in no send, and says so, as is a Qtum coinstake output
-//! paying the address's key rather than its address. Read-only but for one
-//! step a refresh takes as well: a reserved receive address found used is
-//! moved past.
+//! paying the address's key rather than its address. On Bitcoin and
+//! Fractal Bitcoin an output carrying an inscription or a rune is in the
+//! total and in no plain send, and says what it carries. A coin the user
+//! freezes stays out of every send until thawed. Read-only but for one step
+//! a refresh takes as well: a reserved receive address found used is moved
+//! past.
 
 use super::*;
 
@@ -38,10 +41,28 @@ pub struct UnspentOutput {
     pub amount: String,
     /// Blocks since it was mined, counting its own; 0 while unconfirmed.
     pub confirmations: u64,
-    /// Whether a send can spend it: false for a Peercoin or Qtum staking
-    /// reward still maturing, and for a Qtum output its signer does not
-    /// spend.
-    pub spendable: bool,
+    /// Why no send spends it, whatever the user chooses; `None` for a coin
+    /// a send may spend.
+    pub hold: Option<CoinHold>,
+    /// Whether the user holds it back from every send.
+    pub frozen: bool,
+}
+
+/// Why no send spends an output.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Enum)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum CoinHold {
+    /// A Peercoin or Qtum staking reward still maturing, or a Qtum output
+    /// its signer does not spend.
+    Maturing,
+    /// It carries these inscriptions (`<txid>i<index>`), which a plain
+    /// send would hand to its recipient or its fee.
+    Inscribed { inscriptions: Vec<String> },
+    /// The Ordinals indexer lists it as carrying runes or another asset.
+    Assets,
+    /// The Ordinals indexer lists no more of its address's outputs, so
+    /// what it carries is unknown.
+    Unlisted,
 }
 
 /// The addresses and coins behind a wallet's balance.
@@ -57,7 +78,7 @@ pub struct WalletCoins {
     pub next_receive_address: Option<String>,
     /// Largest first.
     pub outputs: Vec<UnspentOutput>,
-    /// What the outputs no send can spend yet hold, as an exact decimal.
+    /// What the outputs still maturing hold, as an exact decimal.
     pub maturing: String,
     pub tip_height: u64,
 }
@@ -101,6 +122,12 @@ impl WalletService {
             }
             let addresses = this.known_utxo_addresses(wallet_id.clone(), chain).await?;
             let client = this.utxo_client(chain, &[EndpointCapability::Utxo]).await?;
+            let ordinals = if chain.carries_ordinals() {
+                Some(this.ordinals_client(chain).await?)
+            } else {
+                None
+            };
+            let frozen = this.frozen_outpoints(&wallet_id, chain).await?;
             let tip_height = client.fetch_tip_height().await?;
             let decimals = u32::from(chain.native_decimals());
             let verified = chain.matures_staking_rewards();
@@ -111,6 +138,7 @@ impl WalletService {
             };
             let reads = addresses.iter().map(|address| {
                 let client = &client;
+                let ordinals = ordinals.as_ref();
                 async move {
                     let outputs: Vec<(String, u32, u64, u64, bool)> = if verified {
                         let own = crate::send::account_utxo::source_script(chain, address).ok();
@@ -150,6 +178,23 @@ impl WalletService {
                             .collect()
                     };
                     let used = !outputs.is_empty() || client.has_activity(address).await?;
+                    let carried = match ordinals {
+                        Some(ordinals) if !outputs.is_empty() => {
+                            carried_assets(ordinals, address, &outputs).await?
+                        }
+                        _ => HashMap::new(),
+                    };
+                    let outputs = outputs
+                        .into_iter()
+                        .map(|(txid, vout, value, confirmations, mature)| {
+                            let hold = if mature {
+                                carried.get(&(txid.to_ascii_lowercase(), vout)).cloned()
+                            } else {
+                                Some(CoinHold::Maturing)
+                            };
+                            (txid, vout, value, confirmations, hold)
+                        })
+                        .collect::<Vec<_>>();
                     Ok::<_, crate::api::error::ApiError>((address.clone(), used, outputs))
                 }
             });
@@ -170,10 +215,11 @@ impl WalletService {
                     used,
                     balance: crate::amount::decimal::from_units(balance, decimals),
                 });
-                for (txid, vout, value, confirmations, spendable) in unspent {
-                    if !spendable {
+                for (txid, vout, value, confirmations, hold) in unspent {
+                    if hold == Some(CoinHold::Maturing) {
                         maturing += u128::from(value);
                     }
+                    let frozen = frozen.contains(&(txid.to_ascii_lowercase(), vout));
                     outputs.push((
                         value,
                         UnspentOutput {
@@ -182,7 +228,8 @@ impl WalletService {
                             address: address.clone(),
                             amount: crate::amount::decimal::from_units(u128::from(value), decimals),
                             confirmations,
-                            spendable,
+                            hold,
+                            frozen,
                         },
                     ));
                 }
@@ -239,6 +286,106 @@ impl WalletService {
         })
         .await
     }
+
+    /// Hold `txid:vout` back from every send of the wallet, or let sends
+    /// spend it again. A coin chosen for a send while frozen is refused.
+    pub async fn set_coin_frozen(
+        &self,
+        wallet_id: String,
+        txid: String,
+        vout: u32,
+        frozen: bool,
+    ) -> Result<(), SpectraBridgeError> {
+        let chain = self.stored_wallet(&wallet_id).await?.chain_id;
+        if !chain.lists_account_coins() {
+            return Err(SpectraBridgeError::refused(
+                "%@ wallets list no coins.",
+                [chain.chain_display_name()],
+            ));
+        }
+        let txid = txid
+            .trim()
+            .parse::<crate::api::utxo::Txid>()
+            .map_err(|_| SpectraBridgeError::invalid("Invalid txid"))?
+            .to_string();
+        let db = self.bound_database().await?;
+        tokio::task::spawn_blocking(move || {
+            crate::wallet_db::frozen_coin_set(&db, &wallet_id, chain.str_id(), &txid, vout, frozen)
+        })
+        .await
+        .map_err(SpectraBridgeError::failure)??;
+        Ok(())
+    }
+}
+
+impl WalletService {
+    /// The outpoints (lowercase txid, vout) `wallet_id` holds back on
+    /// `chain`.
+    pub(in crate::service) async fn frozen_outpoints(
+        &self,
+        wallet_id: &str,
+        chain: Chain,
+    ) -> Result<std::collections::HashSet<(String, u32)>, SpectraBridgeError> {
+        let db = self.bound_database().await?;
+        let wallet_id = wallet_id.to_string();
+        Ok(tokio::task::spawn_blocking(move || {
+            crate::wallet_db::frozen_coins(&db, &wallet_id, chain.str_id())
+        })
+        .await
+        .map_err(SpectraBridgeError::failure)??
+        .into_iter()
+        .collect())
+    }
+}
+
+/// What each confirmed output of `address` among `outputs` carries besides
+/// the coin, by (lowercase txid, vout), as the Ordinals indexer lists it: an
+/// output it lists as carrying nothing is absent. An unconfirmed output is
+/// not asked about; no send spends it yet.
+async fn carried_assets(
+    ordinals: &crate::api::unisat_open_api::UnisatOpenApiClient,
+    address: &str,
+    outputs: &[(String, u32, u64, u64, bool)],
+) -> Result<HashMap<(String, u32), CoinHold>, crate::api::error::ApiError> {
+    let key = |txid: &crate::api::utxo::Txid, vout: u32| (txid.to_string(), vout);
+    let plain = ordinals.fetch_plain_outpoints(address).await?;
+    let plain_keys: std::collections::HashSet<_> = plain
+        .items
+        .iter()
+        .map(|(txid, vout)| key(txid, *vout))
+        .collect();
+    let unlisted: Vec<(String, u32)> = outputs
+        .iter()
+        .filter(|(_, _, _, confirmations, _)| *confirmations > 0)
+        .map(|(txid, vout, ..)| (txid.to_ascii_lowercase(), *vout))
+        .filter(|outpoint| !plain_keys.contains(outpoint))
+        .collect();
+    if unlisted.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let inscribed = ordinals.fetch_inscribed_outputs(address).await?;
+    let by_outpoint: HashMap<_, _> = inscribed
+        .items
+        .iter()
+        .map(|output| (key(&output.txid, output.vout), output))
+        .collect();
+    Ok(unlisted
+        .into_iter()
+        .map(|outpoint| {
+            let hold = match by_outpoint.get(&outpoint) {
+                Some(output) => CoinHold::Inscribed {
+                    inscriptions: output
+                        .inscriptions
+                        .iter()
+                        .map(|inscription| inscription.id.clone())
+                        .collect(),
+                },
+                None if plain.complete && inscribed.complete => CoinHold::Assets,
+                None => CoinHold::Unlisted,
+            };
+            (outpoint, hold)
+        })
+        .collect())
 }
 
 /// The branch and index a BIP-44-shaped path ends at: `…/0/7` is receive 7,

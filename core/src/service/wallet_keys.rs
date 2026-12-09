@@ -49,8 +49,9 @@ pub struct WalletKeyExport {
 /// Nor does an Algorand BIP-39 wallet, whose ARC-52 key is an extended key
 /// no Algorand key format holds; a 25-word mnemonic's is its seed.
 /// An account key is exported where its network has an encoding for the
-/// script the wallet uses: not for Taproot, which has none, nor for a path
-/// no profile names.
+/// script the wallet uses, or reads descriptors: a Taproot account, which
+/// has no encoding, is exported as a `tr` descriptor. Never for a path no
+/// profile names.
 pub(crate) fn exportable_keys(wallet: &WalletState) -> Vec<WalletKeyKind> {
     let chain = wallet.chain_id;
     match wallet.signing {
@@ -80,7 +81,7 @@ pub(crate) fn exportable_keys(wallet: &WalletState) -> Vec<WalletKeyKind> {
                 WalletKeyKind::PrivateKey,
             ),
             (
-                account_key_version(wallet).is_some(),
+                account_key_export(wallet).is_some(),
                 WalletKeyKind::AccountPublicKey,
             ),
         ]
@@ -90,12 +91,12 @@ pub(crate) fn exportable_keys(wallet: &WalletState) -> Vec<WalletKeyKind> {
     }
 }
 
-/// The version an account key on `wallet`'s path is written with: its
-/// network's first encoding for the script the path's profile pays
-/// (`Chain::account_key_versions`). `None` where the network takes no
-/// account key, the path is no profile's, or the script has no encoding, as
-/// for Taproot.
-fn account_key_version(wallet: &WalletState) -> Option<[u8; 4]> {
+/// How an account key on `wallet`'s path is written: its network's first
+/// encoding for the script the path's profile pays
+/// (`Chain::account_key_versions`), else a descriptor where the network
+/// reads one (Taproot). `None` where the network takes neither, or the path
+/// is no profile's.
+fn account_key_export(wallet: &WalletState) -> Option<AccountKeyExport> {
     let chain = wallet.chain_id;
     let path = wallet.derivation_path.clone()?;
     crate::derivation::path::derivation_profile_of_path(chain, &path)?;
@@ -104,7 +105,20 @@ fn account_key_version(wallet: &WalletState) -> Option<[u8; 4]> {
         .account_key_versions()
         .iter()
         .find(|version| version.script == script)
-        .map(|version| version.version)
+        .map(|version| AccountKeyExport::Version(version.version))
+        .or_else(|| {
+            chain
+                .reads_descriptors()
+                .then_some(AccountKeyExport::Descriptor)
+        })
+}
+
+/// How a phrase wallet's account key is written.
+enum AccountKeyExport {
+    /// In the network's encoding with this version.
+    Version([u8; 4]),
+    /// As a single-key descriptor.
+    Descriptor,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -137,10 +151,15 @@ impl WalletService {
         let password = password.as_deref().map(String::as_str);
         let store = || self.secrets();
         let (format, value) = match (wallet.signing, kind) {
-            (WalletSigning::WatchOnly, _) => (
-                WalletSecretFormat::AccountXpub,
-                zeroize::Zeroizing::new(wallet.xpub.clone().unwrap_or_default()),
-            ),
+            (WalletSigning::WatchOnly, _) => {
+                let key = wallet.xpub.clone().unwrap_or_default();
+                let format = if key.contains('(') {
+                    WalletSecretFormat::AccountDescriptor
+                } else {
+                    WalletSecretFormat::AccountXpub
+                };
+                (format, zeroize::Zeroizing::new(key))
+            }
             (WalletSigning::PrivateKey { .. }, _) => {
                 let key =
                     crate::secrets::wallet::load_private_key(&*store()?, &wallet.id, password)?;
@@ -170,23 +189,35 @@ impl WalletService {
                         )
                     }
                     WalletKeyKind::AccountPublicKey => {
-                        let version = account_key_version(&wallet).ok_or_else(|| {
+                        let path = wallet.derivation_path.as_deref().unwrap_or_default();
+                        match account_key_export(&wallet).ok_or_else(|| {
                             SpectraBridgeError::failure("This wallet has no account key")
-                        })?;
-                        let account =
-                            super::address_discovery::UtxoDerivation::account_private_key(
-                                chain,
-                                &phrase,
-                                wallet.derivation_path.as_deref().unwrap_or_default(),
-                                overrides,
-                            )?;
-                        (
-                            WalletSecretFormat::AccountXpub,
-                            zeroize::Zeroizing::new(crate::derivation::bip32::encode_xpub(
-                                &bitcoin::bip32::Xpub::from_priv(secp256k1::SECP256K1, &account),
-                                version,
-                            )),
-                        )
+                        })? {
+                            AccountKeyExport::Version(version) => {
+                                let account =
+                                    super::address_discovery::UtxoDerivation::account_private_key(
+                                        chain, &phrase, path, overrides,
+                                    )?;
+                                (
+                                    WalletSecretFormat::AccountXpub,
+                                    zeroize::Zeroizing::new(crate::derivation::bip32::encode_xpub(
+                                        &bitcoin::bip32::Xpub::from_priv(
+                                            secp256k1::SECP256K1,
+                                            &account,
+                                        ),
+                                        version,
+                                    )),
+                                )
+                            }
+                            AccountKeyExport::Descriptor => (
+                                WalletSecretFormat::AccountDescriptor,
+                                zeroize::Zeroizing::new(
+                                    super::address_discovery::UtxoDerivation::account_descriptor(
+                                        chain, &phrase, path, overrides,
+                                    )?,
+                                ),
+                            ),
+                        }
                     }
                     WalletKeyKind::PrivateKey => {
                         let key = if chain.has_wallet_versions() {

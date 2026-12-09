@@ -22,7 +22,7 @@ elsewhere a code is the address alone.
 
 | Network | Test networks | Tokens | Multisig | Staking | Memo | Signs messages | Payment code |
 |---|---|---|---|---|---|---|---|
-| [Bitcoin](#bitcoin) | Testnet 3, Testnet 4, Signet | — | P2WSH | — | — | P2PKH; BIP-322 | `bitcoin:` |
+| [Bitcoin](#bitcoin) | Testnet 3, Testnet 4, Signet | Runes, BRC-20 (held only), Ordinals inscriptions | P2WSH | — | OP_RETURN text | P2PKH; BIP-322 | `bitcoin:` |
 | [Litecoin](#litecoin) | Testnet | — | P2WSH | — | — | P2PKH | `litecoin:` |
 | [Bitcoin Cash](#bitcoin-cash) | Testnet 3 | — | P2SH | — | — | P2PKH | `bitcoincash:` |
 | [BSV](#bsv) | Testnet | — | — | — | — | P2PKH | — |
@@ -31,7 +31,7 @@ elsewhere a code is the address alone.
 | [Dash](#dash) | Testnet | — | — | — | — | P2PKH | `dash:` |
 | [Peercoin](#peercoin) | Testnet | — | — | — | — | P2PKH | `peercoin:` |
 | [Qtum](#qtum) | — | — | — | — | — | — | `qtum:` |
-| [Fractal Bitcoin](#fractal-bitcoin) | — | — | — | — | — | — | — |
+| [Fractal Bitcoin](#fractal-bitcoin) | — | Runes, BRC-20 (held only), Ordinals inscriptions | — | — | — | — | — |
 | [eCash](#ecash) | — | — | — | — | — | — | `ecash:` |
 | [DigiByte](#digibyte) | — | — | — | — | — | — | `digibyte:` |
 | [Zcash](#zcash) | Testnet | — | — | — | shielded memo | — | `zcash:` |
@@ -89,7 +89,7 @@ sign.
 
 For a recipient that shares one account among many, such as an exchange's
 deposit address, a payment on the XRP Ledger, Stellar, TON, a Cosmos SDK
-network, Hedera or Cardano carries its network's tag, memo or comment; each
+network, Hedera, Cardano or Bitcoin carries its network's tag, memo or comment; each
 section gives its form and limit. It is reviewed with the transaction and bound
 into its review digest. A scanned code's tag or memo comes with its address
 (XRP's `dt`, SEP-7's `memo`, a `ton://transfer` code's `text`); one Spectra
@@ -102,7 +102,7 @@ deployment owns its actual protocol: no caller chooses a protocol from the
 first entry of a chain's list. Token precision comes from validated metadata.
 
 A wallet on an EVM network, Solana, Sui, Aptos, NEAR, Tron, TON, the XRP
-Ledger, Stellar or Cardano lists every token its address holds, read from the
+Ledger, Stellar, Cardano, Bitcoin or Fractal Bitcoin lists every token its address holds, read from the
 network's endpoints that list holdings, each marked as Known Tokens tracking it
 or not. An untracked token carries no name: its on-chain symbol is whoever
 deployed it's to write. Adding one adds a custom token under the protocol and
@@ -218,7 +218,12 @@ encodings its network's wallets write (`Chain::account_key_versions`, in the
 table below), only at an account's depth: a test network's key is refused on
 its mainnet. Bitcoin's three test networks and Peercoin's read the same `tpub`,
 `upub` and `vpub`. No encoding names a Taproot account, so an `xpub` is read as
-a P2PKH account and a Taproot account cannot be watched from its key.
+a P2PKH account. On Bitcoin, Litecoin, Bitcoin Cash, Dogecoin and their test
+networks an account is also watched from an output descriptor of one key with
+its origin, `pkh`, `sh(wpkh)`, `wpkh` or `tr` over `/<0;1>/*` or `/0/*`, of a
+script its network's wallets pay (a checksum, when given, must match); the
+wallet keeps it with `h` steps, `<0;1>` and a checksum. A Taproot phrase
+wallet exports its account key as such a `tr` descriptor.
 
 **Private keys.** Besides 64 hex digits, every network here but Decred and
 Kaspa reads compressed WIF with its own version byte. A WIF for another network
@@ -241,7 +246,7 @@ every confirmed output), across addresses, each signed with its own address's ke
 path, and returns change to the wallet's own address; an output gone or changed
 after review is refused at signing. A transaction on Bitcoin's format (Bitcoin,
 Qtum, Fractal Bitcoin, DigiByte) is version 2 with every input signalling
-replace-by-fee; no fee bump is offered. Where a signature would not commit to an
+replace-by-fee; Bitcoin offers the fee bumps its section names. Where a signature would not commit to an
 output's amount — a P2PKH or P2SH output under Bitcoin's legacy signature hash
 on Bitcoin, Litecoin, Fractal Bitcoin and DigiByte, every output on Dogecoin,
 Dash, Peercoin and Decred — and on Qtum, the output is read from its
@@ -320,7 +325,98 @@ simple signature from a native SegWit, nested SegWit or Taproot address.
 with origins), up to 20 keys; a spend is a PSBT (BIP-174), finalized and
 broadcast.
 
-**Test networks.** Testnet 3, Testnet 4 and Signet, each with its own Esplora.
+**Inscriptions and runes.** An output can carry Ordinals inscriptions and runes
+beside its coin, which a plain spend hands to its recipient or the fee. A send
+on Bitcoin, its test networks and Fractal Bitcoin spends only the outputs
+UniSat's Open API (the `ordinals` capability) lists as carrying nothing else;
+with no such endpoint enabled it is refused. The coins page says what each
+coin carries: its inscriptions, other assets, or nothing the indexer lists.
+
+**Coins.** A coin can be frozen, which keeps it out of every send until it is
+thawed. A send can name the coins it spends, which are spent exactly (a frozen
+or spent one is refused), pay further recipients after the first, carry a text
+memo as an `OP_RETURN` output of at most 80 bytes, and take a fee rate in
+sat/vB; the review shows the exact fee and what leaves the wallet.
+
+**Fee bumps.** A pending send Spectra signed can be sped up or cancelled by a
+replacement (BIP-125) that spends all its inputs again, adding confirmed coins
+when its change cannot pay, and pays at least the replaced fee, 1 sat/vB of its
+own size more and a higher rate. A speed-up pays the same recipients; a cancel
+returns everything to the wallet and can only be cancelled again. The replaced
+send is recorded as failed, replaced by the new one. An unconfirmed output
+paying the wallet can be spent by a child (CPFP) whose fee lifts the parent and
+child together to the rate given. An inscription's or a rune's send is not
+replaced.
+
+**Silent payments.** A send pays an `sp1…` address (BIP-352), `tsp1…` on the
+test networks: the output's key is derived at signing from every input and the
+address's keys, and the review binds the address. Receiving at one is not
+offered (it needs a scanning index), nor paying one from a multisig PSBT.
+
+**Inscriptions as NFTs.** A wallet on Bitcoin, its test networks or Fractal
+Bitcoin lists the inscriptions its addresses' outputs hold as NFTs, each its
+id and number. Sending one spends the output holding it first and pays that
+output's whole value to the recipient first, so the inscribed satoshi lands
+there; the fee comes from plain coins. An output holding a second inscription
+or a rune, or not yet confirmed, is refused, and signing checks again that the
+inscription is where it was. Creating inscriptions is not offered.
+
+**Runes and BRC-20.** A wallet's runes (identified `<block>:<tx>`) and BRC-20
+tokens (by ticker, matched without case) are read from UniSat's Open API, each
+summed over every address the wallet holds; a listing the indexer pages only
+part of is refused. Their places are the indexer's: a rune's divisibility, a
+BRC-20 token's decimals. A rune's send spends the wallet's confirmed outputs
+holding it, largest first, never one that also holds an inscription or is
+frozen, and the fee from plain coins. It pays the recipient 546 sat and the
+wallet 546 sat, then an `OP_RETURN OP_13` runestone whose edict moves the
+amount to the recipient and whose pointer returns every other rune those
+outputs hold to the wallet's output. It carries no memo, coin choice or
+further recipient, pays no silent payment address and is not replaced. A
+BRC-20 token moves only by inscribing a transfer first, which Spectra does
+not, so its send is refused.
+
+**dApps.** A phrase wallet that is not a multisig account connects to
+Bitcoin dApps, on Bitcoin and its test networks, through the providers they
+call. The front ends inject core's provider for the wallet's network
+(`dapp_provider_script`) into each https page's main frame: Sats Connect's
+`BitcoinProvider.request` as `window.SpectraProviders.BitcoinProvider`,
+listed in `window.btc_providers` and set as `window.BitcoinProvider` where no
+other wallet set it, and Babylon's `window.btcwallet`. Each call goes to core
+with the page's origin, as on [Cardano](#cardano-dapps): a page reads nothing
+until the user connects its origin, the connection is core's per wallet and
+origin, and the browser does not open while Tor is on. Errors are JSON-RPC's:
+`-32002` for a page not connected, `-32000` when the user declines, `-32601`
+for a method not offered.
+
+| Call | Answer |
+| --- | --- |
+| `wallet_connect`, `getAccounts`, `getAddresses`; `btcwallet.connectWallet` | The wallet's own address, its public key and its script type, once the user approves connecting the origin; the address serves as payment and ordinals address alike |
+| `wallet_getAccount`, `wallet_getNetwork`, `getInfo`; `btcwallet.getAddress`, `getPublicKeyHex`, `getNetwork` | The same, read |
+| `getBalance` | The own address's confirmed, unconfirmed and total sats |
+| `ord_getInscriptions`; `btcwallet.getInscriptions` | The inscriptions on the own address, refused where the Ordinals indexer pages only part of them |
+| `signMessage`; `btcwallet.signMessage` | A signature from one of the wallet's addresses, in the scheme it signs ([Messages](#bitcoin)), after the user approves it; a protocol the address does not sign is refused |
+| `signPsbt`; `btcwallet.signPsbt`, `signPsbts` | The PSBT, its wallet inputs signed, after the user approves its review: finalized where asked (Babylon's default) and broadcast where asked (Sats Connect's `broadcast`) |
+| `wallet_disconnect`, `wallet_renouncePermissions` | The origin disconnected |
+
+A PSBT, hex or base64, of up to 100 inputs is judged by the outputs its inputs
+spend as the network gives them, each read from its transaction; a PSBT that
+states another amount or script for one is refused. The wallet signs the
+inputs the page names, each of which must pay one of its addresses, or, named
+none, every input that does; each must be a coin the Ordinals indexer lists as
+plain, so no inscription or rune leaves unreviewed. A signature hashes every
+output: `SIGHASH_ALL`, Taproot's default or `ALL|ANYONECANPAY`;
+`SIGHASH_NONE`, `SIGHASH_SINGLE`, a Taproot script path and an input already
+finalized are refused. Its review is the wallet's BTC change, the fee, each
+output to a script that is not the wallet's (an `OP_RETURN` output's data,
+and whether it is a runestone), how many inputs the wallet signs and leaves,
+whether others may add inputs, and whether it is finalized and broadcast. A
+broadcast is refused while an input the wallet does not sign is unsigned. The
+user approves a digest of the request and its review, and core reviews the
+request again before signing. Signing matches bitcoinjs-lib for P2WPKH,
+nested P2WPKH, P2PKH and Taproot key-path inputs.
+
+**Test networks.** Testnet 3, Testnet 4 and Signet, each with its own Esplora
+and UniSat Open API.
 
 ### Litecoin
 
@@ -504,7 +600,11 @@ Fractal hands a Fractal send no inputs.
 **Sends.** Only the outputs UniSat lists as available are spent, so none
 carrying an inscription or a rune is.
 
-**Not offered.** Inscriptions, runes and multisig.
+**Inscriptions, runes and BRC-20.** Inscriptions are listed and sent as NFTs,
+runes listed and sent and BRC-20 tokens listed, as on [Bitcoin](#bitcoin).
+
+**Not offered.** Multisig, and Bitcoin's coin choice, memo, fee bumps and
+silent payments.
 
 ### eCash
 

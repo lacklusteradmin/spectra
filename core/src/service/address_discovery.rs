@@ -537,6 +537,56 @@ impl UtxoDerivation {
         base_path: &str,
         overrides: &crate::store::wallet_domain::WalletDerivationOverrides,
     ) -> Result<bitcoin::bip32::Xpriv, SpectraBridgeError> {
+        Self::account_origin(chain, phrase, base_path, overrides).map(|(_, _, account)| account)
+    }
+
+    /// The account as a single-key descriptor (`multisig::Cosigner`'s
+    /// spelling, with its checksum) paying the script `base_path`'s purpose
+    /// names: how a network that reads descriptors watches it, and the only
+    /// way to watch a Taproot account.
+    pub(crate) fn account_descriptor(
+        chain: Chain,
+        phrase: &str,
+        base_path: &str,
+        overrides: &crate::store::wallet_domain::WalletDerivationOverrides,
+    ) -> Result<String, SpectraBridgeError> {
+        use crate::derivation::types::BitcoinScriptType;
+        let (fingerprint, origin, account) =
+            Self::account_origin(chain, phrase, base_path, overrides)?;
+        let mut key = bitcoin::bip32::Xpub::from_priv(secp256k1::SECP256K1, &account);
+        key.network = crate::derivation::multisig::network_kind(chain);
+        let cosigner = crate::derivation::multisig::Cosigner {
+            fingerprint,
+            origin,
+            key,
+        };
+        let (open, close) = match crate::derivation::dispatch::script_type_for_path(base_path) {
+            BitcoinScriptType::P2pkh => ("pkh(", ")"),
+            BitcoinScriptType::P2shP2wpkh => ("sh(wpkh(", "))"),
+            BitcoinScriptType::P2wpkh => ("wpkh(", ")"),
+            BitcoinScriptType::P2tr => ("tr(", ")"),
+        };
+        Ok(crate::derivation::multisig::with_checksum(format!(
+            "{open}{}{close}",
+            cosigner.expression()
+        )))
+    }
+
+    /// The master key's fingerprint, the account's path and its private
+    /// key.
+    fn account_origin(
+        chain: Chain,
+        phrase: &str,
+        base_path: &str,
+        overrides: &crate::store::wallet_domain::WalletDerivationOverrides,
+    ) -> Result<
+        (
+            bitcoin::bip32::Fingerprint,
+            bitcoin::bip32::DerivationPath,
+            bitcoin::bip32::Xpriv,
+        ),
+        SpectraBridgeError,
+    > {
         overrides.validate_for_chain(chain)?;
         let mut indices = Self::path_indices(chain, base_path)?;
         indices.truncate(indices.len() - 2);
@@ -555,14 +605,13 @@ impl UtxoDerivation {
                 .unwrap_or("Bitcoin seed")
                 .as_bytes(),
         )?;
-        let path = indices
+        let path: bitcoin::bip32::DerivationPath = indices
             .into_iter()
             .map(bitcoin::bip32::ChildNumber::from)
-            .collect::<Vec<_>>();
-        Ok(crate::derivation::bip32::derive_private(
-            &master,
-            &path.into(),
-        )?)
+            .collect::<Vec<_>>()
+            .into();
+        let account = crate::derivation::bip32::derive_private(&master, &path)?;
+        Ok((master.fingerprint(secp256k1::SECP256K1), path, account))
     }
 
     pub(crate) fn account_xpub(
@@ -646,7 +695,7 @@ impl UtxoDerivation {
             chain,
             shape: AccountShape::Single {
                 branches,
-                script: account.version.script,
+                script: account.script,
             },
             base_path: None,
         })
@@ -665,6 +714,25 @@ impl UtxoDerivation {
             )?),
             base_path: None,
         })
+    }
+
+    /// The public key of a phrase wallet's own address, the one its root
+    /// path names; `None` for any other account.
+    pub(crate) fn root_public_key(
+        &self,
+    ) -> Result<Option<bitcoin::secp256k1::PublicKey>, SpectraBridgeError> {
+        let (AccountShape::Single { branches, .. }, Some(base)) = (&self.shape, &self.base_path)
+        else {
+            return Ok(None);
+        };
+        let indices = Self::path_indices(self.chain, base)?;
+        let [.., branch, index] = indices.as_slice() else {
+            return Ok(None);
+        };
+        Ok(Some(
+            crate::derivation::bip32::derive_public(&branches[*branch as usize], &[*index])?
+                .public_key,
+        ))
     }
 
     pub(crate) fn derive(

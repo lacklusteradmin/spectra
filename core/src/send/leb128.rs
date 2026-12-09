@@ -1,10 +1,11 @@
 //! Unsigned LEB128: seven bits a byte, least significant group first, the
 //! high bit set on every byte but the last. BCS (Aptos, Sui), protobuf (ICP,
-//! Tron), Monero's varints and Solana's compact-u16 all spell their numbers
-//! this way, and all read and write them here.
+//! Tron), Monero's varints, Solana's compact-u16 and a runestone's integers
+//! all spell their numbers this way, and all read and write them here.
 
 /// Append `value` to `out`.
-pub(crate) fn write(mut value: u64, out: &mut Vec<u8>) {
+pub(crate) fn write(value: impl Into<u128>, out: &mut Vec<u8>) {
+    let mut value = value.into();
     loop {
         let byte = (value & 0x7f) as u8;
         value >>= 7;

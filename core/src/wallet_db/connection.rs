@@ -147,6 +147,13 @@ fn open_new(database_path: &str) -> Result<Connection, DbError> {
              connected_at INTEGER NOT NULL,
              PRIMARY KEY (wallet_id, origin)
          );
+         CREATE TABLE IF NOT EXISTS frozen_coins (
+             wallet_id TEXT    NOT NULL,
+             chain_id  TEXT    NOT NULL,
+             txid      TEXT    NOT NULL,
+             vout      INTEGER NOT NULL,
+             PRIMARY KEY (wallet_id, chain_id, txid, vout)
+         );
          CREATE TABLE IF NOT EXISTS multisig_sessions (
              id        TEXT NOT NULL PRIMARY KEY,
              wallet_id TEXT NOT NULL,

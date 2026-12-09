@@ -68,7 +68,11 @@ async fn available_outputs_are_the_spendable_ones() {
     page["data"]["total"] = 3.into();
     let mut inscribed = page["data"]["utxo"][0].clone();
     inscribed["vout"] = 7.into();
-    inscribed["inscriptions"] = serde_json::json!([{"inscriptionId": "x"}]);
+    inscribed["inscriptions"] = serde_json::json!([{
+        "inscriptionId": format!("{}i0", "ab".repeat(32)),
+        "inscriptionNumber": 7,
+        "offset": 0,
+    }]);
     page["data"]["utxo"].as_array_mut().unwrap().push(inscribed);
     Mock::given(method("GET"))
         .and(path(format!(

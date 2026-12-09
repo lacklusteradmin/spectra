@@ -160,3 +160,34 @@ fn foreign_keys_duplicate_and_unspendable_inputs_are_refused() {
     assert!(sign(&utxos, &keys, &outputs).is_err());
     assert!(sign(&[], &[], &outputs).is_err());
 }
+
+/// A Bitcoin text memo is the `OP_RETURN` output bitcoinjs-lib embeds: one
+/// push of its bytes, `OP_PUSHDATA1` past 75 of them, at most 80 bytes, and
+/// on no other network.
+#[test]
+fn a_text_memo_is_the_op_return_bitcoinjs_embeds() {
+    use crate::registry::{Chain, PaymentMemoKind};
+    use crate::send::payment_memo::PaymentMemo;
+    let fixtures = fixtures();
+    let vector = fixtures["bitcoin"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|vector| vector["name"] == "p2wpkh-memo-two-recipients")
+        .unwrap();
+    let memo = |text: &str| PaymentMemo {
+        kind: PaymentMemoKind::MemoText,
+        value: text.into(),
+    };
+    assert_eq!(
+        hex::encode(
+            super::op_return_script(Chain::Bitcoin, &memo(vector["memo"].as_str().unwrap()))
+                .unwrap()
+        ),
+        vector["outputs"][2]["script"].as_str().unwrap()
+    );
+    let longest = super::op_return_script(Chain::BitcoinTestnet, &memo(&"m".repeat(80))).unwrap();
+    assert_eq!((longest.len(), &longest[..3]), (83, &[0x6a, 0x4c, 80][..]));
+    assert!(super::op_return_script(Chain::Bitcoin, &memo(&"m".repeat(81))).is_err());
+    assert!(super::op_return_script(Chain::Litecoin, &memo("hi")).is_err());
+}

@@ -102,7 +102,7 @@ enum Command {
     /// Price alerts.
     #[command(subcommand)]
     Alert(cmd::alert::AlertCommand),
-    /// A Cardano wallet's dapps: the CIP-30 calls a page makes, approving
+    /// A Cardano or Bitcoin wallet's dapps: the calls a page makes, approving
     /// them, and the sites the wallet is connected to.
     #[command(subcommand)]
     Dapp(cmd::dapp::DappCommand),

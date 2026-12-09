@@ -516,6 +516,19 @@ impl WalletService {
                     preview.fee_rate_description =
                         Some("Network estimate and 0.1 TON attached to the jetton wallet".into());
                 }
+                // A rune's output carries the network's least output, which
+                // leaves the sender with it.
+                _ if chain.carries_ordinals() => {
+                    let carried = crate::amount::decimal::from_units(
+                        u128::from(crate::service::send_stage::utxo::change_dust(chain)?),
+                        u32::from(chain.native_decimals()),
+                    );
+                    preview.estimated_network_fee =
+                        crate::amount::decimal::add(&preview.estimated_network_fee, &carried)
+                            .ok_or_else(|| SpectraBridgeError::failure("Invalid fee estimate"))?;
+                    preview.fee_rate_description =
+                        Some("Network fee and the least output that carries the rune".into());
+                }
                 _ => {}
             }
             return wrap(preview).map(Some);
@@ -686,7 +699,11 @@ impl WalletService {
                 contract_address: preflight.token_contract_address,
                 token_decimals: preflight.token_decimals,
                 fee_rate_svb,
-                fee_sat: if shape.fee_field == SendFeeField::FeeSats {
+                // A Bitcoin send's fee follows its rate and its outputs:
+                // the build reviews it exactly.
+                fee_sat: if shape.fee_field == SendFeeField::FeeSats
+                    && !chain.takes_utxo_send_options()
+                {
                     Some(crate::send::payload::fee_units(
                         &fee,
                         chain.native_decimals().into(),
@@ -698,6 +715,8 @@ impl WalletService {
                 fee_amount: (shape.fee_field == SendFeeField::FeeAmount).then(|| fee.clone()),
                 evm_overrides: overrides,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             },
             preview,
         })
@@ -734,6 +753,11 @@ impl WalletService {
                 .ok_or_else(|| {
                     SpectraBridgeError::failure("transaction is no longer replaceable")
                 })?;
+            if !pending.chain_id.is_evm() {
+                return Err(SpectraBridgeError::invalid(
+                    "A Bitcoin send is replaced at a fee rate, with build_bitcoin_replacement",
+                ));
+            }
             if !cancel && !pending.can_speed_up {
                 return Err(crate::error::SpectraBridgeError::failure(
                     "This token transfer cannot be reconstructed; cancel it instead",

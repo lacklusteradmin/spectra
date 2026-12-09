@@ -29,6 +29,7 @@ fn transfer(
             outputs,
             fee: total - paid,
             protocol,
+            silent_payments: Vec::new(),
         },
         keys.into_iter().map(Zeroizing::new).collect(),
     )
@@ -41,7 +42,7 @@ fn each_protocol_signs_its_vector_through_the_transfer() {
     let fixtures = fixtures();
     let bitcoin = &fixtures["bitcoin"][1];
     let (prepared, keys) = transfer(bitcoin, AccountProtocol::Bitcoin);
-    let signed = prepared.sign(&keys).unwrap();
+    let signed = prepared.sign(Chain::Bitcoin, &keys).unwrap();
     assert_eq!(
         signed.payload.raw_hex().unwrap(),
         bitcoin["raw"].as_str().unwrap()
@@ -51,7 +52,7 @@ fn each_protocol_signs_its_vector_through_the_transfer() {
     for vector in fixtures["legacy"].as_array().unwrap() {
         let fork_id = vector["fork_id"].as_u64().map(|id| id as u32);
         let (prepared, keys) = transfer(vector, AccountProtocol::LegacyP2pkh { fork_id });
-        let signed = prepared.sign(&keys).unwrap();
+        let signed = prepared.sign(Chain::Bitcoin, &keys).unwrap();
         assert_eq!(
             signed.payload.raw_hex().unwrap(),
             vector["raw"].as_str().unwrap()
@@ -61,7 +62,7 @@ fn each_protocol_signs_its_vector_through_the_transfer() {
 
     let (prepared, keys) = transfer(&fixtures["kaspa"], AccountProtocol::Kaspa);
     let crate::send::payload::SignedPayload::Kaspa(transaction) =
-        prepared.sign(&keys).unwrap().payload
+        prepared.sign(Chain::Bitcoin, &keys).unwrap().payload
     else {
         panic!("Kaspa submits a typed transaction")
     };
@@ -70,14 +71,14 @@ fn each_protocol_signs_its_vector_through_the_transfer() {
     // Fewer keys than inputs, a fee that does not balance, an input whose
     // script is not its source's: refused before signing.
     let (prepared, keys) = transfer(bitcoin, AccountProtocol::Bitcoin);
-    assert!(prepared.sign(&keys[..2]).is_err());
+    assert!(prepared.sign(Chain::Bitcoin, &keys[..2]).is_err());
     let mut unbalanced = prepared.clone();
     unbalanced.fee += 1;
-    assert!(unbalanced.sign(&keys).is_err());
+    assert!(unbalanced.sign(Chain::Bitcoin, &keys).is_err());
     let mut foreign = prepared.clone();
     foreign.inputs[0].source.script_pubkey = foreign.inputs[1].utxo.script_pubkey.clone();
     foreign.inputs[0].source.script_pubkey[5] ^= 1;
-    assert!(foreign.sign(&keys).is_err());
+    assert!(foreign.sign(Chain::Bitcoin, &keys).is_err());
 }
 
 /// Qtum, Fractal Bitcoin, DigiByte and eCash: a spend between the network's
@@ -114,7 +115,7 @@ fn each_network_signs_its_own_addresses_vector() {
         {
             output.0 = recipient_script(chain, fixture["address"].as_str().unwrap()).unwrap();
         }
-        let signed = prepared.sign(&keys).unwrap();
+        let signed = prepared.sign(Chain::Bitcoin, &keys).unwrap();
         assert_eq!(
             signed.payload.raw_hex().unwrap(),
             vector["raw"].as_str().unwrap(),

@@ -244,6 +244,8 @@ impl WalletService {
             fee_amount: Some(network_fee),
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         };
         let state = self.app_state().await;
         self.save_prepared_send(crate::send::stages::NewArtifact {

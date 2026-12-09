@@ -1,8 +1,10 @@
-//! A Cardano wallet connected to dApps in a front end's browser, through
-//! CIP-30.
+//! A wallet connected to dApps in a front end's browser: a Cardano wallet
+//! through CIP-30, here, and a Bitcoin wallet through the providers Bitcoin
+//! dapps call, in [`btc`].
 //!
-//! The front end injects [`dapp_provider_script`] into each https page's
-//! main frame, posts every call the page makes to [`WalletService::dapp_request`]
+//! The front end injects [`dapp_provider_script`] for the wallet's network
+//! into each https page's main frame, posts every call the page makes to
+//! [`WalletService::dapp_request`]
 //! with the page's origin as the platform reports it, and hands the answer
 //! back unread. Core decides everything else: whether the origin is
 //! connected, what each read returns, and the review of each signature,
@@ -26,6 +28,9 @@ use crate::service::wallet_actions::{WalletAction, offers};
 use crate::store::state::{WalletSigning, WalletState};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+
+mod btc;
+pub use btc::{DappMessageReview, DappPaymentReview, DappPsbtReview};
 
 /// A page origin a wallet is connected to, and when it connected, as Unix
 /// seconds.
@@ -74,6 +79,14 @@ pub enum DappApprovalRequest {
     },
     SignData {
         review: DappDataReview,
+    },
+    /// Sign a Bitcoin dapp's PSBT.
+    SignPsbt {
+        review: DappPsbtReview,
+    },
+    /// Sign a message from one of a Bitcoin wallet's addresses.
+    SignMessage {
+        review: DappMessageReview,
     },
 }
 
@@ -301,12 +314,14 @@ fn page_origin(origin: &str) -> Result<String, SpectraBridgeError> {
 }
 
 /// The answer to a page's request the user declined: CIP-30's
-/// `UserDeclined` for a signature, and `Refused` for a connection.
+/// `UserDeclined` for a signature, and `Refused` for a connection; a
+/// Bitcoin page's user rejection.
 #[uniffi::export]
 pub fn decline_dapp_request(request: String) -> String {
     match PageRequest::parse(&request) {
         Err((id, error)) => answer(&id, Err(error)),
         Ok(request) => request.answer(Err(match request.method.as_str() {
+            "connect" | "signPsbt" | "signMessage" => btc::declined(),
             "signTx" => PageError::TxSign(
                 TX_USER_DECLINED,
                 "The user declined to sign the transaction".into(),
@@ -321,17 +336,26 @@ pub fn decline_dapp_request(request: String) -> String {
 }
 
 /// The script a front end's browser injects at document start into each
-/// https page's main frame: CIP-30's `window.cardano.spectra`, posting each
-/// call to the `spectraCardano` message handler or web message listener.
+/// https page's main frame for a wallet on `chain`: CIP-30's
+/// `window.cardano.spectra` on Cardano, and on Bitcoin Sats Connect's
+/// `request` and Babylon's `window.btcwallet`. Each posts every call to the
+/// `spectraDapp` message handler or web message listener. `None` for a
+/// network whose wallets connect to no dapps.
 #[uniffi::export]
-pub fn dapp_provider_script() -> String {
+pub fn dapp_provider_script(chain: Chain) -> Option<String> {
     use base64::Engine;
+    let script = match chain.mainnet_counterpart() {
+        _ if !chain.connects_dapps() => return None,
+        Chain::Bitcoin => include_str!("dapp_bitcoin_provider.js")
+            .replace("__SPECTRA_NETWORK__", btc::network_name(chain)),
+        _ => include_str!("dapp_provider.js").to_string(),
+    };
     let icon = base64::engine::general_purpose::STANDARD
         .encode(include_str!("../../../icons/appicon/SpectraLogo-Light.svg"));
-    include_str!("dapp_provider.js").replace(
+    Some(script.replace(
         "__SPECTRA_ICON__",
         &format!("data:image/svg+xml;base64,{icon}"),
-    )
+    ))
 }
 
 /// Whether a front end's dapp browser may open now: not while Tor is on. A
@@ -565,7 +589,7 @@ impl WalletService {
                 address,
             }),
             _ => Err(SpectraBridgeError::invalid(
-                "Only a Cardano wallet that signs connects to dapps",
+                "This wallet does not connect to dapps",
             )),
         }
     }
@@ -744,6 +768,22 @@ impl WalletService {
             }
             _ => return Err(PageError::invalid(format!("No method {method}"))),
         }))
+    }
+
+    /// Keep `origin` connected to `wallet_id`.
+    async fn save_dapp_connection(
+        &self,
+        wallet_id: &str,
+        origin: &str,
+    ) -> Result<(), SpectraBridgeError> {
+        let db = self.bound_database().await?;
+        let (id, page) = (wallet_id.to_string(), origin.to_string());
+        tokio::task::spawn_blocking(move || {
+            crate::wallet_db::dapp_connection_save(&db, &id, &page)
+        })
+        .await
+        .map_err(SpectraBridgeError::failure)??;
+        Ok(())
     }
 
     fn dapp_approval(
@@ -1035,11 +1075,20 @@ impl WalletService {
             }
         };
         let refused = |error: SpectraBridgeError| PageError::Api(REFUSED, error.to_string());
+        let bitcoin = self
+            .stored_wallet(&wallet_id)
+            .await
+            .is_ok_and(|wallet| wallet.chain_id.mainnet_counterpart() == Chain::Bitcoin);
         let outcome = async {
             let origin = page_origin(&origin).map_err(refused)?;
             let context = self.dapp_context(&wallet_id).await.map_err(refused)?;
-            self.dapp_answer(&wallet_id, &origin, &context, &request)
-                .await
+            if bitcoin {
+                self.bitcoin_dapp_answer(&wallet_id, &origin, &context, &request)
+                    .await
+            } else {
+                self.dapp_answer(&wallet_id, &origin, &context, &request)
+                    .await
+            }
         }
         .await;
         match outcome {
@@ -1048,7 +1097,11 @@ impl WalletService {
                 json: request.answer(Ok(result)),
             },
             Err(error) => DappReply::Answer {
-                json: request.answer(Err(error)),
+                json: request.answer(Err(if bitcoin {
+                    btc::rpc_error(error)
+                } else {
+                    error
+                })),
             },
         }
     }
@@ -1072,12 +1125,30 @@ impl WalletService {
                 "The request changed since it was reviewed; review it again",
             )
         };
-        if request.method != "enable" && !self.dapp_connected(&wallet_id, &origin).await? {
+        let connects = if context.chain.mainnet_counterpart() == Chain::Bitcoin {
+            "connect"
+        } else {
+            "enable"
+        };
+        if request.method != connects && !self.dapp_connected(&wallet_id, &origin).await? {
             return Err(SpectraBridgeError::invalid(
                 "This page is not connected to the wallet",
             ));
         }
         let password = password.map(zeroize::Zeroizing::new);
+        if connects == "connect" {
+            let result = self
+                .approve_bitcoin_dapp_request(
+                    &wallet_id,
+                    &origin,
+                    &context,
+                    &request,
+                    &digest,
+                    password.as_deref().map(String::as_str),
+                )
+                .await?;
+            return Ok(request.answer(Ok(result)));
+        }
         let identity = || {
             self.resolve_send_identity(
                 context.chain,
@@ -1094,13 +1165,7 @@ impl WalletService {
                 {
                     return Err(changed());
                 }
-                let db = self.bound_database().await?;
-                let (id, page) = (wallet_id.clone(), origin.clone());
-                tokio::task::spawn_blocking(move || {
-                    crate::wallet_db::dapp_connection_save(&db, &id, &page)
-                })
-                .await
-                .map_err(SpectraBridgeError::failure)??;
+                self.save_dapp_connection(&wallet_id, &origin).await?;
                 Value::Bool(true)
             }
             "signTx" => {

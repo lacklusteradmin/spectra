@@ -7,7 +7,11 @@ use crate::store::wallet_domain::{TransactionKind, TransactionStatus};
 /// Why a transaction is failed, or why its submission is in doubt. Stored as
 /// the reason; a front end words it in the reader's language.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum TransactionFailure {
     /// The chain confirmed that execution failed.
     ExecutionFailed,
@@ -17,6 +21,9 @@ pub enum TransactionFailure {
     RebroadcastOutcomeUnknown,
     /// What a node or provider said, verbatim.
     Reported { message: String },
+    /// The wallet replaced the transaction with another paying a higher fee,
+    /// so it will not confirm.
+    Replaced { transaction_hash: String },
 }
 
 impl TransactionFailure {
@@ -31,6 +38,9 @@ impl TransactionFailure {
                 "Rebroadcast outcome unknown; check network status before retrying.".into()
             }
             Self::Reported { message } => message.clone(),
+            Self::Replaced { transaction_hash } => {
+                format!("Replaced by transaction {transaction_hash}, which pays a higher fee.")
+            }
         }
     }
 }

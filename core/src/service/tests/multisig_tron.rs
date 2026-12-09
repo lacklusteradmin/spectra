@@ -217,6 +217,8 @@ async fn an_ordinary_send_the_accounts_key_cannot_make_alone_is_refused_when_bui
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         })
         .await
         .unwrap_err()

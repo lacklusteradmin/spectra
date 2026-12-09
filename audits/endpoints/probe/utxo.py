@@ -1578,8 +1578,21 @@ def _unisat(row):
             return common.fail(f"answered code 0, an acceptance: {reply.brief()}")
         return _refusal(reply)
 
+    def ordinals():
+        (address,) = _need(sample, "address")
+        inscribed = get(f"/address/{address}/inscription-utxo-data?cursor=0&size=16",
+                        {"~total": "u64", "~utxo": [{"txid": "str", "vout": "u32", "satoshi": "u64",
+                                                      "scriptPk": "str", "~inscriptions": ["any"]}]})
+        runes = get(f"/address/{address}/runes/balance-list?start=0&limit=16",
+                    {"total": "u64", "~detail": [{"runeid": "str", "spacedRune": "str", "~amount": "str",
+                                                  "divisibility": "u64"}]})
+        brc20 = get(f"/address/{address}/brc20/summary?start=0&limit=16",
+                    {"total": "u64", "~detail": [{"ticker": "str", "overallBalance": "str", "decimal": "u64"}]})
+        return (f"{inscribed.get('total', 0)} inscribed outputs, {runes.get('total', 0)} runes, "
+                f"{brc20.get('total', 0)} BRC-20 tickers listed")
+
     checks = {"balance": balance, "history": history, "utxo": utxo,
-              "verification": verification, "broadcast": broadcast}
+              "verification": verification, "broadcast": broadcast, "ordinals": ordinals}
     return _probe(row, checks, sample, notes)
 
 

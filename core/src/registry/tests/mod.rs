@@ -104,7 +104,9 @@ fn the_bitcoin_derived_networks_carry_their_nodes_parameters() {
         assert!(chain.supports_watch_only_import() && chain.accepts_account_xpub());
         assert!(chain.uses_generic_send_submit() && chain.has_send_preview());
         assert!(chain.payment_memo_kinds().is_empty());
-        assert!(!chain.is_testnet() && !chain.hosts_tokens() && !chain.supports_staking());
+        assert!(!chain.is_testnet() && !chain.supports_staking());
+        // Runes and BRC-20 ride where the outputs carry Ordinals.
+        assert_eq!(chain.hosts_tokens(), chain.carries_ordinals(), "{chain}");
     }
     assert_eq!(Chain::Ecash.sighash_fork_id(), Some(0));
     assert_eq!(Chain::Ecash.cashaddr_prefix(), Some("ecash"));
@@ -741,7 +743,14 @@ fn token_hosting_follows_the_token_protocol_set() {
             chain.str_id()
         );
     }
-    assert!(!Chain::Bitcoin.hosts_tokens() && !Chain::Monero.hosts_tokens());
+    assert!(!Chain::Monero.hosts_tokens() && !Chain::Litecoin.hosts_tokens());
+    assert_eq!(
+        Chain::Bitcoin.token_standards(),
+        [
+            crate::registry::TokenStandard::Rune,
+            crate::registry::TokenStandard::Brc20
+        ]
+    );
     for chain in Chain::all().filter(|c| c.hosts_tokens()) {
         for standard in chain.token_standards() {
             assert!(chain.allows_token_standard(*standard), "{}", chain.str_id());

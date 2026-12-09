@@ -10,13 +10,16 @@ mod aptos;
 mod cardano;
 mod cosmos;
 mod evm;
+mod fee_bump;
 mod filecoin;
 mod hedera;
 mod icp;
+mod inscription;
 mod litecoin;
 mod near;
 mod peercoin;
 mod protocols;
+mod runes;
 mod solana;
 mod starknet;
 mod stellar;
@@ -671,16 +674,18 @@ impl WalletService {
             Some(crate::send::stages::WalletOperation::RemoveTrustLine { .. }) => {
                 history.kind = crate::store::wallet_domain::TransactionKind::RemoveTrustLine;
             }
-            // A transfer like any other, of an asset that is one token: the
-            // indexer's row for it has this identity, and replaces this one.
-            // A Cardano NFT's is the native asset's own, as any token send's.
+            // A transfer like any other, of an asset that is one token: an
+            // EVM indexer's row for it has this identity, and replaces this
+            // one. An inscription's row stays beside the indexer's row of
+            // the coin the transaction moves. A Cardano NFT's is the native
+            // asset's own, as any token send's.
             Some(crate::send::stages::WalletOperation::TransferNft {
                 contract,
                 standard,
                 token_id,
                 collection,
                 ..
-            }) if chain.is_evm() => {
+            }) if chain.is_evm() || *standard == crate::registry::NftStandard::Ordinals => {
                 history.deployment_id = Some(crate::catalog::tokens::nft_deployment_id(
                     chain, *standard, contract, token_id,
                 ));
@@ -691,10 +696,19 @@ impl WalletService {
             Some(crate::send::stages::WalletOperation::ShieldTransparent { .. }) => {
                 history.kind = crate::store::wallet_domain::TransactionKind::Shield;
             }
+            Some(crate::send::stages::WalletOperation::ReplaceTransaction {
+                cancel: true, ..
+            }) => {
+                history.kind = crate::store::wallet_domain::TransactionKind::CancelSend;
+            }
+            Some(crate::send::stages::WalletOperation::ChildPaysForParent { .. }) => {
+                history.kind = crate::store::wallet_domain::TransactionKind::SpeedUp;
+            }
             Some(
                 crate::send::stages::WalletOperation::CloseAccount { .. }
                 | crate::send::stages::WalletOperation::ShieldedPayment { .. }
-                | crate::send::stages::WalletOperation::TransferNft { .. },
+                | crate::send::stages::WalletOperation::TransferNft { .. }
+                | crate::send::stages::WalletOperation::ReplaceTransaction { .. },
             )
             | None => {}
         }
@@ -827,7 +841,16 @@ impl WalletService {
             if icp_staking {
                 history.status = TransactionStatus::Confirmed;
             }
+            let replacement = history.transaction_hash.clone();
             self.save_send_record(history).await?;
+            if let (
+                Some(crate::send::stages::WalletOperation::ReplaceTransaction { replaced, .. }),
+                Some(replacement),
+            ) = (&stored.view.operation, replacement)
+            {
+                self.mark_replaced(&stored.view.wallet_id, chain, replaced, replacement)
+                    .await?;
+            }
         }
         Ok(stored.view)
     }
@@ -994,6 +1017,48 @@ impl WalletService {
             None => self.staged_send_review(&request).await?,
         };
         review.adopt_transfer_terms(prepared.transfer_terms(request.token_decimals));
+        if let PreparedPayload::AccountTransfer(transfer) = &prepared {
+            // An account transfer's fee is the prepared one, and what leaves
+            // the wallet every payment and that fee. A rune's send pays its
+            // recipient the rune and the least output that carries it.
+            let decimals = u32::from(chain.native_decimals());
+            review.network_fee = Some(NetworkFee {
+                amount: crate::amount::decimal::from_units(u128::from(transfer.fee), decimals),
+                bound: FeeBound::Exact,
+                value: None,
+            });
+            match (&request.contract_address, request.token_decimals) {
+                (Some(_), Some(places)) => {
+                    let sent = crate::amount::decimal::from_units(
+                        crate::amount::input::parse_raw_amount(&request.amount_str, places)?,
+                        places,
+                    );
+                    let carried = transfer.outputs.first().map_or(0, |(_, value)| *value);
+                    review.adopt_transfer_terms(Some(crate::send::stages::AssetTransferTerms {
+                        debited: sent.clone(),
+                        received: sent,
+                        fee: "0".into(),
+                        hook_program: None,
+                        carried_native: Some(crate::amount::decimal::from_units(
+                            u128::from(carried),
+                            decimals,
+                        )),
+                        recipient_registration: None,
+                    }));
+                }
+                _ => {
+                    let paid = transfer
+                        .outputs
+                        .iter()
+                        .take(1 + request.additional_payments.len())
+                        .try_fold(u128::from(transfer.fee), |sum, (_, value)| {
+                            sum.checked_add(u128::from(*value))
+                        })
+                        .ok_or_else(|| SpectraBridgeError::invalid("payment total overflow"))?;
+                    review.total = Some(crate::amount::decimal::from_units(paid, decimals));
+                }
+            }
+        }
         self.save_prepared_send(crate::send::stages::NewArtifact {
             sender,
             asset: request

@@ -5,7 +5,7 @@ use clap::Args;
 use colored::Colorize as _;
 use serde::Serialize;
 use spectra_core::registry::Chain;
-use spectra_core::send::SendPreflight;
+use spectra_core::send::{CoinOutpoint, SendPayment, SendPreflight, UtxoSendOptions};
 use spectra_core::service::send_review::{OwnedSendReview, SendReviewInput};
 use spectra_core::service::{MoneroSyncStatus, OwnedSendPreview};
 
@@ -27,10 +27,55 @@ pub struct OwnedSendArgs {
     to: String,
     #[command(flatten)]
     memo: MemoArgs,
+    /// Bitcoin: the fee rate in sat/vB, no lower than the network's
+    /// minimum; the network's current rate by default.
+    #[arg(long, value_name = "SAT_PER_VB")]
+    fee_rate: Option<String>,
+    /// Bitcoin: a coin to spend, as `wallet coins` lists it; repeat to
+    /// spend several. Every one named is spent; none named lets the wallet
+    /// choose.
+    #[arg(long = "coin", value_name = "TXID:VOUT")]
+    coins: Vec<String>,
+    /// Bitcoin: a further recipient, paid in the same transaction after
+    /// `--to`; repeat for more.
+    #[arg(long = "pay", value_name = "ADDRESS=AMOUNT")]
+    payments: Vec<String>,
 }
 
 impl OwnedSendArgs {
     fn input(self, ctx: &Ctx) -> CliResult<SendReviewInput> {
+        let coins = self
+            .coins
+            .iter()
+            .map(|coin| {
+                let (txid, vout) = coin
+                    .rsplit_once(':')
+                    .and_then(|(txid, vout)| Some((txid, vout.parse().ok()?)))
+                    .ok_or_else(|| CliError::usage(format!("--coin {coin}: expected TXID:VOUT")))?;
+                Ok(CoinOutpoint {
+                    txid: txid.to_string(),
+                    vout,
+                })
+            })
+            .collect::<CliResult<Vec<_>>>()?;
+        let additional_payments = self
+            .payments
+            .iter()
+            .map(|payment| {
+                let (address, amount) = payment.split_once('=').ok_or_else(|| {
+                    CliError::usage(format!("--pay {payment}: expected ADDRESS=AMOUNT"))
+                })?;
+                Ok(SendPayment {
+                    address: address.to_string(),
+                    amount: amount.to_string(),
+                })
+            })
+            .collect::<CliResult<Vec<_>>>()?;
+        let utxo = UtxoSendOptions {
+            fee_rate: self.fee_rate,
+            coins,
+            additional_payments,
+        };
         Ok(SendReviewInput {
             wallet_id: self.wallet.find(ctx)?.id,
             holding_key: self.holding,
@@ -38,6 +83,7 @@ impl OwnedSendArgs {
             destination: self.to,
             overrides: None,
             memo: self.memo.memo(),
+            utxo: (utxo != UtxoSendOptions::default()).then_some(utxo),
         })
     }
 }

@@ -238,6 +238,8 @@ impl Wallet {
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         }
     }
 

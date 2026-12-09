@@ -64,8 +64,13 @@ pub enum WalletCommand {
     /// Show a wallet's receive address.
     Receive(WalletArg),
     /// The addresses an account-discovery UTXO wallet has handed out and the
-    /// coins they hold, read from the network.
+    /// coins they hold, read from the network: each says what keeps a send
+    /// from spending it, if anything.
     Coins(WalletArg),
+    /// Hold one of a wallet's coins back from every send until it is thawed.
+    Freeze(change::CoinArgs),
+    /// Let sends spend a frozen coin again.
+    Thaw(change::CoinArgs),
     /// Core-derived portfolio and signing capabilities of every wallet.
     Derived,
     /// Rename a wallet.
@@ -204,6 +209,8 @@ pub fn run(ctx: &Ctx, out: Out, command: WalletCommand) -> CliResult<()> {
         W::Actions(args) => show::actions(ctx, out, args),
         W::Receive(args) => show::receive(ctx, out, args),
         W::Coins(args) => show::coins(ctx, out, args),
+        W::Freeze(args) => change::set_frozen(ctx, out, args, true),
+        W::Thaw(args) => change::set_frozen(ctx, out, args, false),
         W::Derived => show::derived(ctx, out),
         W::Rename(args) => change::rename(ctx, out, args),
         W::Inclusion(args) => change::inclusion(ctx, out, args),

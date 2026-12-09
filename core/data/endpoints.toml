@@ -409,6 +409,37 @@ chain_id = "bitcoin"
 endpoint = "https://api.blockcypher.com/v1/btc/main"
 capabilities = ["balance", "history", "utxo", "fee", "broadcast", "verification"]
 
+# UniSat's indexer says which of an address's outputs carry inscriptions,
+# runes or BRC-20 balances, which no Esplora does, and lists them; it names
+# Bitcoin's block 1 (each test network's genesis) as its network.
+[[endpoints]]
+id = "bitcoin.mainnet.unisat"
+api = "unisat-open-api"
+chain_id = "bitcoin"
+endpoint = "https://open-api.unisat.io"
+capabilities = ["verification", "ordinals"]
+
+[[endpoints]]
+id = "bitcoin.testnet.unisat"
+api = "unisat-open-api"
+chain_id = "bitcoin-testnet"
+endpoint = "https://open-api-testnet.unisat.io"
+capabilities = ["verification", "ordinals"]
+
+[[endpoints]]
+id = "bitcoin.testnet4.unisat"
+api = "unisat-open-api"
+chain_id = "bitcoin-testnet-4"
+endpoint = "https://open-api-testnet4.unisat.io"
+capabilities = ["verification", "ordinals"]
+
+[[endpoints]]
+id = "bitcoin.signet.unisat"
+api = "unisat-open-api"
+chain_id = "bitcoin-signet"
+endpoint = "https://open-api-signet.unisat.io"
+capabilities = ["verification", "ordinals"]
+
 [[endpoints]]
 id = "bitcoin.testnet.blockstream"
 api = "esplora"
@@ -650,7 +681,7 @@ id = "fractal-bitcoin.mainnet.unisat"
 api = "unisat-open-api"
 chain_id = "fractal-bitcoin"
 endpoint = "https://open-api-fractal.unisat.io"
-capabilities = ["balance", "history", "utxo", "broadcast", "verification"]
+capabilities = ["balance", "history", "utxo", "broadcast", "verification", "ordinals"]
 
 # Chronik, the eCash node's own indexer, answers in protobuf.
 [[endpoints]]

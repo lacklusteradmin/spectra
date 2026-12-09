@@ -68,6 +68,8 @@ pub(super) mod request_fixture {
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         }
     }
 }
@@ -192,6 +194,7 @@ async fn saved_signature_expiry_is_checked_again_before_submission() {
             attempts: vec![],
             selected_endpoints: vec![],
             memo: None,
+            additional_payments: Vec::new(),
         },
         prepared: PreparedPayload::Ton {
             seqno: 1,
@@ -496,6 +499,8 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         };
         let prepared = service.build_send(request).await.unwrap();
         let signed = service
@@ -1233,6 +1238,8 @@ fn request(chain_id: Chain, token_standard: Option<&str>) -> SendExecutionReques
         fee_amount: None,
         evm_overrides: None,
         memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     }
 }
 

@@ -20,11 +20,14 @@ impl WalletService {
 
 /// A pending send that can still be replaced on its chain.
 ///
-/// `can_speed_up` is the part a front end must not decide for itself. A
-/// replacement re-signs the *same* transfer at the same nonce, and only a
-/// native transfer can be rebuilt from a stored record — a token transfer's
-/// contract is not in it. Cancelling needs none of that: it is a zero-value
-/// self-transfer at the same nonce, so it is offered for every row here.
+/// `can_speed_up` is the part a front end must not decide for itself. On an
+/// EVM chain a replacement re-signs the *same* transfer at the same nonce,
+/// and only a native transfer can be rebuilt from a stored record — a token
+/// transfer's contract is not in it. Cancelling needs none of that: it is a
+/// zero-value self-transfer at the same nonce, so it is offered for every
+/// row here. On Bitcoin a send of the coin Spectra built and signed is
+/// replaced from its reviewed transaction (`build_bitcoin_replacement`):
+/// sped up, or cancelled, and a cancel only cancelled again.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, uniffi::Record)]
 pub struct ReplaceableSend {
     pub transaction_id: String,
@@ -41,15 +44,24 @@ pub struct ReplaceableSend {
     /// chain by hash; this is what a caller can say while that is in flight.
     pub recorded_nonce: Option<i64>,
     pub can_speed_up: bool,
+    /// What the pending transaction pays per virtual byte, in sat/vB, on
+    /// Bitcoin: a replacement pays a higher rate.
+    #[uniffi(default = None)]
+    pub fee_rate: Option<String>,
 }
 
-/// The rule: an EVM chain, a send, still pending, with a hash to find its
-/// nonce by, belonging to a wallet.
-///
+/// The rule: a send still pending, with a hash, belonging to a wallet; on
+/// an EVM chain, whose nonce the hash finds; on Bitcoin, a payment Spectra
+/// signed as `artifact`, the stored send of the same id, or the cancel or
+/// speed-up of one.
 pub(crate) fn replaceable_send(
     record: &crate::store::persistence_models::TransactionRecord,
+    artifact: Option<&crate::send::stages::StoredSend>,
 ) -> Option<ReplaceableSend> {
-    if record.kind != TransactionKind::Send || record.status != TransactionStatus::Pending {
+    let bitcoin = record.chain_id.takes_utxo_send_options();
+    let kind_replaces = record.kind == TransactionKind::Send
+        || (bitcoin && record.kind == TransactionKind::CancelSend);
+    if !kind_replaces || record.status != TransactionStatus::Pending {
         return None;
     }
     let wallet_id = record
@@ -63,6 +75,36 @@ pub(crate) fn replaceable_send(
         .map(str::trim)
         .filter(|hash| !hash.is_empty())?;
     let chain = record.chain_id;
+    if bitcoin {
+        let artifact = artifact.filter(|artifact| {
+            artifact.view.id == record.id
+                && artifact.view.transaction_hash.as_deref() == Some(transaction_hash)
+                && artifact.view.asset == chain.coin_symbol()
+                && matches!(
+                    artifact.view.operation,
+                    None | Some(crate::send::stages::WalletOperation::ReplaceTransaction { .. })
+                )
+        })?;
+        let crate::send::stages::PreparedPayload::AccountTransfer(prepared) = &artifact.prepared
+        else {
+            return None;
+        };
+        let raw = hex::decode(artifact.submission.as_ref()?.payload.raw_hex().ok()?).ok()?;
+        let signed: bitcoin::Transaction = bitcoin::consensus::deserialize(&raw).ok()?;
+        let tenths = u128::from(prepared.fee) * 10 / u128::try_from(signed.vsize()).ok()?.max(1);
+        return Some(ReplaceableSend {
+            transaction_id: record.id.clone(),
+            wallet_id: wallet_id.to_owned(),
+            chain_id: chain,
+            symbol: record.symbol.clone(),
+            to_address: record.address.clone(),
+            amount: record.amount.clone(),
+            transaction_hash: transaction_hash.to_owned(),
+            recorded_nonce: None,
+            can_speed_up: record.kind == TransactionKind::Send,
+            fee_rate: Some(crate::amount::decimal::from_units(tenths, 1)),
+        });
+    }
     if !chain.is_evm() {
         return None;
     }
@@ -77,6 +119,7 @@ pub(crate) fn replaceable_send(
         recorded_nonce: record.nonce,
         can_speed_up: record.deployment_id.as_deref()
             == Some(chain.entry().native_deployment_id.as_str()),
+        fee_rate: None,
     })
 }
 
@@ -275,11 +318,11 @@ mod replaceable_tests {
     #[test]
     fn every_evm_chain_offers_replacement_and_nothing_else_does() {
         let ethereum =
-            replaceable_send(&record("a", "ethereum", "ETH", json!({}))).expect("ethereum");
+            replaceable_send(&record("a", "ethereum", "ETH", json!({})), None).expect("ethereum");
         assert_eq!(ethereum.chain_id, crate::registry::Chain::Ethereum);
         assert!(ethereum.can_speed_up);
 
-        let arbitrum = replaceable_send(&record("b", "arbitrum", "ETH", json!({"nonce": 7})))
+        let arbitrum = replaceable_send(&record("b", "arbitrum", "ETH", json!({"nonce": 7})), None)
             .expect("arbitrum");
         assert_eq!(arbitrum.chain_id, crate::registry::Chain::Arbitrum);
         assert_eq!(arbitrum.recorded_nonce, Some(7));
@@ -287,7 +330,7 @@ mod replaceable_tests {
 
         for chain in ["bitcoin", "solana", "dogecoin", "monero"] {
             assert!(
-                replaceable_send(&record("c", chain, "BTC", json!({}))).is_none(),
+                replaceable_send(&record("c", chain, "BTC", json!({})), None).is_none(),
                 "{chain}"
             );
         }
@@ -299,11 +342,11 @@ mod replaceable_tests {
     #[test]
     fn only_a_native_transfer_can_be_sped_up() {
         let token =
-            replaceable_send(&record("a", "arbitrum", "ARB", json!({}))).expect("token send");
+            replaceable_send(&record("a", "arbitrum", "ARB", json!({})), None).expect("token send");
         assert!(!token.can_speed_up);
         assert_eq!(token.symbol, "ARB");
         assert!(
-            !replaceable_send(&record("b", "ethereum", "USDC", json!({})))
+            !replaceable_send(&record("b", "ethereum", "USDC", json!({})), None)
                 .expect("erc20")
                 .can_speed_up
         );
@@ -321,7 +364,8 @@ mod replaceable_tests {
             json!({"walletId": " "}),
         ] {
             assert!(
-                replaceable_send(&record("a", "ethereum", "ETH", overrides.clone())).is_none(),
+                replaceable_send(&record("a", "ethereum", "ETH", overrides.clone()), None)
+                    .is_none(),
                 "{overrides}"
             );
         }

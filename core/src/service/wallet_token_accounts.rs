@@ -219,6 +219,8 @@ impl WalletService {
                 fee_amount: Some(network_fee.clone()),
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             };
             let signing_payload_hex = hex::encode(&prepared.transaction.message);
             let closed = prepared

@@ -15,6 +15,7 @@ macro_rules! submitted_kind {
 pub(crate) use submitted_kind;
 
 mod addresses;
+mod coins;
 mod connection;
 mod dapp;
 pub mod error;
@@ -28,6 +29,7 @@ mod multisig;
 mod state;
 mod wallets;
 pub use addresses::*;
+pub(crate) use coins::*;
 pub use connection::WalletDatabase;
 use connection::with_conn;
 pub(crate) use connection::{delete_sqlite_files, now_secs, stored_wallet_ids};

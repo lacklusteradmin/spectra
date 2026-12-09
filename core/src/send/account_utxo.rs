@@ -69,6 +69,17 @@ pub(crate) struct PreparedAccountTransfer {
     pub outputs: Vec<(Vec<u8>, u64)>,
     pub fee: u64,
     pub protocol: AccountProtocol,
+    /// The outputs paying a silent payment address, in output order: each
+    /// holds [`super::silent_payment::PENDING_OUTPUT`] until signing derives
+    /// its key from the inputs'.
+    pub silent_payments: Vec<SilentPaymentOutput>,
+}
+
+/// An output paying a silent payment address (BIP-352).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SilentPaymentOutput {
+    pub output: usize,
+    pub address: String,
 }
 
 /// What signing produced: the payload broadcast takes, and the transaction
@@ -109,18 +120,33 @@ impl PreparedAccountTransfer {
                 "Inputs do not pay the outputs and fee".into(),
             ));
         }
+        // Exactly the silent payments' outputs wait for their keys, and only
+        // Bitcoin's signer derives them.
+        let pending = self
+            .outputs
+            .iter()
+            .enumerate()
+            .filter(|(_, (script, _))| *script == super::silent_payment::PENDING_OUTPUT)
+            .map(|(index, _)| index);
+        if !pending.eq(self.silent_payments.iter().map(|payment| payment.output))
+            || (!self.silent_payments.is_empty() && self.protocol != AccountProtocol::Bitcoin)
+        {
+            return Err(SendError::Invalid("Invalid silent payment output".into()));
+        }
         Ok(())
     }
 
-    /// Sign with `keys`, one per input in order.
+    /// Sign with `keys`, one per input in order, on `chain`.
     pub(crate) fn sign(
         &self,
+        chain: Chain,
         keys: &[Zeroizing<Vec<u8>>],
     ) -> Result<SignedAccountTransfer, SendError> {
         self.validate()?;
         if keys.len() != self.inputs.len() {
             return Err(SendError::Invalid("one key per input".into()));
         }
+        let outputs = self.signed_outputs(chain, keys)?;
         let utxos = self.inputs.iter().map(|input| &input.utxo);
         let raw_hex = |raw: Vec<u8>| {
             let raw = hex::encode(raw);
@@ -138,7 +164,7 @@ impl PreparedAccountTransfer {
                         private_key: key,
                     })
                     .collect::<Vec<_>>(),
-                &self.outputs,
+                &outputs,
                 bitcoin::transaction::Version::TWO,
                 bitcoin::Sequence::ENABLE_RBF_NO_LOCKTIME,
             )?),
@@ -199,6 +225,79 @@ impl PreparedAccountTransfer {
             },
         })
     }
+
+    /// The outputs as signed: each silent payment's pending output paying
+    /// the Taproot key BIP-352 derives from every input's outpoint and key
+    /// (a Taproot input's tweaked output key) and the recipient's keys.
+    fn signed_outputs(
+        &self,
+        chain: Chain,
+        keys: &[Zeroizing<Vec<u8>>],
+    ) -> Result<Vec<(Vec<u8>, u64)>, SendError> {
+        use bitcoin::key::TapTweak;
+        use bitcoin::secp256k1::{Keypair, SECP256K1, SecretKey};
+        let mut outputs = self.outputs.clone();
+        if self.silent_payments.is_empty() {
+            return Ok(outputs);
+        }
+        let recipients = self
+            .silent_payments
+            .iter()
+            .map(|payment| {
+                super::silent_payment::parse(chain, &payment.address)
+                    .ok_or_else(|| SendError::invalid("Not a silent payment address"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let outpoints: Vec<bitcoin::OutPoint> = self
+            .inputs
+            .iter()
+            .map(|input| bitcoin::OutPoint {
+                txid: input.utxo.txid.into(),
+                vout: input.utxo.vout,
+            })
+            .collect();
+        let secrets = self
+            .inputs
+            .iter()
+            .zip(keys)
+            .map(|(input, key)| {
+                let secret = SecretKey::from_slice(key).map_err(SendError::invalid)?;
+                let script = &input.utxo.script_pubkey;
+                let taproot = script.len() == 34 && script[..2] == [0x51, 0x20];
+                Ok(if taproot {
+                    let tweaked = Keypair::from_secret_key(SECP256K1, &secret)
+                        .tap_tweak(SECP256K1, None)
+                        .to_keypair();
+                    (tweaked.secret_key(), true)
+                } else {
+                    (secret, false)
+                })
+            })
+            .collect::<Result<Vec<_>, SendError>>()?;
+        let derived = super::silent_payment::output_keys(&outpoints, &secrets, &recipients)?;
+        for (payment, key) in self.silent_payments.iter().zip(derived) {
+            let mut script = vec![0x51, 0x20];
+            script.extend(key.serialize());
+            outputs[payment.output].0 = script;
+        }
+        Ok(outputs)
+    }
+}
+
+/// The script a reviewed transfer pays `address` with, and the address
+/// again where it is a silent payment's: on a network that pays them,
+/// [`super::silent_payment::PENDING_OUTPUT`], whose key signing derives.
+pub(crate) fn payment_script(
+    chain: Chain,
+    address: &str,
+) -> Result<(Vec<u8>, Option<String>), SendError> {
+    if super::silent_payment::parse(chain, address).is_some() {
+        return Ok((
+            super::silent_payment::PENDING_OUTPUT.to_vec(),
+            Some(address.trim().to_string()),
+        ));
+    }
+    recipient_script(chain, address).map(|script| (script, None))
 }
 
 /// The script an address of a wallet's own account pays, as the account's
@@ -245,6 +344,11 @@ pub(crate) fn source_script(chain: Chain, address: &str) -> Result<Vec<u8>, Send
 /// The script paying `address` on `chain`, refused before any provider read
 /// when it is not one of the network's addresses.
 pub(crate) fn recipient_script(chain: Chain, address: &str) -> Result<Vec<u8>, SendError> {
+    if super::silent_payment::parse(chain, address).is_some() {
+        return Err(SendError::invalid(
+            "Only a send from one wallet's own keys pays a silent payment address",
+        ));
+    }
     match chain.mainnet_counterpart() {
         Chain::Zcash => super::zcash_stages::address_script(address, chain),
         Chain::Decred => super::decred::recipient_script(chain, address),

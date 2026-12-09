@@ -239,7 +239,7 @@ async fn only_what_the_wallet_holds_is_sent() {
 /// Neither a network without NFTs nor a wallet that is gone is asked
 /// anything.
 #[tokio::test]
-async fn only_an_evm_or_cardano_wallet_holds_nfts() {
+async fn only_an_evm_cardano_or_bitcoin_wallet_holds_nfts() {
     let (service, directory) = crate::derivation::setup::tests::service().await;
     let wallet = service
         .import_wallets(crate::derivation::setup::tests::fixture(
@@ -253,7 +253,9 @@ async fn only_an_evm_or_cardano_wallet_holds_nfts() {
         .clone();
     let error = service.wallet_nfts(wallet.clone()).await.unwrap_err();
     assert!(
-        error.to_string().contains("Only an EVM or Cardano wallet"),
+        error
+            .to_string()
+            .contains("Only an EVM, Cardano or Bitcoin wallet"),
         "{error}"
     );
     let error = service
@@ -267,7 +269,9 @@ async fn only_an_evm_or_cardano_wallet_holds_nfts() {
         .await
         .unwrap_err();
     assert!(
-        error.to_string().contains("Only an EVM or Cardano wallet"),
+        error
+            .to_string()
+            .contains("Only an EVM, Cardano or Bitcoin wallet"),
         "{error}"
     );
     assert!(service.wallet_nfts("missing".into()).await.is_err());

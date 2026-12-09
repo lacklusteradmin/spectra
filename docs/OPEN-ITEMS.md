@@ -27,6 +27,20 @@ in it. An absent feature is not a supported capability.
   refuse a policy the registry does not list and a transfer its logic rejects,
   prove the transaction bytes against the reference implementation and the
   transfer and refusal paths through the CLI.
+- [ ] **Send BRC-20 tokens on Bitcoin.** Spectra lists a wallet's BRC-20
+  balances ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#bitcoin)) and refuses to send
+  one: a transfer first inscribes a `transfer` JSON inscription to the
+  wallet (a commit transaction to a Taproot script, then its reveal), and only
+  then sends that inscription as an NFT is sent. Build the commit and reveal
+  with their script path spend, prove the bytes against an independent
+  inscriber's, check the inscribed transfer is valid in the indexer before
+  sending it, and drive both steps through the CLI.
+- [ ] **Read a rune's divisibility from its etching.** A rune's places are the
+  Ordinals indexer's answer, so an indexer stating the wrong divisibility would
+  scale what a person types by a power of ten. Read the etching transaction its
+  id names (block and index) from the network's own indexer, decode its
+  runestone's divisibility and refuse a mismatch, with vectors from an
+  independent runestone decoder.
 - [ ] **Spend Sui address balances.** Sui holds an address's funds in coin
   objects and in its address balance (the balance accumulator), and mainnet
   addresses already hold SUI and tokens in the latter. Spectra shows both but
@@ -134,6 +148,30 @@ cosigners as data, as PSBTs do. What remains:
   exchange rates at the stake's activation epoch and now, and read a departed
   pool's validator from the system state's inactive validators, checked
   against `@mysten/sui`'s staking reads.
+- [ ] **Stake bitcoin through Babylon.** Babylon's phase-2 staking is not
+  offered, natively or through a dApp. A stake is a Bitcoin transaction paying
+  a Taproot output whose tree (NUMS internal key) holds a timelock, an
+  unbonding and a slashing leaf over the staker's, one finality provider's and
+  the covenant committee's keys, registered first on Babylon Genesis with
+  `MsgCreateBTCDelegation` (the stake, unbonding and two slashing
+  transactions, the staker's script-path signatures on both slashing
+  transactions, and a proof of possession binding the BTC key to the `bbn`
+  account) and broadcast on Bitcoin only once the covenant quorum has signed;
+  unbonding and withdrawal later spend its other leaves. Build each
+  transaction and script from the parameters version Babylon names, prove
+  scripts, sighashes and signatures against btc-staking-ts and Babylon's own
+  vectors, track each delegation's status from Babylon's API, and drive stake,
+  unbond and withdraw through the CLI against a loopback Babylon and Esplora.
+  The dApp route needs the same script-path signing, checked against the
+  templates rebuilt from the page's parameters, and Babylon's
+  `window.bbnwallet` for the Genesis account
+  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#bitcoin)).
+- [ ] **Sign Bitcoin dApps' marketplace PSBTs.** A Bitcoin dApp's PSBT is
+  signed only with a hash of every output and only over the wallet's plain
+  coins, so a listing that signs an inscribed or rune-holding coin with
+  `SINGLE|ANYONECANPAY` is refused. Review such a listing by what the coin
+  carries and the payment its signed output fixes, read from the Ordinals
+  indexer, and prove the signature against bitcoinjs-lib before allowing it.
 - [ ] **Sign Cardano governance for dApps (CIP-95).** A dApp connects to a
   Cardano wallet through CIP-30 alone
   ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#cardano-dapps)): a transaction with

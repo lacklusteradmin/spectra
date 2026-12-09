@@ -465,17 +465,27 @@ async fn a_page_submits_a_transaction_through_the_wallet() {
     );
 }
 
-/// Only a Cardano wallet that signs offers dapps; the provider script names
-/// the wallet, carries its icon and defines nothing in a frame; and with Tor
-/// off the browser opens.
+/// Cardano's and Bitcoin's wallets connect, each through its own provider
+/// script, which names the wallet, carries its icon, posts to one handler
+/// and defines nothing in a frame; and with Tor off the browser opens.
 #[tokio::test]
-async fn only_a_signing_cardano_wallet_connects() {
-    let script = dapp_provider_script();
-    assert!(script.contains("name: 'Spectra'"));
-    assert!(script.contains("data:image/svg+xml;base64,"));
-    assert!(!script.contains("__SPECTRA_ICON__"));
-    assert!(script.contains("if (window.top !== window) return;"));
+async fn only_cardano_and_bitcoin_wallets_connect() {
+    for (chain, provider, network) in [
+        (Chain::Cardano, "window.cardano", None),
+        (Chain::Bitcoin, "window.btcwallet", Some("'mainnet'")),
+        (Chain::BitcoinSignet, "BitcoinProvider", Some("'signet'")),
+    ] {
+        let script = dapp_provider_script(chain).unwrap();
+        assert!(script.contains("name: 'Spectra'") || script.contains("'Spectra'"));
+        assert!(script.contains("data:image/svg+xml;base64,"));
+        assert!(!script.contains("__SPECTRA_"));
+        assert!(script.contains("if (window.top !== window) return;"));
+        assert!(script.contains("messageHandlers.spectraDapp") && script.contains(provider));
+        if let Some(network) = network {
+            assert!(script.contains(&format!("const NETWORK = {network};")));
+        }
+    }
+    assert_eq!(dapp_provider_script(Chain::Ethereum), None);
     // No test turns Tor on, which is process-wide: with it off, the browser opens.
     assert!(dapp_browser_opens());
-    assert!(Chain::Cardano.connects_dapps() && !Chain::Ethereum.connects_dapps());
 }

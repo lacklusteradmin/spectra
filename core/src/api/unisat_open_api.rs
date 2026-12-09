@@ -1,11 +1,14 @@
-//! UniSat's Open API indexer (`/v1/indexer/…`), the one keyless indexer
+//! UniSat's Open API indexer (`/v1/indexer/…`): the one keyless indexer
 //! that lists a Fractal Bitcoin address's unspent outputs and its whole
-//! history. Every answer is `{code, msg, data}`, and a `code` other than 0
-//! is a refusal.
+//! history, and on Bitcoin and Fractal Bitcoin the Ordinals indexer that
+//! says which outputs carry inscriptions, runes and BRC-20 balances. Every
+//! answer is `{code, msg, data}`, and a `code` other than 0 is a refusal.
 //!
 //! Its spendable outputs are the "available" ones: UniSat leaves out every
 //! output carrying an inscription, a rune or another asset, which a plain
-//! transfer would hand to the recipient or the fee.
+//! transfer would hand to the recipient or the fee. It lists at most the
+//! 500 largest of them; past that an address's other outputs are not
+//! listed, and so not spent.
 use std::sync::Arc;
 
 use futures::{StreamExt, TryStreamExt};
@@ -21,6 +24,8 @@ use crate::registry::Chain;
 const HISTORY_PAGE: usize = 20;
 /// Outputs, inputs or unspent outputs asked for at once.
 const LIST_PAGE: usize = 64;
+/// The furthest into a list of unspent outputs the API pages.
+const LIST_WINDOW: usize = 500;
 
 #[derive(Debug, Deserialize)]
 struct Answer<T> {
@@ -57,6 +62,266 @@ struct UtxoPage {
     utxo: Vec<AvailableUtxo>,
 }
 
+/// One inscription as an output lists it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedInscription {
+    inscription_id: String,
+    inscription_number: i64,
+    #[serde(default)]
+    offset: u64,
+    #[serde(default)]
+    content_type: String,
+}
+
+/// An inscription an output carries, and how many sats into the output it
+/// sits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OutputInscription {
+    /// `<txid>i<index>`, the inscription's id.
+    pub id: String,
+    pub number: i64,
+    pub offset: u64,
+    pub content_type: String,
+}
+
+impl OutputInscription {
+    fn read(listed: ListedInscription) -> Result<Self, ApiError> {
+        Ok(Self {
+            id: inscription_id(&listed.inscription_id)
+                .ok_or_else(|| ApiError::decode("UniSat inscription id is malformed"))?,
+            number: listed.inscription_number,
+            offset: listed.offset,
+            content_type: listed.content_type,
+        })
+    }
+}
+
+/// One output as the indexer knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OutputDetail {
+    pub value: u64,
+    pub script_pubkey: Vec<u8>,
+    pub confirmed: bool,
+    pub spent: bool,
+    pub inscriptions: Vec<OutputInscription>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UtxoDetail {
+    txid: String,
+    vout: u32,
+    satoshi: u64,
+    script_pk: String,
+    #[serde(default)]
+    height: u64,
+    #[serde(default)]
+    is_spent: bool,
+    #[serde(default)]
+    inscriptions: Vec<ListedInscription>,
+}
+
+impl UtxoDetail {
+    fn read(self) -> Result<((Txid, u32), OutputDetail), ApiError> {
+        Ok((
+            (
+                self.txid.parse::<Txid>().ok().or_decode("UniSat txid")?,
+                self.vout,
+            ),
+            OutputDetail {
+                value: self.satoshi,
+                script_pubkey: hex::decode(&self.script_pk)
+                    .ok()
+                    .or_decode("UniSat script")?,
+                confirmed: self.height > 0,
+                spent: self.is_spent,
+                inscriptions: self
+                    .inscriptions
+                    .into_iter()
+                    .map(OutputInscription::read)
+                    .collect::<Result<_, _>>()?,
+            },
+        ))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InscriptionInfo {
+    inscription_id: String,
+    inscription_number: i64,
+    utxo: UtxoDetail,
+}
+
+/// Where an inscription sits now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InscriptionLocation {
+    /// `<txid>i<index>`, lowercase.
+    pub id: String,
+    pub number: i64,
+    pub txid: Txid,
+    pub vout: u32,
+    pub output: OutputDetail,
+}
+
+/// `text` as an inscription id, `<txid>i<index>` in lowercase, or `None`.
+pub(crate) fn inscription_id(text: &str) -> Option<String> {
+    let text = text.trim().to_ascii_lowercase();
+    let (txid, index) = text.split_once('i')?;
+    (txid.len() == 64
+        && txid.parse::<Txid>().is_ok()
+        && !index.is_empty()
+        && index.bytes().all(|b| b.is_ascii_digit())
+        && index.parse::<u32>().is_ok())
+    .then_some(text)
+}
+
+/// A rune as a balance lists it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedRune {
+    runeid: String,
+    spaced_rune: String,
+    /// None in a rune's own information.
+    #[serde(default = "zero")]
+    amount: String,
+    divisibility: u8,
+    #[serde(default)]
+    symbol: String,
+}
+
+fn zero() -> String {
+    "0".into()
+}
+
+/// An amount of one rune.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RuneBalance {
+    /// `<block>:<tx>`, where it was etched.
+    pub id: String,
+    /// Its name with its spacers (`UNCOMMON•GOODS`).
+    pub name: String,
+    /// In its smallest unit.
+    pub amount: u128,
+    pub divisibility: u8,
+    pub symbol: String,
+}
+
+impl RuneBalance {
+    fn read(listed: ListedRune) -> Result<Self, ApiError> {
+        let id = crate::send::runes::RuneId::parse(&listed.runeid)
+            .filter(|id| id.to_string() == listed.runeid)
+            .or_decode("UniSat rune id")?;
+        if listed.divisibility > 38 {
+            return Err(ApiError::decode("UniSat rune divisibility"));
+        }
+        Ok(Self {
+            id: id.to_string(),
+            name: listed.spaced_rune,
+            amount: listed.amount.parse().ok().or_decode("UniSat rune amount")?,
+            divisibility: listed.divisibility,
+            symbol: listed.symbol,
+        })
+    }
+}
+
+/// An output holding runes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RuneOutput {
+    pub txid: Txid,
+    pub vout: u32,
+    pub value: u64,
+    pub confirmed: bool,
+    pub runes: Vec<RuneBalance>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedRuneOutput {
+    txid: String,
+    vout: u32,
+    satoshi: u64,
+    script_pk: String,
+    #[serde(default)]
+    height: u64,
+    #[serde(default)]
+    runes: Vec<ListedRune>,
+}
+
+/// A BRC-20 balance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Brc20Balance {
+    /// As the indexer spells it; matched without case.
+    pub ticker: String,
+    pub decimals: u8,
+    /// Everything held, in the token's smallest unit: what can be
+    /// inscribed for transfer and what already is.
+    pub overall: u128,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedBrc20 {
+    ticker: String,
+    decimal: u8,
+    overall_balance: String,
+}
+
+impl Brc20Balance {
+    fn read(listed: ListedBrc20) -> Result<Self, ApiError> {
+        if listed.decimal > 18 {
+            return Err(ApiError::decode("UniSat BRC-20 decimals"));
+        }
+        Ok(Self {
+            ticker: listed.ticker,
+            decimals: listed.decimal,
+            overall: listed
+                .overall_balance
+                .parse()
+                .ok()
+                .or_decode("UniSat BRC-20 balance")?,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Brc20Info {
+    ticker: String,
+    decimal: u8,
+}
+
+/// `text` as one segment of a URL path: every byte but RFC 3986's
+/// unreserved characters percent-encoded.
+fn path_segment(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// An unspent output of an address that carries inscriptions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InscribedOutput {
+    pub txid: Txid,
+    pub vout: u32,
+    pub value: u64,
+    pub confirmed: bool,
+    pub inscriptions: Vec<OutputInscription>,
+}
+
+/// What a list of an address's outputs held, and whether the indexer
+/// listed every one: it pages no further than [`LIST_WINDOW`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Listed<T> {
+    pub items: Vec<T>,
+    pub complete: bool,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AvailableUtxo {
@@ -71,7 +336,7 @@ struct AvailableUtxo {
     #[serde(default)]
     is_spent: bool,
     #[serde(default)]
-    inscriptions: Vec<serde_json::Value>,
+    inscriptions: Vec<ListedInscription>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -134,6 +399,13 @@ impl UnisatOpenApiClient {
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ApiError> {
+        self.get_maybe(path)
+            .await?
+            .or_decode("UniSat answer has no data")
+    }
+
+    /// An answer whose `data` is `null` where the indexer knows nothing.
+    async fn get_maybe<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>, ApiError> {
         race(&self.endpoints, |base| {
             let client = self.client.clone();
             let url = format!("{}/v1/indexer{path}", base.trim_end_matches('/'));
@@ -142,10 +414,178 @@ impl UnisatOpenApiClient {
                 if answer.code != 0 {
                     return Err(ApiError::Rejected(format!("UniSat: {}", answer.msg)));
                 }
-                answer.data.or_decode("UniSat answer has no data")
+                Ok(answer.data)
             }
         })
         .await
+    }
+
+    /// Every rune `address` holds, as far as the indexer pages.
+    pub(crate) async fn fetch_address_runes(
+        &self,
+        address: &str,
+    ) -> Result<Listed<RuneBalance>, ApiError> {
+        let address = self.address(address)?;
+        let listed = self
+            .pages::<ListedRune>(&format!("/address/{address}/runes/balance-list"), "detail")
+            .await?;
+        Ok(Listed {
+            items: listed
+                .items
+                .into_iter()
+                .map(RuneBalance::read)
+                .collect::<Result<_, _>>()?,
+            complete: listed.complete,
+        })
+    }
+
+    /// The outputs of `address` that hold `rune`, each with every rune it
+    /// holds and paying the address's own script, as far as the indexer
+    /// pages.
+    pub(crate) async fn fetch_rune_outputs(
+        &self,
+        address: &str,
+        rune: &crate::send::runes::RuneId,
+    ) -> Result<Listed<RuneOutput>, ApiError> {
+        let address = self.address(address)?;
+        let script = crate::derivation::utxo_address::parse_utxo_address(self.chain, address)
+            .map_err(ApiError::invalid)?
+            .script_pubkey();
+        let listed = self
+            .pages::<ListedRuneOutput>(&format!("/address/{address}/runes/{rune}/utxo"), "utxo")
+            .await?;
+        let mut outputs = Vec::new();
+        for output in listed.items {
+            if hex::decode(&output.script_pk).ok().as_ref() != Some(&script) {
+                return Err(ApiError::decode("UniSat output pays another script"));
+            }
+            outputs.push(RuneOutput {
+                txid: output.txid.parse().ok().or_decode("UniSat txid")?,
+                vout: output.vout,
+                value: output.satoshi,
+                confirmed: output.height > 0,
+                runes: output
+                    .runes
+                    .into_iter()
+                    .map(RuneBalance::read)
+                    .collect::<Result<_, _>>()?,
+            });
+        }
+        Ok(Listed {
+            items: outputs,
+            complete: listed.complete,
+        })
+    }
+
+    /// A rune's places, symbol and spaced name.
+    pub(crate) async fn fetch_rune_info(
+        &self,
+        rune: &crate::send::runes::RuneId,
+    ) -> Result<RuneBalance, ApiError> {
+        let read = RuneBalance::read(self.get(&format!("/runes/{rune}/info")).await?)?;
+        if read.id != rune.to_string() {
+            return Err(ApiError::decode("UniSat answered another rune"));
+        }
+        Ok(read)
+    }
+
+    /// Every BRC-20 token `address` holds, as far as the indexer pages.
+    pub(crate) async fn fetch_address_brc20(
+        &self,
+        address: &str,
+    ) -> Result<Listed<Brc20Balance>, ApiError> {
+        let address = self.address(address)?;
+        let listed = self
+            .pages::<ListedBrc20>(&format!("/address/{address}/brc20/summary"), "detail")
+            .await?;
+        Ok(Listed {
+            items: listed
+                .items
+                .into_iter()
+                .map(Brc20Balance::read)
+                .collect::<Result<_, _>>()?,
+            complete: listed.complete,
+        })
+    }
+
+    /// A BRC-20 ticker's places.
+    pub(crate) async fn fetch_brc20_decimals(&self, ticker: &str) -> Result<u8, ApiError> {
+        let info: Brc20Info = self
+            .get(&format!("/brc20/{}/info", path_segment(ticker)))
+            .await?;
+        if !info.ticker.eq_ignore_ascii_case(ticker) || info.decimal > 18 {
+            return Err(ApiError::decode("UniSat answered another BRC-20 token"));
+        }
+        Ok(info.decimal)
+    }
+
+    /// Every item of the list at `route` (paged by `start` and `limit`,
+    /// its items under `field`), up to the window the indexer pages.
+    async fn pages<T: DeserializeOwned>(
+        &self,
+        route: &str,
+        field: &str,
+    ) -> Result<Listed<T>, ApiError> {
+        let mut items = Vec::new();
+        let mut start = 0usize;
+        loop {
+            let page: serde_json::Value = self
+                .get(&format!("{route}?start={start}&limit={LIST_PAGE}"))
+                .await?;
+            let total = page["total"].as_u64().or_decode("UniSat list total")? as usize;
+            let received: Vec<T> = serde_json::from_value(page[field].clone())
+                .map_err(|error| ApiError::decode(format!("UniSat list: {error}")))?;
+            let count = received.len();
+            items.extend(received);
+            start += count;
+            if count == 0 || start >= total || start >= LIST_WINDOW {
+                return Ok(Listed {
+                    items,
+                    complete: start >= total,
+                });
+            }
+        }
+    }
+
+    /// Where the inscription `id` (`<txid>i<index>`) sits now: its number,
+    /// and the output holding it. `None` for one the indexer does not know.
+    pub(crate) async fn fetch_inscription(
+        &self,
+        id: &str,
+    ) -> Result<Option<InscriptionLocation>, ApiError> {
+        let id = inscription_id(id).ok_or_else(|| ApiError::invalid("Not an inscription id"))?;
+        let Some(info) = self
+            .get_maybe::<InscriptionInfo>(&format!("/inscription/info/{id}"))
+            .await?
+        else {
+            return Ok(None);
+        };
+        let ((txid, vout), output) = info.utxo.read()?;
+        if !info.inscription_id.eq_ignore_ascii_case(&id)
+            || !output.inscriptions.iter().any(|held| held.id == id)
+        {
+            return Err(ApiError::decode("UniSat answered another inscription"));
+        }
+        Ok(Some(InscriptionLocation {
+            id,
+            number: info.inscription_number,
+            txid,
+            vout,
+            output,
+        }))
+    }
+
+    /// The runes one output holds.
+    pub(crate) async fn fetch_output_runes(
+        &self,
+        txid: Txid,
+        vout: u32,
+    ) -> Result<Vec<RuneBalance>, ApiError> {
+        self.get::<Vec<ListedRune>>(&format!("/runes/utxo/{txid}/{vout}/balance"))
+            .await?
+            .into_iter()
+            .map(RuneBalance::read)
+            .collect()
     }
 
     /// `address` as the indexer is asked for it: one of the network's own.
@@ -184,16 +624,17 @@ impl UnisatOpenApiClient {
         })
     }
 
-    /// The outputs a plain transfer can spend, each paying the address's own
-    /// script and carrying no inscription.
-    pub(crate) async fn fetch_utxos(&self, address: &str) -> Result<Vec<Utxo>, ApiError> {
+    /// Every unspent output of `address` in the list at `route`
+    /// (`available-utxo-data` or `inscription-utxo-data`), each paying the
+    /// address's own script, as far as the indexer pages.
+    async fn outputs(&self, address: &str, route: &str) -> Result<Listed<AvailableUtxo>, ApiError> {
         let address = self.address(address)?;
         let script = hex::encode(
             crate::derivation::utxo_address::parse_utxo_address(self.chain, address)
                 .map_err(ApiError::invalid)?
                 .script_pubkey(),
         );
-        let mut utxos = Vec::new();
+        let mut outputs = Vec::new();
         let mut cursor = 0usize;
         let mut total = None;
         loop {
@@ -203,7 +644,7 @@ impl UnisatOpenApiClient {
             });
             let page: UtxoPage = self
                 .get(&format!(
-                    "/address/{address}/available-utxo-data?cursor={cursor}&size={size}"
+                    "/address/{address}/{route}?cursor={cursor}&size={size}"
                 ))
                 .await?;
             total = Some(page.total);
@@ -212,11 +653,32 @@ impl UnisatOpenApiClient {
                 if !utxo.script_pk.eq_ignore_ascii_case(&script) {
                     return Err(ApiError::decode("UniSat output pays another script"));
                 }
-                if utxo.is_spent || !utxo.inscriptions.is_empty() {
-                    continue;
+                if !utxo.is_spent {
+                    outputs.push(utxo);
                 }
+            }
+            cursor += received;
+            if received == 0 || cursor >= page.total || cursor >= LIST_WINDOW {
+                return Ok(Listed {
+                    items: outputs,
+                    complete: cursor >= page.total,
+                });
+            }
+        }
+    }
+
+    /// The outputs a plain transfer can spend, each paying the address's own
+    /// script and carrying no inscription.
+    pub(crate) async fn fetch_utxos(&self, address: &str) -> Result<Vec<Utxo>, ApiError> {
+        Ok(self
+            .outputs(address, "available-utxo-data")
+            .await?
+            .items
+            .into_iter()
+            .filter(|utxo| utxo.inscriptions.is_empty())
+            .map(|utxo| {
                 let confirmed = utxo.confirmations > 0;
-                utxos.push(Utxo {
+                Utxo {
                     txid: utxo.txid,
                     vout: utxo.vout,
                     value: utxo.satoshi,
@@ -224,14 +686,62 @@ impl UnisatOpenApiClient {
                         confirmed,
                         block_height: confirmed.then_some(utxo.height),
                     },
-                });
-            }
-            cursor += received;
-            if received == 0 || cursor >= page.total {
-                break;
-            }
-        }
-        Ok(utxos)
+                }
+            })
+            .collect())
+    }
+
+    /// The outputs of `address` that carry nothing but the coin, as far as
+    /// the indexer lists them: no inscription, rune or other asset.
+    pub(crate) async fn fetch_plain_outpoints(
+        &self,
+        address: &str,
+    ) -> Result<Listed<(Txid, u32)>, ApiError> {
+        let listed = self.outputs(address, "available-utxo-data").await?;
+        Ok(Listed {
+            items: listed
+                .items
+                .into_iter()
+                .filter(|utxo| utxo.inscriptions.is_empty())
+                .map(|utxo| {
+                    Ok((
+                        utxo.txid.parse::<Txid>().ok().or_decode("UniSat txid")?,
+                        utxo.vout,
+                    ))
+                })
+                .collect::<Result<_, ApiError>>()?,
+            complete: listed.complete,
+        })
+    }
+
+    /// The outputs of `address` that carry inscriptions, each with its
+    /// inscriptions where they sit.
+    pub(crate) async fn fetch_inscribed_outputs(
+        &self,
+        address: &str,
+    ) -> Result<Listed<InscribedOutput>, ApiError> {
+        let listed = self.outputs(address, "inscription-utxo-data").await?;
+        Ok(Listed {
+            items: listed
+                .items
+                .into_iter()
+                .filter(|utxo| !utxo.inscriptions.is_empty())
+                .map(|utxo| {
+                    Ok(InscribedOutput {
+                        txid: utxo.txid.parse::<Txid>().ok().or_decode("UniSat txid")?,
+                        vout: utxo.vout,
+                        value: utxo.satoshi,
+                        confirmed: utxo.confirmations > 0 || utxo.height > 0,
+                        inscriptions: utxo
+                            .inscriptions
+                            .into_iter()
+                            .map(OutputInscription::read)
+                            .collect::<Result<_, _>>()?,
+                    })
+                })
+                .collect::<Result<_, ApiError>>()?,
+            complete: listed.complete,
+        })
     }
 
     /// Every input or output of `txid` (`side` is `ins` or `outs`), of
@@ -375,6 +885,29 @@ impl UnisatOpenApiClient {
         })
         .await
     }
+}
+
+/// UniSat's answer listing `outputs` (txid, vout, value) of `address`, each
+/// confirmed and carrying nothing: as `available-utxo-data` lists them.
+#[cfg(test)]
+pub(crate) fn available_answer(
+    chain: Chain,
+    address: &str,
+    outputs: &[(String, u32, u64)],
+) -> serde_json::Value {
+    let script = hex::encode(
+        crate::derivation::utxo_address::parse_utxo_address(chain, address)
+            .unwrap()
+            .script_pubkey(),
+    );
+    serde_json::json!({"code": 0, "msg": "ok", "data": {
+        "cursor": 0,
+        "total": outputs.len(),
+        "utxo": outputs.iter().map(|(txid, vout, value)| serde_json::json!({
+            "txid": txid, "vout": vout, "satoshi": value, "scriptPk": script,
+            "height": 1, "confirmations": 6, "isSpent": false, "inscriptions": [],
+        })).collect::<Vec<_>>(),
+    }})
 }
 
 #[cfg(test)]

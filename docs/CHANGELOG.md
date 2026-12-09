@@ -1,5 +1,204 @@
 # Changelog
 
+## Beta Commit 287
+
+- **A Bitcoin send spends only coins the Ordinals indexer lists as carrying
+  nothing else** (`core/src/api/unisat_open_api.rs`,
+  `core/src/service/send_stage/utxo.rs`, `core/data/endpoints.toml`,
+  `EndpointCapability::Ordinals`)
+  - On Bitcoin, its test networks and Fractal Bitcoin every send, PSBT
+    included, spends a confirmed output only when UniSat's
+    `available-utxo-data` lists it; with no Ordinals endpoint enabled the
+    send is refused (before: any confirmed output was spent, an inscription
+    or a rune with it).
+  - UniSat's Open API is in the catalog for Bitcoin and its testnet,
+    testnet4 and signet with `verification` and the new `ordinals`
+    capability, and Fractal Bitcoin's row gains `ordinals`; Signet's
+    refuses unauthenticated requests ([audits/endpoints](../audits/endpoints/notes.md)).
+- **The coins page says what each coin carries, and a coin can be frozen**
+  (`wallet_coins`, `set_coin_frozen`, `core/src/wallet_db/coins.rs`, `spectra
+  wallet freeze` / `thaw`)
+  - `UnspentOutput.spendable` is replaced by `hold: Option<CoinHold>`
+    (maturing, inscribed with its inscription ids, other assets, or not
+    listed by the Ordinals indexer) and `frozen`.
+  - `set_coin_frozen` holds a coin back from every send until it is thawed;
+    the `frozen_coins` table keeps it per wallet and network and is cleared
+    with the wallet.
+- **A Bitcoin send chooses its coins, pays several recipients, carries an
+  OP_RETURN memo and takes a fee rate** (`SendReviewInput.utxo`,
+  `UtxoSendOptions`, `send/bitcoin.rs` `op_return_script`, `spectra send
+  build-owned --coin --pay --fee-rate --memo-text`)
+  - Chosen coins are spent exactly; a frozen one, or one that is spent,
+    unconfirmed, another wallet's or carries an inscription or a rune, is
+    refused.
+  - Outputs are the recipient's, each further payment's in order, the memo's
+    (a text of at most 80 bytes in a zero-value `OP_RETURN` output), then
+    change.
+  - The fee follows the reviewed rate, so a memo or a further recipient no
+    longer reads as a changed fee; the review states the exact fee and the
+    total leaving the wallet (before: the quoted fee in satoshis, for one
+    recipient, as an estimate).
+  - Bitcoin and its test networks alone take these options; any other
+    network, and a token send, refuses them.
+- **A pending Bitcoin send can be sped up or cancelled, and a pending
+  payment to the wallet sped up by its child**
+  (`build_bitcoin_replacement`, `build_bitcoin_child_pays_for_parent`,
+  `core/src/service/send_stage/fee_bump.rs`, `spectra send bump-fee` /
+  `cpfp`)
+  - A replacement (BIP-125) spends every input of the send Spectra signed
+    again: a speed-up pays the same recipients and memo, adding confirmed
+    coins when the change cannot pay; a cancel pays everything back to the
+    wallet, and is only ever cancelled again. It pays at least the replaced
+    fee plus 1 sat/vB of its own size, at a higher rate.
+  - A child spends an unconfirmed output paying the wallet, listed as plain
+    by the Ordinals indexer, back to the wallet at a fee that brings parent
+    and child to the rate asked; the parent's fee is read from the
+    hash-verified transactions its inputs spend, and a parent spending
+    another unconfirmed transaction is refused.
+  - `WalletOperation` gains `ReplaceTransaction` and `ChildPaysForParent`,
+    each bound to its outputs at validation; `TransactionKind` gains
+    `CancelSend` and `SpeedUp`, and `TransactionFailure` gains `Replaced`,
+    set on the replaced send's record once a node accepts the replacement.
+  - A signed replacement takes over the replaced send's reserved coins when
+    its operation names that send, spends all of its inputs and pays a
+    higher fee.
+  - `ReplaceableSend` lists the wallet's own pending Bitcoin sends with the
+    rate each pays (`fee_rate`); `replacement_draft` stays EVM-only.
+  - `TransactionFailure`'s fields serialize in camelCase, as the record's.
+- **A watched account can be a single-key output descriptor, and a Taproot
+  account is watched and exported as one** (`account_key::parse`,
+  `WalletSecretFormat::AccountDescriptor`, `UtxoDerivation::account_descriptor`)
+  - On Bitcoin, Litecoin, Bitcoin Cash, Dogecoin and their test networks, the
+    networks whose multisig accounts are descriptors (`Chain::reads_descriptors`),
+    a watch import takes `pkh`, `sh(wpkh)`, `wpkh` or `tr` of one account key
+    that names its origin, followed by `/<0;1>/*` or `/0/*`, with its BIP-380
+    checksum when one is written, for a script the network's phrase wallets
+    pay; it is stored with `h` steps, `<0;1>` and its checksum.
+  - A Taproot phrase wallet exports its account key as a `tr` descriptor
+    (before: no account key, Taproot having no encoding), and a watched
+    descriptor exports as one.
+  - `same_account` takes the chain, so a descriptor and an extended key of
+    one account are one account.
+- **A Bitcoin send pays a silent payment address (BIP-352)**
+  (`core/src/send/silent_payment.rs`, `PreparedAccountTransfer.silent_payments`)
+  - An `sp1…` address on Bitcoin and a `tsp1…` one on its test networks is a
+    valid send address (`is_valid_send_address`, not `validate_address`).
+  - The reviewed transfer holds a pending Taproot output in its place; signing
+    derives its key from every input's outpoint and key (a Taproot input's
+    tweaked key) and the address's scan and spend keys.
+  - A speed-up of such a send pays the same address again from its own
+    inputs; a multisig PSBT, and any other send built without the wallet's
+    own keys, refuses one.
+- **A Bitcoin wallet lists and sends its Ordinals inscriptions as NFTs**
+  (`NftStandard::Ordinals`, `core/src/service/send_stage/inscription.rs`,
+  `UnisatOpenApiClient::fetch_inscription`)
+  - `holds_nfts` includes the networks that carry ordinals; `wallet_nfts`
+    lists each inscription the indexer finds in the wallet's addresses, its
+    id as the contract and its number as the token id.
+  - `build_nft_transfer` spends the output holding the inscription first and
+    pays all of it to the recipient first, the fee from plain coins; the
+    review's `carried_native` is that output's value.
+  - An output holding a second inscription or any rune, one unconfirmed,
+    frozen or not the wallet's, and a quantity other than one are refused;
+    signing reads the inscription's place and the output's runes again.
+  - The send's history row is the inscription's (`#<number>`, its NFT
+    deployment id), beside the indexer's row of the coin; it is not offered
+    for speed-up or cancel, which refuse it.
+- **A Bitcoin wallet holds runes and BRC-20 tokens, and sends runes**
+  (`TokenStandard::Rune`, `TokenStandard::Brc20`, `core/src/send/runes.rs`,
+  `core/src/service/ordinals_tokens.rs`, `core/src/service/send_stage/runes.rs`)
+  - Bitcoin, its test networks and Fractal Bitcoin list `Rune` (a
+    `<block>:<tx>` id, canonical decimals, block past 0) and `BRC-20` (a
+    four- or five-byte ticker, lower-cased) in `token_standards`, and list
+    held tokens (before: no tokens).
+  - Held tokens and token balances are UniSat's rune and BRC-20 listings,
+    summed over every address the wallet is known to hold; a listing the
+    indexer pages only part of is refused. Decimals are the rune's
+    divisibility or the ticker's decimals from the indexer.
+  - A rune's send spends the wallet's confirmed outputs holding it, largest
+    first, skipping inscribed and frozen ones, and pays 546 sat to the
+    recipient, 546 sat back to the wallet, then a runestone (edict of the
+    amount to output 0, pointer to output 1); the fee comes from plain coins.
+    A memo, chosen coins, a further recipient, a fixed fee or a silent payment
+    address is refused.
+  - The review's terms carry the recipient's 546 sat, and a token send's
+    review has no total in the coin; the send preview adds that output to the
+    estimated fee.
+  - A BRC-20 send is refused (it needs a transfer inscription first), and a
+    send of anything but the coin is not offered for speed-up or cancel.
+- **A Bitcoin wallet connects to dApps and signs their PSBTs and messages**
+  (`core/src/send/bitcoin_dapp.rs`, `core/src/service/dapp/btc.rs`,
+  `core/src/service/dapp_bitcoin_provider.js`, `spectra dapp`)
+  - `connects_dapps` includes Bitcoin and its test networks, and
+    `WalletAction::Dapps` is offered to a Bitcoin phrase wallet that is not a
+    multisig account (before: Cardano alone).
+  - `dapp_provider_script` takes the chain and returns the network's script,
+    `None` for one whose wallets connect to no dApps: CIP-30's on Cardano,
+    and on Bitcoin Sats Connect's `BitcoinProvider.request` and Babylon's
+    `window.btcwallet`. Both post to the `spectraDapp` handler (before:
+    `spectraCardano`).
+  - A Bitcoin page connects, reads the wallet's own address, public key,
+    balance and inscriptions, and asks for a message signature or a PSBT;
+    errors carry JSON-RPC's codes, and a declined `connect`, `signMessage`
+    or `signPsbt` is the user's rejection (`-32000`).
+  - A PSBT is judged by the outputs its inputs spend, each read from its
+    hash-checked transaction; the wallet signs only inputs paying its own
+    addresses that the Ordinals indexer lists as plain, with `SIGHASH_ALL`,
+    Taproot's default or `ALL|ANYONECANPAY`, finalizes them when asked and
+    broadcasts only a transaction whose every input is signed.
+  - `DappApprovalRequest` gains `SignPsbt` (`DappPsbtReview`: the wallet's
+    BTC change, fee, outputs to others with `OP_RETURN` data and runestones,
+    inputs signed and left, finalize and broadcast) and `SignMessage`
+    (`DappMessageReview`).
+- **`select` spends forced inputs first** (`core/src/service/send_stage/utxo.rs`):
+  the chosen coins or a replaced send's inputs, then the largest candidates
+  (before: a `spend_all` flag over the candidates).
+- Measured: 2026-12-09, UniSat Open API without credentials: Bitcoin,
+  Testnet 3 and Testnet 4 answer verification and ordinals and name their
+  networks; Signet answers HTTP 403 (unauthenticated requests refused);
+  Fractal's ordinals unchecked for want of a sample address
+  ([audits/endpoints](../audits/endpoints/notes.md)).
+- Tests: 24 new, and 2 CLI acceptance suites
+  - Coin holds 3: an inscribed, rune-holding, unlisted or frozen coin shown
+    as spendable or spent.
+  - Coin control and memos 3: a memo's `OP_RETURN` other than bitcoinjs-lib's;
+    options reaching a network or a token send that refuses them; a send
+    spending other coins than those chosen or paying recipients out of order.
+  - Fee bumps 3: a replacement under BIP-125's floor; a speed-up or cancel
+    paying other than its send's recipients or the wallet; a child short of
+    the rate asked.
+  - Descriptors 2: a descriptor deriving other addresses than its key's, or
+    read for a script or network its key does not name.
+  - Silent payments 4: an output key other than BIP-352's reference vectors
+    derive; an address read on another network or version.
+  - Inscriptions 1: an inscription sent other than whole and first, or with
+    a second inscription or a rune.
+  - Runes 3: a runestone other than runestone-lib's; a rune id that is not
+    canonical; a rune send that burns or misroutes the runes it does not
+    send.
+  - dApps 5: a PSBT signature other than bitcoinjs-lib's; an input signed
+    that is not the wallet's, states a wrong amount or carries an
+    inscription; a hash that leaves outputs open; a broadcast with inputs
+    unsigned; a changed request signed on an old approval.
+  - CLI acceptance 2: `send_bitcoin` (a frozen coin across processes, coin
+    choice, two recipients and a memo, a replacement from what was signed)
+    and `dapp_bitcoin` (a PSBT reviewed in one process, signed and broadcast
+    once in another).
+- Docs: `docs/CHAIN-SUPPORT.md` (Overview, Tokens, Memos and destination
+  tags, UTXO networks: Account public keys and Sends, Bitcoin, Fractal
+  Bitcoin); `docs/ARCHITECTURE.md` (Core module boundaries);
+  `docs/OPEN-ITEMS.md` (Asset and privacy protocols, Staking and governance);
+  `tests/README.md` (CLI acceptance, Test reference data generation);
+  `audits/endpoints/` (README, `notes.md`, `capabilities.json`,
+  `identity.json`, the probe's UniSat `ordinals` check).
+- Total: 109 .rs files changed (12 new), +7482 −339 lines; data files:
+  `core/data/chains.toml`, `core/data/endpoints.toml`, the three string
+  tables, fixtures `account-keys.json` and `account-utxo-transactions.json`
+  and new `bitcoin-psbts.json`, `runestones.json` and
+  `silent-payment-sends.json`; dependencies unchanged (test vectors add
+  `@magiceden-oss/runestone-lib` 1.0.2); `cargo test` 1817 → 1841 passing;
+  `make test-cli` 67 → 69 passing.
+
 ## Beta Commit 286
 
 - **The Apple package builds core with synchronous unwind tables, which the

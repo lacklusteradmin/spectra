@@ -74,6 +74,9 @@ impl Chain {
             Chain::Zcash => &[Api::Lightwalletd],
             // MWEB funds are scanned from a Litecoin node, peer to peer.
             Chain::Litecoin => &[Api::LitecoinP2p],
+            // What each output carries, inscriptions and runes, which no
+            // Esplora indexes.
+            Chain::Bitcoin => &[Api::UnisatOpenApi],
             _ => &[],
         };
         self.endpoint_apis()

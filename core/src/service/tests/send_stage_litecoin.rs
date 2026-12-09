@@ -41,6 +41,8 @@ fn request(chain: Chain, recipient: String) -> SendExecutionRequest {
         fee_amount: None,
         evm_overrides: None,
         memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     }
 }
 
@@ -696,6 +698,7 @@ async fn an_owned_litecoin_build_pays_the_fee_its_preview_quoted() {
             destination: address(chain, &format!("m/{purpose}'/2'/0'/0/9")),
             overrides: None,
             memo: None,
+            utxo: None,
         };
         let review = wallet.review_owned_send(input.clone()).await.unwrap();
         let quoted = review.preview.unwrap().estimated_network_fee;

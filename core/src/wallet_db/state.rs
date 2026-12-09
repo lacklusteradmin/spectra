@@ -186,6 +186,7 @@ impl AppStateChanges {
                     "utxo_discoveries",
                     "multisig_sessions",
                     "dapp_connections",
+                    "frozen_coins",
                     "history_pagination",
                 ] {
                     tx.execute(

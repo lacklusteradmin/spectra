@@ -380,6 +380,15 @@ pub enum TokenStandard {
     /// VTHO and the tokens deployed like it.
     #[serde(rename = "VIP-180")]
     Vip180,
+    /// A rune on Bitcoin: a balance its outputs hold, moved by the
+    /// runestone a transaction carries. Identified by its etching's
+    /// `<block>:<tx>`.
+    #[serde(rename = "Rune")]
+    Rune,
+    /// A BRC-20 token on Bitcoin: a balance an indexer derives from JSON
+    /// inscriptions, identified by its ticker.
+    #[serde(rename = "BRC-20")]
+    Brc20,
 }
 
 /// The signature scheme a chain's raw private key belongs to.
@@ -452,9 +461,11 @@ impl Chain {
     }
 
     /// Whether a wallet on this network connects to dapps in a front end's
-    /// browser: Cardano's, through CIP-30.
+    /// browser: Cardano's, through CIP-30, and Bitcoin's, through the
+    /// providers Bitcoin dapps call (Sats Connect's `request` and
+    /// `window.btcwallet`).
     pub fn connects_dapps(self) -> bool {
-        self.mainnet_counterpart() == Chain::Cardano
+        matches!(self.mainnet_counterpart(), Chain::Cardano | Chain::Bitcoin)
     }
 
     /// `true` for every EVM-compatible chain (mainnet or testnet): the ones

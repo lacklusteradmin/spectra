@@ -3,7 +3,7 @@
 use super::*;
 
 impl TokenStandard {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Erc20,
         Self::Bep20,
         Self::Arc20,
@@ -21,6 +21,8 @@ impl TokenStandard {
         Self::Cip113,
         Self::AssetHubAsset,
         Self::Vip180,
+        Self::Rune,
+        Self::Brc20,
     ];
 
     /// The protocol's name, as the catalogs, the store and a person spell it.
@@ -43,6 +45,8 @@ impl TokenStandard {
             Self::Cip113 => "CIP-113",
             Self::AssetHubAsset => "Asset Hub Asset",
             Self::Vip180 => "VIP-180",
+            Self::Rune => "Rune",
+            Self::Brc20 => "BRC-20",
         }
     }
 
@@ -70,6 +74,8 @@ impl TokenStandard {
             Self::StellarAsset => "Asset Code and Issuer (CODE:ISSUER)",
             Self::CardanoNativeToken | Self::Cip113 => "Policy ID and Asset Name (POLICY.NAME)",
             Self::AssetHubAsset => "Asset ID",
+            Self::Rune => "Rune ID (BLOCK:TX)",
+            Self::Brc20 => "Ticker",
         }
     }
 
@@ -120,6 +126,8 @@ impl Chain {
                     | Self::Xrp
                     | Self::Cardano
                     | Self::Stellar
+                    | Self::Bitcoin
+                    | Self::FractalBitcoin
             )
     }
 
@@ -151,17 +159,24 @@ impl Chain {
             Self::Cardano => TokenStandard::CardanoNativeToken,
             Self::Polkadot => TokenStandard::AssetHubAsset,
             Self::Vechain => TokenStandard::Vip180,
+            Self::Bitcoin | Self::FractalBitcoin
+                if crate::send::runes::RuneId::parse(identifier).is_some() =>
+            {
+                TokenStandard::Rune
+            }
+            Self::Bitcoin | Self::FractalBitcoin => TokenStandard::Brc20,
             _ => return None,
         })
     }
 
     /// Whether core has a transfer builder for this actual protocol. A
     /// CIP-113 token moves only through its issuer's transfer logic, which
-    /// core does not build.
+    /// core does not build; a BRC-20 token only by inscribing a transfer
+    /// first, which core does not do.
     pub fn sends_token_standard(self, standard: TokenStandard) -> bool {
         self.allows_token_standard(standard)
             && self.sends_tokens()
-            && standard != TokenStandard::Cip113
+            && !matches!(standard, TokenStandard::Cip113 | TokenStandard::Brc20)
     }
 
     /// Whether a tracked token on this chain can be sent. Every chain sends
@@ -182,21 +197,25 @@ impl Chain {
             | Chain::Cardano
             | Chain::Polkadot
             | Chain::Vechain
-            | Chain::Starknet => true,
+            | Chain::Starknet
+            | Chain::Bitcoin
+            | Chain::FractalBitcoin => true,
             _ => chain.is_evm(),
         }
     }
 
     /// Whether a wallet on this network lists and sends NFTs: an EVM
-    /// network's ERC-721 and ERC-1155 tokens, or Cardano's CIP-25 and
-    /// CIP-68 native assets.
+    /// network's ERC-721 and ERC-1155 tokens, Cardano's CIP-25 and CIP-68
+    /// native assets, or the Ordinals inscriptions of a network whose
+    /// outputs carry them.
     pub fn holds_nfts(self) -> bool {
-        self.is_evm() || self.mainnet_counterpart() == Chain::Cardano
+        self.is_evm() || self.mainnet_counterpart() == Chain::Cardano || self.carries_ordinals()
     }
 }
 
 /// A non-fungible token standard: on an EVM network, as a contract reports
-/// it through ERC-165; on Cardano, as the asset's metadata names it.
+/// it through ERC-165; on Cardano, as the asset's metadata names it; on
+/// Bitcoin, an inscription.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, uniffi::Enum,
 )]
@@ -215,6 +234,10 @@ pub enum NftStandard {
     /// datum of its reference token (label 100).
     #[serde(rename = "CIP-68")]
     Cip68,
+    /// An Ordinals inscription: content inscribed on one satoshi, which
+    /// moves with the output holding it.
+    #[serde(rename = "Ordinals")]
+    Ordinals,
 }
 
 impl NftStandard {
@@ -225,12 +248,19 @@ impl NftStandard {
             Self::Erc1155 => "ERC-1155",
             Self::Cip25 => "CIP-25",
             Self::Cip68 => "CIP-68",
+            Self::Ordinals => "Ordinals",
         }
     }
 
     pub fn parse(label: &str) -> Option<Self> {
-        [Self::Erc721, Self::Erc1155, Self::Cip25, Self::Cip68]
-            .into_iter()
-            .find(|standard| standard.label() == label)
+        [
+            Self::Erc721,
+            Self::Erc1155,
+            Self::Cip25,
+            Self::Cip68,
+            Self::Ordinals,
+        ]
+        .into_iter()
+        .find(|standard| standard.label() == label)
     }
 }

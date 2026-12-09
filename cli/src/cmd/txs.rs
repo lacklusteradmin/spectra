@@ -499,6 +499,7 @@ struct ReplaceableRow {
     hash: String,
     nonce: Option<i64>,
     can_speed_up: bool,
+    fee_rate: Option<String>,
 }
 
 impl From<ReplaceableSend> for ReplaceableRow {
@@ -513,6 +514,7 @@ impl From<ReplaceableSend> for ReplaceableRow {
             hash: send.transaction_hash,
             nonce: send.recorded_nonce,
             can_speed_up: send.can_speed_up,
+            fee_rate: send.fee_rate,
         }
     }
 }
@@ -544,17 +546,18 @@ impl Report for ReplaceableReport {
             } else {
                 "cancel only"
             };
-            let line = match send.nonce {
-                Some(nonce) => format!("nonce {nonce} · {how}"),
-                None => how.to_string(),
+            let line = match (send.nonce, &send.fee_rate) {
+                (Some(nonce), _) => format!("nonce {nonce} · {how}"),
+                (None, Some(rate)) => format!("pays {rate} sat/vB · {how}"),
+                (None, None) => how.to_string(),
             };
             println!("     {}", out::hint(&line));
         }
     }
 }
 
-/// The pending sends core says can still be replaced, and how: an EVM chain,
-/// a send, still pending, with a hash to read its nonce by.
+/// The pending sends core says can still be replaced, and how: an EVM send
+/// by its nonce, a Bitcoin send from what Spectra signed.
 fn replaceable(ctx: &Ctx, out: Out, wallet_id: Option<String>) -> CliResult<()> {
     let replaceable: Vec<ReplaceableRow> = ctx
         .rt

@@ -833,6 +833,8 @@ fn mweb_request(
         fee_amount: fee.map(decimal),
         evm_overrides: None,
         memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     }
 }
 

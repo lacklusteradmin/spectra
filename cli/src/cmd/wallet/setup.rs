@@ -243,6 +243,7 @@ fn format_name(format: WalletSecretFormat, account_key: &str) -> &str {
         WalletSecretFormat::HederaPrivateKey => "DER hex (302e… or 3030…)",
         WalletSecretFormat::Address => "address",
         WalletSecretFormat::AccountXpub => account_key,
+        WalletSecretFormat::AccountDescriptor => "pkh(…), sh(wpkh(…)), wpkh(…) or tr(…) descriptor",
         WalletSecretFormat::MoneroViewKey => "private view key (64 hex)",
         WalletSecretFormat::MultisigDescriptor => "sortedmulti(…) descriptor",
         WalletSecretFormat::SuiMultisigPublicKey => {

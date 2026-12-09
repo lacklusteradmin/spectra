@@ -18,7 +18,7 @@ core/src/send/tests/psbt.rs).
 import hashlib
 from urllib.parse import unquote, urlsplit
 
-from harness import Handler, Spectra, fixture, scratch, serve, signed_by
+from harness import Handler, Spectra, fixture, scratch, serve, signed_by, unisat_available
 
 FIXTURE = fixture('multisig-psbt.json')
 PHRASES = FIXTURE['phrases']
@@ -60,6 +60,12 @@ class Esplora(Handler):
         held = self.state['funds'].get(parts[1], []) if len(parts) > 1 else []
         if parts == ['block-height', '1']:
             return self.text(BLOCK_ONE)
+        # UniSat's Ordinals indexer, under /ordinals: every coin carries
+        # nothing but bitcoin.
+        if parts == ['ordinals', 'v1', 'indexer', 'height', '1', 'block']:
+            return self.reply({'code': 0, 'msg': 'ok', 'data': {'id': BLOCK_ONE, 'height': 1}})
+        if parts[:4] == ['ordinals', 'v1', 'indexer', 'address'] and parts[5:] == ['available-utxo-data']:
+            return self.reply(unisat_available(parts[4], self.state['funds'].get(parts[4], [])))
         if parts[0] == 'address' and len(parts) == 2:
             stats = {'funded_txo_sum': sum(v for _, _, v in held), 'spent_txo_sum': 0, 'tx_count': len(held)}
             return self.reply({'address': parts[1], 'chain_stats': stats,
@@ -101,6 +107,8 @@ if __name__ == '__main__':
         for signer in [coordinator, spectra / 'a', spectra / 'b']:
             signer.run('endpoints', 'add', '--chain', 'bitcoin', '--api', 'esplora',
                        '--capabilities', 'balance,history,utxo,fee,broadcast,verification', node.url)
+            signer.run('endpoints', 'add', '--chain', 'bitcoin', '--api', 'unisat-open-api',
+                       '--capabilities', 'verification,ordinals', f'{node.url}/ordinals')
             signer.run('wallet', 'watch', '--chain', 'bitcoin', '--name', 'Vault', '--multisig', vault)
 
         # The keypool is kept between processes: 0/0 is the account's own

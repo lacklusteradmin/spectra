@@ -136,9 +136,10 @@ async fn a_native_segwit_account_exports_bip84s_zpub() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// A phrase spread over many addresses has no one key; Taproot has no
-/// account-key encoding; a Cardano phrase's base address needs its stake
-/// key too; a watched address has nothing to export.
+/// A phrase spread over many addresses has no one key; a Cardano phrase's
+/// base address needs its stake key too; a watched address has nothing to
+/// export. A Taproot account, which has no account-key encoding, exports
+/// the `tr` descriptor that watches it.
 #[tokio::test]
 async fn what_cannot_be_exported_is_not_offered_and_is_refused() {
     let (service, directory) = service().await;
@@ -170,13 +171,40 @@ async fn what_cannot_be_exported_is_not_offered_and_is_refused() {
         .unwrap(),
     );
     let taproot = import(&service, taproot).await;
-    assert!(
+    assert_eq!(
         service
-            .wallet_key_exports(taproot.id)
+            .wallet_key_exports(taproot.id.clone())
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [WalletKeyKind::AccountPublicKey]
     );
+    let export = service
+        .export_wallet_key(taproot.id.clone(), WalletKeyKind::AccountPublicKey, None)
+        .await
+        .unwrap();
+    assert_eq!(export.format.format, WalletSecretFormat::AccountDescriptor);
+    assert!(export.value.starts_with("tr(["), "{}", export.value);
+    let (target, target_directory) = crate::derivation::setup::tests::service().await;
+    let watched = import(
+        &target,
+        watch(
+            Chain::BitcoinTestnet,
+            WalletImportKind::WatchAccountXpub {
+                xpub: export.value.clone(),
+            },
+        ),
+    )
+    .await;
+    assert_eq!(shown_address(&watched), shown_address(&taproot));
+    let again = target
+        .export_wallet_key(watched.id, WalletKeyKind::AccountPublicKey, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        (again.format.format, again.value),
+        (WalletSecretFormat::AccountDescriptor, export.value.clone())
+    );
+    std::fs::remove_dir_all(target_directory).unwrap();
     let cardano = import(
         &service,
         fixture(Chain::Cardano, WalletSetupMethod::ImportPhrase),

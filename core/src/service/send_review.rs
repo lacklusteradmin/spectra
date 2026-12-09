@@ -9,9 +9,13 @@ pub struct SendReviewInput {
     pub amount: String,
     pub destination: String,
     pub overrides: Option<crate::send::ethereum::EvmSendOverridesInput>,
-    /// The XRP destination tag, Stellar memo or TON comment for the recipient.
+    /// The XRP destination tag, Stellar memo or TON comment for the
+    /// recipient, or a Bitcoin send's `OP_RETURN` text.
     #[uniffi(default = None)]
     pub memo: Option<crate::send::payment_memo::PaymentMemo>,
+    /// A Bitcoin send's fee rate, coins and further recipients.
+    #[uniffi(default = None)]
+    pub utxo: Option<crate::send::UtxoSendOptions>,
 }
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct OwnedSendReview {
@@ -73,6 +77,9 @@ impl WalletService {
                 .as_ref()
                 .map(|memo| memo.validated(quote.request.chain_id))
                 .transpose()?;
+            if let Some(options) = input.utxo.as_ref().filter(|options| !options.is_empty()) {
+                options.apply(&mut quote.request)?;
+            }
             if let Some(crate::send::preview_types::SendPreview {
                 estimated_network_fee,
                 terms: crate::send::preview_types::SendFeeTerms::Evm { terms },
@@ -245,6 +252,7 @@ mod tests {
             destination: format!("0x{}", "11".repeat(20)),
             overrides: None,
             memo: None,
+            utxo: None,
         }
     }
     fn reviewed(input: &SendReviewInput) -> ReviewedSend {
@@ -267,6 +275,8 @@ mod tests {
                 fee_amount: None,
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             },
         }
     }

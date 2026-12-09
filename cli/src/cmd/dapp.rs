@@ -1,7 +1,7 @@
-//! A Cardano wallet's dapps: the CIP-30 calls a page makes, handed to core
-//! as a front end's browser hands them, the approvals they need and the
-//! sites the wallet is connected to. Core decides every answer; this
-//! prints it.
+//! A Cardano or Bitcoin wallet's dapps: the calls a page makes (CIP-30's, or
+//! those of the Bitcoin providers), handed to core as a front end's browser
+//! hands them, the approvals they need and the sites the wallet is
+//! connected to. Core decides every answer; this prints it.
 
 use clap::{Args, Subcommand};
 use colored::Colorize as _;
@@ -17,7 +17,7 @@ use crate::out::{self, Done, Out, Report};
 
 #[derive(Subcommand)]
 pub enum DappCommand {
-    /// Hand core a page's CIP-30 call, `{"id", "method", "params"}`, made
+    /// Hand core a page's call, `{"id", "method", "params"}`, made
     /// from `--origin`: print the answer for the page, or the approval it
     /// needs first, with its review and digest.
     Request(RequestArgs),
@@ -195,6 +195,42 @@ impl Report for ApprovalReport {
                     "data",
                     review.text.as_deref().unwrap_or(review.hex.as_str()),
                 );
+            }
+            DappApprovalRequest::SignPsbt { review } => {
+                out::wide_field(12, "asks", "to sign a PSBT");
+                out::wide_field(12, "id", &review.transaction_id);
+                out::wide_field(12, "BTC change", &review.coin_change.bold().to_string());
+                out::wide_field(12, "fee", &format!("{} BTC", review.fee));
+                for output in &review.outputs {
+                    let to = match (&output.address, &output.data) {
+                        (Some(address), _) => address.clone(),
+                        (None, Some(data)) if output.runestone => format!("runestone {data}"),
+                        (None, Some(data)) => format!("data {data}"),
+                        (None, None) => "a script with no address".into(),
+                    };
+                    out::wide_field(12, "to", &format!("{} BTC  {to}", output.amount));
+                }
+                out::wide_field(
+                    12,
+                    "inputs",
+                    &format!(
+                        "signs {}, leaves {} to others",
+                        review.signed_inputs, review.unsigned_inputs
+                    ),
+                );
+                if review.anyone_can_pay {
+                    out::wide_field(12, "others", "may add inputs");
+                }
+                if review.broadcasts {
+                    out::wide_field(12, "then", "broadcasts it");
+                } else if review.finalizes {
+                    out::wide_field(12, "then", "finalizes its inputs");
+                }
+            }
+            DappApprovalRequest::SignMessage { review } => {
+                out::wide_field(12, "asks", "to sign a message");
+                out::wide_field(12, "address", &review.address);
+                out::wide_field(12, "message", &review.message);
             }
         }
         out::wide_field(12, "digest", &approval.digest.bold().to_string());

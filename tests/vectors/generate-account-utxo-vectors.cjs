@@ -80,6 +80,31 @@ for (const [name, script] of [['p2pkh', p2pkh], ['p2wpkh', p2wpkh], ['p2sh-p2wpk
   });
   bitcoinVectors.push(vector(name, inputs, outputs, { version: 2, sequence: 0xfffffffd, unsigned: unsigned.toHex(), raw: tx.toHex(), txid: tx.getId() }));
 }
+// A P2WPKH spend paying two recipients and a text memo in an OP_RETURN
+// output (bitcoinjs-lib's embed payment) before the change.
+{
+  const memo = 'Invoice 42: thanks for the coffee';
+  const inputs = [0, 1, 0].map((owner, index) => ({
+    txid: txid(index), vout: index, value: 100_000 + 10_000 * index, owner,
+    script: hex(p2wpkh(keys[owner])),
+  }));
+  const outputs = [
+    { script: hex(p2wpkh(keys[2])), value: 120_000 },
+    { script: hex(p2wpkh(keys[1])), value: 30_000 },
+    { script: hex(bitcoin.payments.embed({ data: [Buffer.from(memo, 'utf8')] }).output), value: 0 },
+    { script: hex(p2wpkh(keys[0])), value: 177_000 },
+  ];
+  const tx = new bitcoin.Transaction();
+  tx.version = 2;
+  for (const input of inputs) tx.addInput(Buffer.from(input.txid, 'hex').reverse(), input.vout, 0xfffffffd);
+  for (const output of outputs) tx.addOutput(Buffer.from(output.script, 'hex'), BigInt(output.value));
+  inputs.forEach((input, index) => {
+    const pair = keys[input.owner];
+    const digest = tx.hashForWitnessV0(index, p2pkh(pair), BigInt(input.value), 0x01);
+    tx.setWitness(index, [signature(pair, digest, 0x01), Buffer.from(pair.publicKey)]);
+  });
+  bitcoinVectors.push(vector('p2wpkh-memo-two-recipients', inputs, outputs, { version: 2, sequence: 0xfffffffd, memo, raw: tx.toHex(), txid: tx.getId() }));
+}
 {
   const { inputs, outputs, tx } = spend(p2tr, 2, 0xfffffffd);
   const scripts = inputs.map((input) => Buffer.from(input.script, 'hex'));

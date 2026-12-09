@@ -150,7 +150,12 @@ mod tests {
     #[test]
     fn a_token_needs_a_token_transfer_and_a_tracked_contract() {
         for chain in Chain::mainnets().filter(|c| c.hosts_tokens()) {
-            let contract = "Contract1111111111111111111111111111111111";
+            // A rune, the token a Bitcoin wallet sends.
+            let contract = if chain.carries_ordinals() {
+                "840000:3"
+            } else {
+                "Contract1111111111111111111111111111111111"
+            };
             let token = holding(chain, "TOK", Some(contract));
             assert!(!sendable(&token, &[]), "{} untracked", chain.str_id());
             assert_eq!(

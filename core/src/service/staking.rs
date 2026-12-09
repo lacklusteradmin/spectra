@@ -187,6 +187,8 @@ impl WalletService {
                 fee_sat: None,
                 gas_budget: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             };
             let signing_payload = match &prepared {
                 PreparedPayload::Solana(p) => p.message.clone(),

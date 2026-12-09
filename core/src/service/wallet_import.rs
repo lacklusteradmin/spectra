@@ -542,10 +542,9 @@ pub(super) fn plan_import(
             }
             kept.into_iter().map(ImportedAddress::Address).collect()
         }
-        WalletImportKind::WatchAccountXpub { xpub } => {
-            crate::derivation::account_key::parse(chain, xpub)?;
-            vec![ImportedAddress::AccountXpub(xpub.trim().to_string())]
-        }
+        WalletImportKind::WatchAccountXpub { xpub } => vec![ImportedAddress::AccountXpub(
+            crate::derivation::account_key::parse(chain, xpub)?.canonical,
+        )],
         WalletImportKind::WatchViewKey { address, view_key } => {
             let keys = crate::derivation::monero::view_keys(chain, address, view_key)?;
             vec![ImportedAddress::Address(keys.address.to_string())]
@@ -782,7 +781,7 @@ fn place_import(
             .find(|(_, addresses, stored_key)| {
                 address.as_ref().is_some_and(|a| addresses.contains(a))
                     || key.zip(stored_key.as_deref()).is_some_and(|(key, stored)| {
-                        crate::derivation::account_key::same_account(key, stored)
+                        crate::derivation::account_key::same_account(chain, key, stored)
                     })
             })
             .map(|(wallet, _, _)| *wallet)

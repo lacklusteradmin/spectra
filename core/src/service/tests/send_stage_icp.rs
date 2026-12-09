@@ -87,6 +87,8 @@ async fn an_icp_transfer_is_built_only_at_the_ledger_fee_to_a_checksummed_accoun
         fee_amount: None,
         evm_overrides: None,
         memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     };
 
     let refused = service.build_send(request(&address)).await.unwrap_err();

@@ -142,10 +142,14 @@ pub enum EndpointCapability {
     Broadcast,
     Verification,
     Staking,
+    /// Which unspent outputs carry inscriptions, runes or another asset
+    /// beside the coin, and what an address holds of them: an Ordinals
+    /// indexer.
+    Ordinals,
 }
 
 impl EndpointCapability {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Balance,
         Self::History,
         Self::TokenHistory,
@@ -156,6 +160,7 @@ impl EndpointCapability {
         Self::Broadcast,
         Self::Verification,
         Self::Staking,
+        Self::Ordinals,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -170,6 +175,7 @@ impl EndpointCapability {
             Self::Broadcast => "broadcast",
             Self::Verification => "verification",
             Self::Staking => "staking",
+            Self::Ordinals => "ordinals",
         }
     }
 }
@@ -277,8 +283,8 @@ pub fn endpoint_capability_options(
     }
     use EndpointApi::*;
     use EndpointCapability::{
-        Balance, Broadcast, Fee, History, Staking, TokenBalance, TokenDiscovery, TokenHistory,
-        Utxo, Verification,
+        Balance, Broadcast, Fee, History, Ordinals, Staking, TokenBalance, TokenDiscovery,
+        TokenHistory, Utxo, Verification,
     };
     let values: &[EndpointCapability] = match api {
         EvmJsonRpc => &[Balance, Fee, Broadcast, Verification, TokenBalance],
@@ -333,8 +339,15 @@ pub fn endpoint_capability_options(
         Esplora | Blockbook | Blockcypher if chain.reads_indexer_fee_rate() => {
             &[Balance, History, Utxo, Fee, Broadcast, Verification]
         }
+        // Fractal Bitcoin's indexer, which also says what its outputs carry.
+        UnisatOpenApi if chain.mainnet_counterpart() == crate::registry::Chain::FractalBitcoin => {
+            &[Balance, History, Utxo, Broadcast, Verification, Ordinals]
+        }
+        // Bitcoin's Ordinals indexer: what each output carries, and an
+        // address's inscriptions, runes and BRC-20 balances.
+        UnisatOpenApi => &[Verification, Ordinals, TokenDiscovery, TokenBalance],
         Esplora | Blockbook | Blockcypher | Whatsonchain | Insight | KaspaRest | BchRestV2
-        | Chronik | UnisatOpenApi => &[Balance, History, Utxo, Broadcast, Verification],
+        | Chronik => &[Balance, History, Utxo, Broadcast, Verification],
         // The compact blocks a shielded wallet scans are its history; the
         // server also takes the wallet's transactions.
         Lightwalletd => &[History, Broadcast, Verification],

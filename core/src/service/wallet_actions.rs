@@ -314,7 +314,15 @@ pub(crate) fn offers(wallet: &WalletState, action: WalletAction) -> bool {
         WalletAction::HeldTokens => chain.lists_held_tokens(),
         WalletAction::TokenApprovals => chain.is_evm(),
         WalletAction::Nfts => chain.holds_nfts(),
-        WalletAction::Dapps => signs && wallet.multisig_policy.is_none() && chain.connects_dapps(),
+        // A Bitcoin dapp is handed the public key of the wallet's address,
+        // which only a phrase wallet's stored account key derives.
+        WalletAction::Dapps => {
+            signs
+                && wallet.multisig_policy.is_none()
+                && chain.connects_dapps()
+                && (chain.mainnet_counterpart() != Chain::Bitcoin
+                    || matches!(wallet.signing, WalletSigning::SeedPhrase { .. }))
+        }
         WalletAction::ShieldedFunds => super::zcash_shielded::shielded_account(wallet).is_ok(),
         WalletAction::MwebFunds => super::litecoin_mweb::holds_mweb_keys(wallet).is_ok(),
         WalletAction::NetworkAccount => super::wallet_network_account::has_network_account(wallet),

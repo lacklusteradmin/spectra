@@ -3,8 +3,8 @@
  "checked_at_utc": "2026-11-26T13:04:47+00:00",
  "user_agent": "spectra-core/0.1.0",
  "credentials": "none",
- "total": 295,
- "passed": 235,
+ "total": 299,
+ "passed": 237,
  "endpoints": [
   {
    "id": "plasma.rpc.official",
@@ -3377,6 +3377,134 @@
    "passed": true
   },
   {
+   "id": "bitcoin.mainnet.unisat",
+   "chain": "bitcoin",
+   "api": "unisat-open-api",
+   "endpoint": "https://open-api.unisat.io",
+   "claimed": [
+    "verification",
+    "ordinals"
+   ],
+   "capabilities": {
+    "verification": {
+     "ok": true,
+     "detail": "confirmed at 979462, 7 confirmations"
+    },
+    "ordinals": {
+     "ok": true,
+     "detail": "0 inscribed outputs, 0 runes, 0 BRC-20 tickers listed"
+    }
+   },
+   "sample": {
+    "address": "bc1q83xdrlfdvt699p4u5ag0j7xw0cvcegvxenw7mt",
+    "txid": "fbf4eb65ace891f7189ae3620006da40e0ae3a64a29dabf65aa35ce1fc210cff",
+    "block_height": 979462,
+    "address_tx_count": 153,
+    "address_outputs": 1,
+    "derived_via": "bitcoin.mainnet.blockstream"
+   },
+   "notes": [
+    "2026-12-09: tip height 979469"
+   ],
+   "passed": true
+  },
+  {
+   "id": "bitcoin.testnet.unisat",
+   "chain": "bitcoin-testnet",
+   "api": "unisat-open-api",
+   "endpoint": "https://open-api-testnet.unisat.io",
+   "claimed": [
+    "verification",
+    "ordinals"
+   ],
+   "capabilities": {
+    "verification": {
+     "ok": true,
+     "detail": "confirmed at 5396742, 7 confirmations"
+    },
+    "ordinals": {
+     "ok": true,
+     "detail": "0 inscribed outputs, 0 runes, 0 BRC-20 tickers listed"
+    }
+   },
+   "sample": {
+    "address": "tb1qfugesm79qd39u43s8fsrcs5kmrphc4ndr68kxm",
+    "txid": "fbb3cd23aff9c58037558ac64119bd42d9821eba04a7db17a17337788f6f85c8",
+    "block_height": 5396742,
+    "address_tx_count": 1,
+    "address_outputs": 1,
+    "derived_via": "bitcoin.testnet.blockstream"
+   },
+   "notes": [
+    "2026-12-09: tip height 5396749"
+   ],
+   "passed": true
+  },
+  {
+   "id": "bitcoin.testnet4.unisat",
+   "chain": "bitcoin-testnet-4",
+   "api": "unisat-open-api",
+   "endpoint": "https://open-api-testnet4.unisat.io",
+   "claimed": [
+    "verification",
+    "ordinals"
+   ],
+   "capabilities": {
+    "verification": {
+     "ok": true,
+     "detail": "confirmed at 165711, 7 confirmations"
+    },
+    "ordinals": {
+     "ok": true,
+     "detail": "0 inscribed outputs, 0 runes, 0 BRC-20 tickers listed"
+    }
+   },
+   "sample": {
+    "address": "tb1qtxsmadtcegezrj30dntgggl3x2lw93w2m4uqj6",
+    "txid": "ce8052cf7218af3af3fd93407e835e071a7bd903f87e47d50caf4312e915be31",
+    "block_height": 165711,
+    "address_tx_count": 1,
+    "address_outputs": 1,
+    "derived_via": "bitcoin.testnet4.mempool"
+   },
+   "notes": [
+    "2026-12-09: tip height 165718"
+   ],
+   "passed": true
+  },
+  {
+   "id": "bitcoin.signet.unisat",
+   "chain": "bitcoin-signet",
+   "api": "unisat-open-api",
+   "endpoint": "https://open-api-signet.unisat.io",
+   "claimed": [
+    "verification",
+    "ordinals"
+   ],
+   "capabilities": {
+    "verification": {
+     "ok": false,
+     "detail": "HTTP 403: {\"code\":-2004,\"msg\":\"exceeded the request limit for unauthenticated requests. Please provide Authorization header with format `Bearer {token}` to continue\",\"data\":null}"
+    },
+    "ordinals": {
+     "ok": false,
+     "detail": "HTTP 403: {\"code\":-2004,\"msg\":\"exceeded the request limit for unauthenticated requests. Please provide Authorization header with format `Bearer {token}` to continue\",\"data\":null}"
+    }
+   },
+   "sample": {
+    "address": "tb1qkxdx4mlf09u6aad76apswsxrqd28yyv52cdghk",
+    "txid": "4f6c73c417f9ff1a5571852f29ce1a395bb1310ddae8a60f5833d8075e11ad96",
+    "block_height": 334491,
+    "address_tx_count": 1,
+    "address_outputs": 1,
+    "derived_via": "bitcoin.signet.blockstream"
+   },
+   "notes": [
+    "2026-12-09: tip: HTTP 403: {\"code\":-2004,\"msg\":\"exceeded the request limit for unauthenticated requests. Please provide Authorization header with format `Bearer {token}` to continue\",\"data\":null}"
+   ],
+   "passed": false
+  },
+  {
    "id": "dash.mainnet.zelcore",
    "chain": "dash",
    "api": "blockbook",
@@ -3569,7 +3697,8 @@
     "history",
     "utxo",
     "broadcast",
-    "verification"
+    "verification",
+    "ordinals"
    ],
    "sample": {
     "address": "bc1pqawe8q5mr9a2jx8t7tdj5g3rl9qvgw5jn8lvgxl8sxraqd5vsu2sp6px7p",
@@ -3580,7 +3709,8 @@
     "derived_via": "fractal-bitcoin.mainnet.mempool"
    },
    "notes": [
-    "tip height 2328757"
+    "tip height 2328757",
+    "2026-12-09: ordinals unchecked, no sample address; tip height 2367043"
    ],
    "capabilities": {
     "balance": {
@@ -3602,9 +3732,13 @@
     "verification": {
      "ok": true,
      "detail": "confirmed at 2328739, 19 confirmations"
+    },
+    "ordinals": {
+     "ok": null,
+     "detail": "no sample on this network: fractal-bitcoin.mainnet.mempool: no short-history address with an unspent output: bc1qtx7rzkcs43xyg8r6wglqn2xsv3j5rhe0enwya7: 176294 txs, 1 outputs; bc1q0kp3eye8fmqtvwxt67prwe6fe2rz7kudcgwa87: 345614 txs, 1 outputs; bc1prgp4cehyczup2xng7jd7ghty6p8mvqngs9pyzgvfymc7av9g3u0savzjj0: 2 txs, 0 outputs; bc"
     }
    },
-   "passed": true
+   "passed": false
   },
   {
    "id": "ecash.mainnet.chronik",

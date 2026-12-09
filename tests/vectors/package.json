@@ -16,6 +16,7 @@
     "@emurgo/cardano-serialization-lib-nodejs": "17.0.0",
     "@glif/filecoin-address": "4.0.0",
     "@hashgraph/sdk": "2.81.0",
+    "@magiceden-oss/runestone-lib": "1.0.2",
     "@mysten/sui": "1.45.2",
     "@near-js/crypto": "2.5.1",
     "@near-js/transactions": "2.5.1",

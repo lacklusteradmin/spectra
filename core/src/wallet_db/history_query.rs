@@ -217,7 +217,25 @@ pub(crate) fn history_snapshot(
             pending_count += 1;
             let record: TransactionRecord =
                 serde_json::from_str(&row.map_err(DbError::from)?).map_err(DbError::from)?;
-            if let Some(send) = crate::service::history_derived::replaceable_send(&record) {
+            // A Bitcoin replacement is built from the send Spectra signed.
+            let artifact = if record.chain_id.takes_utxo_send_options() {
+                tx.query_row(
+                    "SELECT payload FROM send_artifacts WHERE id=?1",
+                    [&record.id],
+                    |r| r.get::<_, String>(0),
+                )
+                .map(Some)
+                .or_else(|error| match error {
+                    rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                    error => Err(DbError::from(error)),
+                })?
+                .and_then(|payload: String| crate::send::stages::StoredSend::decode(&payload).ok())
+            } else {
+                None
+            };
+            if let Some(send) =
+                crate::service::history_derived::replaceable_send(&record, artifact.as_ref())
+            {
                 replaceable.push(send);
             }
             if seen.insert(record.id.clone()) {

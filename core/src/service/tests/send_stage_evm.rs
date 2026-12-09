@@ -225,6 +225,8 @@ fn request(to: &str, amount: &str) -> SendExecutionRequest {
         fee_amount: None,
         evm_overrides: None,
         memo: None,
+        coins: Vec::new(),
+        additional_payments: Vec::new(),
     }
 }
 
@@ -776,6 +778,8 @@ mod evm_funds_tests {
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         };
 
         service.network_checks.forget();

@@ -52,6 +52,7 @@ fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> St
             attempts: vec![],
             selected_endpoints: vec![],
             memo: None,
+            additional_payments: Vec::new(),
         },
         request: crate::send::SendExecutionRequest {
             chain_id: chain,
@@ -68,6 +69,8 @@ fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> St
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         },
         prepared,
         submission: Some(PreparedSubmission {
@@ -104,6 +107,7 @@ fn one_outpoint_in_either_case_is_reserved_once_on_every_utxo_protocol() {
             outputs: vec![(vec![0x51], 40_000)],
             fee: 10_000,
             protocol: AccountProtocol::Bitcoin,
+            silent_payments: Vec::new(),
         })
     };
     let utxo = |inputs| PreparedAccountUtxoTransaction {

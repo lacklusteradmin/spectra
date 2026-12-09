@@ -254,6 +254,8 @@ async fn an_ordinary_send_is_refused_before_it_is_built_once_the_master_key_is_d
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         })
         .await
         .unwrap_err()

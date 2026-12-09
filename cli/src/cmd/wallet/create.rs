@@ -133,6 +133,9 @@ pub struct WatchArgs {
     address: Vec<String>,
     /// Account public key, in an encoding the network's wallets write
     /// (`wallet methods --chain` lists them): xpub/ypub/zpub, Ltub, dgub, kpub….
+    /// Where the network reads descriptors, a single-key `pkh`, `sh(wpkh)`,
+    /// `wpkh` or `tr` descriptor whose key names its origin; a Taproot account
+    /// is watched only so.
     #[arg(long, required_unless_present_any = ["address", "multisig"], conflicts_with = "address")]
     xpub: Option<String>,
     /// A Monero wallet's private view key, with its primary address as

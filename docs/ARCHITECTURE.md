@@ -462,10 +462,13 @@ build defect.
   Litecoin wallet's MWEB outputs — encrypted under a key derived from that
   scan key, which the SecretStore keeps device-sealed as
   `{wallet id}.scan-key`.
-- Cardano dApps: `send/cardano_dapp.rs` reads a dApp's transaction and
-  weighs it against the wallet's addresses and keys without I/O.
-  `service/dapp.rs` answers each CIP-30 call a front end forwards, owns the
-  provider script the front ends inject (`service/dapp_provider.js`),
+- dApps: `send/cardano_dapp.rs` reads a Cardano dApp's transaction and
+  weighs it against the wallet's addresses and keys without I/O, and
+  `send/bitcoin_dapp.rs` reads a Bitcoin dApp's PSBT and signs the wallet's
+  inputs. `service/dapp.rs` answers each CIP-30 call a front end forwards,
+  `service/dapp/btc.rs` each call of the Bitcoin providers, and together they
+  own the provider scripts the front ends inject (`service/dapp_provider.js`,
+  `service/dapp_bitcoin_provider.js`),
   whether their browser opens (`dapp_browser_opens`: not while Tor is on)
   and the connected origins (`wallet_db/dapp.rs`), and reviews a request
   again before signing it. The front ends hold the browser and nothing the

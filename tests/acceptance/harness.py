@@ -177,6 +177,31 @@ def b58decode(text):
     return bytes(len(text) - len(text.lstrip('1'))) + number.to_bytes((number.bit_length() + 7) // 8, 'big')
 
 
+BECH32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+
+
+def segwit_script(address):
+    """The output script a SegWit address pays: its witness version and
+    program, the checksum not checked."""
+    data = [BECH32.index(char) for char in address.lower().rpartition('1')[2][:-6]]
+    version, bits, value, program = data[0], 0, 0, []
+    for digit in data[1:]:
+        value, bits = (value << 5) | digit, bits + 5
+        if bits >= 8:
+            bits -= 8
+            program.append((value >> bits) & 0xff)
+    return bytes([version + 0x50 if version else 0, len(program)] + program).hex()
+
+
+def unisat_available(address, held):
+    """UniSat's `available-utxo-data` answer listing `held` (txid, vout,
+    value) at a SegWit address, each confirmed and carrying nothing."""
+    script = segwit_script(address)
+    return {'code': 0, 'msg': 'ok', 'data': {'cursor': 0, 'total': len(held), 'utxo': [
+        {'txid': t, 'vout': n, 'satoshi': v, 'scriptPk': script, 'height': 1, 'confirmations': 6,
+         'isSpent': False, 'inscriptions': []} for t, n, v in held]}}
+
+
 def scale_compact(value):
     """SCALE's compact encoding of an unsigned integer."""
     if value < 64:

@@ -1,5 +1,6 @@
 //! The NFTs a wallet holds, and sending one: an EVM wallet's ERC-721 and
-//! ERC-1155 tokens, and a Cardano wallet's CIP-25 and CIP-68 native assets.
+//! ERC-1155 tokens, a Cardano wallet's CIP-25 and CIP-68 native assets, and
+//! a Bitcoin wallet's Ordinals inscriptions (`send_stage::inscription`).
 //!
 //! An EVM NFT is a collection's contract and a token id; an ERC-1155 holding
 //! is a quantity of one. Neither is a balance with decimals or a holding in
@@ -24,7 +25,7 @@ use crate::send::stages::{
     PreparedPayload, SendArtifact, SendArtifactReview, StoredSend, WalletOperation,
 };
 
-const NFT_REFUSAL: &str = "Only an EVM or Cardano wallet holds NFTs.";
+const NFT_REFUSAL: &str = "Only an EVM, Cardano or Bitcoin wallet holds NFTs.";
 const ZERO_ADDRESS: &str = "0x0000000000000000000000000000000000000000";
 
 /// One NFT a wallet holds.
@@ -68,6 +69,9 @@ impl WalletService {
                 .await?;
             if chain.mainnet_counterpart() == Chain::Cardano {
                 return this.cardano_nfts(chain, &owner).await;
+            }
+            if chain.carries_ordinals() {
+                return this.inscription_nfts(&wallet_id, chain).await;
             }
             let owner = owner.to_ascii_lowercase();
             let explorers: Vec<String> = this
@@ -140,6 +144,13 @@ impl WalletService {
             if chain.mainnet_counterpart() == Chain::Cardano {
                 return this
                     .build_cardano_nft_transfer(
+                        &wallet_id, chain, &owner, &contract, &token_id, &quantity, &recipient,
+                    )
+                    .await;
+            }
+            if chain.carries_ordinals() {
+                return this
+                    .build_inscription_transfer(
                         &wallet_id, chain, &owner, &contract, &token_id, &quantity, &recipient,
                     )
                     .await;
@@ -232,6 +243,8 @@ impl WalletService {
                 fee_amount: None,
                 evm_overrides: None,
                 memo: None,
+                coins: Vec::new(),
+                additional_payments: Vec::new(),
             };
             let prepared = PreparedPayload::Evm(prepared);
             this.save_prepared_send(crate::send::stages::NewArtifact {
@@ -381,6 +394,8 @@ impl WalletService {
             fee_amount: None,
             evm_overrides: None,
             memo: None,
+            coins: Vec::new(),
+            additional_payments: Vec::new(),
         };
         self.save_prepared_send(crate::send::stages::NewArtifact {
             sender: owner.to_string(),
@@ -466,9 +481,9 @@ async fn validate_nft_holding(
                 ));
             }
         }
-        NftStandard::Cip25 | NftStandard::Cip68 => {
+        NftStandard::Cip25 | NftStandard::Cip68 | NftStandard::Ordinals => {
             return Err(SpectraBridgeError::invalid(
-                "A Cardano NFT is held in the wallet's outputs",
+                "A Cardano NFT or an inscription is held in the wallet's outputs",
             ));
         }
         NftStandard::Erc1155 => {
