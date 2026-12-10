@@ -223,8 +223,11 @@ fn answered(outcome: &Outcome) -> bool {
 enum Slot {
     /// The endpoint answered, as its network or as another.
     Answered(Outcome),
-    /// A check in flight, whose outcome is sent once it ends.
-    Asking(tokio::sync::watch::Receiver<Option<Outcome>>),
+    /// A check in flight: its task, and the outcome it sends once it ends.
+    Asking {
+        outcome: tokio::sync::watch::Receiver<Option<Outcome>>,
+        task: tokio::task::AbortHandle,
+    },
 }
 
 /// Where an endpoint's check stands when a request would go to it.
@@ -244,9 +247,23 @@ enum Standing {
 /// or answered something else) is asked again the next time. An endpoint of
 /// an API that cannot name its network ([`asks_network`]) is admitted
 /// unasked, as the health probe reports it.
+///
+/// A check runs on after the request that started it, but not after these
+/// checks: dropping them, with the service that holds them, aborts every
+/// check in flight, so no retry reaches an endpoint once they are gone.
 #[derive(Default)]
 pub(crate) struct NetworkChecks {
     slots: parking_lot::Mutex<HashMap<Key, Slot>>,
+}
+
+impl Drop for NetworkChecks {
+    fn drop(&mut self) {
+        for slot in self.slots.get_mut().values() {
+            if let Slot::Asking { task, .. } = slot {
+                task.abort();
+            }
+        }
+    }
 }
 
 impl NetworkChecks {
@@ -339,18 +356,20 @@ impl NetworkChecks {
             Some(Slot::Answered(outcome)) => return Standing::Known(outcome.clone()),
             // A check whose task ended without sending an outcome, as when
             // its runtime shut down, is asked again.
-            Some(Slot::Asking(outcome)) if outcome.has_changed().is_ok() => {
+            Some(Slot::Asking { outcome, .. }) if outcome.has_changed().is_ok() => {
                 return Standing::Asking(outcome.clone());
             }
             _ => {}
         }
         let (sender, outcome) = tokio::sync::watch::channel(None);
-        slots.insert(key.clone(), Slot::Asking(outcome.clone()));
-        drop(slots);
-        let checks = Arc::clone(self);
-        tokio::spawn(async move {
+        // Held weakly, so that the checks can drop, and abort the task, while
+        // it runs. The slot is filled before the lock is released, which the
+        // task waits for before it records its outcome.
+        let checks = Arc::downgrade(self);
+        let slot = key.clone();
+        let task = tokio::spawn(async move {
             let found = verify_network(key.chain, key.api, &key.url).await.map(drop);
-            {
+            if let Some(checks) = checks.upgrade() {
                 let mut slots = checks.slots.lock();
                 if answered(&found) {
                     slots.insert(key, Slot::Answered(found.clone()));
@@ -360,6 +379,13 @@ impl NetworkChecks {
             }
             sender.send_replace(Some(found));
         });
+        slots.insert(
+            slot,
+            Slot::Asking {
+                outcome: outcome.clone(),
+                task: task.abort_handle(),
+            },
+        );
         Standing::Asking(outcome)
     }
 

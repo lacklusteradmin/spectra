@@ -23,7 +23,6 @@ fn official_cointoolkit_private_keys_match_each_network() {
     ] {
         let result =
             crate::derivation::dispatch::derive_from_private_key(chain, key.into(), true, true)
-                .unwrap()
                 .unwrap();
         assert_eq!(result.address.as_deref(), Some(expected));
         assert!(crate::send::flow::is_valid_send_address(

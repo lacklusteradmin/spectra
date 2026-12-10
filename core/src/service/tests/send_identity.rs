@@ -140,10 +140,8 @@ async fn passwords_unlock_stored_material_and_wrong_passwords_fail() {
 #[tokio::test]
 async fn every_network_mnemonic_identity_resolves_using_stored_derivation_data() {
     let service = WalletService::new(vec![]).unwrap();
-    let database = std::env::temp_dir()
-        .join(format!("send-identity-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("send-identity.sqlite");
+    let database = scratch.string();
     service.opened(database).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());

@@ -124,31 +124,24 @@ pub fn derive_for_chain(
 /// predicates on `Chain` rather than a typed-out list, and testnets fall out
 /// of `mainnet_counterpart`.
 ///
-/// `Ok(None)` means the chain has no private-key derivation, which is not an
-/// error. The import picker is built from
-/// [`crate::registry::Chain::derives_from_private_key`], which
-/// `the_registry_flag_and_the_dispatcher_agree_on_every_chain` pins to this
-/// match, so a chain that lands here was named by a caller rather than chosen
-/// in the app.
+/// Every network's key yields its address. A Monero spend key also yields
+/// the private key a Monero wallet signs and scans with: the spend key, then
+/// the view key derived from it.
 pub fn derive_from_private_key(
     chain: crate::registry::Chain,
     private_key_hex: String,
     want_address: bool,
     want_public_key: bool,
-) -> Result<Option<DerivationResult>, SpectraBridgeError> {
-    if !chain.derives_from_private_key() {
-        return Ok(None);
-    }
-    let result = if chain.is_evm() || chain.is_vechain() {
+) -> Result<DerivationResult, SpectraBridgeError> {
+    if chain.is_evm() || chain.is_vechain() {
         crate::derivation::evm::derive_evm_from_private_key(
             private_key_hex,
             want_address,
             want_public_key,
-        )?
+        )
     } else {
-        super::private_key::derive(chain, &private_key_hex, want_address, want_public_key)?
-    };
-    Ok(Some(result))
+        super::private_key::derive(chain, &private_key_hex, want_address, want_public_key)
+    }
 }
 
 #[cfg(test)]
@@ -159,7 +152,7 @@ mod dispatch_export_tests {
     fn raw_keys_derive_the_same_network_address_as_their_mnemonic_keys() {
         use crate::derivation::phrase::test_phrase;
         use crate::registry::Chain;
-        for chain in Chain::all().filter(|c| c.derives_from_private_key()) {
+        for chain in Chain::all() {
             // An Algorand BIP-39 account's key is an ARC-52 extended key,
             // which no Algorand key format holds; a raw key is the one a
             // 25-word mnemonic holds (algosdk, `algorand-vectors.json`).
@@ -178,15 +171,16 @@ mod dispatch_export_tests {
             };
             let expected =
                 derive_for_chain(chain, phrase, &path, None, None, None, Wants::ALL).unwrap();
-            let actual = derive_from_private_key(
-                chain,
-                expected.private_key_hex.as_deref().unwrap().to_string(),
-                true,
-                true,
-            )
-            .unwrap()
-            .unwrap();
+            let private = expected.private_key_hex.as_deref().unwrap();
+            // A Monero wallet's private key is its spend key, then the view
+            // key derived from it; the spend key alone is what is imported.
+            let monero = chain.mainnet_counterpart() == Chain::Monero;
+            let key = if monero { &private[..64] } else { private };
+            let actual = derive_from_private_key(chain, key.to_string(), true, true).unwrap();
             assert_eq!(actual.public_key_hex, expected.public_key_hex, "{chain}");
+            if monero {
+                assert_eq!(actual.private_key_hex, expected.private_key_hex, "{chain}");
+            }
             if chain.mainnet_counterpart() == Chain::Cardano {
                 // A raw extended key holds no stake key: it derives the
                 // enterprise address of the payment key whose base address
@@ -213,14 +207,10 @@ mod dispatch_export_tests {
         }
     }
 
-    /// The dispatcher and `Chain::derives_from_private_key` are one answer.
-    ///
-    /// This match decides *which algorithm*; the registry flag decides
-    /// *whether one exists*, and the import flow reads the flag to know what to
-    /// offer. Walking every chain keeps a chain from being offered, accepted
-    /// and then producing no address.
+    /// Every network's key derives an address: the import offers a key on
+    /// every network.
     #[test]
-    fn the_registry_flag_and_the_dispatcher_agree_on_every_chain() {
+    fn every_network_derives_an_address_from_a_key() {
         const KEY: &str = "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318";
         let derives = |chain| {
             derive_from_private_key(
@@ -231,6 +221,9 @@ mod dispatch_export_tests {
                     ))
                     .unwrap();
                     vector["privateKey"].as_str().unwrap().into()
+                } else if chain.mainnet_counterpart() == crate::registry::Chain::Monero {
+                    // A spend key is a reduced scalar, below about 2^252.
+                    format!("{}08", &KEY[..62])
                 } else if chain.is_starknet() {
                     // A Stark key is below the curve order, about 2^251.
                     format!("0{}", &KEY[..63])
@@ -244,19 +237,11 @@ mod dispatch_export_tests {
                 false,
             )
             .expect("a valid key never errors")
-            .and_then(|r| r.address)
+            .address
         };
 
         for chain in crate::registry::Chain::all() {
-            let claimed = chain.derives_from_private_key();
-            let produced = derives(chain).is_some();
-            assert_eq!(
-                claimed,
-                produced,
-                "{}: the registry says derives_from_private_key = {claimed} and the \
-                 dispatcher produced an address = {produced}",
-                chain.str_id()
-            );
+            assert!(derives(chain).is_some(), "{}", chain.str_id());
         }
     }
 

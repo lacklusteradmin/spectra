@@ -40,15 +40,8 @@ async fn change_indices_are_never_handed_out_twice() {
 
 #[tokio::test]
 async fn keypool_survives_reopening_the_database() {
-    let db = {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "spectra-keypool-reopen-{}.sqlite",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        path.to_string_lossy().into_owned()
-    };
+    let scratch = crate::test_support::temp_path("spectra-keypool-reopen.sqlite");
+    let db = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db.clone()).await.expect("open");
     let reserved = service
@@ -64,8 +57,6 @@ async fn keypool_survives_reopening_the_database() {
         .expect("reserve");
     // A restart must not reissue the address already handed out.
     assert_eq!(reserved, after);
-
-    let _ = std::fs::remove_file(&db);
 }
 
 /// The baseline is core's, so a recorded owned address has to move it without
@@ -121,16 +112,8 @@ async fn an_out_of_range_baseline_refuses_to_reserve() {
 /// The table is core's, so it has to come back on its own.
 #[tokio::test]
 async fn owned_addresses_survive_reopening_the_database() {
-    let db = {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "spectra-owned-reopen-{}-{:?}.sqlite",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        path.to_string_lossy().into_owned()
-    };
+    let scratch = crate::test_support::temp_path("spectra-owned-reopen.sqlite");
+    let db = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db.clone()).await.expect("open");
     service
@@ -161,8 +144,6 @@ async fn owned_addresses_survive_reopening_the_database() {
             .expect("reserve"),
         4
     );
-
-    let _ = std::fs::remove_file(&db);
 }
 
 /// The diagnostics row reports the reserved address as it was recorded when
@@ -171,13 +152,8 @@ async fn owned_addresses_survive_reopening_the_database() {
 async fn keypool_diagnostics_report_the_recorded_reservation() {
     use crate::store::state::WalletState;
 
-    let db = std::env::temp_dir()
-        .join(format!(
-            "spectra-keypool-diagnostics-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("spectra-keypool-diagnostics.sqlite");
+    let db = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db.clone()).await.expect("open");
     service
@@ -228,8 +204,6 @@ async fn keypool_diagnostics_report_the_recorded_reservation() {
         Some(format!("m/84'/0'/0'/0/{index}").as_str()),
         "the path at the reserved index, not the account path"
     );
-
-    let _ = std::fs::remove_file(&db);
 }
 
 /// A wallet's known addresses come from core's own tables, each once.
@@ -237,13 +211,8 @@ async fn keypool_diagnostics_report_the_recorded_reservation() {
 async fn known_wallet_addresses_merge_the_wallet_and_its_owned_rows() {
     use crate::store::state::WalletState;
 
-    let db = std::env::temp_dir()
-        .join(format!(
-            "spectra-known-addresses-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("spectra-known-addresses.sqlite");
+    let db = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db.clone()).await.expect("open");
     service
@@ -292,6 +261,4 @@ async fn known_wallet_addresses_merge_the_wallet_and_its_owned_rows() {
             .expect("known")
             .is_empty()
     );
-
-    let _ = std::fs::remove_file(&db);
 }

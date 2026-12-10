@@ -968,7 +968,6 @@ fn ton_wallet_versions_match_independent_vectors() {
             true,
             false,
         )
-        .unwrap()
         .unwrap();
         assert_eq!(derived.address.as_deref(), Some(w5), "{network}");
         assert_eq!(
@@ -1441,7 +1440,6 @@ fn vechain_accounts_match_the_vechain_sdk() {
             true,
             true,
         )
-        .unwrap()
         .unwrap();
         assert_eq!(imported.address, derived.address, "{path}");
         let index = account["index"].as_u64().unwrap() as u32;

@@ -19,10 +19,8 @@ async fn unpinning_an_unpinned_asset_emits_nothing() {
 
 #[tokio::test]
 async fn unpinning_every_asset_stays_empty_after_reopening_and_reset_restores_defaults() {
-    let path = std::env::temp_dir()
-        .join(format!("pins-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("pins.sqlite");
+    let path = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     let state = service.opened(path.clone()).await.expect("open");
     let defaults = vec!["bitcoin", "ethereum", "tether", "usd-coin"];

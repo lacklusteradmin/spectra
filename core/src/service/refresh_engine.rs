@@ -941,10 +941,7 @@ mod refresh_entry_tests {
             wants_price_refresh: true,
         };
         let service = WalletService::new(vec![]).unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "maintenance-loop-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("maintenance-loop.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         let engine = RefreshEngine::new(service.clone());
         let ticks = Arc::new(Ticks(AtomicU32::new(0), AtomicU32::new(0)));
@@ -1000,10 +997,7 @@ mod refresh_entry_tests {
         use crate::store::state::StateCommand;
 
         let service = WalletService::new(vec![]).unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "reconcile-wallets-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("reconcile-wallets.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         let engine = RefreshEngine::new(service.clone());
         let upsert = |name: &str| {
@@ -1049,10 +1043,7 @@ mod refresh_entry_tests {
         use crate::store::state::{FiatCurrency, StateCommand};
 
         let service = WalletService::new(vec![]).unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "reconcile-currency-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("reconcile-currency.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         let engine = RefreshEngine::new(service.clone());
         // Offline: the revaluation answers without touching a network.

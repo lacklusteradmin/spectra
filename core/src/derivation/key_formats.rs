@@ -24,14 +24,7 @@ pub(crate) fn parse_private_key(
     input: &str,
 ) -> Result<Zeroizing<String>, DerivationError> {
     let input = input.trim();
-    let formats = chain.private_key_formats();
-    if formats.is_empty() {
-        return Err(DerivationError::refused(
-            "%@ cannot derive an address from a private key.",
-            [chain.chain_display_name()],
-        ));
-    }
-    for format in &formats {
+    for format in &chain.private_key_formats() {
         if let Some(read) = read(*format, chain, input) {
             return read;
         }
@@ -59,6 +52,24 @@ fn read(
     match format {
         WalletSecretFormat::HexSecret32 => hex_key(input, 32).map(Ok),
         WalletSecretFormat::CardanoExtendedKey => hex_key(input, 64).map(Ok),
+        WalletSecretFormat::MoneroSpendKey => hex_key(input, 32).map(|key| {
+            let bytes: [u8; 32] = hex::decode(key.as_str())
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .unwrap_or_default();
+            // wallet2 reduces a key it is given; one that is not reduced
+            // already was never a wallet's spend key.
+            if bool::from(curve25519_dalek::Scalar::from_canonical_bytes(bytes).is_some())
+                && bytes != [0; 32]
+            {
+                Ok(key)
+            } else {
+                Err(DerivationError::refused(
+                    "This is not a private key %@ takes.",
+                    [chain.chain_display_name()],
+                ))
+            }
+        }),
         WalletSecretFormat::Wif => wif(chain, input),
         WalletSecretFormat::SolanaKeypair => solana_keypair(input),
         WalletSecretFormat::StellarSecretSeed => stellar_secret_seed(input),
@@ -228,14 +239,13 @@ fn starknet_private_key(input: &str) -> Option<Result<Zeroizing<String>, Derivat
 }
 
 /// The encoding a key on `chain` is exported in: the chain's own, where its
-/// wallets have one, or hex. `None` where a key alone yields no address.
-pub(crate) fn export_format(chain: Chain) -> Option<WalletSecretFormat> {
-    let formats = chain.private_key_formats();
-    formats
-        .iter()
-        .copied()
+/// wallets have one, or hex.
+pub(crate) fn export_format(chain: Chain) -> WalletSecretFormat {
+    chain
+        .private_key_formats()
+        .into_iter()
         .find(|format| *format != WalletSecretFormat::HexSecret32)
-        .or_else(|| formats.first().copied())
+        .unwrap_or(WalletSecretFormat::HexSecret32)
 }
 
 /// `key_hex` written in `format` for `chain`: the inverse of
@@ -261,7 +271,9 @@ pub(crate) fn encode_private_key(
         Ok(pair)
     };
     Ok(Zeroizing::new(match format {
-        WalletSecretFormat::HexSecret32 => hex::encode(*seed()?),
+        WalletSecretFormat::HexSecret32 | WalletSecretFormat::MoneroSpendKey => {
+            hex::encode(*seed()?)
+        }
         WalletSecretFormat::CardanoExtendedKey if key.len() == 64 => hex::encode(&*key),
         WalletSecretFormat::Wif => {
             let version = chain.wif_version().ok_or_else(|| {

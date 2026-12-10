@@ -1,5 +1,244 @@
 # Changelog
 
+## Beta Commit 289
+
+- **A Monero send spends from one account and returns its change there**
+  (`core/src/send/monero_local.rs` `prepare`, `accounts`,
+  `PreparedMoneroTransaction.account`)
+  - It spends the account with the most unlocked funds, the lowest of equals,
+    and a send no single account covers is refused (before: outputs of every
+    account, with change to the primary address).
+  - Change goes to that account's address 0, and signing refuses a plan for
+    another account than the one reviewed.
+  - Outputs are taken largest first (before: smallest first); a send that
+    needs more than one transaction can spend under the relay rule's size
+    limit is refused.
+  - The prepared plan holds its account and every payment (before: one
+    recipient and amount); a Monero send prepared before this change no
+    longer loads.
+- **A Monero send pays up to 15 recipients at a chosen fee priority**
+  (`SendOptions`, `FeePriority`, `SendExecutionRequest.fee_priority`,
+  `spectra send build-owned --pay --priority`)
+  - Slow, Normal, Fast and Fastest are the daemon's rates for wallet2's
+    `unimportant`, `normal`, `elevated` and `priority`; a request without
+    one pays Normal.
+  - A built send's review states the exact fee and a total of the fee and
+    every payment, and staging refuses a plan whose sender, payments in
+    order or fee differ from the review (`validate_monero`).
+  - At most one recipient is an integrated address.
+- **One export says which options a network's coin takes**
+  (`send_options_offered`, `SendOptionsOffered`)
+  - Bitcoin and its test networks take a fee rate, chosen coins and further
+    recipients; Monero a fee priority and further recipients; a token send
+    none.
+  - `UtxoSendOptions` is `SendOptions`, which gains `fee_priority`, and
+    `SendReviewInput.utxo` is `options`.
+  - `takes_utxo_send_options` is `offers_child_pays_for_parent`, which says
+    only whether a waiting coin can be sped up by a child.
+  - An option the network or asset does not take is refused with "This send
+    does not take that option", when the options are read and again before
+    execution (before: "Only a Bitcoin send takes a fee rate, chosen coins or
+    more recipients", and in the UTXO builder "Only a Bitcoin send chooses its
+    coins or pays more than one recipient", which is removed).
+- **A Monero preview quotes the account a send spends and the most one
+  transaction sends** (`preview_monero_send`, `most_at_once`, `fee_bound`)
+  - The most it offers is what the richest account's largest outputs hold,
+    as many as one transaction spends, less the fee those can need with every
+    ring offset at its widest (before: the whole balance less a fixed 0.0005
+    XMR).
+  - The fee is that bound at Normal priority for the fewest outputs that
+    cover the amount, with the fee basis "Normal priority, for this
+    transaction's size; a send spends from one account".
+  - A send of that maximum pays its first recipient what the bound
+    over-reserved instead of returning change, and the request's amount says
+    so.
+  - Monero no longer previews through the shared path, and its fixed fee
+    estimate is removed (`has_shared_send_preview`, `static_fee_units`).
+- **Monero reads the daemon's pool** (`pool_transactions` in
+  `core/src/api/monero_daemon_rpc.rs`, `LocalWallet.pool`, `pool_spent`)
+  - At the chain's tip a sync scans the pool; a transaction there that pays
+    the wallet or spends its outputs is a pending history row with no block,
+    dated when first seen, until it is mined.
+  - An output a pool transaction spends is not spendable and leaves the
+    balance (before: it counted until mined).
+  - The scan cache gains the pool's transfers and spent key images; a cache
+    without them still loads.
+- **Monero history rows carry their block height** (`monero_history`;
+  before: none).
+- **A Monero payment proof covers each address the transaction paid**
+  (`MoneroPaymentProof.payments`, `MoneroProvenPayment`,
+  `received_with_tx_key`)
+  - The transaction key is `r` followed by the transaction's additional keys,
+    as `get_tx_key` prints it (before: `r` alone, which proves nothing to a
+    subaddress paid by a transaction with additional keys).
+  - Each payment's amount is what `check_tx_key` shows that address
+    received (before: one address and amount).
+- **`spectra wallet prove-payment` prints one `check_tx_key` command per
+  address, and `spectra history`'s JSON rows carry their status and block
+  height** (`cli/src/cmd/wallet/account.rs`, `cli/src/cmd/chain.rs`).
+- **Monero creates a Polyseed on request** (`Chain::created_phrase_formats`,
+  `polyseed::generate`, `created_phrase_lengths`)
+  - A new Monero wallet's phrase is the 25-word seed by default, or with 16
+    words an English Polyseed with no features and the birthday of now
+    (before: the 25-word seed only).
+  - `created_phrase_lengths` lists the default format's lengths first
+    (before: shortest first), and `spectra wallet new --words 16` creates
+    one.
+- **A Monero wallet is restored from its private spend key**
+  (`WalletSecretFormat::MoneroSpendKey`, `KeyScheme::MoneroSpend`,
+  `derive_from_spend_seed`)
+  - The view key is derived from the spend key as wallet2 derives it; a key
+    at or past the group order and the zero key are refused.
+  - The import takes a restore height (`--restore-height`), and upgrades the
+    view-only wallet of its address in place.
+  - Every network now imports a private key: `Chain::derives_from_private_key`
+    is removed, `derive_from_private_key` returns its result rather than an
+    `Option`, and "%@ cannot derive an address from a private key." with the
+    two refusals behind it are removed.
+- **A Monero wallet exports its spend key and view key whether it came from a
+  phrase or a key** (`exportable_keys`, `export_format`)
+  - The exports' format is `MoneroSpendKey` and `MoneroViewKey` (before:
+    `HexSecret32`).
+  - `export_format` is total (before: an `Option`).
+- **Monero makes and checks wallet2's proofs** (`core/src/send/monero_proof.rs`,
+  `core/src/service/monero_proofs.rs`, `spectra wallet prove-transaction`,
+  `prove-spend`, `prove-reserve` and their `check-` commands)
+  - Payment proofs: `InProofV2` to the wallet's own addresses, signed with the
+    view key, and `OutProofV2` to another address for a transaction this
+    device signed; the check shows what the address received and the
+    transaction's confirmations or that it is in the pool.
+  - Spend proofs (`SpendProofV1`) and reserve proofs (`ReserveProofV2`) need
+    the spend key; a reserve proof covers every unspent output, or the fewest
+    of one account's largest that hold an amount, as wallet2 picks them, and
+    its check shows what of it has since been spent.
+  - Checks read the V1 forms too, and read the transactions and rings from
+    the daemon (`placed_transactions`, `ring_keys`, `key_images_spent`,
+    `chain_height` in `core/src/api/monero_daemon_rpc.rs`).
+  - Monero base58 decodes a partial last block.
+- **A view-only Monero wallet imports key images** (`import_monero_key_images`,
+  `MoneroKeyImageImport`, `LocalWallet.imported_key_images`,
+  `spectra wallet import-key-images`)
+  - It reads the file monero-wallet-cli's `export_key_images` writes,
+    keeps each key image whose signature holds for one of its outputs, and
+    scans again from the restore height.
+  - Once every output has a key image, `spends_known` is true and the balance
+    and history count what was spent.
+  - A file for another wallet, one that is not a key image file, and an
+    import into a wallet with its spend key are refused.
+- **A Monero wallet's page offers Proofs, and a view-only one Import Key
+  Images** (`WalletAction::Proofs`, `WalletAction::ImportKeyImages`).
+- **"Sync the local Monero wallet before building a transaction" is "Sync
+  this Monero wallet first"**, as proofs and key image imports also refuse
+  with it.
+- **A phrase option's setup fields name the derivation overrides it takes**
+  (`WalletSetupField::Passphrase`, `WalletSetupField::HmacKey`,
+  `wallet_setup_descriptor`; before: no field named them)
+  - The passphrase is offered where the phrase's format takes one: a BIP-39
+    phrase, and a TON mnemonic on import only. Monero's seeds, Algorand's
+    25-word mnemonic and a created TON mnemonic take none.
+  - The HMAC key is offered on Solana, Stellar and Polkadot and their test
+    networks.
+  - `Chain::supports_derivation_passphrase` asks whether one of the chain's
+    phrase formats takes a passphrase (`WalletSecretFormat::takes_passphrase`;
+    before: every chain but Monero, the same chains).
+  - `spectra wallet methods` lists them as the keys of one flag,
+    `--derivation-input-file {passphrase, hmacKey}`.
+- **Every cargo build of an Apple target, the host's included, writes
+  synchronous unwind tables** (`.cargo/config.toml` (new),
+  `scripts/build-apple-package.sh`)
+  - `cargo test`'s binary and the CLI no longer warn that their `__eh_frame`
+    is past the 16 MB the linker's compact unwind table can point into
+    (before: only the Apple package was built with
+    `-C force-unwind-tables=no`).
+  - The Apple package script refuses a `RUSTFLAGS` in the environment, which
+    would replace the config's flags (before: it appended the flag to one).
+- **The string tables gain 71 sentences and lose 6**: the Monero refusals,
+  the fee basis, "This send does not take that option", the fee priorities,
+  the payment proof's two footers, which replace the single-address ones, the
+  proof and key image refusals, the two new actions and the apps' proof and
+  key image pages.
+- **Core's tests leave nothing in the system temp directory**
+  (`core/src/test_support.rs` `temp_path`, `TempPath`;
+  `core/tests/transport_runtime.rs`)
+  - Each test database, Zcash data directory, secret store root and Tor data
+    directory sits in a `spectra-test-*` directory of its own, removed with
+    the database's `-wal` and `-shm` files when the test ends, a failing one
+    included (before: directly in `$TMPDIR`, where most tests left their files
+    and the rest removed the database alone).
+  - Helpers that open a test database or service return its `TempPath` with
+    it; `send_stage_peercoin.rs`'s `TestDirectory` and `OpenService`'s own
+    `Drop` are replaced by it.
+- **A network check ends with the service that started it**
+  (`core/src/api/network.rs` `NetworkChecks`): dropping the checks aborts
+  each one in flight (before: a check that ran on kept retrying its endpoint
+  after its service was gone, and in `cargo test` such a retry reached the
+  pooled mock server of a later test, failing
+  `a_sync_refused_sends_no_key_and_changes_nothing`).
+- Measured:
+  - 2026-12-09, regtest with the official monerod and monero-wallet-rpc
+    v0.18.5.5 (SHA256 checked), the RPC wallet restored from the payer's
+    seed: a pool receipt pending then confirmed at its height; two recipients
+    paid from account 2 at Fastest, account 0 unchanged and the change at
+    (2,0); every payment proof confirmed by `check_tx_key`; account 2 sent
+    whole to 0; a wallet of more outputs than one transaction spends offered
+    56% of its balance, which monerod accepted.
+  - 2026-12-10, the same regtest: every payment, spend and reserve proof
+    Spectra made checked by the official wallet and each of its own by
+    Spectra; a view-only wallet given the official wallet's key images showed
+    its spends; the official wallet's spend key restored the wallet, which
+    signed.
+  - 2026-12-10, debug build on the development machine: core's test binary's `__eh_frame`
+    20.86 → 3.92 MB and the CLI's 3.54 MB, with no linker warning.
+  - 2026-12-10, `cargo test` on the development machine with `TMPDIR` pointed at an empty
+    directory: entries one run leaves 627 (125 MB) → 0.
+  - 2026-12-10, `spectra_core`'s unit tests run in full on the development machine: runs
+    failing `a_sync_refused_sends_no_key_and_changes_nothing` 7 of 28 → 0 of
+    15.
+- Tests: 26 new
+  - Monero 2: one transaction spending more outputs than the size limit
+    takes; a pool-spent output counted as spendable.
+  - Send stages 1: a Monero plan signed with a payment, order, fee or sender
+    other than the review's.
+  - Optional regtest acceptance (`monero_regtest.py`): the official wallet RPC
+    checks accounts, change, priority, pool rows and proofs, and a wallet
+    with more outputs than one transaction spends sends its maximum.
+  - Monero proofs 15: a proof, key image file or reserve selection that
+    differs from the official wallet's (`core/tests/fixtures/monero-proofs.json`,
+    from `tests/vectors/generate-monero-proof-vectors.py`); a signature that
+    holds for another key, message or ring; base58 or CryptoNight that
+    differs from Monero's.
+  - Monero keys 4: a Polyseed that does not read back as the seed it was made
+    from or with today's birthday; a spend key that restores another wallet
+    than the official one, or one past the group order taken; a created
+    phrase not in the default format.
+  - CLI acceptance (`monero keys and proofs`): a spend key upgrading a view-only
+    wallet across processes, its exports, a 16-word Polyseed, and the
+    refusals of key images, proofs and options.
+  - Wallet setup 2: a phrase option offering an override its import refuses,
+    or taking one it does not offer.
+  - Test support 1: a scratch database's `-wal` or `-shm` file outliving its
+    directory.
+  - Network checks 1: a check retrying its endpoint after the checks that
+    started it are dropped.
+- Docs: `docs/CHAIN-SUPPORT.md` (Phrases and keys; Monero: Phrases, Keys,
+  Balances, History, Sends, View-only wallets, Proofs, Subaddresses);
+  `tests/README.md` (scratch files for core tests, CLI acceptance, Test
+  reference data generation);
+  `core/tests/fixtures/monero-local.md`;
+  `docs/OPEN-ITEMS.md` (Asset and privacy protocols: five Zcash items and
+  Monero's offline signing and FCMP++ items).
+- Total: 152 .rs files changed (6 new), +5962 −1592 lines; data files: the
+  three string tables, `core/tests/fixtures/monero-local.json` and
+  `core/tests/fixtures/monero-proofs.json` (new); scripts:
+  `tests/acceptance/monero_regtest.py`, `tests/acceptance/__main__.py` and
+  `tests/vectors/generate-monero-proof-vectors.py` (new); config files:
+  `.cargo/config.toml` (new) and `scripts/build-apple-package.sh`;
+  dependencies added: `chacha20` 0.10 (with `legacy`) and
+  `cuprate-cryptonight-mirror` 0.1.0, which brings `groestl`, `jh`, `skein`,
+  `threefish`, `seq-macro` and `hex-literal` 0.4 into the lock file, and the
+  dev-dependency `tempfile` 3, already in the lock file; `cargo test`
+  1865 → 1890 passing.
+
 ## Beta Commit 288
 
 - **A send preview's fee note is a sentence each front end translates**

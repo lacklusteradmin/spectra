@@ -171,6 +171,7 @@ struct Wallets {
     safe: String,
     owners: [String; 2],
     outsider: String,
+    _database: crate::test_support::TempPath,
 }
 
 async fn wallets(server: &MockServer) -> Wallets {
@@ -181,8 +182,7 @@ async fn wallets(server: &MockServer) -> Wallets {
     }])
     .unwrap();
     service.set_secret_store(Arc::new(InMemorySecretStore::new()));
-    let database =
-        std::env::temp_dir().join(format!("multisig-safe-{}.sqlite", crate::store::new_id()));
+    let database = crate::test_support::temp_path("multisig-safe.sqlite");
     service
         .opened(database.to_string_lossy().into_owned())
         .await
@@ -220,6 +220,7 @@ async fn wallets(server: &MockServer) -> Wallets {
         ],
         outsider: import(key("Outsider", &"42".repeat(32))).await,
         service,
+        _database: database,
     }
 }
 

@@ -204,6 +204,7 @@ impl WalletService {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             };
             let data = crate::send::evm::encode_erc20_approve(&spender, 0)?;
             let overrides = crate::send::evm::EvmSendOverrides {

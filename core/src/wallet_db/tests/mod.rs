@@ -4,18 +4,15 @@ use crate::wallet_db::error::DbError;
 mod connection;
 mod history_query;
 
-/// A database no other test can be holding. Tests run in parallel, so the name
-/// is keyed on process, thread and a counter, which cannot collide.
-fn tmp_db() -> std::sync::Arc<WalletDatabase> {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let path = std::env::temp_dir().join(format!(
-        "wallet_db_test_{}_{:?}_{}.sqlite",
-        std::process::id(),
-        std::thread::current().id(),
-        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_file(&path);
-    WalletDatabase::new(path.to_str().unwrap())
+/// A database no other test can be holding, in a directory of its own that goes
+/// when the returned path drops.
+fn tmp_db() -> (
+    crate::test_support::TempPath,
+    std::sync::Arc<WalletDatabase>,
+) {
+    let path = crate::test_support::temp_path("wallet.sqlite");
+    let db = WalletDatabase::new(&path.string());
+    (path, db)
 }
 
 fn keypool_of(
@@ -44,7 +41,7 @@ fn addresses_of(
 
 #[test]
 fn keypool_history_projection_is_scoped_indexed_and_tracks_edits() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     with_conn(&db, |conn| {
             // Only paths: deliberately not a decodable full transaction record.
             // The baseline query must not fetch/decode transaction bodies.
@@ -100,7 +97,7 @@ fn keypool_history_projection_is_scoped_indexed_and_tracks_edits() {
 
 #[test]
 fn litecoin_keypool_history_counts_all_catalog_scripts_and_accounts() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     with_conn(&db, |conn| {
         for (chain, coin) in [(crate::registry::Chain::Litecoin, 2), (crate::registry::Chain::LitecoinTestnet, 1)] {
             for (purpose, account, external, change) in [(44, 0, 4, 2), (49, 2, 8, 3), (84, 1, 12, 5)] {
@@ -135,7 +132,7 @@ fn unreadable_metadata_refuses_loading() {
         META_FIAT_RATES,
         "quotes",
     ] {
-        let db = tmp_db();
+        let (_database, db) = tmp_db();
         let saved = ResidentState {
             wallets: vec![wallet("w1", crate::registry::Chain::Bitcoin)],
             ..ResidentState::default()
@@ -177,7 +174,7 @@ fn unreadable_metadata_refuses_loading() {
 /// cache of it.
 #[test]
 fn unreadable_settings_still_fail_the_load() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     app_state_save(&db, &ResidentState::default()).unwrap();
     with_conn(&db, |conn| {
         conn.execute(
@@ -198,7 +195,7 @@ fn unreadable_settings_still_fail_the_load() {
 
 #[test]
 fn keypool_round_trip() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let state = KeypoolState {
         next_external_index: 5,
         next_change_index: 2,
@@ -213,7 +210,7 @@ fn keypool_round_trip() {
 
 #[test]
 fn keypool_upsert_updates_existing() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let first = KeypoolState {
         next_external_index: 0,
         next_change_index: 0,
@@ -233,7 +230,7 @@ fn keypool_upsert_updates_existing() {
 
 #[test]
 fn keypool_load_all_groups_by_chain() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     keypool_save(
         &db,
         "w1",
@@ -284,7 +281,7 @@ fn keypool_load_all_groups_by_chain() {
 
 #[test]
 fn address_round_trip() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let rec = OwnedAddressRecord {
         wallet_id: "w1".to_string(),
         chain_id: crate::registry::Chain::Bitcoin,
@@ -363,13 +360,13 @@ fn wallet(id: &str, chain: crate::registry::Chain) -> WalletState {
 
 #[test]
 fn app_state_load_on_empty_db_is_default() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     assert_eq!(app_state_load(&db).unwrap(), ResidentState::default());
 }
 
 #[test]
 fn persisted_floats_round_trip_without_changing_bits() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let mut state = ResidentState::default();
     // Adjacent representable timestamps exercise decimal parsing without relying
     // on the wall clock to happen to produce a value that loses precision.
@@ -392,7 +389,7 @@ fn persisted_floats_round_trip_without_changing_bits() {
 
 #[test]
 fn app_state_round_trips() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let state = ResidentState {
         revision: 0,
         movement_baseline: None,
@@ -426,7 +423,7 @@ fn app_state_round_trips() {
 
 #[test]
 fn app_state_save_preserves_wallet_order() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     // Ids deliberately out of lexicographic order, so a load that sorted by
     // id instead of position would fail here.
     let ordered = vec![
@@ -454,7 +451,7 @@ fn app_state_save_preserves_wallet_order() {
 
 #[test]
 fn app_state_save_prunes_removed_wallets() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     app_state_save(
         &db,
         &ResidentState {
@@ -483,7 +480,7 @@ fn app_state_save_prunes_removed_wallets() {
 
 #[test]
 fn incremental_state_reorders_deletes_and_rolls_back_as_one_transaction() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let before = ResidentState {
         wallets: vec![
             wallet("a", crate::registry::Chain::Bitcoin),
@@ -528,7 +525,7 @@ fn incremental_state_reorders_deletes_and_rolls_back_as_one_transaction() {
 
 #[test]
 fn wallet_upsert_appends_then_updates_in_place() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     wallet_upsert(&db, &wallet("w1", crate::registry::Chain::Bitcoin)).unwrap();
     wallet_upsert(&db, &wallet("w2", crate::registry::Chain::Ethereum)).unwrap();
 
@@ -551,7 +548,7 @@ fn wallet_upsert_appends_then_updates_in_place() {
 /// asking for one should pay for.
 #[test]
 fn scoped_history_fetches_return_only_their_own_rows() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     history_upsert_batch(
         &db,
         &[
@@ -577,7 +574,7 @@ fn scoped_history_fetches_return_only_their_own_rows() {
 /// every other wallet's alone.
 #[test]
 fn removing_a_wallet_takes_its_rows_and_leaves_the_others() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let before = ResidentState {
         wallets: vec![
             wallet("w1", crate::registry::Chain::Bitcoin),
@@ -647,8 +644,7 @@ fn removing_a_wallet_takes_its_rows_and_leaves_the_others() {
 
 #[test]
 fn history_id_lookup_uses_the_primary_key() {
-    let db = std::env::temp_dir().join(format!("history-ids-{}.sqlite", crate::store::new_id()));
-    let db = WalletDatabase::new(db.to_str().unwrap());
+    let (_database, db) = tmp_db();
     let rows: Vec<_> = (0..1100)
         .map(|i| history_record(&format!("tx{i}"), "w"))
         .collect();
@@ -724,7 +720,7 @@ fn unknown_metadata_and_schema_versions_are_refused() {
             "unknown field `obsolete`".into(),
         ),
     ] {
-        let db = tmp_db();
+        let (_database, db) = tmp_db();
         app_state_save(&db, &ResidentState::default()).unwrap();
         with_conn(&db, |conn| {
             conn.execute(statement, rusqlite::params_from_iter(&arguments))
@@ -739,7 +735,7 @@ fn unknown_metadata_and_schema_versions_are_refused() {
 
 #[test]
 fn monero_scan_cache_is_network_scoped_and_rejects_stale_writers() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     scan_cache_save(
         &db,
         "wallet",
@@ -793,7 +789,7 @@ fn monero_scan_cache_is_network_scoped_and_rejects_stale_writers() {
 
 #[test]
 fn history_batches_roll_back_partial_writes_and_leave_connection_usable() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let original = history_record_on("original", "w1", crate::registry::Chain::Bitcoin);
     history_upsert_batch(&db, std::slice::from_ref(&original)).unwrap();
     with_conn(&db, |conn| {
@@ -828,7 +824,7 @@ fn history_batches_roll_back_partial_writes_and_leave_connection_usable() {
 
 #[test]
 fn pending_sender_query_uses_index_and_excludes_unrelated_history() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let mut pending = history_record_on("pending", "w1", crate::registry::Chain::Ethereum);
     pending.kind = crate::store::wallet_domain::TransactionKind::Send;
     pending.status = crate::store::wallet_domain::TransactionStatus::Pending;
@@ -859,7 +855,7 @@ fn pending_sender_query_uses_index_and_excludes_unrelated_history() {
 
 #[test]
 fn failed_history_commit_rolls_back_and_allows_retry() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     let row = history_record_on("commit", "w1", crate::registry::Chain::Bitcoin);
     with_conn(&db, |conn| {
         conn.execute_batch("PRAGMA foreign_keys = ON;
@@ -896,7 +892,7 @@ fn failed_history_commit_rolls_back_and_allows_retry() {
 /// does not continue the other.
 #[test]
 fn history_pages_can_hide_small_amounts() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     app_state_save(
         &db,
         &ResidentState {
@@ -955,7 +951,7 @@ fn history_pages_can_hide_small_amounts() {
 /// the wallet's earliest dated transaction.
 #[test]
 fn undated_pending_transactions_sort_as_the_newest() {
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     app_state_save(
         &db,
         &ResidentState {
@@ -1023,7 +1019,7 @@ fn undated_pending_transactions_sort_as_the_newest() {
 fn staking_history_roundtrips_and_reserves_all_submitted_pending_operations() {
     use crate::registry::Chain;
     use crate::store::wallet_domain::{TransactionKind as K, TransactionStatus as S};
-    let db = tmp_db();
+    let (_database, db) = tmp_db();
     for (i, kind) in [
         K::Stake,
         K::Unstake,

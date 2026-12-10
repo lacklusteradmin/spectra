@@ -47,7 +47,7 @@ async fn every_listed_network_takes_the_copy_and_every_other_refuses_it() {
         (Chain::BitcoinTestnet, WalletSetupMethod::WatchAccountXpub),
     ];
     for (chain, method) in sources {
-        let (service, directory) = service().await;
+        let (service, _database) = service().await;
         let source = import(&service, chain, method, None).await;
         let targets = service
             .wallet_copy_targets(source.id.clone())
@@ -65,14 +65,12 @@ async fn every_listed_network_takes_the_copy_and_every_other_refuses_it() {
                 "{chain} {method:?} → {target}: {preview:?}"
             );
         }
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 
 #[tokio::test]
 async fn the_lists_follow_the_secret() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let targets = |chain, method| {
         let service = service.clone();
         async move {
@@ -109,8 +107,6 @@ async fn the_lists_follow_the_secret() {
     let watched = targets(Chain::Ethereum, WalletSetupMethod::WatchAddresses).await;
     assert!(watched.contains(&Chain::Base));
     assert!(watched.iter().all(|chain| chain.is_evm()));
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// The copy signs with the same password as its source, holds the same
@@ -123,7 +119,7 @@ async fn a_copy_signs_and_stands_alone() {
         WalletSetupMethod::ImportPhrase,
         WalletSetupMethod::ImportPrivateKey,
     ] {
-        let (service, directory) = service().await;
+        let (service, _database) = service().await;
         let source = import(&service, Chain::Ethereum, method, Some(PASSWORD)).await;
         let outcome = service
             .copy_wallet_to_network(copy(&source, Chain::Arbitrum, Some(PASSWORD)))
@@ -156,11 +152,9 @@ async fn a_copy_signs_and_stands_alone() {
             address(&copied, Chain::Arbitrum).await.is_ok(),
             "{method:?}"
         );
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
     // The other way round: the source outlives its copy.
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let source = import(
         &service,
         Chain::Solana,
@@ -185,15 +179,13 @@ async fn a_copy_signs_and_stands_alone() {
             .await
             .is_ok()
     );
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// The source's seal is opened only with its password, and a refusal
 /// stores nothing.
 #[tokio::test]
 async fn a_copy_needs_the_sources_password() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let source = import(
         &service,
         Chain::Ethereum,
@@ -224,6 +216,4 @@ async fn a_copy_needs_the_sources_password() {
             .is_err()
     );
     assert_eq!(service.app_state().await.wallets.len(), 2);
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }

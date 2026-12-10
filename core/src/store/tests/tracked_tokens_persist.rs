@@ -5,15 +5,8 @@ use crate::wallet_db;
 /// the same process share a pid, and the first version of this helper did
 /// not, so the second test read the first one's tokens and "passed" on
 /// data it never wrote.
-fn tmp_db() -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-tokens-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db() -> crate::test_support::TempPath {
+    crate::test_support::temp_path("spectra-tokens.sqlite")
 }
 
 fn add_custom(symbol: &str, decimals: u32) -> StateCommand {
@@ -36,7 +29,8 @@ fn add_custom(symbol: &str, decimals: u32) -> StateCommand {
 /// The round trip is checked on the entry that was accepted.
 #[test]
 fn an_impossible_precision_is_refused_rather_than_clamped() {
-    let db = tmp_db();
+    let scratch = tmp_db();
+    let db = scratch.string();
     let mut state = ResidentState::default();
     let catalog = state.token_preferences.clone();
     let events = crate::store::state::reduce_state_in_place(&mut state, add_custom("USDT", 99));

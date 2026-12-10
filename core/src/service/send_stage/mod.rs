@@ -1086,6 +1086,23 @@ impl WalletService {
                 }
             }
         }
+        if let PreparedPayload::Monero(transaction) = &prepared {
+            // A Monero send's fee is the prepared one, and what leaves the
+            // wallet every payment and that fee.
+            let decimals = u32::from(chain.native_decimals());
+            review.network_fee = Some(NetworkFee {
+                amount: crate::amount::decimal::from_units(u128::from(transaction.fee), decimals),
+                bound: FeeBound::Exact,
+                value: None,
+            });
+            let paid = transaction
+                .payments
+                .iter()
+                .fold(u128::from(transaction.fee), |sum, payment| {
+                    sum + u128::from(payment.amount)
+                });
+            review.total = Some(crate::amount::decimal::from_units(paid, decimals));
+        }
         self.save_prepared_send(crate::send::stages::NewArtifact {
             sender,
             asset: request

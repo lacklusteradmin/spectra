@@ -48,7 +48,6 @@ fn mnemonics_hold_the_keys_and_addresses_algosdk_reads() {
             true,
             true,
         )
-        .unwrap()
         .unwrap();
         assert_eq!(raw.address.as_deref(), row["address"].as_str());
     }

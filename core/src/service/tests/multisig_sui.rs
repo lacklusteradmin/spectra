@@ -72,14 +72,14 @@ async fn node() -> (MockServer, Arc<Mutex<Node>>) {
 /// The watched account; `signer0`, holding its Ed25519 member's phrase; a
 /// wallet whose phrase holds none of its keys; and a watched wallet at its
 /// secp256k1 member's own address.
-async fn wallets(endpoint: String) -> Arc<WalletService> {
+async fn wallets(endpoint: String) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Sui,
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!("sui-multisig-{}.sqlite", crate::store::new_id()));
+    let db = crate::test_support::temp_path("sui-multisig.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
@@ -138,13 +138,13 @@ async fn wallets(endpoint: String) -> Arc<WalletService> {
     for wallet in wallets {
         service.upsert_wallet(wallet).await.unwrap();
     }
-    service
+    (service, db)
 }
 
 #[tokio::test]
 async fn a_member_key_a_wallet_here_holds_is_named_by_that_wallet() {
     let (server, _) = node().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let account = service.multisig_account("vault".into()).await.unwrap();
     let [permission] = account.permissions.as_slice() else {
         panic!("{account:?}");
@@ -165,7 +165,7 @@ async fn a_member_key_a_wallet_here_holds_is_named_by_that_wallet() {
 #[tokio::test]
 async fn a_transfer_whose_gas_coin_changed_is_neither_signed_nor_executed() {
     let (server, live) = node().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let fixture = fixture();
     let created = service
         .create_multisig(

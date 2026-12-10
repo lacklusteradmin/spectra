@@ -48,7 +48,7 @@ fn phrase(restore_height: u64) -> WalletImportCommit {
 }
 
 /// A service whose Monero daemon is `daemon`.
-async fn service(daemon: &MockServer) -> Arc<WalletService> {
+async fn service(daemon: &MockServer) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Monero,
@@ -56,12 +56,9 @@ async fn service(daemon: &MockServer) -> Arc<WalletService> {
     }])
     .unwrap();
     service.set_secret_store(Arc::new(InMemorySecretStore::new()));
-    let database = std::env::temp_dir()
-        .join(format!("monero-wallet-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(database).await.unwrap();
-    service
+    let database = crate::test_support::temp_path("monero-wallet.sqlite");
+    service.opened(database.string()).await.unwrap();
+    (service, database)
 }
 
 /// A synchronized stagenet daemon.
@@ -83,7 +80,7 @@ async fn stagenet_daemon() -> MockServer {
 #[tokio::test]
 async fn only_a_scanning_wallet_takes_a_restore_height() {
     let daemon = MockServer::start().await;
-    let service = service(&daemon).await;
+    let (service, _database) = service(&daemon).await;
     let mut bitcoin = commit(Chain::Bitcoin, WalletImportKind::Phrase, "Bitcoin");
     bitcoin.seed_phrase = Some(crate::derivation::phrase::test_phrase(Chain::Bitcoin).into());
     bitcoin.restore_height = Some(1);
@@ -104,7 +101,7 @@ async fn only_a_scanning_wallet_takes_a_restore_height() {
 #[tokio::test]
 async fn a_sync_refused_sends_no_key_and_changes_nothing() {
     let daemon = stagenet_daemon().await;
-    let service = service(&daemon).await;
+    let (service, _database) = service(&daemon).await;
     service.network_checks.forget();
     let wallet = service
         .import_wallets(phrase(3_000_000))
@@ -167,7 +164,7 @@ async fn a_sync_refused_sends_no_key_and_changes_nothing() {
 #[tokio::test]
 async fn a_view_key_receives_without_a_password_and_its_phrase_upgrades_it_in_place() {
     let daemon = MockServer::start().await;
-    let service = service(&daemon).await;
+    let (service, _database) = service(&daemon).await;
     let fixture = fixture();
     let mainnet = &fixture["networks"][0];
     let primary = mainnet["primary"].as_str().unwrap();
@@ -271,7 +268,7 @@ fn real_daemon_fixture_keeps_keys_local_and_binds_reviewed_content() {
     .unwrap();
     let prepared: PreparedMoneroTransaction =
         serde_json::from_value(fixture["prepared"].clone()).unwrap();
-    assert!(wallet.balance().unwrap() > prepared.amount + prepared.fee);
+    assert!(wallet.balance().unwrap() > prepared.payments[0].amount + prepared.fee);
     let raw = hex::decode(fixture["accepted_raw"].as_str().unwrap()).unwrap();
     let accepted = ::monero_wallet::transaction::Transaction::read(&mut raw.as_slice()).unwrap();
     assert_eq!(hex::encode(accepted.hash()), fixture["txid"]);
@@ -281,10 +278,13 @@ fn real_daemon_fixture_keeps_keys_local_and_binds_reviewed_content() {
     assert_eq!(hash, hex::encode(signed.hash()));
     assert_eq!(signed.prefix(), accepted.prefix());
     let mut changed = prepared.clone();
-    changed.amount += 1;
+    changed.payments[0].amount += 1;
     assert!(changed.sign(&private, &key, &wallet).is_err());
     changed = prepared.clone();
-    changed.recipient.push('1');
+    changed.payments[0].address.push('1');
+    assert!(changed.sign(&private, &key, &wallet).is_err());
+    changed = prepared.clone();
+    changed.account = 1;
     assert!(changed.sign(&private, &key, &wallet).is_err());
     assert!(prepared.sign(&private, &[0; 32], &wallet).is_err());
     let mut spent = wallet.clone();
@@ -323,10 +323,12 @@ fn the_tx_key_proves_the_payment_the_daemon_accepted() {
     );
     let prepared: PreparedMoneroTransaction =
         serde_json::from_value(fixture["prepared"].clone()).unwrap();
-    let tx_key = prepared.transaction_key(&key).unwrap();
+    let (tx_key, additional_keys) = prepared.transaction_keys(&key, 0).unwrap();
+    assert!(additional_keys.is_empty());
     let raw = hex::decode(fixture["accepted_raw"].as_str().unwrap()).unwrap();
     let accepted = ::monero_wallet::transaction::Transaction::read(&mut raw.as_slice()).unwrap();
-    let recipient = MoneroAddress::from_str_with_unchecked_network(&prepared.recipient).unwrap();
+    let paid = &prepared.payments[0];
+    let recipient = MoneroAddress::from_str_with_unchecked_network(&paid.address).unwrap();
     // Its public half is the transaction's own key; no additional keys.
     let (keys, additional) =
         ::monero_wallet::extra::Extra::read(&mut accepted.prefix().extra.as_slice())
@@ -343,26 +345,115 @@ fn the_tx_key_proves_the_payment_the_daemon_accepted() {
     assert_eq!(keys[0].compress().to_bytes(), public.compress().to_bytes());
     // The fixture pays its own address: the payment and the change both
     // go to it, and the payment is one of them.
-    assert_eq!(prepared.sender, prepared.recipient);
+    assert_eq!(prepared.sender, paid.address);
     let received =
-        crate::send::monero_local::received_with_tx_key(&accepted, &tx_key, &recipient).unwrap();
+        crate::send::monero_proof::received_with_tx_key(&accepted, &tx_key, &[], &recipient)
+            .unwrap();
     assert_eq!(received.len(), 2);
-    assert!(received.contains(&prepared.amount));
+    assert!(received.contains(&paid.amount));
     // Another address received nothing, and another key proves nothing.
     let other_address = MoneroAddress::from_str_with_unchecked_network(
         "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
     )
     .unwrap();
     assert!(
-        crate::send::monero_local::received_with_tx_key(&accepted, &tx_key, &other_address)
+        crate::send::monero_proof::received_with_tx_key(&accepted, &tx_key, &[], &other_address)
             .unwrap()
             .is_empty()
     );
     let mut other = *tx_key;
     other[0] ^= 1;
     assert!(
-        crate::send::monero_local::received_with_tx_key(&accepted, &other, &recipient)
+        crate::send::monero_proof::received_with_tx_key(&accepted, &other, &[], &recipient)
             .unwrap()
             .is_empty()
     );
+}
+
+fn fixture_wallet() -> LocalWallet {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/monero-local.json")).unwrap();
+    let private = crate::derivation::dispatch::derive_for_chain(
+        crate::registry::Chain::Monero,
+        crate::derivation::phrase::test_phrase(crate::registry::Chain::Monero),
+        "",
+        None,
+        None,
+        None,
+        crate::derivation::types::Wants::ALL,
+    )
+    .unwrap()
+    .private_key_hex
+    .unwrap();
+    let key = cache_key(
+        fixture["wallet_id"].as_str().unwrap(),
+        &hex::decode(&private).unwrap()[32..],
+    );
+    serde_json::from_str(
+        &crate::secrets::seed_envelope::decrypt(
+            fixture["cache"].as_str().unwrap().as_bytes(),
+            &key,
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+/// More outputs than one transaction can spend: the most it spends is as
+/// many as fit under the relay rule's size limit, with the fee bound for
+/// those, and one more is refused.
+#[test]
+fn one_transaction_spends_at_most_what_fits_the_size_limit() {
+    use crate::send::monero_local::{fee_bound, most_at_once};
+    let wallet = fixture_wallet();
+    let output = wallet.unlocked().unwrap().remove(0);
+    let address = MoneroAddress::from_str_with_unchecked_network(&wallet.sender).unwrap();
+    let rate = ::monero_wallet::interface::prelude::FeeRate::new(20_000, 10_000).unwrap();
+    let change = ::monero_wallet::send::Change::fingerprintable(Some(address));
+    let payments = [(address, 1)];
+    // Distinct outputs, as monero-wallet takes no input twice: the
+    // fixture's, each with another key.
+    let bytes = output.serialize();
+    let key = output.key().compress().to_bytes();
+    let at = bytes.windows(32).position(|w| w == key).unwrap();
+    let many: Vec<_> = (1..=400_u64)
+        .map(|i| {
+            use curve25519_dalek::{constants::ED25519_BASEPOINT_TABLE, scalar::Scalar};
+            let mut changed = bytes.clone();
+            let point = &Scalar::from(i) * ED25519_BASEPOINT_TABLE;
+            changed[at..at + 32].copy_from_slice(&point.compress().to_bytes());
+            ::monero_wallet::WalletOutput::read(&mut changed.as_slice()).unwrap()
+        })
+        .collect();
+    let few = &many[..3];
+    assert_eq!(
+        most_at_once(rate, few, &payments, &change).unwrap(),
+        (3, fee_bound(rate, few, &payments, change.clone()).unwrap())
+    );
+    let (most, bound) = most_at_once(rate, &many, &payments, &change).unwrap();
+    assert!(1 < most && most < many.len(), "{most}");
+    assert_eq!(
+        bound,
+        fee_bound(rate, &many[..most], &payments, change.clone()).unwrap()
+    );
+    assert!(fee_bound(rate, &many[..=most], &payments, change).is_err());
+}
+
+/// An output a pool transaction spends is not spendable while it waits.
+#[test]
+fn an_output_spent_in_the_pool_leaves_the_balance() {
+    let mut wallet = fixture_wallet();
+    let before = wallet.balance().unwrap();
+    let spent = wallet
+        .outputs
+        .iter()
+        .find(|o| !o.spent && o.key_image.is_some() && o.received_height + 10 <= wallet.next_height)
+        .unwrap();
+    let amount =
+        ::monero_wallet::WalletOutput::read(&mut hex::decode(&spent.encoded).unwrap().as_slice())
+            .unwrap()
+            .commitment()
+            .amount;
+    wallet.pool_spent = vec![spent.key_image.clone().unwrap()];
+    assert_eq!(wallet.balance().unwrap(), before - amount);
 }

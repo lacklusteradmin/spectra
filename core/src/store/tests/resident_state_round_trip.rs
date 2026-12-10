@@ -3,15 +3,8 @@ use crate::store::state::{ResidentState, StateCommand, reduce_state_in_place};
 use crate::store::wallet_domain::PriceAlertCondition;
 use crate::wallet_db;
 
-fn tmp_db() -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-resident-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db() -> crate::test_support::TempPath {
+    crate::test_support::temp_path("spectra-resident.sqlite")
 }
 
 #[test]
@@ -35,7 +28,8 @@ fn an_alert_that_cannot_fire_is_refused() {
 /// Alerts and contacts retain their full payload alongside the chosen currency.
 #[test]
 fn alerts_contacts_and_currency_survive_reopening() {
-    let db = tmp_db();
+    let scratch = tmp_db();
+    let db = scratch.string();
     let mut state = ResidentState::default();
     reduce_state_in_place(
         &mut state,
@@ -153,7 +147,8 @@ fn resetting_settings_restores_every_default() {
 #[test]
 fn every_settings_field_round_trips() {
     use crate::store::state::AppSettingUpdate as U;
-    let db = tmp_db();
+    let scratch = tmp_db();
+    let db = scratch.string();
     let mut state = ResidentState::default();
     let updates = vec![
         U::AddCustomEndpoint {

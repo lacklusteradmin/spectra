@@ -762,7 +762,8 @@ mod tests {
     }
     #[tokio::test]
     async fn maintenance_skips_confirmed_records_after_reopening_and_ignores_empty_hashes() {
-        let (service, path) = stored_service().await;
+        let (service, scratch) = stored_service().await;
+        let path = scratch.string();
         use crate::store::state::WalletState;
         service
             .upsert_wallet(WalletState::single_address(
@@ -809,19 +810,16 @@ mod tests {
         );
     }
 
-    async fn stored_service() -> (std::sync::Arc<WalletService>, String) {
+    async fn stored_service() -> (std::sync::Arc<WalletService>, crate::test_support::TempPath) {
         let service = WalletService::new(vec![]).unwrap();
-        let path = std::env::temp_dir()
-            .join(format!("spectra-poll-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
-        service.opened(path.clone()).await.unwrap();
+        let path = crate::test_support::temp_path("spectra-poll.sqlite");
+        service.opened(path.string()).await.unwrap();
         (service, path)
     }
 
     #[tokio::test]
     async fn pruning_preserves_backoff_for_every_poll_shape() {
-        let (service, _) = stored_service().await;
+        let (service, _database) = stored_service().await;
         let chains: Vec<_> = Chain::mainnets()
             .filter(|c| !matches!(c.pending_status_poll(), PendingStatusPoll::None))
             .collect();
@@ -872,10 +870,7 @@ mod tests {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "spectra-status-failures-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("spectra-status-failures.sqlite");
         service
             .opened(path.to_string_lossy().into_owned())
             .await
@@ -948,10 +943,7 @@ mod tests {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "spectra-overflow-status-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("spectra-overflow-status.sqlite");
         service
             .opened(path.to_string_lossy().into_owned())
             .await
@@ -1017,10 +1009,7 @@ mod tests {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let db = std::env::temp_dir().join(format!(
-            "spectra-poll-rounds-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let db = crate::test_support::temp_path("spectra-poll-rounds.sqlite");
         service
             .opened(db.to_string_lossy().into_owned())
             .await
@@ -1051,7 +1040,8 @@ mod tests {
                 .await
                 .is_err()
         );
-        let (service, path) = stored_service().await;
+        let (service, scratch) = stored_service().await;
+        let path = scratch.string();
         assert!(
             service
                 .poll_pending_transactions(crate::registry::Chain::Ethereum)
@@ -1088,7 +1078,7 @@ mod tests {
     }
     #[tokio::test]
     async fn owned_pending_maintenance_prunes_even_when_no_network_needs_polling() {
-        let (service, _) = stored_service().await;
+        let (service, _database) = stored_service().await;
         service
             .record_status_poll("deleted".into(), crate::service::StatusPollOutcome::Failed)
             .await;
@@ -1103,7 +1093,8 @@ mod tests {
     async fn owned_pending_maintenance_refuses_unopened_and_corrupt_storage() {
         let unopened = WalletService::new(vec![]).unwrap();
         assert!(unopened.refresh_pending_transactions().await.is_err());
-        let (service, path) = stored_service().await;
+        let (service, scratch) = stored_service().await;
+        let path = scratch.string();
         service
             .record_status_poll("keep".into(), crate::service::StatusPollOutcome::Failed)
             .await;
@@ -1120,7 +1111,7 @@ mod tests {
         use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
         let mainnet = MockServer::start().await;
         let sepolia = MockServer::start().await;
-        let (service, _) = stored_service().await;
+        let (service, _database) = stored_service().await;
         service
             .serve(vec![
                 crate::service::ChainEndpoints {

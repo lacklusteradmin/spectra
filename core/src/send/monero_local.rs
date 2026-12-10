@@ -16,54 +16,6 @@ use monero_wallet::{
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-/// The outputs `tx_key` proves pay `address` in `tx`, each amount in
-/// piconeros, as monero-wallet-cli's `check_tx_key` finds them (it reports
-/// their sum): the derivation `8·r·A` with the address's view key `A`, each
-/// output whose key is `Hs(derivation ‖ i)·G + B` paying the address, its
-/// amount decrypted with that shared secret.
-pub(crate) fn received_with_tx_key(
-    tx: &monero_wallet::transaction::Transaction,
-    tx_key: &[u8; 32],
-    address: &MoneroAddress,
-) -> Result<Vec<u64>, SendError> {
-    use curve25519_dalek::{constants::ED25519_BASEPOINT_TABLE, scalar::Scalar as Dalek};
-    use monero_wallet::{ringct::EncryptedAmount, transaction::Transaction};
-    let r = Option::<Dalek>::from(Dalek::from_canonical_bytes(*tx_key))
-        .ok_or_else(|| SendError::invalid("Not a Monero transaction key"))?;
-    let derivation = (r * address.view().into()).mul_by_cofactor().compress();
-    let Transaction::V2 {
-        prefix,
-        proofs: Some(proofs),
-    } = tx
-    else {
-        return Err(SendError::invalid("Not a RingCT Monero transaction"));
-    };
-    let mut received = Vec::new();
-    for (index, output) in prefix.outputs.iter().enumerate() {
-        let mut hashed = derivation.to_bytes().to_vec();
-        // The output index as a Monero varint.
-        super::leb128::write(index as u64, &mut hashed);
-        let shared = Dalek::from_bytes_mod_order(monero_wallet::primitives::keccak256(&hashed));
-        let expected = (&shared * ED25519_BASEPOINT_TABLE + address.spend().into()).compress();
-        if output.key.to_bytes() != expected.to_bytes() {
-            continue;
-        }
-        let Some(EncryptedAmount::Compact { amount }) = proofs.base.encrypted_amounts.get(index)
-        else {
-            return Err(SendError::invalid("Monero output without a compact amount"));
-        };
-        let mut masked = b"amount".to_vec();
-        masked.extend(shared.to_bytes());
-        let mask = monero_wallet::primitives::keccak256(&masked);
-        let mut plain = [0u8; 8];
-        for (byte, (value, key)) in plain.iter_mut().zip(amount.iter().zip(mask)) {
-            *byte = value ^ key;
-        }
-        received.push(u64::from_le_bytes(plain));
-    }
-    Ok(received)
-}
-
 /// wallet2's default subaddress lookahead (`--subaddress-lookahead 50:200`):
 /// how many accounts past the highest one used, and addresses past each
 /// account's highest used, a scan watches.
@@ -107,6 +59,22 @@ pub(crate) struct LocalWallet {
     #[zeroize(skip)]
     #[serde(default)]
     pub used_subaddresses: std::collections::BTreeMap<u32, u32>,
+    /// The transfers the daemon's pool held for the wallet at the last
+    /// sync that reached the tip, each with block height 0 and the time it
+    /// was first seen: credits to the wallet's subaddresses, and spends of
+    /// its outputs where it knows their key images.
+    #[serde(default)]
+    pub pool: Vec<LocalTransfer>,
+    /// The key images of the wallet's outputs the pool's transactions
+    /// spend, which it spends no more.
+    #[serde(default)]
+    pub pool_spent: Vec<String>,
+    /// The key images a view-only wallet imported, by the key of the
+    /// output each belongs to: what its scan gives each output it finds,
+    /// so it sees them spent.
+    #[zeroize(skip)]
+    #[serde(default)]
+    pub imported_key_images: std::collections::BTreeMap<String, String>,
 }
 /// The subaddresses a scan watches: each account's addresses below the
 /// bound it maps to.
@@ -119,7 +87,14 @@ impl LocalWallet {
         let chain_time = timestamps.get(timestamps.len() / 2).copied().unwrap_or(0);
         self.outputs
             .iter()
-            .filter(|o| !o.spent && o.received_height.saturating_add(10) <= self.next_height)
+            .filter(|o| {
+                !o.spent
+                    && o.received_height.saturating_add(10) <= self.next_height
+                    && !o
+                        .key_image
+                        .as_ref()
+                        .is_some_and(|image| self.pool_spent.contains(image))
+            })
             .map(|o| {
                 WalletOutput::read(
                     &mut hex::decode(&o.encoded)
@@ -149,12 +124,15 @@ impl LocalWallet {
         })
     }
 
-    /// Start the scan over from the restore height.
-    fn reset(&mut self) {
+    /// Start the scan over from the restore height. Imported key images
+    /// stay.
+    pub(crate) fn reset(&mut self) {
         self.outputs.clear();
         self.transfers.clear();
         self.timestamps.clear();
         self.used_subaddresses.clear();
+        self.pool.clear();
+        self.pool_spent.clear();
         self.next_height = self.restore_height;
         self.last_hash = None;
     }
@@ -236,7 +214,6 @@ pub(crate) async fn scan(
     handed_out: u32,
     batch: u32,
 ) -> Result<(), SendError> {
-    let pair = keys.view.pair()?;
     let target = rpc
         .latest_block_number()
         .await
@@ -271,9 +248,170 @@ pub(crate) async fn scan(
         .next_height
         .saturating_add(u64::from(batch.clamp(1, 500)))
         .min(wallet.target_height);
-    if end <= wallet.next_height {
-        return Ok(());
+    if end > wallet.next_height {
+        scan_blocks(wallet, rpc, keys, handed_out, end).await?;
     }
+    if wallet.next_height >= wallet.target_height {
+        scan_pool(wallet, rpc, keys, handed_out).await?;
+    } else {
+        wallet.pool.clear();
+        wallet.pool_spent.clear();
+    }
+    Ok(())
+}
+
+/// What `tx` spends of the wallet's unspent outputs: their sum, and their
+/// key images.
+fn debit(
+    wallet: &LocalWallet,
+    tx: &monero_wallet::transaction::Transaction<monero_wallet::transaction::Pruned>,
+) -> Result<(u64, Vec<String>), SendError> {
+    let mut debit = 0_u64;
+    let mut images = Vec::new();
+    for input in &tx.prefix().inputs {
+        if let Input::ToKey { key_image, .. } = input {
+            let image = hex::encode(key_image.to_bytes());
+            if let Some(output) = wallet
+                .outputs
+                .iter()
+                .find(|o| o.key_image.as_deref() == Some(image.as_str()) && !o.spent)
+            {
+                let output = WalletOutput::read(&mut hex::decode(&output.encoded)?.as_slice())
+                    .map_err(SendError::invalid)?;
+                debit = debit
+                    .checked_add(output.commitment().amount)
+                    .ok_or_else(|| SendError::Invalid("Monero debit overflow".into()))?;
+                images.push(image);
+            }
+        }
+    }
+    Ok((debit, images))
+}
+
+fn fee_of(tx: &monero_wallet::transaction::Transaction<monero_wallet::transaction::Pruned>) -> u64 {
+    match tx {
+        monero_wallet::transaction::Transaction::V2 {
+            proofs: Some(proofs),
+            ..
+        } => proofs.base.fee,
+        _ => 0,
+    }
+}
+
+/// A transaction's transfer for the wallet: what it received less what it
+/// spent, or what left it net of its change and the fee.
+fn transfer(
+    txid: String,
+    timestamp: u64,
+    block_height: u64,
+    credit: u64,
+    debit: u64,
+    fee: u64,
+) -> Result<LocalTransfer, SendError> {
+    Ok(LocalTransfer {
+        txid,
+        timestamp,
+        block_height,
+        is_incoming: credit >= debit,
+        amount_piconeros: if credit >= debit {
+            credit - debit
+        } else {
+            debit
+                .checked_sub(credit)
+                .and_then(|n| n.checked_sub(fee))
+                .ok_or_else(|| SendError::Invalid("Invalid Monero net amount".into()))?
+        },
+        fee_piconeros: if debit > 0 { fee } else { 0 },
+    })
+}
+
+/// Read the daemon's pool for what it pays the wallet and spends of it.
+/// Its transactions are scanned as one block on top of the chain, which
+/// gives them no output indexes: what they pay is shown, not spent.
+async fn scan_pool(
+    wallet: &mut LocalWallet,
+    rpc: &Daemon,
+    keys: &ScanKeys,
+    handed_out: u32,
+) -> Result<(), SendError> {
+    use monero_wallet::block::{Block, BlockHeader};
+    use monero_wallet::transaction::{Transaction, TransactionPrefix};
+    let pool = crate::api::monero_daemon_rpc::pool_transactions(rpc)
+        .await
+        .map_err(SendError::invalid)?;
+    let mut credits = std::collections::BTreeMap::<[u8; 32], u64>::new();
+    if !pool.is_empty() {
+        let miner = Transaction::V2 {
+            prefix: TransactionPrefix {
+                additional_timelock: Timelock::None,
+                inputs: vec![Input::Gen(wallet.next_height as usize)],
+                outputs: Vec::new(),
+                extra: Vec::new(),
+            },
+            proofs: None,
+        };
+        let block = Block::new(
+            BlockHeader {
+                hardfork_version: 16,
+                hardfork_signal: 16,
+                timestamp: 0,
+                previous: wallet.last_hash.unwrap_or([0; 32]),
+                nonce: 0,
+            },
+            miner,
+            pool.iter().map(|(hash, _)| *hash).collect(),
+        )
+        .ok_or_else(|| SendError::Internal("Monero pool block".into()))?;
+        let mut scanner = Scanner::new(keys.view.pair()?);
+        register(&mut scanner, &Window::new(), &wallet.window(handed_out));
+        for output in scanner
+            .scan(ScannableBlock {
+                block,
+                transactions: pool.iter().map(|(_, tx)| tx.clone()).collect(),
+                output_index_for_first_ringct_output: Some(0),
+            })
+            .map_err(SendError::invalid)?
+            .ignore_additional_timelock()
+        {
+            let credit = credits.entry(output.transaction()).or_default();
+            *credit = credit
+                .checked_add(output.commitment().amount)
+                .ok_or_else(|| SendError::Invalid("Monero credit overflow".into()))?;
+        }
+    }
+    let now = crate::store::now_unix() as u64;
+    let mut transfers = Vec::new();
+    let mut spent = Vec::new();
+    for (hash, tx) in &pool {
+        let credit = credits.get(hash).copied().unwrap_or(0);
+        let (debit, images) = debit(wallet, tx)?;
+        if credit == 0 && debit == 0 {
+            continue;
+        }
+        let txid = hex::encode(hash);
+        // A transaction keeps the time it was first seen in the pool.
+        let seen = wallet
+            .pool
+            .iter()
+            .find(|held| held.txid == txid)
+            .map_or(now, |held| held.timestamp);
+        transfers.push(transfer(txid, seen, 0, credit, debit, fee_of(tx))?);
+        spent.extend(images);
+    }
+    wallet.pool = transfers;
+    wallet.pool_spent = spent;
+    Ok(())
+}
+
+/// Scan the blocks from the wallet's next height up to `end`.
+async fn scan_blocks(
+    wallet: &mut LocalWallet,
+    rpc: &Daemon,
+    keys: &ScanKeys,
+    handed_out: u32,
+    end: u64,
+) -> Result<(), SendError> {
+    let pair = keys.view.pair()?;
     let blocks = rpc
         .contiguous_scannable_blocks(wallet.next_height as usize..=(end - 1) as usize)
         .await
@@ -300,33 +438,9 @@ pub(crate) async fn scan(
         let timestamp = block.block.header.timestamp;
         let mut transfers = std::collections::BTreeMap::<String, (u64, u64, u64)>::new();
         for (txid, tx) in block.block.transactions.iter().zip(&block.transactions) {
-            let mut debit = 0_u64;
-            for input in &tx.prefix().inputs {
-                if let Input::ToKey { key_image, .. } = input {
-                    let image = hex::encode(key_image.to_bytes());
-                    if let Some(output) = wallet
-                        .outputs
-                        .iter()
-                        .find(|o| o.key_image.as_deref() == Some(image.as_str()) && !o.spent)
-                    {
-                        let output =
-                            WalletOutput::read(&mut hex::decode(&output.encoded)?.as_slice())
-                                .map_err(SendError::invalid)?;
-                        debit = debit
-                            .checked_add(output.commitment().amount)
-                            .ok_or_else(|| SendError::Invalid("Monero debit overflow".into()))?;
-                    }
-                }
-            }
+            let (debit, _) = debit(wallet, tx)?;
             if debit > 0 {
-                let fee = match tx {
-                    monero_wallet::transaction::Transaction::V2 {
-                        proofs: Some(proofs),
-                        ..
-                    } => proofs.base.fee,
-                    _ => 0,
-                };
-                transfers.insert(hex::encode(txid), (0, debit, fee));
+                transfers.insert(hex::encode(txid), (0, debit, fee_of(tx)));
             }
         }
         let spent: std::collections::HashSet<String> = block
@@ -368,14 +482,20 @@ pub(crate) async fn scan(
             window = wider;
         }
         for output in found {
-            let image = keys.spend.as_ref().map(|spend| {
-                let offset: curve25519_dalek::scalar::Scalar = output.key_offset().into();
-                let spend_scalar: curve25519_dalek::scalar::Scalar = (**spend).into();
-                let scalar = Zeroizing::new(spend_scalar + offset);
-                let point: curve25519_dalek::EdwardsPoint =
-                    Point::biased_hash(output.key().compress().to_bytes()).into();
-                hex::encode((point * *scalar).compress().to_bytes())
-            });
+            let image = match keys.spend.as_ref() {
+                Some(spend) => {
+                    let offset: curve25519_dalek::scalar::Scalar = output.key_offset().into();
+                    let spend_scalar: curve25519_dalek::scalar::Scalar = (**spend).into();
+                    let scalar = Zeroizing::new(spend_scalar + offset);
+                    let point: curve25519_dalek::EdwardsPoint =
+                        Point::biased_hash(output.key().compress().to_bytes()).into();
+                    Some(hex::encode((point * *scalar).compress().to_bytes()))
+                }
+                None => wallet
+                    .imported_key_images
+                    .get(&hex::encode(output.key().compress().to_bytes()))
+                    .cloned(),
+            };
             let encoded = hex::encode(output.serialize());
             if wallet.outputs.iter().any(|o| match (&o.key_image, &image) {
                 (Some(held), Some(image)) => held == image,
@@ -407,21 +527,9 @@ pub(crate) async fn scan(
             }
         }
         for (txid, (credit, debit, fee)) in transfers {
-            wallet.transfers.push(LocalTransfer {
-                txid,
-                timestamp,
-                block_height: height,
-                is_incoming: credit >= debit,
-                amount_piconeros: if credit >= debit {
-                    credit - debit
-                } else {
-                    debit
-                        .checked_sub(credit)
-                        .and_then(|n| n.checked_sub(fee))
-                        .ok_or_else(|| SendError::Invalid("Invalid Monero net amount".into()))?
-                },
-                fee_piconeros: if debit > 0 { fee } else { 0 },
-            });
+            wallet
+                .transfers
+                .push(transfer(txid, timestamp, height, credit, debit, fee)?);
         }
         wallet.next_height = height + 1;
         wallet.last_hash = Some(hash);
@@ -429,11 +537,32 @@ pub(crate) async fn scan(
     Ok(())
 }
 
+/// One payment of a Monero send: the address, and the piconeros it gets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+pub(crate) struct MoneroPayment {
+    pub address: String,
+    pub amount: u64,
+}
+
+/// The most payments one transaction makes: Bulletproofs+ prove at most 16
+/// outputs, and one is the change.
+pub(crate) const MAX_PAYMENTS: usize = 15;
+
+/// The ring size Monero's consensus requires.
+const RING: u8 = 16;
+
+/// A ring member's offset as wide as one can be: a varint of 5 bytes,
+/// room for 2^35 outputs, which the chain is far from.
+const WIDEST_OFFSET: u64 = (1 << 35) - 1;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct PreparedMoneroTransaction {
     pub sender: String,
-    pub recipient: String,
-    pub amount: u64,
+    /// The account the transaction spends from and returns its change to.
+    pub account: u32,
+    /// What it pays, in the order reviewed: the recipient, then each
+    /// further one.
+    pub payments: Vec<MoneroPayment>,
     pub fee: u64,
     pub input_key_images: Vec<String>,
     pub encrypted_plan: String,
@@ -442,42 +571,226 @@ pub(crate) struct PreparedMoneroTransaction {
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 struct PrivatePlan {
     sender: String,
-    recipient: String,
-    amount: u64,
+    account: u32,
+    payments: Vec<MoneroPayment>,
     fee: u64,
     inputs: Vec<String>,
     encoded: String,
 }
 
+/// The daemon's fee priority for `priority`: wallet2's `unimportant`,
+/// `normal`, `elevated` and `priority`.
+fn daemon_priority(priority: crate::send::FeePriority) -> FeePriority {
+    match priority {
+        crate::send::FeePriority::Slow => FeePriority::Unimportant,
+        crate::send::FeePriority::Normal => FeePriority::Normal,
+        crate::send::FeePriority::Fast => FeePriority::Elevated,
+        crate::send::FeePriority::Fastest => FeePriority::Priority,
+    }
+}
+
+/// The account an output belongs to; the primary address's is 0.
+fn account_of(output: &WalletOutput) -> u32 {
+    output.subaddress().map_or(0, |index| index.account())
+}
+
+/// The wallet's unlocked outputs by account, each account's largest first.
+pub(crate) fn accounts(
+    wallet: &LocalWallet,
+) -> Result<std::collections::BTreeMap<u32, Vec<WalletOutput>>, SendError> {
+    let mut accounts = std::collections::BTreeMap::<u32, Vec<WalletOutput>>::new();
+    for output in wallet.unlocked()? {
+        accounts
+            .entry(account_of(&output))
+            .or_default()
+            .push(output);
+    }
+    for outputs in accounts.values_mut() {
+        outputs.sort_by_key(|o| std::cmp::Reverse(o.commitment().amount));
+    }
+    Ok(accounts)
+}
+
+fn sum(outputs: &[WalletOutput]) -> u128 {
+    outputs
+        .iter()
+        .map(|o| u128::from(o.commitment().amount))
+        .sum()
+}
+
+/// A send's refusal for what monero-wallet refuses to build.
+fn refusal(error: monero_wallet::send::SendError) -> SendError {
+    use monero_wallet::send::SendError as Build;
+    match error {
+        Build::NotEnoughFunds { .. } => SendError::insufficient_funds(),
+        Build::MultiplePaymentIds => {
+            SendError::invalid("A Monero transaction pays at most one integrated address")
+        }
+        Build::TooManyOutputs => {
+            SendError::invalid("A Monero transaction pays at most 15 recipients")
+        }
+        Build::TooLargeTransaction => {
+            SendError::invalid("This Monero transaction would spend too many outputs; send less")
+        }
+        e => SendError::Internal(e.to_string()),
+    }
+}
+
+/// The most fee a transaction that spends `inputs` and pays `payments` can
+/// need at `fee_rate`: monero-wallet's own fee for it, with every ring
+/// member's offset as wide as one can be. A real ring's offsets, which fix
+/// the exact fee, are chosen only when the transaction is built.
+pub(crate) fn fee_bound(
+    fee_rate: FeeRate,
+    inputs: &[WalletOutput],
+    payments: &[(MoneroAddress, u64)],
+    change: Change,
+) -> Result<u64, SendError> {
+    bound_if_fits(fee_rate, inputs, payments, change)?.ok_or_else(|| {
+        SendError::invalid("This Monero transaction would spend too many outputs; send less")
+    })
+}
+
+/// How many of `outputs`, largest first, one transaction spends at most:
+/// every one, or as many as fit under the relay rule's size limit. With
+/// them, the fee bound for paying `payments`.
+pub(crate) fn most_at_once(
+    fee_rate: FeeRate,
+    outputs: &[WalletOutput],
+    payments: &[(MoneroAddress, u64)],
+    change: &Change,
+) -> Result<(usize, u64), SendError> {
+    let fits = |count: usize| bound_if_fits(fee_rate, &outputs[..count], payments, change.clone());
+    if outputs.is_empty() {
+        return Ok((0, 0));
+    }
+    if let Some(bound) = fits(outputs.len())? {
+        return Ok((outputs.len(), bound));
+    }
+    // One input always fits; the size grows with each input added.
+    let (mut fitting, mut too_many) = (1, outputs.len());
+    while too_many - fitting > 1 {
+        let middle = (fitting + too_many) / 2;
+        match fits(middle)? {
+            Some(_) => fitting = middle,
+            None => too_many = middle,
+        }
+    }
+    let bound = fits(fitting)?.ok_or_else(|| SendError::Internal("Monero size bound".into()))?;
+    Ok((fitting, bound))
+}
+
+/// `fee_bound`, or `None` where `inputs` are more than one transaction can
+/// spend.
+fn bound_if_fits(
+    fee_rate: FeeRate,
+    inputs: &[WalletOutput],
+    payments: &[(MoneroAddress, u64)],
+    change: Change,
+) -> Result<Option<u64>, SendError> {
+    use monero_wallet::ringct::clsag::Decoys;
+    let synthetic = inputs
+        .iter()
+        .map(|output| {
+            let mut bytes = output.key().compress().to_bytes().to_vec();
+            output.key_offset().write(&mut bytes)?;
+            output.commitment().write(&mut bytes)?;
+            let member = [output.key(), output.commitment().commit()];
+            Decoys::new(
+                vec![WIDEST_OFFSET; usize::from(RING)],
+                0,
+                vec![member; usize::from(RING)],
+            )
+            .ok_or_else(|| std::io::Error::other("ring"))?
+            .write(&mut bytes)?;
+            OutputWithDecoys::read(&mut bytes.as_slice())
+        })
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(SendError::invalid)?;
+    match SignableTransaction::new(
+        RctType::ClsagBulletproofPlus,
+        Zeroizing::new([0; 32]),
+        synthetic,
+        payments.to_vec(),
+        change,
+        vec![],
+        fee_rate,
+    ) {
+        Ok(plan) => Ok(Some(plan.necessary_fee())),
+        Err(monero_wallet::send::SendError::NotEnoughFunds {
+            necessary_fee: Some(fee),
+            ..
+        }) => Ok(Some(fee)),
+        Err(monero_wallet::send::SendError::TooLargeTransaction) => Ok(None),
+        Err(e) => Err(refusal(e)),
+    }
+}
+
+/// The daemon's fee rate for `priority`.
+pub(crate) async fn fee_rate(
+    rpc: &Daemon,
+    priority: crate::send::FeePriority,
+) -> Result<FeeRate, SendError> {
+    rpc.fee_rate(daemon_priority(priority), 1_000_000_000)
+        .await
+        .map_err(SendError::invalid)
+}
+
+/// Build the transaction that makes `payments`, from one account: the one
+/// with the most unlocked funds, its largest outputs first, its change to
+/// that account's address 0. A send that spends as many of them as one
+/// transaction can and would get back no more than the fee bound
+/// over-reserved pays that remainder to its first recipient instead: the
+/// most a preview offers (`most_at_once`) is quoted with the bound.
 pub(crate) async fn prepare(
     wallet: &LocalWallet,
     rpc: &Daemon,
     pair: ViewPair,
-    recipient: &str,
-    amount: u64,
+    payments: &[MoneroPayment],
+    priority: crate::send::FeePriority,
     encryption_key: &[u8],
 ) -> Result<PreparedMoneroTransaction, SendError> {
     let network = crate::derivation::monero::address_network(wallet.chain_id)?;
-    let recipient_address =
-        MoneroAddress::from_str(network, recipient).map_err(SendError::invalid)?;
+    if payments.is_empty() || payments.iter().any(|p| p.amount == 0) {
+        return Err(SendError::invalid("amount must be positive"));
+    }
+    if payments.len() > MAX_PAYMENTS {
+        return Err(SendError::invalid(
+            "A Monero transaction pays at most 15 recipients",
+        ));
+    }
+    let mut addressed = payments
+        .iter()
+        .map(|payment| {
+            MoneroAddress::from_str(network, &payment.address)
+                .map(|address| (address, payment.amount))
+                .map_err(SendError::invalid)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     if wallet.next_height < wallet.target_height {
         return Err(SendError::Invalid(
             "Monero local wallet must finish syncing before building".into(),
         ));
     }
-    // Normal, the priority the preview's `priorityLabel` names; there is no
-    // other to choose.
-    let fee_rate = rpc
-        .fee_rate(FeePriority::Normal, 1_000_000_000)
-        .await
-        .map_err(SendError::invalid)?;
-    let mut candidates = wallet.unlocked()?;
-    candidates.sort_by_key(|o| o.commitment().amount);
-    let mut inputs = Vec::new();
-    let mut images = Vec::new();
-    let mut rng = rand::rngs::OsRng;
+    let fee_rate = fee_rate(rpc, priority).await?;
+    let all = accounts(wallet)?;
+    let held: u128 = all.values().map(|outputs| sum(outputs)).sum();
+    let Some((account, candidates)) = all
+        .into_iter()
+        .max_by_key(|(account, outputs)| (sum(outputs), std::cmp::Reverse(*account)))
+    else {
+        return Err(SendError::InsufficientFunds(
+            "Insufficient unlocked Monero funds".into(),
+        ));
+    };
+    let change = || Change::new(pair.clone(), SubaddressIndex::new(account, 0));
     let outgoing = Zeroizing::new(rand::random::<[u8; 32]>());
-    for output in candidates {
+    let mut rng = rand::rngs::OsRng;
+    let mut inputs = Vec::new();
+    let mut spent = Vec::new();
+    let mut images = Vec::new();
+    let mut plan = None;
+    for output in &candidates {
         let image = wallet
             .outputs
             .iter()
@@ -487,60 +800,116 @@ pub(crate) async fn prepare(
             .clone()
             .ok_or_else(|| SendError::invalid("A view-only Monero wallet cannot spend."))?;
         inputs.push(
-            OutputWithDecoys::new(&mut rng, rpc, 16, (wallet.next_height - 1) as usize, output)
-                .await
-                .map_err(SendError::invalid)?,
+            OutputWithDecoys::new(
+                &mut rng,
+                rpc,
+                RING,
+                (wallet.next_height - 1) as usize,
+                output.clone(),
+            )
+            .await
+            .map_err(SendError::invalid)?,
         );
+        spent.push(output.clone());
         images.push(image);
         match SignableTransaction::new(
             RctType::ClsagBulletproofPlus,
             outgoing.clone(),
             inputs.clone(),
-            vec![(recipient_address, amount)],
-            Change::new(pair.clone(), None),
+            addressed.clone(),
+            change(),
             vec![],
             fee_rate,
         ) {
-            Ok(plan) => {
-                let fee = plan.necessary_fee();
-                let private = PrivatePlan {
-                    sender: wallet.sender.clone(),
-                    recipient: recipient.into(),
-                    amount,
-                    fee,
-                    inputs: images.clone(),
-                    encoded: hex::encode(plan.serialize()),
-                };
-                let json = Zeroizing::new(serde_json::to_vec(&private)?);
-                let encrypted = crate::secrets::seed_envelope::encrypt(&json, encryption_key)?;
-                return Ok(PreparedMoneroTransaction {
-                    sender: wallet.sender.clone(),
-                    recipient: recipient.into(),
-                    amount,
-                    fee,
-                    input_key_images: images,
-                    encrypted_plan: String::from_utf8(encrypted).map_err(SendError::invalid)?,
-                });
+            Ok(built) => {
+                plan = Some(built);
+                break;
             }
             Err(monero_wallet::send::SendError::NotEnoughFunds { .. }) => continue,
-            Err(e) => return Err(SendError::Internal(e.to_string())),
+            Err(e) => return Err(refusal(e)),
         }
     }
-    Err(SendError::InsufficientFunds(
-        "Insufficient unlocked Monero funds".into(),
-    ))
+    let Some(mut plan) = plan else {
+        return Err(SendError::InsufficientFunds(if held > sum(&candidates) {
+            "No single Monero account holds enough unlocked funds; a send spends from one account"
+                .into()
+        } else {
+            "Insufficient unlocked Monero funds".into()
+        }));
+    };
+    let fee = plan.necessary_fee();
+    // The outputs spent, largest first, are as many as one transaction
+    // spends when none is left or the next would not fit.
+    let most = spent.len() == candidates.len()
+        || bound_if_fits(fee_rate, &candidates[..=spent.len()], &addressed, change())?.is_none();
+    if most {
+        let paid: u128 = addressed
+            .iter()
+            .map(|(_, amount)| u128::from(*amount))
+            .sum();
+        let remainder = sum(&spent) - paid - u128::from(fee);
+        let slack = fee_bound(fee_rate, &spent, &addressed, change())?.saturating_sub(fee);
+        if remainder > 0 && remainder <= u128::from(slack) {
+            let first = &mut addressed[0].1;
+            *first = first
+                .checked_add(u64::try_from(remainder).map_err(SendError::invalid)?)
+                .ok_or_else(|| SendError::invalid("Monero amount overflow"))?;
+            plan = SignableTransaction::new(
+                RctType::ClsagBulletproofPlus,
+                outgoing.clone(),
+                inputs,
+                addressed.clone(),
+                change(),
+                vec![],
+                fee_rate,
+            )
+            .map_err(refusal)?;
+            if plan.necessary_fee() != fee {
+                return Err(SendError::Internal(
+                    "Monero fee changed when sending the whole account".into(),
+                ));
+            }
+        }
+    }
+    let payments: Vec<MoneroPayment> = payments
+        .iter()
+        .zip(&addressed)
+        .map(|(payment, (_, amount))| MoneroPayment {
+            address: payment.address.clone(),
+            amount: *amount,
+        })
+        .collect();
+    let private = PrivatePlan {
+        sender: wallet.sender.clone(),
+        account,
+        payments: payments.clone(),
+        fee,
+        inputs: images.clone(),
+        encoded: hex::encode(plan.serialize()),
+    };
+    let json = Zeroizing::new(serde_json::to_vec(&private)?);
+    let encrypted = crate::secrets::seed_envelope::encrypt(&json, encryption_key)?;
+    Ok(PreparedMoneroTransaction {
+        sender: wallet.sender.clone(),
+        account,
+        payments,
+        fee,
+        input_key_images: images,
+        encrypted_plan: String::from_utf8(encrypted).map_err(SendError::invalid)?,
+    })
 }
 
 impl PreparedMoneroTransaction {
-    /// The transaction key `r` the plan's transaction is built with, the
-    /// one monero-wallet-cli's `check_tx_key` takes: the first key
-    /// monero-wallet's `TransactionKeys` derives from the plan's outgoing
-    /// view key and inputs. Spectra pays one address plus change, so the
-    /// transaction carries no additional keys.
-    pub(crate) fn transaction_key(
+    /// The transaction key `r` the plan's transaction is built with, and
+    /// the `count` keys after it, which a transaction that carries
+    /// additional keys uses for its outputs in turn: what monero-wallet's
+    /// `TransactionKeys` derives from the plan's outgoing view key and
+    /// inputs.
+    pub(crate) fn transaction_keys(
         &self,
         encryption_key: &[u8],
-    ) -> Result<Zeroizing<[u8; 32]>, SendError> {
+        count: usize,
+    ) -> Result<(Zeroizing<[u8; 32]>, Vec<Zeroizing<[u8; 32]>>), SendError> {
         use std::io::Read;
         let json = Zeroizing::new(crate::secrets::seed_envelope::decrypt(
             self.encrypted_plan.as_bytes(),
@@ -565,11 +934,12 @@ impl PreparedMoneroTransaction {
                 .iter()
                 .map(|input| (input.key(), input.commitment().commit()))
                 .collect(),
-        );
-        let key = keys
+        )
+        .map(|key| Zeroizing::new((*key).into().to_bytes()));
+        let main = keys
             .next()
             .ok_or_else(|| SendError::Internal("no Monero transaction key".into()))?;
-        Ok(Zeroizing::new((*key).into().to_bytes()))
+        Ok((main, keys.take(count).collect()))
     }
 
     pub(crate) fn sign(
@@ -584,8 +954,8 @@ impl PreparedMoneroTransaction {
         )?);
         let plan: PrivatePlan = serde_json::from_str(&json)?;
         if plan.sender != self.sender
-            || plan.recipient != self.recipient
-            || plan.amount != self.amount
+            || plan.account != self.account
+            || plan.payments != self.payments
             || plan.fee != self.fee
             || plan.inputs != self.input_key_images
         {
@@ -642,6 +1012,9 @@ mod window_tests {
             outputs: Vec::new(),
             transfers: Vec::new(),
             used_subaddresses: used.iter().copied().collect(),
+            pool: Vec::new(),
+            pool_spent: Vec::new(),
+            imported_key_images: Default::default(),
         }
     }
 

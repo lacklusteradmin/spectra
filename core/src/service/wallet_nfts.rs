@@ -245,6 +245,7 @@ impl WalletService {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             };
             let prepared = PreparedPayload::Evm(prepared);
             this.save_prepared_send(crate::send::stages::NewArtifact {
@@ -396,6 +397,7 @@ impl WalletService {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
         self.save_prepared_send(crate::send::stages::NewArtifact {
             sender: owner.to_string(),

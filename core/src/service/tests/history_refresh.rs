@@ -335,13 +335,8 @@ async fn a_chain_no_explorer_serves_counts_a_failure_and_reports_it() {
     let service = WalletService::new(Vec::new()).expect("service");
     // The merge writes, so the store has to be open — a failed page still
     // ends in a merge of nothing.
-    let db = std::env::temp_dir()
-        .join(format!(
-            "spectra-evm-history-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("spectra-evm-history.sqlite");
+    let db = scratch.string();
     service.opened(db).await.expect("open");
     service
         .upsert_wallet(wallet("w1", Chain::Cronos, Some("0xabc")))
@@ -369,13 +364,8 @@ async fn a_chain_no_explorer_serves_counts_a_failure_and_reports_it() {
 #[tokio::test]
 async fn a_utxo_wallet_with_no_known_addresses_is_not_exhausted() {
     let service = WalletService::new(Vec::new()).expect("service");
-    let db = std::env::temp_dir()
-        .join(format!(
-            "spectra-utxo-history-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("spectra-utxo-history.sqlite");
+    let db = scratch.string();
     service.opened(db).await.expect("open");
     service
         .upsert_wallet(wallet("w1", Chain::Litecoin, Some("ltc1")))
@@ -433,13 +423,8 @@ async fn a_utxo_wallet_whose_address_did_not_answer_stores_nothing() {
         endpoints: vec![server.uri()],
     }])
     .expect("service");
-    let db = std::env::temp_dir()
-        .join(format!(
-            "spectra-utxo-fail-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("spectra-utxo-fail.sqlite");
+    let db = scratch.string();
     service.opened(db).await.expect("open");
     service
         .upsert_wallet(wallet("w1", Chain::Litecoin, Some(ANSWERS)))
@@ -520,8 +505,7 @@ async fn owned_history_scope_and_failed_clock_are_core_decisions() {
             .await
             .is_err()
     );
-    let path =
-        std::env::temp_dir().join(format!("history-owned-{}.sqlite", crate::store::new_id()));
+    let path = crate::test_support::temp_path("history-owned.sqlite");
     service.opened(path.to_string_lossy().into()).await.unwrap();
     service
         .upsert_wallet(wallet("w1", Chain::Cronos, Some("0xabc")))
@@ -606,8 +590,7 @@ async fn wallet_history_scope_does_not_consume_another_wallet_cooldown() {
     use crate::service::HistoryRefreshScope;
     use crate::service::refresh_policy::HistoryRefreshKey;
     let service = WalletService::new(vec![]).unwrap();
-    let path =
-        std::env::temp_dir().join(format!("history-clock-{}.sqlite", crate::store::new_id()));
+    let path = crate::test_support::temp_path("history-clock.sqlite");
     service.opened(path.to_string_lossy().into()).await.unwrap();
     // Cronos has no keyless history provider: refusal is offline and remains retryable.
     for id in ["a", "b"] {
@@ -643,10 +626,7 @@ async fn wallet_history_scope_does_not_consume_another_wallet_cooldown() {
 async fn history_identity_merges_sends_on_the_exact_network_and_rejects_deleted_wallets() {
     use crate::service::history_decode::*;
     let service = WalletService::new(vec![]).unwrap();
-    let path = std::env::temp_dir().join(format!(
-        "history-identity-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let path = crate::test_support::temp_path("history-identity.sqlite");
     let db = path.to_string_lossy().to_string();
     service.opened(db.clone()).await.unwrap();
     let mut w = wallet(
@@ -796,14 +776,13 @@ fn history_tokens_with_the_same_symbol_keep_distinct_contract_identities() {
 }
 
 /// A service over `endpoints` on a fresh store.
-async fn opened(endpoints: Vec<crate::service::ChainEndpoints>) -> std::sync::Arc<WalletService> {
+async fn opened(
+    endpoints: Vec<crate::service::ChainEndpoints>,
+) -> (std::sync::Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(endpoints).expect("service");
-    let path = std::env::temp_dir()
-        .join(format!("history-paging-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(path).await.expect("open");
-    service
+    let database = crate::test_support::temp_path("history-paging.sqlite");
+    service.opened(database.string()).await.expect("open");
+    (service, database)
 }
 
 /// A full page of token transfers is not the end of the history, though no
@@ -849,7 +828,7 @@ async fn a_full_token_page_of_unknown_contracts_is_not_the_end_of_the_history() 
         })
         .mount(&server)
         .await;
-    let service = opened(vec![]).await;
+    let (service, _database) = opened(vec![]).await;
     for update in [
         AppSettingUpdate::AddCustomEndpoint {
             capabilities: vec![
@@ -984,7 +963,7 @@ async fn a_solana_page_that_stores_nothing_still_pages_on_from_its_last_signatur
             .mount(&server)
             .await;
     }
-    let service = opened(vec![crate::service::ChainEndpoints {
+    let (service, _database) = opened(vec![crate::service::ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Solana,
         endpoints: vec![server.uri()],
@@ -1128,7 +1107,7 @@ async fn a_pruned_cosmos_node_stores_the_newer_history_and_says_where_it_is_cut(
             .mount(&server)
             .await;
     }
-    let service = opened(vec![crate::service::ChainEndpoints {
+    let (service, _database) = opened(vec![crate::service::ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Injective,
         endpoints: vec![server.uri()],
@@ -1213,7 +1192,7 @@ async fn a_cosmos_address_has_history_while_the_chain_holds_its_account() {
         })
         .mount(&server)
         .await;
-    let service = opened(vec![crate::service::ChainEndpoints {
+    let (service, _database) = opened(vec![crate::service::ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Injective,
         endpoints: vec![server.uri()],
@@ -1306,7 +1285,7 @@ async fn a_cosmos_read_waits_for_every_node_and_continues_on_its_own() {
         })
         .mount(&slow)
         .await;
-    let service = opened(vec![crate::service::ChainEndpoints {
+    let (service, _database) = opened(vec![crate::service::ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Injective,
         endpoints: vec![fast.uri(), slow.uri()],

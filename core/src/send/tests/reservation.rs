@@ -71,6 +71,7 @@ fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> St
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         },
         prepared,
         submission: Some(PreparedSubmission {

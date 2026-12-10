@@ -4,14 +4,8 @@ use crate::api::endpoint::{EndpointApi, endpoint_capability_options};
 use crate::service::WalletService;
 use crate::store::state::{AppSettingUpdate, StateCommand, WalletState};
 
-fn db(label: &str) -> String {
-    std::env::temp_dir()
-        .join(format!(
-            "spectra-feed-{label}-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned()
+fn db(label: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-feed-{label}.sqlite"))
 }
 
 fn row(wallet_id: &str) -> crate::diagnostics::HistoryDiagnostics {
@@ -29,7 +23,8 @@ fn row(wallet_id: &str) -> crate::diagnostics::HistoryDiagnostics {
 
 #[tokio::test]
 async fn removing_a_wallet_forgets_its_pagination_and_diagnostics() {
-    let path = db("remove");
+    let scratch = db("remove");
+    let path = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(path.clone()).await.expect("open");
     // A unique id: the diagnostics registry is shared by every test.
@@ -80,12 +75,12 @@ async fn removing_a_wallet_forgets_its_pagination_and_diagnostics() {
             .all(crate::registry::Chain::Bitcoin)
             .contains_key(&wallet_id)
     );
-    let _ = std::fs::remove_file(&path);
 }
 
 #[tokio::test]
 async fn an_esplora_change_restarts_the_bitcoin_feed() {
-    let path = db("esplora");
+    let scratch = db("esplora");
+    let path = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(path.clone()).await.expect("open");
 
@@ -127,7 +122,6 @@ async fn an_esplora_change_restarts_the_bitcoin_feed() {
             .history_cursor(crate::registry::Chain::Bitcoin, "w".into())
             .is_exhausted
     );
-    let _ = std::fs::remove_file(&path);
 }
 
 /// A history run writes its own rows and the chain's health, on every path
@@ -136,7 +130,8 @@ async fn an_esplora_change_restarts_the_bitcoin_feed() {
 async fn a_history_run_records_its_rows_and_the_chains_health() {
     use crate::registry::Chain;
     use crate::service::{HistoryRefreshOutcome, HistoryWalletDiagnostics};
-    let path = db("history-run");
+    let scratch = db("history-run");
+    let path = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(path.clone()).await.expect("open");
     let wallet_id = format!("run-{}", crate::store::new_id());
@@ -186,7 +181,6 @@ async fn a_history_run_records_its_rows_and_the_chains_health() {
             .last_good_unix
             .contains_key(&crate::registry::Chain::Litecoin)
     );
-    let _ = std::fs::remove_file(&path);
 }
 
 /// A network's last custom endpoint gone, using only custom endpoints there

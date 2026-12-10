@@ -1,15 +1,8 @@
 use crate::service::WalletService;
 use crate::store::state::{ResidentState, StateCommand};
 
-fn tmp_db(tag: &str) -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-owned-state-{tag}-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db(tag: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-owned-state-{tag}.sqlite"))
 }
 
 fn service() -> std::sync::Arc<WalletService> {
@@ -19,7 +12,8 @@ fn service() -> std::sync::Arc<WalletService> {
 #[tokio::test]
 async fn defaults_to_usd_before_anything_is_stored() {
     let service = service();
-    let db = tmp_db("defaults");
+    let scratch = tmp_db("defaults");
+    let db = scratch.string();
     let state = service.opened(db.clone()).await.expect("open");
     assert_eq!(
         state.settings.fiat_currency,
@@ -34,14 +28,14 @@ async fn defaults_to_usd_before_anything_is_stored() {
         },
         ResidentState::default()
     );
-    let _ = std::fs::remove_file(&db);
 }
 
 /// The point of Stage 0: a command changes core's state and survives a
 /// restart without the caller doing anything to save it.
 #[tokio::test]
 async fn a_command_persists_without_the_caller_saving() {
-    let db = tmp_db("persist");
+    let scratch = tmp_db("persist");
+    let db = scratch.string();
 
     let first = service();
     first.opened(db.clone()).await.expect("open");
@@ -70,8 +64,6 @@ async fn a_command_persists_without_the_caller_saving() {
         reopened.settings.fiat_currency,
         crate::store::state::FiatCurrency::Eur
     );
-
-    let _ = std::fs::remove_file(&db);
 }
 
 /// A typed code is read in any case and spacing. What cannot name a currency
@@ -91,7 +83,8 @@ fn currency_codes_are_normalized() {
 #[tokio::test]
 async fn a_no_op_command_emits_no_event() {
     let service = service();
-    service.opened(tmp_db("noop")).await.expect("open");
+    let scratch = tmp_db("noop");
+    service.opened(scratch.string()).await.expect("open");
     let transition = service
         .apply_state_command(StateCommand::SetAppSetting {
             update: crate::store::state::AppSettingUpdate::FiatCurrency {

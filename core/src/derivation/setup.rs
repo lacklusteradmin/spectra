@@ -101,6 +101,9 @@ pub enum WalletSecretFormat {
     AccountDescriptor,
     /// A Monero private view key, 64 hex digits.
     MoneroViewKey,
+    /// A Monero private spend key, 64 hex digits: the view key is derived
+    /// from it.
+    MoneroSpendKey,
     /// A `wsh(sortedmulti(k, …))` or, without SegWit, `sh(sortedmulti(k,
     /// …))` output descriptor whose keys name their origin.
     MultisigDescriptor,
@@ -117,6 +120,13 @@ pub enum WalletSecretFormat {
 }
 
 impl WalletSecretFormat {
+    /// Whether a phrase in this format is read with a passphrase: BIP-39's,
+    /// or the password a TON mnemonic made with one needs. Monero's seeds and
+    /// Algorand's mnemonic take none.
+    pub fn takes_passphrase(self) -> bool {
+        matches!(self, Self::Bip39Phrase | Self::TonMnemonic)
+    }
+
     /// What the format looks like, in the words every front end shows. The
     /// text is the key a front end translates it by.
     pub fn note(self) -> &'static str {
@@ -141,6 +151,7 @@ impl WalletSecretFormat {
             Self::AccountXpub => "Account public key",
             Self::AccountDescriptor => "Output descriptor of one key, pkh(…), wpkh(…) or tr(…)",
             Self::MoneroViewKey => "Private view key, 64 hex digits",
+            Self::MoneroSpendKey => "Private spend key, 64 hex digits",
             Self::MultisigDescriptor => "Output descriptor, sortedmulti(…)",
             Self::SuiMultisigPublicKey => {
                 "Threshold and weighted public keys, as Sui's SDK takes them"
@@ -193,6 +204,14 @@ pub enum WalletSetupField {
     /// as subkey and polkadot.js write it (`//polkadot//0`). Optional: none
     /// derives the phrase's root key.
     JunctionPath,
+    /// The passphrase a phrase is read with: BIP-39's, or the password that
+    /// opens a password-protected TON mnemonic. Optional: none reads the
+    /// phrase without one.
+    Passphrase,
+    /// A custom master HMAC key, on the networks whose derivation takes one
+    /// (`Chain::supports_derivation_hmac_override`). Optional: none uses the
+    /// network's own.
+    HmacKey,
 }
 
 /// One method a network offers, with the formats it accepts there, the
@@ -252,32 +271,58 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
     } else {
         Vec::new()
     };
+    // The overrides a phrase is read with: a passphrase where its format
+    // takes one, and a custom HMAC key where the network's derivation does.
+    // A created TON mnemonic takes no password: Spectra creates none that
+    // needs one.
+    let overrides = |passphrase: bool| {
+        let mut fields = Vec::new();
+        if passphrase {
+            fields.push(WalletSetupField::Passphrase);
+        }
+        if chain.supports_derivation_hmac_override() {
+            fields.push(WalletSetupField::HmacKey);
+        }
+        fields
+    };
+    let created_passphrase = chain
+        .created_phrase_formats()
+        .contains(&WalletSecretFormat::Bip39Phrase);
     let mut options = Vec::new();
     // A new phrase holds no account where the network creates accounts by a
     // transaction: it would import as nothing.
     if !chain.finds_accounts_by_key() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::CreatePhrase,
-            formats: noted(vec![chain.created_phrase_format()]),
+            formats: noted(chain.created_phrase_formats()),
             profiles: chain.derivation_profiles(),
-            fields: path_fields.clone(),
+            fields: [path_fields.clone(), overrides(created_passphrase)].concat(),
         });
     }
     options.push(WalletSetupOption {
         method: WalletSetupMethod::ImportPhrase,
         formats: noted(chain.phrase_formats()),
         profiles: chain.derivation_profiles(),
-        fields: [path_fields, restore_fields, key_fields.clone()].concat(),
+        fields: [
+            path_fields,
+            overrides(chain.supports_derivation_passphrase()),
+            restore_fields.clone(),
+            key_fields.clone(),
+        ]
+        .concat(),
     });
-    let key_formats = chain.private_key_formats();
-    if !key_formats.is_empty() {
-        options.push(WalletSetupOption {
-            method: WalletSetupMethod::ImportPrivateKey,
-            formats: noted(key_formats),
-            profiles: Vec::new(),
-            fields: key_fields,
-        });
-    }
+    // A Monero spend key scans from a restore height as its phrase does.
+    let key_restore_fields = if chain.watches_with_view_key() {
+        restore_fields
+    } else {
+        Vec::new()
+    };
+    options.push(WalletSetupOption {
+        method: WalletSetupMethod::ImportPrivateKey,
+        formats: noted(chain.private_key_formats()),
+        profiles: Vec::new(),
+        fields: [key_fields, key_restore_fields].concat(),
+    });
     if chain.supports_watch_only_import() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchAddresses,
@@ -331,7 +376,6 @@ pub(crate) fn check_offered(chain: Chain, kind: &WalletImportKind) -> Result<(),
         return Ok(());
     }
     let template = match method {
-        WalletSetupMethod::ImportPrivateKey => "%@ cannot derive an address from a private key.",
         WalletSetupMethod::WatchAddresses => "%@ cannot be imported as watch-only.",
         WalletSetupMethod::WatchAccountXpub => "%@ does not take an account public key.",
         WalletSetupMethod::WatchViewKey => "%@ does not take a view key.",
@@ -339,8 +383,9 @@ pub(crate) fn check_offered(chain: Chain, kind: &WalletImportKind) -> Result<(),
         WalletSetupMethod::CreatePhrase => {
             "%@ accounts are created by a transaction: import the phrase or key of one."
         }
-        // Every network restores a phrase; the descriptor test holds it.
-        WalletSetupMethod::ImportPhrase => return Ok(()),
+        // Every network restores a phrase and a key; the descriptor test
+        // holds it.
+        WalletSetupMethod::ImportPhrase | WalletSetupMethod::ImportPrivateKey => return Ok(()),
     };
     Err(DerivationError::refused(
         template,
@@ -353,6 +398,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::derivation::import::{WalletImportCommit, WalletImportRequest};
     use crate::service::WalletService;
+    use crate::store::wallet_domain::WalletDerivationOverrides;
 
     const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
@@ -395,18 +441,15 @@ pub(crate) mod tests {
         mirrors
     }
 
-    pub(crate) async fn service() -> (std::sync::Arc<WalletService>, std::path::PathBuf) {
-        let directory = std::env::temp_dir().join(crate::store::new_id());
-        std::fs::create_dir_all(&directory).unwrap();
+    pub(crate) async fn service() -> (std::sync::Arc<WalletService>, crate::test_support::TempPath)
+    {
+        let database = crate::test_support::temp_path("state.db");
         let service = WalletService::serving(test_mirrors().await).unwrap();
         service.set_secret_store(std::sync::Arc::new(
             crate::secrets::backends::InMemorySecretStore::new(),
         ));
-        service
-            .opened(directory.join("state.db").to_string_lossy().into_owned())
-            .await
-            .unwrap();
-        (service, directory)
+        service.opened(database.string()).await.unwrap();
+        (service, database)
     }
 
     /// A phrase in the chain's own format: BIP-39 for most, a documented
@@ -470,6 +513,10 @@ pub(crate) mod tests {
                     )
                     .map(|seed| hex::encode(*seed))
                     .ok()
+                } else if chain.watches_with_view_key() {
+                    // A Monero wallet's private key is spend ‖ view; its
+                    // spend key is what is imported.
+                    derived.private_key_hex.map(|key| key[..64].to_string())
                 } else {
                     derived.private_key_hex.map(|key| key.to_string())
                 };
@@ -595,7 +642,7 @@ pub(crate) mod tests {
     async fn every_offered_method_imports_and_every_other_is_refused() {
         for chain in Chain::all() {
             let descriptor = wallet_setup_descriptor(chain);
-            let (service, directory) = service().await;
+            let (service, _database) = service().await;
             for method in METHODS {
                 let offered = descriptor.option(method).is_some();
                 let before = service.app_state().await.wallets.len();
@@ -620,8 +667,6 @@ pub(crate) mod tests {
                     assert_eq!(after, before, "{chain} stored a refused {method:?}");
                 }
             }
-            drop(service);
-            std::fs::remove_dir_all(directory).unwrap();
         }
     }
 
@@ -634,7 +679,7 @@ pub(crate) mod tests {
         for chain in Chain::all() {
             let descriptor = wallet_setup_descriptor(chain);
             let option = descriptor.option(WalletSetupMethod::ImportPhrase).unwrap();
-            let (service, directory) = service().await;
+            let (service, _database) = service().await;
             for profile in &option.profiles {
                 let path = chain.derivation_profile_path(*profile, 1).unwrap();
                 let mut commit = commit(chain, WalletImportKind::Phrase);
@@ -654,8 +699,6 @@ pub(crate) mod tests {
                 assert!(service.import_wallets(commit).await.is_err(), "{chain}");
                 assert!(service.app_state().await.wallets.is_empty(), "{chain}");
             }
-            drop(service);
-            std::fs::remove_dir_all(directory).unwrap();
         }
     }
 
@@ -666,7 +709,7 @@ pub(crate) mod tests {
     async fn the_preview_is_the_address_the_import_stores() {
         for chain in Chain::all() {
             let descriptor = wallet_setup_descriptor(chain);
-            let (service, directory) = service().await;
+            let (service, _database) = service().await;
             for option in &descriptor.options {
                 let preview = service
                     .preview_wallet_import(fixture(chain, option.method))
@@ -705,8 +748,6 @@ pub(crate) mod tests {
                         .unwrap();
                 }
             }
-            drop(service);
-            std::fs::remove_dir_all(directory).unwrap();
         }
     }
 
@@ -793,6 +834,11 @@ pub(crate) mod tests {
             assert!(asks(chain, WalletSetupMethod::ImportPhrase), "{chain}");
         }
         assert!(asks(Chain::Monero, WalletSetupMethod::WatchViewKey));
+        assert!(asks(
+            Chain::MoneroStagenet,
+            WalletSetupMethod::ImportPrivateKey
+        ));
+        assert!(!asks(Chain::Zcash, WalletSetupMethod::ImportPrivateKey));
         assert!(!asks(Chain::Bitcoin, WalletSetupMethod::ImportPhrase));
         for chain in Chain::all() {
             for option in wallet_setup_descriptor(chain).options {
@@ -801,6 +847,7 @@ pub(crate) mod tests {
                         crate::catalog::restore_heights::takes_restore_height(chain)
                     }
                     WalletSetupMethod::WatchViewKey => true,
+                    WalletSetupMethod::ImportPrivateKey => chain.watches_with_view_key(),
                     _ => false,
                 };
                 assert_eq!(
@@ -809,6 +856,93 @@ pub(crate) mod tests {
                     "{chain} {:?}",
                     option.method
                 );
+            }
+        }
+    }
+
+    /// A phrase option offers the overrides its phrase is read with, and no
+    /// other option offers one. Monero's seeds take neither, a created TON or
+    /// Algorand phrase no passphrase, and only Solana, Stellar and Polkadot
+    /// an HMAC key.
+    #[test]
+    fn a_phrase_option_offers_the_overrides_it_takes() {
+        use WalletSetupField::{HmacKey, Passphrase};
+        use WalletSetupMethod::{CreatePhrase, ImportPhrase};
+        let offers = |chain, method, field| {
+            wallet_setup_descriptor(chain)
+                .option(method)
+                .is_some_and(|option| option.fields.contains(&field))
+        };
+        for method in [CreatePhrase, ImportPhrase] {
+            for field in [Passphrase, HmacKey] {
+                assert!(
+                    !offers(Chain::Monero, method, field),
+                    "{method:?} {field:?}"
+                );
+            }
+            assert!(offers(Chain::Bitcoin, method, Passphrase));
+            assert!(!offers(Chain::Bitcoin, method, HmacKey));
+            assert!(offers(Chain::Solana, method, HmacKey));
+        }
+        for chain in [Chain::Ton, Chain::Algorand] {
+            assert!(!offers(chain, CreatePhrase, Passphrase), "{chain}");
+            assert!(offers(chain, ImportPhrase, Passphrase), "{chain}");
+        }
+        for chain in Chain::all() {
+            for option in wallet_setup_descriptor(chain).options {
+                if !matches!(option.method, CreatePhrase | ImportPhrase) {
+                    assert!(
+                        !option.fields.contains(&Passphrase) && !option.fields.contains(&HmacKey),
+                        "{chain} {:?}",
+                        option.method
+                    );
+                }
+            }
+        }
+    }
+
+    /// An override a phrase option does not offer is refused before anything
+    /// is stored: a front end that hides it hides nothing that would work.
+    #[tokio::test]
+    async fn an_override_a_phrase_option_does_not_offer_is_refused() {
+        for chain in Chain::all() {
+            let descriptor = wallet_setup_descriptor(chain);
+            let (service, _database) = service().await;
+            for option in &descriptor.options {
+                if !matches!(
+                    option.method,
+                    WalletSetupMethod::CreatePhrase | WalletSetupMethod::ImportPhrase
+                ) {
+                    continue;
+                }
+                for (field, overrides) in [
+                    (
+                        WalletSetupField::Passphrase,
+                        WalletDerivationOverrides {
+                            passphrase: Some("extra".into()),
+                            hmac_key: None,
+                        },
+                    ),
+                    (
+                        WalletSetupField::HmacKey,
+                        WalletDerivationOverrides {
+                            passphrase: None,
+                            hmac_key: Some("uniform".into()),
+                        },
+                    ),
+                ] {
+                    if option.fields.contains(&field) {
+                        continue;
+                    }
+                    let mut commit = fixture(chain, option.method);
+                    commit.derivation_overrides = overrides;
+                    assert!(
+                        service.import_wallets(commit).await.is_err(),
+                        "{chain} {:?} took {field:?}",
+                        option.method
+                    );
+                    assert!(service.app_state().await.wallets.is_empty(), "{chain}");
+                }
             }
         }
     }

@@ -857,15 +857,18 @@ fn send_execution_request_scrubs_secret_fields() {
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     };
     request.zeroize_sensitive_fields();
     assert_eq!(request.password.as_deref(), Some(""));
 }
 
-/// A Bitcoin send's options carry into its request, its fee rate written
-/// exactly; another network's send, or a token's, takes none.
+/// A send's options carry into its request where its network offers them,
+/// a Bitcoin fee rate written exactly: Bitcoin takes a fee rate, coins and
+/// recipients, Monero a priority and recipients, another network or a
+/// token none.
 #[test]
-fn utxo_send_options_carry_into_a_bitcoin_request_only() {
+fn send_options_carry_where_the_network_offers_them() {
     let request = |chain| SendExecutionRequest {
         token_standard: None,
         chain_id: chain,
@@ -883,9 +886,11 @@ fn utxo_send_options_carry_into_a_bitcoin_request_only() {
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     };
-    let options = UtxoSendOptions {
+    let options = SendOptions {
         fee_rate: Some("2.50".into()),
+        fee_priority: None,
         coins: vec![CoinOutpoint {
             txid: "aa".repeat(32),
             vout: 1,
@@ -903,7 +908,7 @@ fn utxo_send_options_carry_into_a_bitcoin_request_only() {
         (options.coins.clone(), options.additional_payments.clone())
     );
     for rate in ["0", "-1", "fast"] {
-        let options = UtxoSendOptions {
+        let options = SendOptions {
             fee_rate: Some(rate.into()),
             ..Default::default()
         };
@@ -913,9 +918,27 @@ fn utxo_send_options_carry_into_a_bitcoin_request_only() {
         );
     }
     assert!(options.apply(&mut request(Chain::Litecoin)).is_err());
+    assert!(options.apply(&mut request(Chain::Monero)).is_err());
     let mut token = request(Chain::Bitcoin);
     token.contract_address = Some("rune".into());
     assert!(options.apply(&mut token).is_err());
+
+    let monero = SendOptions {
+        fee_priority: Some(FeePriority::Fastest),
+        additional_payments: options.additional_payments.clone(),
+        ..Default::default()
+    };
+    let mut stagenet = request(Chain::MoneroStagenet);
+    monero.apply(&mut stagenet).unwrap();
+    assert_eq!(
+        (stagenet.fee_priority, stagenet.additional_payments),
+        (
+            Some(FeePriority::Fastest),
+            monero.additional_payments.clone()
+        )
+    );
+    assert!(monero.apply(&mut request(Chain::Bitcoin)).is_err());
+    assert!(monero.apply(&mut request(Chain::Ethereum)).is_err());
 }
 
 mod the_generic_submit_chains_can_name_a_fee {

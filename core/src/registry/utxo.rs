@@ -122,9 +122,10 @@ impl Chain {
         )
     }
 
-    /// Whether a send chooses its coins, pays more than one recipient and
-    /// takes a fee rate ([`crate::send::UtxoSendOptions`]): Bitcoin and its
-    /// test networks.
+    /// Whether a send chooses its coins and takes a fee rate, a pending send
+    /// is sped up or cancelled by a replacement and a pending coin by a
+    /// child, and a payment carries `OP_RETURN` text: Bitcoin and its test
+    /// networks.
     pub fn takes_utxo_send_options(self) -> bool {
         self.mainnet_counterpart() == Self::Bitcoin
     }

@@ -70,13 +70,16 @@ one every wallet for it restores: BIP-39, except on Monero, TON and Algorand,
 whose sections say what they read. A phrase wallet derives along one of its
 network's derivation profiles at an account index, or a custom path; each
 network's section names its profiles. Every profile is checked at two accounts
-against independent implementations. Every network but Monero takes a
-derivation passphrase.
+against independent implementations. A BIP-39 phrase takes a derivation
+passphrase, and a TON mnemonic takes it as its password; Monero's seeds and
+Algorand's 25-word mnemonic take none, and neither does a mnemonic created on
+TON. The setup descriptor offers the passphrase, and the custom HMAC key on
+the networks whose sections name one, only on the phrase methods that read it.
 
-Raw private-key import covers every mainnet but Monero, and their test
-networks. A key is 64 hex digits: an Ed25519 chain's 32-byte seed, a Substrate
-chain's sr25519 seed or a secp256k1 chain's validated scalar; Cardano reads its
-extended key instead and Starknet its Stark key. Where a network's wallets
+Raw private-key import covers every network. A key is 64 hex digits: an
+Ed25519 chain's 32-byte seed, a Substrate chain's sr25519 seed, a secp256k1
+chain's validated scalar or Monero's spend key; Cardano reads its extended key
+instead and Starknet its Stark key. Where a network's wallets
 export another encoding Spectra also reads, its section names it; elsewhere,
 Tron, TON, the XRP Ledger and the Internet Computer among them, a key is hex
 alone. A keypair whose public half is not its secret's is refused.
@@ -809,11 +812,20 @@ hash.
 ## Monero
 
 **Phrases.** Monero reads its 25-word seed in all thirteen Monero wordlists and
-the 16-word Polyseed in all ten of its lists, and creates the 25-word seed; it
-does not read BIP-39, which none of its wallets restore. An encrypted Polyseed
-is refused, because Monero imports take no passphrase. Keys derive without a
-path, and a path is refused. A raw private key is not imported: Monero's
-spend and view keys come from its phrase.
+the 16-word Polyseed in all ten of its lists; it does not read BIP-39, which
+none of its wallets restore. It creates the 25-word seed, which every Monero
+wallet restores, or on request an English Polyseed with no features, which
+records its birthday but Monero's own CLI and GUI do not read. An encrypted
+Polyseed is refused, because Monero imports take no passphrase. Keys derive
+without a path, and a path is refused.
+
+**Keys.** A private spend key, 64 hex digits, restores a wallet as
+`--generate-from-spend-key` does: the view key is the reduced hash of the spend
+key, as wallet2 derives it for every seed. A key at or past the group order,
+which wallet2 would reduce first, and the zero key are refused. It takes a
+restore height as a phrase does, and upgrades the view-only wallet of its
+address in place. A wallet's export is its spend key and its view key, whether
+it came from a phrase or a key.
 
 **Restore height.** Fixed at import: typed, from a Polyseed's birthday, for a
 created wallet the newest checkpoint this build ships at or before now
@@ -826,19 +838,39 @@ the chain.
 scanning and sending are refused. Mainnet and Stagenet scan locally against
 built-in daemons.
 
-**Balances.** An output is spendable once 10 blocks deep and past any timelock,
-and the balance shown is what is spendable. The balance and history are
-refused until the scan reaches the chain's tip.
+**Balances.** An output is spendable once 10 blocks deep and past any timelock
+and while no transaction in the daemon's pool spends it, and the balance shown
+is what is spendable. The balance and history are refused until the scan
+reaches the chain's tip.
 
-**Sends.** One recipient and change, in a CLSAG transaction with Bulletproofs+
-and rings of 16. The recipient is a standard address, subaddress or integrated
-address of the wallet's network whose checksum holds; a featured address is
-refused. It pays the daemon's Normal-priority fee rate. Inputs are taken
-smallest first, leaving out outputs a signed send already uses. A build is
-refused until the scan reaches the tip; signing scans again first and is
-refused if the scan is behind or an input was spent since the review. A sent
-transaction's key is given as its payment proof, for `check_tx_key`, checked
-against the signed bytes.
+**History.** Each transfer is one row: what it received less what it spent, or
+what left net of change and fee, with its block. At the tip a sync also reads
+the daemon's pool, and a pool transaction that pays the wallet or spends its
+outputs is a pending row, dated when it was first seen, until it is mined. The
+chain names no counterparty; a send's row keeps the recipient Spectra recorded.
+
+**Sends.** Up to fifteen recipients and change, in a CLSAG transaction with
+Bulletproofs+ and rings of 16. Each recipient is a standard address, subaddress
+or integrated address of the wallet's network whose checksum holds, at most one
+of them integrated; a featured address is refused. The fee priority is Slow,
+Normal (the default), Fast or Fastest: the daemon's rate for wallet2's
+`unimportant`, `normal`, `elevated` and `priority`. A send spends from one
+account, the one with the most unlocked funds (the lowest of equals), its
+outputs largest first, leaving out outputs a signed send already uses, and
+returns change to that account's address 0; a send no single account covers, or
+one that needs more outputs than one transaction can spend under the relay
+rule's size limit, is refused. The preview quotes Normal priority: the most it
+offers is what that account's largest outputs hold, as many as one transaction
+can spend, less the fee spending them can need with every ring offset as wide
+as one can be, since the real ring, which fixes the exact fee, is chosen when
+the transaction is built. A send that spends those outputs and would get back
+no more than that bound over-reserved pays the remainder to its first recipient
+instead, which the review's amount shows. The review states the exact fee and
+what leaves the wallet. A build is refused until the scan reaches the tip;
+signing scans again first and is refused if the scan is behind or an input was
+spent since the review. A sent transaction's payment proof is its key, with its
+additional keys where it carries them, and each address it paid with what
+`check_tx_key` shows that address received, checked against the signed bytes.
 
 **View-only wallets.** A view-only wallet is a primary address and its private
 view key, refused unless the key is the one the address's view key was made
@@ -846,8 +878,33 @@ from (a subaddress or an integrated address is refused). It scans with the view
 key alone and takes no password, but no key image is known without the spend
 key: its balance is what it received, and a spend made elsewhere does not lower
 it (`MoneroSyncStatus.spends_known` says so), nor does it record outgoing
-transfers. It cannot send. Importing the wallet's phrase upgrades it in place
-and scans again with the spend key.
+transfers. It cannot send. Importing a key image file the wallet's own
+software exports (monero-wallet-cli's `export_key_images`, which encrypts it
+under the view key and signs it with it) gives it what was spent: each key
+image whose signature holds for one of its outputs is kept, the wallet scans
+again, and once every output has its key image the balance and history are
+complete. A file for another wallet, one that is not a key image file, and an
+import into a wallet with its spend key are refused. Importing the wallet's
+phrase or spend key upgrades it in place and scans again with the spend key.
+
+**Proofs.** Spectra makes and checks wallet2's proofs, as
+monero-wallet-cli's `get_tx_proof`, `get_spend_proof` and `get_reserve_proof`
+and their checks do, reading the transactions from the chain's daemon; checks
+read the V1 forms too. A payment proof to the wallet's own address or
+subaddress (`InProofV2`) is made with the view key; one to another address
+(`OutProofV2`) needs the transaction's keys, so only a transaction this device
+signed makes one. Either is refused when the transaction paid that address
+nothing, and its check shows what the address received, and the
+transaction's confirmations or that it is in the pool. A spend proof
+(`SpendProofV1`) signs each input's ring with that input's key, so it needs
+the spend key and every input to be the wallet's; an input spent before RingCT
+is refused. A reserve proof (`ReserveProofV2`) needs the spend key and covers
+the wallet's unspent outputs: all of them, or the fewest of one account's
+largest that hold an amount, as wallet2 picks them. Its check shows what the
+outputs hold and what of it has since been spent, and refuses a proof that
+lists an output twice, holds an invalid key image, names an output its
+transaction lacks or a transaction not yet mined, or whose keys are not the
+address's.
 
 **Subaddresses.** A wallet, from its phrase or its view key, watches its
 subaddresses with wallet2's default lookahead: fifty accounts past the highest
@@ -855,11 +912,10 @@ one an output arrived in, and two hundred addresses past each account's highest
 used, widened while it scans — a block is scanned again when its own outputs
 widen the window. What was used is kept in the encrypted scan cache, so a
 restart watches the same subaddresses. The balance sums every account; a send
-spends outputs of any account and returns change to the primary address. The
-receive address is account 0's: the primary address until an output arrives
-there, then the first subaddress past the highest used or handed out. The
-private view key is stored at import outside the password, so a fresh
-subaddress needs none.
+spends from one account and returns change to it. The receive address is
+account 0's: the primary address until an output arrives there, then the first
+subaddress past the highest used or handed out. The private view key is stored
+at import outside the password, so a fresh subaddress needs none.
 
 **Messages.** wallet2's `SigV2`, signed with the spend key.
 

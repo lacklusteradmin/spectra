@@ -42,6 +42,7 @@ pub mod litecoin;
 pub(crate) mod litecoin_mweb;
 pub(crate) mod litecoin_quote;
 pub(crate) mod monero_local;
+pub(crate) mod monero_proof;
 pub mod near;
 pub(crate) mod p2sh_multisig;
 pub mod peercoin;
@@ -133,8 +134,12 @@ pub struct SendExecutionRequest {
     /// The coins a Bitcoin send spends, all of them; empty lets the wallet
     /// choose.
     pub coins: Vec<CoinOutpoint>,
-    /// The recipients a Bitcoin send pays after `to_address`, in order.
+    /// The recipients a Bitcoin or Monero send pays after `to_address`, in
+    /// order.
     pub additional_payments: Vec<SendPayment>,
+    /// A Monero send's fee priority; `None` for `Normal`.
+    #[serde(default)]
+    pub fee_priority: Option<FeePriority>,
 }
 
 /// One unspent output, by its transaction and index.
@@ -153,40 +158,75 @@ pub struct SendPayment {
     pub amount: String,
 }
 
-/// Whether a send on `chain` takes [`UtxoSendOptions`]: what a send
-/// composer offers beside the recipient and amount, and whether a coin
-/// waiting to confirm can be sped up by a child.
+/// Whether a coin of `chain` waiting to confirm can be sped up by a child
+/// that spends it (CPFP): Bitcoin and its test networks.
 #[uniffi::export]
-pub fn takes_utxo_send_options(chain: crate::registry::Chain) -> bool {
+pub fn offers_child_pays_for_parent(chain: crate::registry::Chain) -> bool {
     chain.takes_utxo_send_options()
 }
 
-/// What a send from a Bitcoin wallet says beyond its recipient and amount.
+/// What a send of `chain`'s own coin takes beside its recipient and amount.
+#[uniffi::export]
+pub fn send_options_offered(chain: crate::registry::Chain) -> crate::registry::SendOptionsOffered {
+    chain.send_options_offered()
+}
+
+/// How urgently a Monero transaction pays to be mined: the daemon's fee rate
+/// for wallet2's `unimportant`, `normal`, `elevated` and `priority`.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum FeePriority {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+    Fastest,
+}
+
+/// What a send of a network's own coin says beyond its recipient and
+/// amount, each only where [`send_options_offered`] offers it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
-pub struct UtxoSendOptions {
+pub struct SendOptions {
     /// The fee rate in sat/vB, an exact decimal no lower than the network's
     /// floor; `None` for the network's current rate.
     pub fee_rate: Option<String>,
+    /// The fee priority; `None` for `Normal`.
+    #[uniffi(default = None)]
+    pub fee_priority: Option<FeePriority>,
     /// The coins to spend, all of them; empty lets the wallet choose.
     pub coins: Vec<CoinOutpoint>,
     /// Further recipients, paid in the same transaction after the first.
     pub additional_payments: Vec<SendPayment>,
 }
 
-impl UtxoSendOptions {
+impl SendOptions {
     /// Whether these options ask for anything: a send on a network that
     /// takes none is refused when they do.
     pub(crate) fn is_empty(&self) -> bool {
-        self.fee_rate.is_none() && self.coins.is_empty() && self.additional_payments.is_empty()
+        self.fee_rate.is_none()
+            && self.fee_priority.is_none()
+            && self.coins.is_empty()
+            && self.additional_payments.is_empty()
     }
 
-    /// Carry these options into `request`, refused on a network that takes
-    /// none. A fee rate below the network's minimum is refused when the
-    /// transaction is built.
+    /// Carry these options into `request`, each refused where the network
+    /// or a token send does not take it. A fee rate below the network's
+    /// minimum is refused when the transaction is built.
     pub(crate) fn apply(&self, request: &mut SendExecutionRequest) -> Result<(), error::SendError> {
-        if !request.chain_id.takes_utxo_send_options() || request.contract_address.is_some() {
+        let offered = if request.contract_address.is_some() {
+            crate::registry::SendOptionsOffered::default()
+        } else {
+            request.chain_id.send_options_offered()
+        };
+        if (self.fee_rate.is_some() && !offered.fee_rate)
+            || (self.fee_priority.is_some() && !offered.fee_priority)
+            || (!self.coins.is_empty() && !offered.coins)
+            || (!self.additional_payments.is_empty() && !offered.further_recipients)
+        {
             return Err(error::SendError::invalid(
-                "Only a Bitcoin send takes a fee rate, chosen coins or more recipients",
+                "This send does not take that option",
             ));
         }
         if let Some(rate) = &self.fee_rate {
@@ -196,6 +236,7 @@ impl UtxoSendOptions {
                     .ok_or_else(|| error::SendError::invalid("Invalid fee rate"))?,
             );
         }
+        request.fee_priority = self.fee_priority;
         request.coins = self.coins.clone();
         request.additional_payments = self.additional_payments.clone();
         Ok(())

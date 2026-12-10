@@ -1,21 +1,14 @@
 use crate::service::WalletService;
 use crate::store::persistence_models::TransactionRecord;
 
-fn tmp_db(tag: &str) -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-tx-store-{tag}-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db(tag: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-tx-store-{tag}.sqlite"))
 }
 
-async fn opened(tag: &str) -> (std::sync::Arc<WalletService>, String) {
+async fn opened(tag: &str) -> (std::sync::Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::new(Vec::new()).expect("service");
     let db = tmp_db(tag);
-    service.opened(db.clone()).await.expect("open");
+    service.opened(db.string()).await.expect("open");
     (service, db)
 }
 
@@ -41,7 +34,8 @@ fn record(id: &str, wallet: &str, status: &str) -> TransactionRecord {
 /// would otherwise fail a reset after its wallets were already removed.
 #[tokio::test]
 async fn clearing_removes_records_this_build_cannot_read() {
-    let (service, db) = opened("clear-unreadable").await;
+    let (service, scratch) = opened("clear-unreadable").await;
+    let db = scratch.string();
     rusqlite::Connection::open(&db)
         .expect("open")
         .execute(
@@ -57,7 +51,6 @@ async fn clearing_removes_records_this_build_cannot_read() {
 
     crate::wallet_db::history_clear(&crate::wallet_db::WalletDatabase::new(&db)).expect("clear");
     assert!(service.transactions().await.expect("read").is_empty());
-    let _ = std::fs::remove_file(&db);
 }
 
 /// Without a bound store the error says what to do, rather than reading
@@ -75,7 +68,8 @@ async fn reads_require_an_opened_store() {
 /// A record is indexed under its own Unix time, which it keeps.
 #[tokio::test]
 async fn created_at_uses_unix_time_in_payload_and_index() {
-    let (service, db) = opened("epoch").await;
+    let (service, scratch) = opened("epoch").await;
+    let db = scratch.string();
     let mut dated = record("tx1", "w1", "confirmed");
     dated.created_at_unix = 1_700_000_000.0;
     service
@@ -94,6 +88,4 @@ async fn created_at_uses_unix_time_in_payload_and_index() {
         service.transactions().await.expect("read")[0].created_at_unix,
         1_700_000_000.0
     );
-
-    let _ = std::fs::remove_file(&db);
 }

@@ -18,6 +18,17 @@ async fn performs(service: &WalletService, wallet: &WalletState, action: WalletA
         WalletAction::ScanBlocks => {
             matches!(service.monero_sync_status(id).await, Ok(Some(_)))
         }
+        // An empty file reaches the file check only in a view-only Monero
+        // wallet.
+        WalletAction::ImportKeyImages => service
+            .import_monero_key_images(id, Vec::new())
+            .await
+            .is_err_and(|error| error.to_string().contains("not a Monero key image file")),
+        // A transaction ID is read only once the wallet's Monero keys are.
+        WalletAction::Proofs => service
+            .monero_transaction_proof(id, "zz".into(), String::new(), String::new())
+            .await
+            .is_err_and(|error| error.to_string().contains("Not a Monero transaction ID")),
         // Only a multisig wallet keeps PSBTs.
         WalletAction::Multisig => service.multisig_sessions(id).await.is_ok(),
         // Some network takes the copy; the copy's own test asks every one.
@@ -197,27 +208,29 @@ fn position(action: WalletAction) -> usize {
         WalletAction::AddKeys => 5,
         WalletAction::Stake => 6,
         WalletAction::ScanBlocks => 7,
-        WalletAction::Coins => 8,
-        WalletAction::HeldTokens => 9,
-        WalletAction::TokenApprovals => 10,
-        WalletAction::Nfts => 11,
-        WalletAction::Dapps => 12,
-        WalletAction::ShieldedFunds => 13,
-        WalletAction::MwebFunds => 14,
-        WalletAction::NetworkAccount => 15,
-        WalletAction::AccessKeys => 16,
-        WalletAction::TokenStorage => 17,
-        WalletAction::CoinObjects => 18,
-        WalletAction::TokenAccounts => 19,
-        WalletAction::TrustLines => 20,
-        WalletAction::GetTestCoins => 21,
-        WalletAction::SignMessage => 22,
-        WalletAction::VerifyMessage => 23,
-        WalletAction::AddToNetwork => 24,
-        WalletAction::Rename => 25,
-        WalletAction::RevealPhrase => 26,
-        WalletAction::ExportKeys => 27,
-        WalletAction::Delete => 28,
+        WalletAction::ImportKeyImages => 8,
+        WalletAction::Proofs => 9,
+        WalletAction::Coins => 10,
+        WalletAction::HeldTokens => 11,
+        WalletAction::TokenApprovals => 12,
+        WalletAction::Nfts => 13,
+        WalletAction::Dapps => 14,
+        WalletAction::ShieldedFunds => 15,
+        WalletAction::MwebFunds => 16,
+        WalletAction::NetworkAccount => 17,
+        WalletAction::AccessKeys => 18,
+        WalletAction::TokenStorage => 19,
+        WalletAction::CoinObjects => 20,
+        WalletAction::TokenAccounts => 21,
+        WalletAction::TrustLines => 22,
+        WalletAction::GetTestCoins => 23,
+        WalletAction::SignMessage => 24,
+        WalletAction::VerifyMessage => 25,
+        WalletAction::AddToNetwork => 26,
+        WalletAction::Rename => 27,
+        WalletAction::RevealPhrase => 28,
+        WalletAction::ExportKeys => 29,
+        WalletAction::Delete => 30,
     }
 }
 
@@ -234,7 +247,7 @@ fn the_page_order_holds_every_action() {
 #[tokio::test]
 async fn every_listed_action_is_performed_and_every_other_refused() {
     for chain in Chain::all() {
-        let (service, directory) = service().await;
+        let (service, _database) = service().await;
         for option in wallet_setup_descriptor(chain).options {
             if option.method == WalletSetupMethod::CreatePhrase {
                 continue;
@@ -263,8 +276,6 @@ async fn every_listed_action_is_performed_and_every_other_refused() {
                 .await
                 .unwrap();
         }
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 
@@ -272,7 +283,7 @@ async fn every_listed_action_is_performed_and_every_other_refused() {
 /// accounts are read from its address; closing them is refused.
 #[tokio::test]
 async fn a_watched_wallet_lists_only_what_needs_no_key() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let outcome = service
         .import_wallets(fixture(Chain::Solana, WalletSetupMethod::WatchAddresses))
         .await
@@ -301,16 +312,12 @@ async fn a_watched_wallet_lists_only_what_needs_no_key() {
             WalletAction::Delete,
         ]
     );
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[tokio::test]
 async fn a_removed_wallet_has_no_actions() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     assert!(service.wallet_actions("missing".into()).await.is_err());
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -328,7 +335,7 @@ fn every_action_has_a_sentence_and_a_section() {
 /// another address, a watch, and a wallet that already signs.
 #[tokio::test]
 async fn a_bound_import_upgrades_its_wallet_or_is_refused() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let watched = service
         .import_wallets(fixture(Chain::Ethereum, WalletSetupMethod::WatchAddresses))
         .await
@@ -375,6 +382,4 @@ async fn a_bound_import_upgrades_its_wallet_or_is_refused() {
     // It signs now, so a second bound import has nothing to give it.
     assert!(service.import_wallets(bound(phrase)).await.is_err());
     assert_eq!(service.app_state().await.wallets.len(), 1);
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }

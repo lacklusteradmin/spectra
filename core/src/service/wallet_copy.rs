@@ -49,7 +49,7 @@ pub(crate) fn copy_targets(wallet: &WalletState) -> Vec<Chain> {
         .filter(|chain| *chain != source)
         .filter(|chain| match wallet.signing {
             WalletSigning::SeedPhrase { .. } => {
-                chain.created_phrase_format() == source.created_phrase_format()
+                chain.created_phrase_formats() == source.created_phrase_formats()
                     && wallet.derivation_flags.validate_for_chain(*chain).is_ok()
             }
             WalletSigning::PrivateKey { .. } => {

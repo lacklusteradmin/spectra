@@ -573,13 +573,6 @@ impl WalletService {
             Ok(())
         };
         pay(&request.to_address, amount)?;
-        if !(request.additional_payments.is_empty() && request.coins.is_empty())
-            && !chain.takes_utxo_send_options()
-        {
-            return Err(SpectraBridgeError::invalid(
-                "Only a Bitcoin send chooses its coins or pays more than one recipient",
-            ));
-        }
         let decimals = u32::from(chain.native_decimals());
         for payment in &request.additional_payments {
             let value = u64::try_from(crate::amount::input::parse_raw_amount(

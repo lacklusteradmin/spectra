@@ -93,17 +93,14 @@ async fn koios() -> (MockServer, Arc<Mutex<Koios>>) {
 
 /// The watched script; the wallets of its cosigners 0 and 2; a phrase
 /// holding none of its keys; and a wallet holding cosigner 0's key alone.
-async fn wallets(endpoint: String) -> Arc<WalletService> {
+async fn wallets(endpoint: String) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Cardano,
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!(
-        "cardano-multisig-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("cardano-multisig.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
@@ -168,7 +165,7 @@ async fn wallets(endpoint: String) -> Arc<WalletService> {
     for wallet in wallets {
         service.upsert_wallet(wallet).await.unwrap();
     }
-    service
+    (service, db)
 }
 
 async fn create(service: &WalletService) -> MultisigSession {
@@ -214,7 +211,7 @@ fn signed(session: &MultisigSession) -> Vec<String> {
 #[tokio::test]
 async fn a_session_pays_from_the_scripts_outputs_until_its_last_slot() {
     let (server, _) = koios().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let created = create(&service).await;
     assert_eq!(created.scheme, MultisigScheme::CardanoNativeScript);
     assert_eq!(created.threshold, 2);
@@ -261,7 +258,7 @@ async fn a_session_pays_from_the_scripts_outputs_until_its_last_slot() {
 #[tokio::test]
 async fn only_a_phrase_holding_one_of_the_scripts_keys_witnesses() {
     let (server, _) = koios().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let created = create(&service).await;
     for (signer, expected) in [
         ("outsider", "holds none of the script's keys"),
@@ -282,7 +279,7 @@ async fn only_a_phrase_holding_one_of_the_scripts_keys_witnesses() {
 #[tokio::test]
 async fn a_spent_input_or_a_passed_last_slot_stops_a_witness_and_a_submission() {
     let (server, live) = koios().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let created = create(&service).await;
     type Change = fn(&mut Koios);
     let changes: [(Change, Change, &str); 2] = [

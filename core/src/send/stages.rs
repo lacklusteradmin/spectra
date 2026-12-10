@@ -487,8 +487,8 @@ pub struct SendArtifact {
     pub memo: Option<super::payment_memo::PaymentMemo>,
     /// What `recipient` is paid: the first payment.
     pub amount: String,
-    /// The recipients a Bitcoin transaction pays after `recipient`, in
-    /// order: the request's, reviewed with it.
+    /// The recipients a Bitcoin or Monero transaction pays after
+    /// `recipient`, in order: the request's, reviewed with it.
     pub additional_payments: Vec<super::SendPayment>,
     /// Native symbol or exact token contract/mint identity.
     pub asset: String,
@@ -752,10 +752,49 @@ impl StoredSend {
         Ok(())
     }
 
+    /// A Monero transaction pays the reviewed recipient and each further
+    /// one the reviewed amounts, in order, for the reviewed exact fee.
+    fn validate_monero(&self) -> Result<(), SendError> {
+        let PreparedPayload::Monero(prepared) = &self.prepared else {
+            return Ok(());
+        };
+        let chain = self.view.chain_id;
+        let decimals = u32::from(chain.native_decimals());
+        let reviewed = std::iter::once((&self.view.recipient, &self.view.amount)).chain(
+            self.view
+                .additional_payments
+                .iter()
+                .map(|payment| (&payment.address, &payment.amount)),
+        );
+        let fee = NetworkFee::of_units(chain, u128::from(prepared.fee), FeeBound::Exact);
+        if prepared.sender != self.view.sender
+            || prepared.payments.len() != 1 + self.view.additional_payments.len()
+            || !prepared
+                .payments
+                .iter()
+                .zip(reviewed)
+                .all(|(paid, (address, amount))| {
+                    paid.address == *address
+                        && crate::amount::decimal::from_units(u128::from(paid.amount), decimals)
+                            == *amount
+                })
+            || self
+                .view
+                .review
+                .network_fee
+                .as_ref()
+                .is_none_or(|reviewed| reviewed.amount != fee.amount || reviewed.bound != fee.bound)
+        {
+            return Err(SendError::invalid("Transaction identity was altered"));
+        }
+        Ok(())
+    }
+
     /// The operation is exactly what the prepared payload does, and a
     /// payload only an operation builds carries one.
     fn validate_operation(&self) -> Result<(), SendError> {
         self.validate_litecoin_mweb()?;
+        self.validate_monero()?;
         let altered = || SendError::invalid("The wallet operation was altered");
         let Some(operation) = &self.view.operation else {
             return match self.prepared {

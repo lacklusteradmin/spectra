@@ -6,7 +6,7 @@ use colored::Colorize as _;
 use serde::Serialize;
 use spectra_core::registry::Chain;
 use spectra_core::send::preview_types::SendFeeTerms;
-use spectra_core::send::{CoinOutpoint, SendPayment, SendPreflight, UtxoSendOptions};
+use spectra_core::send::{CoinOutpoint, FeePriority, SendOptions, SendPayment, SendPreflight};
 use spectra_core::service::send_review::{OwnedSendReview, SendReviewInput};
 use spectra_core::service::{MoneroSyncStatus, OwnedSendPreview};
 
@@ -37,10 +37,33 @@ pub struct OwnedSendArgs {
     /// choose.
     #[arg(long = "coin", value_name = "TXID:VOUT")]
     coins: Vec<String>,
-    /// Bitcoin: a further recipient, paid in the same transaction after
-    /// `--to`; repeat for more.
+    /// Bitcoin and Monero: a further recipient, paid in the same
+    /// transaction after `--to`; repeat for more.
     #[arg(long = "pay", value_name = "ADDRESS=AMOUNT")]
     payments: Vec<String>,
+    /// Monero: how urgently the transaction pays to be mined; normal by
+    /// default.
+    #[arg(long, value_enum, value_name = "PRIORITY")]
+    priority: Option<Priority>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Priority {
+    Slow,
+    Normal,
+    Fast,
+    Fastest,
+}
+
+impl From<Priority> for FeePriority {
+    fn from(priority: Priority) -> Self {
+        match priority {
+            Priority::Slow => Self::Slow,
+            Priority::Normal => Self::Normal,
+            Priority::Fast => Self::Fast,
+            Priority::Fastest => Self::Fastest,
+        }
+    }
 }
 
 impl OwnedSendArgs {
@@ -72,8 +95,9 @@ impl OwnedSendArgs {
                 })
             })
             .collect::<CliResult<Vec<_>>>()?;
-        let utxo = UtxoSendOptions {
+        let options = SendOptions {
             fee_rate: self.fee_rate,
+            fee_priority: self.priority.map(FeePriority::from),
             coins,
             additional_payments,
         };
@@ -84,7 +108,7 @@ impl OwnedSendArgs {
             destination: self.to,
             overrides: None,
             memo: self.memo.memo(),
-            utxo: (utxo != UtxoSendOptions::default()).then_some(utxo),
+            options: (options != SendOptions::default()).then_some(options),
         })
     }
 }

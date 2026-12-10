@@ -626,7 +626,7 @@ mod tests {
     /// fail on, rather than ending the process from inside core.
     #[test]
     fn an_unjournaled_refusal_is_marked_not_exited() {
-        let journal = std::env::temp_dir().join(format!("loopback-{}", crate::store::new_id()));
+        let journal = crate::test_support::temp_path("loopback");
         journal_refusal(&journal, "https://written.invalid/");
         assert!(
             std::fs::read_to_string(&journal)
@@ -634,9 +634,8 @@ mod tests {
                 .starts_with("https://written.invalid/\t")
         );
         assert!(!loopback_refusal_unjournaled());
-        std::fs::remove_file(&journal).unwrap();
         // A directory is no file to append to.
-        journal_refusal(&std::env::temp_dir(), "https://unwritten.invalid/");
+        journal_refusal(journal.parent().unwrap(), "https://unwritten.invalid/");
         assert!(loopback_refusal_unjournaled());
     }
 

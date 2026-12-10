@@ -87,6 +87,7 @@ mod nft_tests {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
             prepared,
             submission: None,
@@ -439,6 +440,7 @@ mod zcash_shielded_tests {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
             prepared: PreparedPayload::ZcashShielded(prepared),
             submission: None,
@@ -612,6 +614,7 @@ mod near_storage_refund_tests {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
             prepared,
             submission: None,
@@ -722,5 +725,157 @@ mod exact_amount_tests {
         let json = serde_json::to_value(&unregistered).unwrap();
         assert!(json["Near"]["registration_deposit"].is_null());
         assert!(serde_json::from_value::<PreparedPayload>(json).is_ok());
+    }
+}
+
+mod monero_tests {
+    use super::*;
+    use crate::send::monero_local::{MoneroPayment, PreparedMoneroTransaction};
+
+    const SENDER: &str = "48ZFsbBKZAnN9Tyw7XsCakJ4dBxBpaD3wa9Az6V5ZwAK99kYQzcgckSNVv5iZhMp8o37fhNzY7eM2ERGoTWr4B282s4mcDi";
+    const FIRST: &str = "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A";
+    const SECOND: &str = "429voCDUEW1bda8A6Y4zrMNaveaPDBaDz2oi8GqUtA53Dv9dhVnsDbHEC9WEXFdhsL5rm9Vzp1SRvhwFGHSKVc4WTLzdFYo";
+
+    /// A stored Monero send as `store_prepared_send` stores one: 0.3 XMR
+    /// and 0.05 XMR to two recipients from account 2, at an exact fee.
+    fn stored() -> StoredSend {
+        let further = vec![crate::send::SendPayment {
+            address: SECOND.into(),
+            amount: "0.05".into(),
+        }];
+        let mut stored = StoredSend {
+            view: SendArtifact {
+                id: "xmr".into(),
+                revision: 0,
+                stage: SendStage::Prepared,
+                wallet_id: "wallet".into(),
+                chain_id: crate::registry::Chain::Monero,
+                sender: SENDER.into(),
+                recipient: FIRST.into(),
+                amount: "0.3".into(),
+                asset: "XMR".into(),
+                symbol: "XMR".into(),
+                staking: None,
+                operation: None,
+                created_at: 1.0,
+                review_digest: String::new(),
+                review: SendArtifactReview {
+                    network_fee: Some(NetworkFee {
+                        amount: "0.0001".into(),
+                        bound: FeeBound::Exact,
+                        value: None,
+                    }),
+                    ..SendArtifactReview::default()
+                },
+                prepared_fields: Vec::new(),
+                signing_payload_hex: String::new(),
+                signed_payload: None,
+                transaction_hash: None,
+                attempts: vec![],
+                selected_endpoints: vec![],
+                memo: None,
+                additional_payments: further.clone(),
+            },
+            request: crate::send::SendExecutionRequest {
+                chain_id: crate::registry::Chain::Monero,
+                wallet_id: "wallet".into(),
+                password: None,
+                to_address: FIRST.into(),
+                amount_str: "0.3".into(),
+                contract_address: None,
+                token_standard: None,
+                token_decimals: None,
+                fee_rate_svb: None,
+                fee_sat: None,
+                gas_budget: None,
+                fee_amount: None,
+                evm_overrides: None,
+                memo: None,
+                coins: Vec::new(),
+                additional_payments: further,
+                fee_priority: Some(crate::send::FeePriority::Fast),
+            },
+            prepared: PreparedPayload::Monero(PreparedMoneroTransaction {
+                sender: SENDER.into(),
+                account: 2,
+                payments: vec![
+                    MoneroPayment {
+                        address: FIRST.into(),
+                        amount: 300_000_000_000,
+                    },
+                    MoneroPayment {
+                        address: SECOND.into(),
+                        amount: 50_000_000_000,
+                    },
+                ],
+                fee: 100_000_000,
+                input_key_images: vec!["11".repeat(32)],
+                encrypted_plan: "{}".into(),
+            }),
+            submission: None,
+            signed_digest: None,
+            substrate_verified_through: None,
+            icp_staking_receipts: vec![],
+        };
+        reseal(&mut stored);
+        stored
+    }
+
+    fn prepared(stored: &mut StoredSend) -> &mut PreparedMoneroTransaction {
+        match &mut stored.prepared {
+            PreparedPayload::Monero(prepared) => prepared,
+            _ => unreachable!(),
+        }
+    }
+
+    /// A Monero send signs only what was reviewed: each recipient and
+    /// amount in order and the exact fee. A plan that pays otherwise, even
+    /// one consistent with itself, is refused.
+    #[test]
+    fn only_the_reviewed_monero_payments_are_signed() {
+        stored().validate().unwrap();
+        let tampers: Vec<(&str, Box<dyn Fn(&mut StoredSend)>)> = vec![
+            (
+                "another amount",
+                Box::new(|s| prepared(s).payments[0].amount += 1),
+            ),
+            (
+                "recipients swapped",
+                Box::new(|s| prepared(s).payments.swap(0, 1)),
+            ),
+            (
+                "a recipient dropped",
+                Box::new(|s| {
+                    prepared(s).payments.pop();
+                }),
+            ),
+            (
+                "a recipient added",
+                Box::new(|s| {
+                    prepared(s).payments.push(MoneroPayment {
+                        address: SENDER.into(),
+                        amount: 1,
+                    })
+                }),
+            ),
+            ("another fee", Box::new(|s| prepared(s).fee += 1)),
+            (
+                "an estimated fee",
+                Box::new(|s| {
+                    s.view.review.network_fee.as_mut().unwrap().bound = FeeBound::Estimate
+                }),
+            ),
+            (
+                "another sender",
+                Box::new(|s| prepared(s).sender = FIRST.into()),
+            ),
+        ];
+        for (what, tamper) in tampers {
+            let mut stored = stored();
+            tamper(&mut stored);
+            reseal(&mut stored);
+            let error = stored.validate().unwrap_err().to_string();
+            assert!(error.contains("altered"), "{what}: {error}");
+        }
     }
 }

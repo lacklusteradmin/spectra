@@ -228,10 +228,7 @@ mod tests {
 
     #[test]
     fn continuation_and_exhaustion_survive_reopen_and_reset() {
-        let path = std::env::temp_dir().join(format!(
-            "spectra-history-pagination-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("spectra-history-pagination.sqlite");
         let database = WalletDatabase::new(path.to_str().unwrap());
         let first = HistoryPaginationStore::new();
         first.bind(database.clone()).unwrap();
@@ -269,8 +266,6 @@ mod tests {
         assert!(third.is_exhausted(Chain::Solana, "wallet"));
         assert!(third.cursor(Chain::Solana, "wallet").is_none());
         assert_eq!(third.page(Chain::Ethereum, "wallet"), 0);
-        drop(third);
-        std::fs::remove_file(path).unwrap();
     }
 
     /// A cut holds over pages that do not reach it, a later one replaces
@@ -278,10 +273,7 @@ mod tests {
     /// of the history without one.
     #[test]
     fn a_cut_holds_until_a_read_reaches_the_end_without_one() {
-        let path = std::env::temp_dir().join(format!(
-            "spectra-history-cut-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("spectra-history-cut.sqlite");
         let first = HistoryPaginationStore::new();
         first
             .bind(WalletDatabase::new(path.to_str().unwrap()))
@@ -307,8 +299,6 @@ mod tests {
             .advance_cursor_checked(Chain::Injective, "w", None, None)
             .unwrap();
         assert_eq!(cut(&second), None);
-        drop(second);
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

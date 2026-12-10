@@ -82,16 +82,18 @@ pub fn export(ctx: &Ctx, out: Out, args: ExportArgs) -> CliResult<()> {
     use WalletKeyKind as Kind;
     let wallet = args.wallet.find(ctx)?;
     // A wallet imported from a raw key has no phrase: its export is its key,
-    // written as its network's wallets read it.
+    // written as its network's wallets read it (a Monero wallet's spend key).
     let key = match args.key.as_deref() {
         Some("private-key") => Some(Kind::PrivateKey),
         Some("spend-key") => Some(Kind::MoneroSpendKey),
         Some("view-key") => Some(Kind::MoneroViewKey),
         Some("account-key") => Some(Kind::AccountPublicKey),
         Some(other) => return Err(CliError::usage(format!("unknown key kind {other:?}"))),
-        None if matches!(wallet.signing, WalletSigning::PrivateKey { .. }) => {
-            Some(Kind::PrivateKey)
-        }
+        None if matches!(wallet.signing, WalletSigning::PrivateKey { .. }) => ctx
+            .rt
+            .block_on(ctx.service()?.wallet_key_exports(wallet.id.clone()))?
+            .first()
+            .copied(),
         None if wallet.is_watch_only() => {
             return Err(CliError::rejected(
                 "a watch-only wallet has no signing material to export",

@@ -240,7 +240,7 @@ async fn only_what_the_wallet_holds_is_sent() {
 /// anything.
 #[tokio::test]
 async fn only_an_evm_cardano_or_bitcoin_wallet_holds_nfts() {
-    let (service, directory) = crate::derivation::setup::tests::service().await;
+    let (service, _database) = crate::derivation::setup::tests::service().await;
     let wallet = service
         .import_wallets(crate::derivation::setup::tests::fixture(
             Chain::Solana,
@@ -275,8 +275,6 @@ async fn only_an_evm_cardano_or_bitcoin_wallet_holds_nfts() {
         "{error}"
     );
     assert!(service.wallet_nfts("missing".into()).await.is_err());
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 mod transfers {

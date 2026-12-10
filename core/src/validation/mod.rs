@@ -51,12 +51,20 @@ pub fn seed_phrase_lengths(chain: Option<Chain>) -> Vec<SeedPhraseLength> {
 }
 
 /// The lengths a phrase created for a wallet on `chain` may have: those of
-/// the format it creates in, shortest first.
+/// the formats it creates in, the default first. BIP-39's run shortest
+/// first; Monero's 25-word seed comes before its 16-word Polyseed.
 #[uniffi::export]
 pub fn created_phrase_lengths(chain: Chain) -> Vec<SeedPhraseLength> {
-    seed_phrase_lengths(Some(chain))
+    let lengths = seed_phrase_lengths(Some(chain));
+    chain
+        .created_phrase_formats()
         .into_iter()
-        .filter(|length| length.format == chain.created_phrase_format())
+        .flat_map(|format| {
+            lengths
+                .iter()
+                .filter(move |length| length.format == format)
+                .cloned()
+        })
         .collect()
 }
 

@@ -1,20 +1,14 @@
 use crate::service::DiagnosticLogLevel;
 use crate::service::WalletService;
 
-fn tmp_db(label: &str) -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-events-{label}-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db(label: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-events-{label}.sqlite"))
 }
 
 #[tokio::test]
 async fn events_survive_reopening_the_database() {
-    let db = tmp_db("reopen");
+    let scratch = tmp_db("reopen");
+    let db = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db.clone()).await.expect("open");
     service
@@ -40,8 +34,6 @@ async fn events_survive_reopening_the_database() {
         events[0].timestamp_unix > 0.0,
         "core did not stamp the time"
     );
-
-    let _ = std::fs::remove_file(&db);
 }
 
 /// Newest first, and the cap holds.
@@ -128,7 +120,8 @@ async fn clearing_one_chain_leaves_the_others() {
 async fn core_records_its_own_refresh_and_recheck_outcomes() {
     use crate::service::app_refresh::AppRefreshIntent;
     use crate::service::refresh_policy::DeviceConditions;
-    let db = tmp_db("core-owned");
+    let scratch = tmp_db("core-owned");
+    let db = scratch.string();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db).await.expect("open");
     let offline = DeviceConditions {
@@ -183,7 +176,8 @@ async fn core_records_its_own_refresh_and_recheck_outcomes() {
 async fn appended_lines_are_trimmed_and_capped_at_eight_hundred() {
     use crate::service::{DiagnosticCommand, DiagnosticLogInput};
     let service = WalletService::new(Vec::new()).expect("service");
-    service.opened(tmp_db("cap")).await.expect("open");
+    let scratch = tmp_db("cap");
+    service.opened(scratch.string()).await.expect("open");
     let input = |message: String| DiagnosticLogInput {
         level: DiagnosticLogLevel::Info,
         category: "  Network  ".into(),

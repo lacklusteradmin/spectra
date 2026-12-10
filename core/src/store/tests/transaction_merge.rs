@@ -2,21 +2,14 @@ use crate::service::WalletService;
 use crate::store::persistence_models::TransactionRecord;
 use crate::store::wallet_domain::{TransactionKind, TransactionStatus};
 
-fn tmp_db(tag: &str) -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-tx-merge-{tag}-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db(tag: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-tx-merge-{tag}.sqlite"))
 }
 
-async fn opened(tag: &str) -> (std::sync::Arc<WalletService>, String) {
+async fn opened(tag: &str) -> (std::sync::Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::new(Vec::new()).expect("service");
     let db = tmp_db(tag);
-    service.opened(db.clone()).await.expect("open");
+    service.opened(db.string()).await.expect("open");
     // A fetched page is merged only for a wallet stored on its network.
     service
         .upsert_wallet(crate::store::state::WalletState::single_address(
@@ -69,21 +62,20 @@ fn record(id: &str, hash: &str, confirmations: Option<i64>) -> TransactionRecord
 
 #[tokio::test]
 async fn a_first_merge_adds_everything() {
-    let (service, db) = opened("first").await;
+    let (service, _database) = opened("first").await;
     let change = service
         .merge_fetched_history(vec![record("tx1", "hash1", Some(1))])
         .await
         .expect("merge");
     assert_eq!(change.added, vec!["tx1"]);
     assert_eq!(service.transactions().await.expect("read").len(), 1);
-    let _ = std::fs::remove_file(&db);
 }
 
 /// The point of merging in core: a refresh that returns what is already
 /// stored writes nothing at all.
 #[tokio::test]
 async fn re_merging_identical_records_is_a_no_op() {
-    let (service, db) = opened("noop").await;
+    let (service, _database) = opened("noop").await;
     service
         .merge_fetched_history(vec![record("tx1", "hash1", Some(1))])
         .await
@@ -97,13 +89,12 @@ async fn re_merging_identical_records_is_a_no_op() {
         again.added.is_empty() && again.updated.is_empty(),
         "unchanged records must not be rewritten: {again:?}"
     );
-    let _ = std::fs::remove_file(&db);
 }
 
 /// A record whose confirmations moved is an update, and only it is written.
 #[tokio::test]
 async fn only_genuinely_changed_records_are_written() {
-    let (service, db) = opened("changed").await;
+    let (service, _database) = opened("changed").await;
     service
         .merge_fetched_history(vec![
             record("tx1", "hash1", Some(1)),
@@ -123,14 +114,13 @@ async fn only_genuinely_changed_records_are_written() {
     assert_eq!(change.updated, vec!["tx2"]);
     assert_eq!(change.added, vec!["tx3"]);
     assert_eq!(service.transactions().await.expect("read").len(), 3);
-    let _ = std::fs::remove_file(&db);
 }
 
 /// Merging reads the store, so a record written by an unrelated command is
 /// merged against rather than duplicated.
 #[tokio::test]
 async fn merge_sees_records_written_by_other_commands() {
-    let (service, db) = opened("crosstalk").await;
+    let (service, _database) = opened("crosstalk").await;
     service
         .upsert_history_records(vec![record("tx1", "hash1", Some(1))])
         .await
@@ -142,5 +132,4 @@ async fn merge_sees_records_written_by_other_commands() {
         .expect("merge");
     assert_eq!(change.updated, vec!["tx1"], "must not be treated as new");
     assert_eq!(service.transactions().await.expect("read").len(), 1);
-    let _ = std::fs::remove_file(&db);
 }

@@ -73,6 +73,7 @@ struct Wallets {
     service: Arc<WalletService>,
     account: String,
     signers: [String; 2],
+    _database: crate::test_support::TempPath,
 }
 
 async fn wallets(server: &MockServer) -> Wallets {
@@ -83,8 +84,7 @@ async fn wallets(server: &MockServer) -> Wallets {
     }])
     .unwrap();
     service.set_secret_store(Arc::new(InMemorySecretStore::new()));
-    let database =
-        std::env::temp_dir().join(format!("multisig-tron-{}.sqlite", crate::store::new_id()));
+    let database = crate::test_support::temp_path("multisig-tron.sqlite");
     service
         .opened(database.to_string_lossy().into_owned())
         .await
@@ -126,6 +126,7 @@ async fn wallets(server: &MockServer) -> Wallets {
         account: key(0).await,
         signers: [key(1).await, key(2).await],
         service,
+        _database: database,
     }
 }
 
@@ -219,6 +220,7 @@ async fn an_ordinary_send_the_accounts_key_cannot_make_alone_is_refused_when_bui
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         })
         .await
         .unwrap_err()

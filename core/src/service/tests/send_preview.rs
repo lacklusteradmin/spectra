@@ -651,10 +651,7 @@ mod a_preview_quotes_the_asset_it_moves {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let db = std::env::temp_dir().join(format!(
-            "evm-owned-preview-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let db = crate::test_support::temp_path("evm-owned-preview.sqlite");
         service.opened(db.to_string_lossy().into()).await.unwrap();
         let key = super::seed_probe_holding(&service, Chain::EthereumSepolia, "tETH", None).await;
         {

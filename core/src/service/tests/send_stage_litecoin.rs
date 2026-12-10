@@ -43,6 +43,7 @@ fn request(chain: Chain, recipient: String) -> SendExecutionRequest {
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     }
 }
 
@@ -107,18 +108,19 @@ async fn service(
     endpoint: String,
     path: &str,
     password: Option<&str>,
-) -> (Arc<WalletService>, String, Arc<InMemorySecretStore>) {
+) -> (
+    Arc<WalletService>,
+    crate::test_support::TempPath,
+    Arc<InMemorySecretStore>,
+) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: chain,
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let db = std::env::temp_dir()
-        .join(format!("ltc-send-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(db.clone()).await.unwrap();
+    let db = crate::test_support::temp_path("ltc-send.sqlite");
+    service.opened(db.string()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     store_seed_phrase(&*secrets, "w", SEED, &Default::default(), password).unwrap();
     service.set_secret_store(secrets.clone());
@@ -243,7 +245,7 @@ async fn protected_litecoin_wallet_builds_and_signs_known_receive_and_change_aft
                 endpoints: vec![server.uri()],
             }])
             .unwrap();
-            resumed.opened(db).await.unwrap();
+            resumed.opened(db.string()).await.unwrap();
             resumed.set_secret_store(secrets);
             assert!(
                 resumed
@@ -280,7 +282,7 @@ async fn protected_litecoin_wallet_builds_and_signs_known_receive_and_change_aft
 async fn stale_and_duplicate_litecoin_inputs_are_refused() {
     let server = MockServer::start().await;
     let path = "m/84'/2'/0'/0/0";
-    let (wallet, _, _) = service(Chain::Litecoin, server.uri(), path, None).await;
+    let (wallet, _database, _) = service(Chain::Litecoin, server.uri(), path, None).await;
     Mock::given(any())
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!([{"txid": "01".repeat(32), "vout": 0, "value": "100000", "confirmations": 1}]),
@@ -323,7 +325,8 @@ async fn stale_and_duplicate_litecoin_inputs_are_refused() {
 #[tokio::test]
 async fn unsupported_and_other_account_litecoin_sources_fail_before_provider_reads() {
     let server = MockServer::start().await;
-    let (wallet, _, _) = service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
+    let (wallet, _database, _) =
+        service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
     let path = "m/84'/2'/1'/0/0";
     wallet
         .register_owned_address(
@@ -356,7 +359,7 @@ async fn an_mweb_destination_is_paid_by_a_peg_in() {
     use crate::send::litecoin_mweb::keys::ViewKeys;
     let server = MockServer::start().await;
     let path = "m/84'/2'/0'/0/0";
-    let (wallet, _, _) = service(Chain::Litecoin, server.uri(), path, None).await;
+    let (wallet, _database, _) = service(Chain::Litecoin, server.uri(), path, None).await;
     let malformed = request(Chain::Litecoin, "ltcmweb1unsupported".into());
     assert!(
         wallet
@@ -412,13 +415,12 @@ async fn litecoin_private_key_wallet_uses_its_actual_network_and_needs_no_path()
     for chain in [Chain::Litecoin, Chain::LitecoinTestnet] {
         let server = MockServer::start().await;
         let coin = if chain == Chain::Litecoin { 2 } else { 1 };
-        let (wallet, _, secrets) =
+        let (wallet, _database, secrets) =
             service(chain, server.uri(), &format!("m/44'/{coin}'/0'/0/0"), None).await;
         crate::secrets::wallet::delete(&*secrets, "w").unwrap();
         let key = format!("{:064x}", 1);
         store_private_key(&*secrets, "w", &key, None).unwrap();
         let derived = crate::derivation::dispatch::derive_from_private_key(chain, key, true, false)
-            .unwrap()
             .unwrap()
             .address
             .unwrap();
@@ -460,7 +462,8 @@ async fn litecoin_private_key_wallet_uses_its_actual_network_and_needs_no_path()
 #[tokio::test]
 async fn same_account_address_path_mismatch_is_refused_before_sign_provider_reads() {
     let server = MockServer::start().await;
-    let (wallet, _, _) = service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
+    let (wallet, _database, _) =
+        service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
     wallet
         .register_owned_address(
             "w".into(),
@@ -486,7 +489,8 @@ async fn same_account_address_path_mismatch_is_refused_before_sign_provider_read
 #[tokio::test]
 async fn unconfirmed_litecoin_inputs_are_excluded_and_zero_input_values_are_refused() {
     let server = MockServer::start().await;
-    let (wallet, _, _) = service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
+    let (wallet, _database, _) =
+        service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
     Mock::given(any())
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!([{"txid": "01".repeat(32), "vout": 0, "value": "100000", "confirmations": 0}]),
@@ -531,7 +535,8 @@ async fn unconfirmed_litecoin_inputs_are_excluded_and_zero_input_values_are_refu
 #[tokio::test]
 async fn litecoin_build_boundaries_reject_null_outpoints_before_storing() {
     let server = MockServer::start().await;
-    let (wallet, _, _) = service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
+    let (wallet, _database, _) =
+        service(Chain::Litecoin, server.uri(), "m/84'/2'/0'/0/0", None).await;
     Mock::given(any())
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
             "txid": "00".repeat(32), "vout": u32::MAX, "value": "100000", "confirmations": 1,
@@ -564,7 +569,8 @@ async fn litecoin_build_boundaries_default_fee_covers_many_inputs_and_respects_e
             })
             .mount(&server)
             .await;
-        let (wallet, _, _) = service(Chain::Litecoin, server.uri(), "m/44'/2'/0'/0/0", None).await;
+        let (wallet, _database, _) =
+            service(Chain::Litecoin, server.uri(), "m/44'/2'/0'/0/0", None).await;
         let mut req = request(Chain::Litecoin, address(Chain::Litecoin, "m/44'/2'/0'/0/9"));
         req.fee_rate_svb = None;
         let built = wallet.build_send(req.clone()).await.unwrap();
@@ -617,7 +623,7 @@ async fn litecoin_build_boundaries_recipient_dust_is_checked_before_provider_rea
     for (chain, coin) in [(Chain::Litecoin, 2), (Chain::LitecoinTestnet, 1)] {
         for (purpose, dust) in [(44, 5460), (49, 5400), (84, 2940)] {
             let server = MockServer::start().await;
-            let (wallet, _, _) =
+            let (wallet, _database, _) =
                 service(chain, server.uri(), &format!("m/84'/{coin}'/0'/0/0"), None).await;
             let mut req = request(
                 chain,
@@ -675,7 +681,7 @@ async fn an_owned_litecoin_build_pays_the_fee_its_preview_quoted() {
             })
             .mount(&server)
             .await;
-        let (wallet, _, _) = service(chain, server.uri(), &root_path, None).await;
+        let (wallet, _database, _) = service(chain, server.uri(), &root_path, None).await;
         wallet
             .register_owned_address(
                 "w".into(),
@@ -699,7 +705,7 @@ async fn an_owned_litecoin_build_pays_the_fee_its_preview_quoted() {
             destination: address(chain, &format!("m/{purpose}'/2'/0'/0/9")),
             overrides: None,
             memo: None,
-            utxo: None,
+            options: None,
         };
         let review = wallet.review_owned_send(input.clone()).await.unwrap();
         let quoted = review.preview.unwrap().estimated_network_fee;

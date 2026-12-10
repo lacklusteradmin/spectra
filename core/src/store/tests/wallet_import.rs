@@ -8,9 +8,8 @@ const MNEMONIC: &str = "test test test test test test test test test test test j
 #[tokio::test]
 async fn evm_imports_keep_each_networks_address_and_derivation_path() {
     use crate::registry::Chain;
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
-    let path = temp.join("state.db").to_string_lossy().into_owned();
+    let scratch = crate::test_support::temp_path("state.db");
+    let path = scratch.string();
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(secrets.clone());
@@ -57,15 +56,13 @@ async fn evm_imports_keep_each_networks_address_and_derivation_path() {
             expected,
         );
     }
-    std::fs::remove_dir_all(temp).unwrap();
 }
 
 #[tokio::test]
 async fn evm_identity_reuses_the_wallets_path_without_duplicate_address_records() {
     use crate::registry::Chain;
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
-    let path = temp.join("state.db").to_string_lossy().into_owned();
+    let scratch = crate::test_support::temp_path("state.db");
+    let path = scratch.string();
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(secrets.clone());
@@ -98,7 +95,6 @@ async fn evm_identity_reuses_the_wallets_path_without_duplicate_address_records(
             );
         }
     }
-    std::fs::remove_dir_all(temp).unwrap();
 }
 
 fn commit(chain: crate::registry::Chain) -> WalletImportCommit {
@@ -125,16 +121,12 @@ fn commit(chain: crate::registry::Chain) -> WalletImportCommit {
 async fn account_utxo_import_refuses_wrong_network_paths_before_storing() {
     use crate::registry::Chain;
     for chain in Chain::all().filter(|chain| chain.uses_account_utxo()) {
-        let directory = std::env::temp_dir().join(crate::store::new_id());
-        std::fs::create_dir_all(&directory).unwrap();
+        let scratch = crate::test_support::temp_path("state.db");
         let service = WalletService::new(vec![]).unwrap();
         service.set_secret_store(std::sync::Arc::new(
             crate::secrets::backends::InMemorySecretStore::new(),
         ));
-        service
-            .opened(directory.join("state.db").to_string_lossy().into_owned())
-            .await
-            .unwrap();
+        service.opened(scratch.string()).await.unwrap();
         // The other network's coin type (Kaspa's test network shares its
         // mainnet's, so no coin type is the other's there), a hardened
         // address index, and a branch past change.
@@ -163,16 +155,14 @@ async fn account_utxo_import_refuses_wrong_network_paths_before_storing() {
             );
         }
         drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 
 #[tokio::test]
 async fn imported_protected_peercoin_accounts_receive_after_restart_without_secrets() {
     use crate::registry::Chain;
-    let directory = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&directory).unwrap();
-    let database = directory.join("state.db").to_string_lossy().into_owned();
+    let scratch = crate::test_support::temp_path("state.db");
+    let database = scratch.string();
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
@@ -219,21 +209,16 @@ async fn imported_protected_peercoin_accounts_receive_after_restart_without_secr
         assert_eq!(received, expected);
     }
     drop(reopened);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[tokio::test]
 async fn imported_wallets_land_in_core_state() {
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
+    let scratch = crate::test_support::temp_path("state.db");
     let service = WalletService::new(Vec::new()).expect("service");
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    service
-        .opened(temp.join("state.db").to_string_lossy().into())
-        .await
-        .unwrap();
+    service.opened(scratch.string()).await.unwrap();
     let outcome = service
         .import_wallets(commit(crate::registry::Chain::Solana))
         .await
@@ -269,16 +254,12 @@ async fn imported_wallets_land_in_core_state() {
 /// network, so another network's address would be data nothing reads.
 #[tokio::test]
 async fn a_seed_import_stores_only_its_own_networks_address() {
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
+    let scratch = crate::test_support::temp_path("state.db");
     let service = WalletService::new(Vec::new()).expect("service");
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    service
-        .opened(temp.join("state.db").to_string_lossy().into())
-        .await
-        .unwrap();
+    service.opened(scratch.string()).await.unwrap();
     let mut commit = commit(crate::registry::Chain::Bitcoin);
     commit.seed_phrase = Some(MNEMONIC.to_string());
     service.import_wallets(commit).await.expect("import");
@@ -303,16 +284,12 @@ async fn a_seed_import_stores_only_its_own_networks_address() {
 
 #[tokio::test]
 async fn each_wallet_is_on_the_network_its_import_named() {
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
+    let scratch = crate::test_support::temp_path("state.db");
     let service = WalletService::new(Vec::new()).expect("service");
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    service
-        .opened(temp.join("state.db").to_string_lossy().into())
-        .await
-        .unwrap();
+    service.opened(scratch.string()).await.unwrap();
     let mut wallets = Vec::new();
     for chain in [
         crate::registry::Chain::BitcoinTestnet,
@@ -408,7 +385,7 @@ impl crate::secrets::store::SecretStore for FailingSecrets {
 
 #[tokio::test]
 async fn a_failed_seal_leaves_neither_a_wallet_nor_its_secret_and_retries() {
-    let path = std::env::temp_dir().join(format!("spectra-import-{}.db", crate::store::new_id()));
+    let path = crate::test_support::temp_path("spectra-import.db");
     let service = WalletService::new(vec![]).unwrap();
     let store = std::sync::Arc::new(FailingSecrets::default());
     service.set_secret_store(store.clone());
@@ -456,7 +433,7 @@ async fn a_failed_seal_leaves_neither_a_wallet_nor_its_secret_and_retries() {
 /// means "no password".
 #[tokio::test]
 async fn a_short_password_is_refused_rather_than_stored() {
-    let path = std::env::temp_dir().join(format!("spectra-import-{}.db", crate::store::new_id()));
+    let path = crate::test_support::temp_path("spectra-import.db");
     let service = WalletService::new(vec![]).unwrap();
     let store = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
     service.set_secret_store(store.clone());
@@ -482,7 +459,7 @@ async fn a_short_password_is_refused_rather_than_stored() {
 
 #[tokio::test]
 async fn database_failure_rolls_back_import_secrets_and_missing_material_is_refused() {
-    let path = std::env::temp_dir().join(format!("spectra-import-{}.db", crate::store::new_id()));
+    let path = crate::test_support::temp_path("spectra-import.db");
     let service = WalletService::new(vec![]).unwrap();
     let store = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
     service.set_secret_store(store.clone());
@@ -505,9 +482,8 @@ async fn database_failure_rolls_back_import_secrets_and_missing_material_is_refu
 
 #[tokio::test]
 async fn default_wallet_names_are_allocated_under_the_import_writer() {
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
-    let path = temp.join("state.db").to_string_lossy().into_owned();
+    let scratch = crate::test_support::temp_path("state.db");
+    let path = scratch.string();
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
@@ -556,21 +532,16 @@ async fn default_wallet_names_are_allocated_under_the_import_writer() {
             .name,
         "Wallet 4"
     );
-    std::fs::remove_dir_all(temp).unwrap();
 }
 
 #[tokio::test]
 async fn raw_mnemonic_is_canonical_before_derivation_and_storage() {
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
+    let scratch = crate::test_support::temp_path("state.db");
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    service
-        .opened(temp.join("state.db").to_string_lossy().into())
-        .await
-        .unwrap();
+    service.opened(scratch.string()).await.unwrap();
     let mut raw = commit(crate::registry::Chain::Ethereum);
     raw.seed_phrase = Some(format!(
         "  {}  ",
@@ -603,16 +574,12 @@ async fn raw_mnemonic_is_canonical_before_derivation_and_storage() {
 async fn deep_rescan_reports_provider_failures_and_empty_scope_success() {
     use crate::service::app_refresh::AppRefreshIntent;
     use crate::service::refresh_policy::DeviceConditions;
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
+    let scratch = crate::test_support::temp_path("state.db");
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    service
-        .opened(temp.join("state.db").to_string_lossy().into())
-        .await
-        .unwrap();
+    service.opened(scratch.string()).await.unwrap();
     let conditions = DeviceConditions {
         app_is_active: true,
         is_network_reachable: true,
@@ -645,9 +612,8 @@ async fn testnet_paths_survive_reopen_and_signing() {
     use crate::registry::Chain;
     use crate::secrets::backends::InMemorySecretStore;
     use std::sync::Arc;
-    let temp = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&temp).unwrap();
-    let db = temp.join("state.db").to_string_lossy().into_owned();
+    let scratch = crate::test_support::temp_path("state.db");
+    let db = scratch.string();
     let secrets = Arc::new(InMemorySecretStore::new());
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(secrets.clone());
@@ -713,15 +679,12 @@ async fn testnet_paths_survive_reopen_and_signing() {
 
 async fn fresh_service(
     secrets: std::sync::Arc<dyn crate::secrets::store::SecretStore>,
-) -> (std::sync::Arc<WalletService>, String) {
-    let path = std::env::temp_dir()
-        .join(format!("spectra-upgrade-{}.db", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+) -> (std::sync::Arc<WalletService>, crate::test_support::TempPath) {
+    let path = crate::test_support::temp_path("spectra-upgrade.db");
     let service =
         WalletService::serving(crate::derivation::setup::tests::test_mirrors().await).unwrap();
     service.set_secret_store(secrets);
-    service.opened(path.clone()).await.unwrap();
+    service.opened(path.string()).await.unwrap();
     (service, path)
 }
 
@@ -759,7 +722,8 @@ fn derived(chain: crate::registry::Chain) -> String {
 async fn a_signing_import_upgrades_the_watched_wallet_in_place() {
     use crate::registry::Chain;
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, path) = fresh_service(secrets.clone()).await;
+    let (service, scratch) = fresh_service(secrets.clone()).await;
+    let path = scratch.string();
     let address = derived(Chain::Ethereum);
     let watched = service
         .import_wallets(watch(Chain::Ethereum, "Cold", &[&address]))
@@ -820,7 +784,7 @@ async fn a_signing_import_upgrades_the_watched_wallet_in_place() {
 async fn a_bitcoin_phrase_upgrades_its_watched_account_key() {
     use crate::registry::Chain;
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, _) = fresh_service(secrets).await;
+    let (service, _database) = fresh_service(secrets).await;
     let path = crate::derivation::path::default_path_from_catalog(Chain::Bitcoin).unwrap();
     let xpub = crate::service::address_discovery::UtxoDerivation::account_xpub(
         Chain::Bitcoin,
@@ -867,7 +831,7 @@ async fn a_bitcoin_phrase_upgrades_its_watched_account_key() {
 async fn other_duplicates_are_refused_naming_the_wallet() {
     use crate::registry::Chain;
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, _) = fresh_service(secrets).await;
+    let (service, _database) = fresh_service(secrets).await;
     let mut signing = commit(Chain::Ethereum);
     signing.request.wallet_name = "Hot".into();
     service.import_wallets(signing.clone()).await.unwrap();
@@ -907,7 +871,7 @@ async fn other_duplicates_are_refused_naming_the_wallet() {
 async fn a_multisig_account_watched_again_is_refused_naming_the_wallet() {
     use crate::registry::Chain;
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, _) = fresh_service(secrets).await;
+    let (service, _database) = fresh_service(secrets).await;
     let descriptor = crate::derivation::multisig::tests::descriptor(
         &crate::derivation::multisig::tests::fixture()["networks"][0],
     );
@@ -942,7 +906,7 @@ async fn a_multisig_account_watched_again_is_refused_naming_the_wallet() {
 async fn a_failed_upgrade_leaves_the_watched_wallet_as_it_was() {
     use crate::registry::Chain;
     let store = std::sync::Arc::new(FailingSecrets::default());
-    let (service, _) = fresh_service(store.clone()).await;
+    let (service, _database) = fresh_service(store.clone()).await;
     let watched = service
         .import_wallets(watch(Chain::Ethereum, "Cold", &[&derived(Chain::Ethereum)]))
         .await
@@ -1028,10 +992,8 @@ async fn a_near_named_account_is_held_once_the_network_lists_the_key() {
     service.set_secret_store(std::sync::Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    let path = std::env::temp_dir()
-        .join(format!("spectra-named-{}.db", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("spectra-named.db");
+    let path = scratch.string();
     service.opened(path).await.unwrap();
     let named = |name: &str| {
         let mut input = commit(Chain::Near);
@@ -1093,7 +1055,7 @@ async fn a_private_key_upgrades_the_watched_testnet_wallet_that_holds_its_addres
             continue;
         }
         let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-        let (service, _) = fresh_service(secrets).await;
+        let (service, _database) = fresh_service(secrets).await;
         let mut key = fixture(chain, WalletSetupMethod::ImportPrivateKey);
         let address = service
             .preview_wallet_import(key.clone())
@@ -1157,7 +1119,7 @@ async fn a_ton_key_is_one_account_per_wallet_version() {
         serde_json::from_str(include_str!("../../../tests/fixtures/ton-w5.json")).unwrap();
     let w5 = fixture["key_address"]["mainnet"].as_str().unwrap();
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, _) = fresh_service(secrets).await;
+    let (service, _database) = fresh_service(secrets).await;
     let key = |chain, name: &str, version| {
         let mut input = commit(chain);
         input.seed_phrase = None;
@@ -1232,7 +1194,7 @@ async fn an_imported_polyseed_restores_from_its_birthday() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("../../../tests/fixtures/monero-phrases.json")).unwrap();
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, _) = fresh_service(secrets).await;
+    let (service, _database) = fresh_service(secrets).await;
     let import = |phrase: &str| {
         let mut input = commit(Chain::Monero);
         input.seed_phrase = Some(phrase.into());
@@ -1266,7 +1228,7 @@ async fn an_imported_polyseed_restores_from_its_birthday() {
 async fn a_refused_key_import_seals_nothing() {
     use crate::registry::Chain;
     let secrets = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
-    let (service, _) = fresh_service(secrets.clone()).await;
+    let (service, _database) = fresh_service(secrets.clone()).await;
     let mut input = commit(Chain::Cardano);
     input.seed_phrase = None;
     input.private_key =
@@ -1288,7 +1250,7 @@ async fn a_refused_key_import_seals_nothing() {
 #[tokio::test]
 async fn a_passphrase_is_sealed_not_stored_with_the_wallet() {
     const PASSPHRASE: &str = "a passphrase no row may hold";
-    let path = std::env::temp_dir().join(format!("spectra-import-{}.db", crate::store::new_id()));
+    let path = crate::test_support::temp_path("spectra-import.db");
     let service = WalletService::new(vec![]).unwrap();
     let store = std::sync::Arc::new(crate::secrets::backends::InMemorySecretStore::new());
     service.set_secret_store(store.clone());
@@ -1315,5 +1277,4 @@ async fn a_passphrase_is_sealed_not_stored_with_the_wallet() {
     let mnemonic =
         crate::secrets::wallet::load_mnemonic(&*store, &wallet.id, Some("correct horse")).unwrap();
     assert_eq!(mnemonic.overrides.passphrase(), Some(PASSPHRASE));
-    let _ = std::fs::remove_file(&path);
 }

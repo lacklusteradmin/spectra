@@ -348,8 +348,7 @@ mod tests {
     }
     #[tokio::test]
     async fn quote_state_survives_restart_and_no_work_needs_no_network() {
-        let path =
-            std::env::temp_dir().join(format!("spectra-quotes-{}.db", crate::store::new_id()));
+        let path = crate::test_support::temp_path("spectra-quotes.db");
         let service = WalletService::new(vec![]).unwrap();
         service.opened(path.to_string_lossy().into()).await.unwrap();
         service

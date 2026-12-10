@@ -427,6 +427,7 @@ struct Staking {
     owner: String,
     ledger: Arc<Mutex<Ledger>>,
     _server: MockServer,
+    _database: crate::test_support::TempPath,
 }
 
 impl Staking {
@@ -466,8 +467,7 @@ impl Staking {
         service.set_secret_store(Arc::new(
             crate::secrets::backends::InMemorySecretStore::new(),
         ));
-        let database =
-            std::env::temp_dir().join(format!("babylon-staking-{}.sqlite", crate::store::new_id()));
+        let database = crate::test_support::temp_path("babylon-staking.sqlite");
         service
             .opened(database.to_string_lossy().into())
             .await
@@ -489,6 +489,7 @@ impl Staking {
             owner,
             ledger,
             _server: server,
+            _database: database,
         }
     }
 

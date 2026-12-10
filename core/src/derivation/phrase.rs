@@ -238,15 +238,24 @@ pub(crate) fn polyseed_birthday(phrase: &str) -> Option<u64> {
         .map(|seed| seed.birthday_unix())
 }
 
-/// A new phrase for a wallet on `chain`, in the format its own wallets
-/// restore, of `word_count` words.
+/// A new phrase for a wallet on `chain` of `word_count` words, in the one
+/// of the formats it creates that has that many: each created format's
+/// lengths are its own.
 pub(crate) fn generate_phrase(
     chain: Chain,
     word_count: u32,
 ) -> Result<Zeroizing<String>, crate::error::SpectraBridgeError> {
-    let format = chain.created_phrase_format();
-    if !word_counts(format).contains(&word_count) {
-        let counts: Vec<String> = word_counts(format).iter().map(u32::to_string).collect();
+    let formats = chain.created_phrase_formats();
+    let Some(format) = formats
+        .iter()
+        .copied()
+        .find(|format| word_counts(*format).contains(&word_count))
+    else {
+        let counts: Vec<String> = formats
+            .iter()
+            .flat_map(|format| word_counts(*format))
+            .map(u32::to_string)
+            .collect();
         return Err(crate::error::SpectraBridgeError::InvalidInput {
             reason: crate::error::LocalizableMessage::new(
                 "A new %@ phrase has %@ words, not %@.",
@@ -257,9 +266,10 @@ pub(crate) fn generate_phrase(
                 ],
             ),
         });
-    }
+    };
     match format {
         WalletSecretFormat::MoneroPhrase => Ok(crate::derivation::monero_words::generate()),
+        WalletSecretFormat::Polyseed => Ok(crate::derivation::polyseed::generate()),
         WalletSecretFormat::TonMnemonic => Ok(crate::derivation::ton::generate_ton_mnemonic()?),
         WalletSecretFormat::AlgorandMnemonic => {
             Ok(crate::derivation::algorand::generate_mnemonic())
@@ -276,10 +286,11 @@ pub(crate) fn generate_phrase(
     }
 }
 
-/// Generate a new phrase for a wallet on `chain`, in the format the chain's
-/// own wallets restore: BIP-39 for most, Monero's 25-word seed, TON's 24-word
-/// mnemonic, Algorand's 25-word mnemonic. `word_count` is one of
-/// `created_phrase_lengths`; `None` takes the shortest.
+/// Generate a new phrase for a wallet on `chain`, in a format the chain's
+/// own wallets restore: BIP-39 for most, Monero's 25-word seed or a 16-word
+/// Polyseed, TON's 24-word mnemonic, Algorand's 25-word mnemonic.
+/// `word_count` is one of `created_phrase_lengths`; `None` takes the first,
+/// the default.
 ///
 /// Refuses a length the chain's created format does not have rather than
 /// substituting one.

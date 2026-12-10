@@ -5,11 +5,8 @@ use crate::secrets::store::{SecretClass, SecretStoreError};
 use crate::store::state::WalletState;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-fn database() -> String {
-    std::env::temp_dir()
-        .join(format!("spectra-write-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned()
+fn database() -> crate::test_support::TempPath {
+    crate::test_support::temp_path("spectra-write.sqlite")
 }
 
 fn service() -> Arc<WalletService> {
@@ -32,7 +29,8 @@ fn sql(path: &str, statement: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_commands_and_events_match_reopened_database() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     let mut jobs = tokio::task::JoinSet::new();
     for i in 0..40 {
@@ -75,7 +73,8 @@ async fn concurrent_commands_and_events_match_reopened_database() {
 #[tokio::test]
 async fn failed_state_commit_does_not_publish_and_retry_persists() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     let before = s.app_state().await;
     sql(
@@ -102,7 +101,8 @@ async fn failed_state_commit_does_not_publish_and_retry_persists() {
 #[tokio::test]
 async fn failed_keypool_and_address_writes_leave_memory_unchanged() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     sql(&db, "CREATE TRIGGER reject_pool BEFORE INSERT ON wallet_keypool BEGIN SELECT RAISE(FAIL, 'injected'); END;
         CREATE TRIGGER reject_address BEFORE INSERT ON wallet_owned_addresses BEGIN SELECT RAISE(FAIL, 'injected'); END;");
@@ -140,7 +140,8 @@ async fn failed_keypool_and_address_writes_leave_memory_unchanged() {
 #[tokio::test]
 async fn failed_log_commit_does_not_publish() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     s.append_chain_operational_event(
         crate::registry::Chain::Bitcoin,
@@ -175,7 +176,8 @@ async fn failed_log_commit_does_not_publish() {
 #[tokio::test]
 async fn cancelling_caller_does_not_interrupt_an_admitted_commit() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     // Block candidate creation after the worker has acquired the writer.
     let state_guard = s.wallet_state.write().await;
@@ -214,7 +216,8 @@ async fn cancelling_caller_does_not_interrupt_an_admitted_commit() {
 #[tokio::test]
 async fn advancement_respects_addresses_discovered_while_probe_was_in_flight() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     let used = s
         .reserve_receive_index("w".into(), crate::registry::Chain::Bitcoin, 1)
@@ -252,7 +255,8 @@ async fn advancement_respects_addresses_discovered_while_probe_was_in_flight() {
 async fn a_setting_update_only_writes_its_metadata_and_noop_writes_nothing() {
     use crate::store::state::WalletState;
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     s.upsert_wallet(WalletState::single_address(
         "w",
@@ -297,7 +301,8 @@ async fn a_setting_update_only_writes_its_metadata_and_noop_writes_nothing() {
 #[tokio::test]
 async fn unchanged_receive_reservation_skips_sql_but_merges_newly_owned_indices() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     let reserved = s
         .reserve_receive_index("w".into(), crate::registry::Chain::Bitcoin, 1)
@@ -351,7 +356,8 @@ async fn unchanged_receive_reservation_skips_sql_but_merges_newly_owned_indices(
 #[tokio::test]
 async fn unreadable_history_refuses_keypool_reads_and_mutations() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     s.opened(db.clone()).await.unwrap();
     let held = s
         .reserve_receive_index("w".into(), crate::registry::Chain::Bitcoin, 1)
@@ -408,7 +414,8 @@ mod tor_and_rates {
     #[tokio::test]
     async fn tor_settings_persist_and_refuse_an_address_that_is_not_socks5() {
         let s = service();
-        let db = database();
+        let scratch = database();
+        let db = scratch.string();
         s.opened(db.clone()).await.unwrap();
         for update in [
             AppSettingUpdate::TorUseCustomProxy { value: true },
@@ -513,7 +520,8 @@ mod tor_and_rates {
     #[tokio::test]
     async fn stored_fiat_rates_survive_reopening() {
         let s = service();
-        let db = database();
+        let scratch = database();
+        let db = scratch.string();
         s.opened(db.clone()).await.unwrap();
         assert!(s.app_state().await.fiat_rates_from_usd.is_empty());
 
@@ -534,7 +542,8 @@ mod tor_and_rates {
 #[tokio::test]
 async fn owned_alert_evaluation_uses_quotes_and_fires_once_across_reopen() {
     let service = service();
-    let path = database();
+    let scratch = database();
+    let path = scratch.string();
     service.opened(path.clone()).await.unwrap();
     service
         .mutate_persisted_state(|state| {
@@ -564,14 +573,14 @@ async fn owned_alert_evaluation_uses_quotes_and_fires_once_across_reopen() {
     reopened.opened(path.clone()).await.unwrap();
     assert!(reopened.app_state().await.price_alerts[0].has_triggered);
     assert!(reopened.evaluate_price_alerts().await.unwrap().is_empty());
-    let _ = std::fs::remove_file(path);
 }
 
 #[tokio::test]
 async fn owned_receive_validates_scope_and_keeps_display_reads_read_only() {
     use crate::store::state::WalletState;
     let service = service();
-    let path = database();
+    let scratch = database();
+    let path = scratch.string();
     service.opened(path.clone()).await.unwrap();
     service
         .upsert_wallet(WalletState::single_address(
@@ -630,13 +639,13 @@ async fn owned_receive_validates_scope_and_keeps_display_reads_read_only() {
             .unwrap()
             .is_empty()
     );
-    let _ = std::fs::remove_file(path);
 }
 
 #[tokio::test]
 async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_overrides() {
     let service = WalletService::new_catalog().unwrap();
-    let path = database();
+    let scratch = database();
+    let path = scratch.string();
     service.opened(path.clone()).await.unwrap();
     let original = service
         .configured_urls(crate::registry::Chain::Ethereum)
@@ -699,20 +708,21 @@ async fn owned_catalog_transport_reads_saved_settings_and_preserves_explicit_ove
             .await,
         original
     );
-    let _ = std::fs::remove_file(path);
 }
 
 #[tokio::test]
 async fn failed_open_does_not_publish_and_can_retry_seeding() {
     for previously_bound in [false, true] {
         let s = service();
+        let first = database();
         if previously_bound {
-            s.opened(database()).await.unwrap();
+            s.opened(first.string()).await.unwrap();
             s.apply_state_command(currency("EUR")).await.unwrap();
         }
         let before = s.app_state().await;
         let old = s.state_binding.connection().await;
-        let path = database();
+        let scratch = database();
+        let path = scratch.string();
         let db = crate::wallet_db::WalletDatabase::new(&path);
         db.with_connection(|conn| {
             conn.execute_batch("CREATE TRIGGER reject_seed BEFORE INSERT ON app_state_meta WHEN NEW.key = 'token_preferences' BEGIN SELECT RAISE(FAIL, 'seed blocked'); END;").map_err(crate::wallet_db::error::DbError::from)
@@ -785,7 +795,8 @@ async fn derived_wallet_maps_share_one_snapshot_during_mutation() {
 #[tokio::test]
 async fn committed_versions_order_reads_and_failed_writes_do_not_advance_them() {
     let s = service();
-    let db = database();
+    let scratch = database();
+    let db = scratch.string();
     let initial = s.opened(db.clone()).await.unwrap();
     let first = s.apply_state_command(currency("EUR")).await.unwrap().state;
     assert!(first.revision > initial.revision);
@@ -820,7 +831,8 @@ fn stored_keypool(db: &str) -> crate::wallet_db::KeypoolState {
 #[tokio::test]
 async fn wallet_identity_revision_ignores_balances_and_other_state() {
     let s = service();
-    s.opened(database()).await.unwrap();
+    let scratch = database();
+    s.opened(scratch.string()).await.unwrap();
     let identity = || async {
         s.portfolio_snapshot()
             .await
@@ -896,11 +908,8 @@ async fn deleting_stored_secrets_requires_a_durable_state_binding() {
     );
 }
 
-fn path() -> String {
-    std::env::temp_dir()
-        .join(format!("delete-secrets-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned()
+fn path() -> crate::test_support::TempPath {
+    crate::test_support::temp_path("delete-secrets.sqlite")
 }
 
 async fn imported_wallet(service: &WalletService, password: Option<&str>) -> String {
@@ -929,7 +938,8 @@ async fn imported_wallet(service: &WalletService, password: Option<&str>) -> Str
 #[tokio::test]
 async fn failed_database_deletion_keeps_the_wallet_and_its_signing_material() {
     let service = WalletService::new(vec![]).unwrap();
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
     service.opened(path.clone()).await.unwrap();
@@ -1016,7 +1026,8 @@ impl SecretStore for FailingCleanup {
 #[tokio::test]
 async fn partial_secret_cleanup_removes_the_wallet_and_retries_after_reopening() {
     let service = WalletService::new(vec![]).unwrap();
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     let secrets = Arc::new(FailingCleanup {
         inner: InMemorySecretStore::new(),
         fail: AtomicBool::new(false),
@@ -1093,7 +1104,8 @@ async fn partial_secret_cleanup_removes_the_wallet_and_retries_after_reopening()
 #[tokio::test]
 async fn failed_cleanup_acknowledgment_is_safe_to_retry() {
     let service = WalletService::new(vec![]).unwrap();
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
     service.opened(path.clone()).await.unwrap();
@@ -1134,7 +1146,8 @@ async fn failed_cleanup_acknowledgment_is_safe_to_retry() {
 /// rather than failing every open with an SQL error.
 #[tokio::test]
 async fn a_store_with_an_older_pagination_table_opens_as_unreadable() {
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     WalletService::new(vec![])
         .unwrap()
         .opened(path.clone())
@@ -1157,7 +1170,8 @@ async fn a_store_with_an_older_pagination_table_opens_as_unreadable() {
 
 #[tokio::test]
 async fn a_store_with_an_undecodable_row_opens_as_unreadable_and_discards_with_its_secrets() {
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     let writer = WalletService::new(vec![]).unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     writer.set_secret_store(secrets.clone());
@@ -1194,7 +1208,8 @@ async fn a_store_with_an_undecodable_row_opens_as_unreadable_and_discards_with_i
 
 #[tokio::test]
 async fn discarding_a_file_that_is_no_database_names_no_wallets_and_replaces_it() {
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     std::fs::write(&path, b"not a database").unwrap();
     let service = WalletService::new(vec![]).unwrap();
     service.set_secret_store(Arc::new(InMemorySecretStore::new()));
@@ -1209,7 +1224,7 @@ async fn discarding_a_file_that_is_no_database_names_no_wallets_and_replaces_it(
 #[tokio::test]
 async fn wallet_delete_removes_secrets_and_relations_and_can_retry() {
     let service = WalletService::new(vec![]).unwrap();
-    let path = std::env::temp_dir().join(format!("delete-owned-{}.sqlite", crate::store::new_id()));
+    let path = crate::test_support::temp_path("delete-owned.sqlite");
     service.opened(path.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(crate::secrets::backends::InMemorySecretStore::new());
     crate::secrets::wallet::store_seed_phrase(

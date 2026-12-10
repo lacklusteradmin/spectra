@@ -359,8 +359,7 @@ mod history_merge_tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn concurrent_history_merges_keep_one_identity_per_wallet() {
         let service = WalletService::new(vec![]).unwrap();
-        let path =
-            std::env::temp_dir().join(format!("atomic-history-{}.sqlite", crate::store::new_id()));
+        let path = crate::test_support::temp_path("atomic-history.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         for id in ["wallet-0", "wallet-1"] {
             service
@@ -422,13 +421,10 @@ mod status_commit_regressions {
             evm_receipt_cost: None,
         }
     }
-    async fn setup() -> (Arc<WalletService>, String) {
+    async fn setup() -> (Arc<WalletService>, crate::test_support::TempPath) {
         let service = WalletService::new(vec![]).unwrap();
-        let db = std::env::temp_dir()
-            .join(format!("status-atomic-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .to_string();
-        service.opened(db.clone()).await.unwrap();
+        let db = crate::test_support::temp_path("status-atomic.sqlite");
+        service.opened(db.string()).await.unwrap();
         (service, db)
     }
 
@@ -438,7 +434,7 @@ mod status_commit_regressions {
         use crate::store::persistence_models::TransactionFailure;
         use crate::store::wallet_domain::TransactionStatus;
 
-        let (service, _) = setup().await;
+        let (service, _database) = setup().await;
         for chain in [Chain::Ethereum, Chain::Polkadot] {
             for (suffix, old_reason) in [
                 (
@@ -486,7 +482,7 @@ mod status_commit_regressions {
         use crate::store::persistence_models::TransactionFailure;
         use crate::store::wallet_domain::TransactionStatus;
 
-        let (service, _) = setup().await;
+        let (service, _database) = setup().await;
         let mut uncertain = record("uncertain", 0.0);
         uncertain.failure_reason = Some(TransactionFailure::SubmissionOutcomeUnknown);
         service
@@ -530,7 +526,7 @@ mod status_commit_regressions {
 
     #[tokio::test]
     async fn status_commit_keeps_unix_sorting_and_canonical_wallet_index() {
-        let (service, _) = setup().await;
+        let (service, _database) = setup().await;
         service
             .upsert_history_records(vec![record("old", 700000000.0), record("NEW", 800000000.0)])
             .await
@@ -572,7 +568,7 @@ mod status_commit_regressions {
 
     #[tokio::test]
     async fn status_fresh_reorgs_and_failed_receipts_can_correct_confirmed_history() {
-        let (service, _) = setup().await;
+        let (service, _database) = setup().await;
         let mut tx = record("tx", 0.0);
         tx.status = crate::store::wallet_domain::TransactionStatus::Confirmed;
         tx.receipt_block_number = Some(123);
@@ -624,7 +620,8 @@ mod status_commit_regressions {
 
     #[tokio::test]
     async fn failed_status_commit_does_not_publish_tracker_changes() {
-        let (service, db) = setup().await;
+        let (service, scratch) = setup().await;
+        let db = scratch.string();
         service
             .upsert_history_records(vec![record("tx", 0.0)])
             .await
@@ -658,7 +655,8 @@ mod status_commit_regressions {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn concurrent_status_commits_preserve_metadata_and_never_resurrect_deleted_rows() {
-        let (service, db) = setup().await;
+        let (service, scratch) = setup().await;
+        let db = scratch.string();
         for i in 0..24 {
             let id = format!("tx{i}");
             service

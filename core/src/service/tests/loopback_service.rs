@@ -7,16 +7,10 @@ use crate::api::endpoint::EndpointApi;
 use crate::derivation::import::WalletImportCommit;
 use crate::secrets::backends::InMemorySecretStore;
 
-/// The service and the directory its database lives in, removed on drop.
+/// The service and its database, removed on drop.
 pub(crate) struct OpenService {
     pub service: Arc<WalletService>,
-    directory: std::path::PathBuf,
-}
-
-impl Drop for OpenService {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.directory);
-    }
+    _database: crate::test_support::TempPath,
 }
 
 impl std::ops::Deref for OpenService {
@@ -29,15 +23,14 @@ impl std::ops::Deref for OpenService {
 /// A catalog service, as the CLI and the app construct one, with its state
 /// opened.
 pub(crate) async fn open() -> OpenService {
-    let directory = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&directory).unwrap();
+    let database = crate::test_support::temp_path("state.db");
     let service = WalletService::new_catalog().unwrap();
     service.set_secret_store(Arc::new(InMemorySecretStore::new()));
-    service
-        .opened(directory.join("state.db").to_string_lossy().into_owned())
-        .await
-        .unwrap();
-    OpenService { service, directory }
+    service.opened(database.string()).await.unwrap();
+    OpenService {
+        service,
+        _database: database,
+    }
 }
 
 impl OpenService {

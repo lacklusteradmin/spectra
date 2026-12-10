@@ -82,10 +82,8 @@ async fn known_utxo_addresses_deduplicate_witness_addresses_by_their_canonical_c
         let context = UtxoDerivation::new(chain, SEED, base.into()).unwrap();
         let root = context.derive(0).unwrap().0;
         let service = WalletService::new(Vec::new()).unwrap();
-        let database = std::env::temp_dir()
-            .join(format!("utxo-case-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
+        let scratch = crate::test_support::temp_path("utxo-case.sqlite");
+        let database = scratch.string();
         service.opened(database).await.unwrap();
         service
             .upsert_wallet(WalletState::single_address(
@@ -112,7 +110,7 @@ async fn known_utxo_addresses_deduplicate_witness_addresses_by_their_canonical_c
     }
 }
 
-async fn scanning_service(endpoint: String) -> (Arc<WalletService>, String) {
+async fn scanning_service(endpoint: String) -> (Arc<WalletService>, crate::test_support::TempPath) {
     use crate::secrets::backends::InMemorySecretStore;
     let service = WalletService::serving(vec![crate::service::ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
@@ -120,11 +118,8 @@ async fn scanning_service(endpoint: String) -> (Arc<WalletService>, String) {
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let dir = std::env::temp_dir()
-        .join(format!("discovery-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(dir.clone()).await.unwrap();
+    let dir = crate::test_support::temp_path("discovery.sqlite");
+    service.opened(dir.string()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     crate::secrets::wallet::store_seed_phrase(&*secrets, "scan", SEED, &Default::default(), None)
         .unwrap();
@@ -368,10 +363,8 @@ async fn litecoin_segwit_recovers_receive_and_change_past_the_old_scan_bound() {
                 endpoints: vec![server.uri()],
             }])
             .unwrap();
-            let database = std::env::temp_dir()
-                .join(format!("ltc-discovery-{}.sqlite", crate::store::new_id()))
-                .to_string_lossy()
-                .into_owned();
+            let scratch = crate::test_support::temp_path("ltc-discovery.sqlite");
+            let database = scratch.string();
             service.opened(database.clone()).await.unwrap();
             let secrets = Arc::new(InMemorySecretStore::new());
             crate::secrets::wallet::store_seed_phrase(
@@ -474,7 +467,7 @@ async fn discovery_scans_past_known_floor_and_refuses_to_truncate_at_the_ceiling
         })))
         .mount(&server)
         .await;
-    let (service, _) = scanning_service(server.uri()).await;
+    let (service, _database) = scanning_service(server.uri()).await;
     service
         .reserve_receive_index("scan".into(), Chain::Bitcoin, 31)
         .await
@@ -534,10 +527,8 @@ async fn imported_litecoin_root_paths_raise_receive_and_change_floors() {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let database = std::env::temp_dir()
-            .join(format!("ltc-root-floor-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
+        let scratch = crate::test_support::temp_path("ltc-root-floor.sqlite");
+        let database = scratch.string();
         service.opened(database).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         crate::secrets::wallet::store_seed_phrase(
@@ -682,13 +673,8 @@ async fn protected_account_utxo_public_context_receives_after_restart_without_op
         };
         wallet.xpub =
             Some(UtxoDerivation::account_xpub(chain, SEED, &base, &Default::default()).unwrap());
-        let database = std::env::temp_dir()
-            .join(format!(
-                "account-utxo-public-receive-{}.sqlite",
-                crate::store::new_id()
-            ))
-            .to_string_lossy()
-            .into_owned();
+        let scratch = crate::test_support::temp_path("account-utxo-public-receive.sqlite");
+        let database = scratch.string();
         let service = WalletService::new(Vec::new()).unwrap();
         service.opened(database.clone()).await.unwrap();
         service.upsert_wallet(wallet).await.unwrap();

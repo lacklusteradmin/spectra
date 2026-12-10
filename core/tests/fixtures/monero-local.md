@@ -13,7 +13,8 @@ allowing production validation to run without adding a fakechain escape hatch.
 
 The core regression test decrypts the cache, signs the frozen plan again,
 compares its public transaction prefix with the daemon-accepted transaction,
-and rejects changed recipient/amount, bad encryption keys, locked and spent
-inputs. The fixture is not a claim of mainnet inclusion or an independent audit
-of monero-wallet. The supported spend format is RingCT with HF16 CLSAG and
-Bulletproof+; legacy pre-RingCT outputs are not supported.
+and rejects a changed recipient, amount or account, bad encryption keys, locked
+and spent inputs. The plan pays one recipient from account 0. The fixture is
+not a claim of mainnet inclusion or an independent audit of monero-wallet. The
+supported spend format is RingCT with HF16 CLSAG and Bulletproof+; legacy
+pre-RingCT outputs are not supported.

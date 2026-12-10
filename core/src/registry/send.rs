@@ -6,9 +6,9 @@ impl Chain {
     /// The chain's send preview comes from the shared path: its coin's fee
     /// and balance, through one entry point.
     ///
-    /// The UTXO family, Tron and the EVM family each have a preview path of
-    /// their own, which take different inputs. A testnet quotes like its
-    /// mainnet; which network is reached is the chain id's business.
+    /// The UTXO family, Tron, the EVM family and Monero each have a preview
+    /// path of their own, which take different inputs. A testnet quotes like
+    /// its mainnet; which network is reached is the chain id's business.
     pub fn has_shared_send_preview(self) -> bool {
         self.is_cosmos()
             || self.is_substrate()
@@ -17,7 +17,6 @@ impl Chain {
                 Chain::Solana
                     | Chain::Xrp
                     | Chain::Stellar
-                    | Chain::Monero
                     | Chain::Cardano
                     | Chain::Sui
                     | Chain::Aptos
@@ -35,13 +34,38 @@ impl Chain {
 
     pub fn has_send_preview(self) -> bool {
         // The EVM family and the chains with a preview path of their own —
-        // everything that does not go through the generic submit — always have
-        // one. The rest need either a shared-path shape or a fee fallback.
+        // the account UTXO networks, Monero and everything that does not go
+        // through the generic submit — always have one. The rest need either
+        // a shared-path shape or a fee fallback.
         self.is_evm()
             || self.uses_account_utxo()
+            || self.mainnet_counterpart() == Chain::Monero
             || !self.uses_generic_send_submit()
             || self.has_shared_send_preview()
             || self.send_execution_shape().fee_fallback.is_some()
+    }
+
+    /// What a send of this network's coin takes beside its recipient and
+    /// amount: Bitcoin's a fee rate, its coins and further recipients;
+    /// Monero's a fee priority and further recipients.
+    pub fn send_options_offered(self) -> SendOptionsOffered {
+        if self.takes_utxo_send_options() {
+            SendOptionsOffered {
+                fee_rate: true,
+                fee_priority: false,
+                coins: true,
+                further_recipients: true,
+            }
+        } else if self.mainnet_counterpart() == Chain::Monero {
+            SendOptionsOffered {
+                fee_rate: false,
+                fee_priority: true,
+                coins: false,
+                further_recipients: true,
+            }
+        } else {
+            SendOptionsOffered::default()
+        }
     }
 
     /// This chain's send builder can sign a transaction and stop, without
@@ -139,7 +163,6 @@ impl Chain {
                     | Chain::Tezos
                     | Chain::Starknet
                     | Chain::Hedera
-                    // It has a shared-path preview like the rest.
                     | Chain::Monero
             )
     }
@@ -289,7 +312,6 @@ impl Chain {
             Chain::Ton => Some(7_000_000),
             Chain::Icp => Some(10_000),
             Chain::Zcash => Some(10_000),
-            Chain::Monero => Some(500_000_000),
             Chain::Dogecoin => Some(1_000_000),
             Chain::Litecoin | Chain::BitcoinSV | Chain::BitcoinGold | Chain::Kaspa => Some(1_000),
             Chain::BitcoinCash | Chain::Decred | Chain::Dash => Some(2_000),

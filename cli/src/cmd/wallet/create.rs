@@ -74,8 +74,10 @@ impl CreationArgs {
 pub struct NewArgs {
     #[command(flatten)]
     creation: CreationArgs,
-    /// Phrase length, one the chain's created format has: 12, 15, 18, 21
-    /// or 24 for BIP-39, 25 for Monero, 24 for TON. Defaults to the shortest.
+    /// Phrase length, one of the chain's created formats has: 12, 15, 18,
+    /// 21 or 24 for BIP-39, 25 for Monero's seed or 16 for a Polyseed, 24
+    /// for TON. Defaults to the first `wallet methods` lists: the shortest
+    /// BIP-39 phrase, Monero's 25-word seed.
     #[arg(long)]
     words: Option<u32>,
 }
@@ -348,6 +350,7 @@ pub fn import(ctx: &Ctx, out: Out, args: ImportArgs) -> CliResult<()> {
         let name = args.creation.name.clone().unwrap_or_default();
         let mut commit = commit_for(chain, &name, WalletImportKind::PrivateKey);
         commit.private_key = Some(key.trim().to_string());
+        commit.restore_height = args.creation.restore_height;
         (commit, "imported a private key".to_string())
     } else {
         let seed_phrase = SecretSource {

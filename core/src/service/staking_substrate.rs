@@ -456,6 +456,7 @@ mod tests {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
             prepared: PreparedPayload::Substrate(prepared),
             submission: None,

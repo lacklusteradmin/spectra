@@ -40,10 +40,8 @@ async fn an_icp_transfer_is_built_only_at_the_ledger_fee_to_a_checksummed_accoun
         endpoints: vec![server.uri()],
     }])
     .unwrap();
-    let database = std::env::temp_dir()
-        .join(format!("icp-stages-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("icp-stages.sqlite");
+    let database = scratch.string();
     service.opened(database).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     store_seed_phrase(&*secrets, "w", SEED, &Default::default(), None).unwrap();
@@ -89,6 +87,7 @@ async fn an_icp_transfer_is_built_only_at_the_ledger_fee_to_a_checksummed_accoun
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     };
 
     let refused = service.build_send(request(&address)).await.unwrap_err();

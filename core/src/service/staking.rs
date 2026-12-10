@@ -219,6 +219,7 @@ impl WalletService {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             };
             let signing_payload = match &prepared {
                 PreparedPayload::Solana(p) => p.message.clone(),
@@ -657,7 +658,7 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn staking_reads_latest_owned_settings_and_preserves_explicit_overrides() {
-        let path = std::env::temp_dir().join(format!("staking-{}.db", crate::store::new_id()));
+        let path = crate::test_support::temp_path("staking.db");
         let service = WalletService::new_catalog().unwrap();
         service.opened(path.to_string_lossy().into()).await.unwrap();
         for url in ["http://127.0.0.1:13001", "http://127.0.0.1:13002"] {
@@ -718,7 +719,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["http://127.0.0.1:13003"]
         );
-        let _ = std::fs::remove_file(path);
     }
 
     #[tokio::test]
@@ -753,7 +753,7 @@ mod tests {
                 .mount(&server)
                 .await;
         }
-        let path = std::env::temp_dir().join(format!("staking-{}.db", crate::store::new_id()));
+        let path = crate::test_support::temp_path("staking.db");
         let service = WalletService::new_catalog().unwrap();
         service.opened(path.to_string_lossy().into()).await.unwrap();
         service
@@ -788,6 +788,5 @@ mod tests {
             validators[0].min_delegation_smallest_unit.as_deref(),
             Some("1500000000")
         );
-        let _ = std::fs::remove_file(path);
     }
 }

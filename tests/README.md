@@ -11,6 +11,13 @@ This directory holds the acceptance suites and the generators. Build and
 source-check tools live in [`scripts/`](../scripts/README.md). Run everything
 from the repository root.
 
+A core test that needs a file takes its path from
+`crate::test_support::temp_path`: a `spectra-test-*` directory of its own
+under the system temp directory, removed with everything in it (a database's
+`-wal` and `-shm` files, its Zcash data) when the returned `TempPath` drops,
+a failing test included. A helper that opens a database returns the
+`TempPath` with it. `core/tests/` uses `tempfile` directly.
+
 ## CLI acceptance
 
 These tests exercise the `spectra` command-line program using temporary databases.
@@ -74,7 +81,7 @@ to load under `python -O` or `PYTHONOPTIMIZE`.
 | `staking_babylon.py` | A Bitcoin stake through Babylon Genesis against one loopback node serving Esplora, the UniSat indexer and a Babylon gateway: refused without a registering Babylon Genesis wallet, signed with nothing sent, registered on Babylon by its first broadcast and held until the covenant committee signs, then sent to Bitcoin as the bytes Babylon holds; found again from history in a restored data directory, unbonded with the committee's quorum (each signature checked over a BIP-341 sighash the suite computes), refused a withdrawal before the unbonding has passed, then withdrawn to the wallet. |
 | `send_near.py` | A NEAR send across processes: a refused broadcast submits nothing, an uncertain one is retried with the same bytes, and the final status is recovered before the nonce, expiry or fee could change. |
 | `send_cosmos.py` | A Cosmos Hub send with a memo across processes: signing submits nothing, a node's refusal leaves it uncertain with its reason, the retry submits the same bytes with the memo and timeout height, and the status poll confirms it. |
-| `monero_regtest.py` | Optional: a real `monerod` behind a loopback proxy, run by hand with `--monerod /path/to/monerod`. Not part of `make test-cli`. |
+| `monero_regtest.py` | Optional: a real `monerod` behind a loopback proxy, with the `monero-wallet-rpc` shipped beside it restoring the payer's seed to check accounts and change, checking every payment, spend and reserve proof Spectra makes while Spectra checks its own, exporting the key images a view-only wallet imports (with `monero-wallet-cli`) and the spend key another restores from, run by hand with `--monerod /path/to/monerod`. Not part of `make test-cli`. |
 
 Each suite exercises only what the binary alone shows; the rules behind it are
 cargo tests in core. A suite is a script: it defines its nodes and helpers, and
@@ -123,8 +130,9 @@ DFINITY 3.4.3 packages require it as a peer, and `overrides` keeps bip322-js
 bitcoinjs-lib 6.1.7 as a peer, which the top level's 7.0.2 cannot satisfy, so
 the two sit in the install's one workspace, [`vectors/babylon/`](vectors/babylon/),
 installed with the rest; its generator loads them from there. Some fixtures hold randomized
-values (Taproot BIP-322, sr25519, Kaspa and Monero message signatures, and new
-TON mnemonics), which change on every run. The Python generators and
+values (Taproot BIP-322, sr25519, Kaspa and Monero message signatures, new
+TON mnemonics, and the Monero proofs' wallets and chain), which change on
+every run. The Python generators and
 `polyseed-vectors.c` are not part of the install: their headers give their own
 setup, and the Monero phrase generator's Polyseed build steps use that helper
 source.
@@ -193,6 +201,7 @@ source.
 | `generate-monero-subaddress-vectors.cjs` | Monero mainnet and stagenet subaddresses from wallet2 compiled to WebAssembly by monero-ts. |
 | `generate-monero-phrase-vectors.py` | Monero 25-word seeds and Polyseeds from two independent implementations (with `polyseed-vectors.c`). |
 | `polyseed-vectors.c` | Polyseed reference-implementation helper for `generate-monero-phrase-vectors.py`; build instructions are in that generator's header. |
+| `generate-monero-proof-vectors.py` | Monero payment, spend and reserve proofs and a key image file from the official wallet on a regtest chain, with what its checks found (`--monerod`, as `monero_regtest.py`). |
 
 ## Test organisation
 

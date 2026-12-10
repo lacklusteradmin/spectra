@@ -17,7 +17,6 @@ fn text(value: &serde_json::Value, key: &str) -> String {
 fn address(chain: Chain, hex: &str) -> String {
     crate::derivation::dispatch::derive_from_private_key(chain, hex.to_string(), true, false)
         .unwrap()
-        .unwrap()
         .address
         .unwrap()
 }
@@ -145,6 +144,7 @@ fn the_descriptor_lists_only_formats_this_reads() {
                         | WalletSecretFormat::TezosSecretKey
                         | WalletSecretFormat::StarknetPrivateKey
                         | WalletSecretFormat::HederaPrivateKey
+                        | WalletSecretFormat::MoneroSpendKey
                 ),
                 "{chain}: {format:?}"
             );
@@ -165,11 +165,7 @@ fn keys_export_as_their_chains_sdks_write_them() {
     let fixtures = fixtures();
     for vector in fixtures["wif"].as_array().unwrap() {
         let chain = Chain::from_str_id(&text(vector, "chain")).unwrap();
-        assert_eq!(
-            export_format(chain),
-            Some(WalletSecretFormat::Wif),
-            "{chain}"
-        );
+        assert_eq!(export_format(chain), WalletSecretFormat::Wif, "{chain}");
         let written = encode_private_key(chain, WalletSecretFormat::Wif, &text(vector, "key"));
         assert_eq!(*written.unwrap(), text(vector, "compressed"), "{chain}");
     }
@@ -185,7 +181,7 @@ fn keys_export_as_their_chains_sdks_write_them() {
         (Chain::Near, WalletSecretFormat::NearSecretKey, "secret"),
     ] {
         let vector = &fixtures[chain.str_id()];
-        assert_eq!(export_format(chain), Some(format), "{chain}");
+        assert_eq!(export_format(chain), format, "{chain}");
         let written = encode_private_key(chain, format, &text(vector, "key")).unwrap();
         assert_eq!(*written, text(vector, field), "{chain}");
     }
@@ -196,10 +192,7 @@ fn keys_export_as_their_chains_sdks_write_them() {
 #[test]
 fn every_exported_key_reads_back_as_itself() {
     for chain in Chain::all() {
-        let Some(format) = export_format(chain) else {
-            assert!(chain.private_key_formats().is_empty(), "{chain}");
-            continue;
-        };
+        let format = export_format(chain);
         let key = if format == WalletSecretFormat::CardanoExtendedKey {
             let path = crate::derivation::path::default_path_from_catalog(chain).unwrap();
             crate::derivation::dispatch::derive_for_chain(
@@ -218,6 +211,9 @@ fn every_exported_key_reads_back_as_itself() {
         } else if format == WalletSecretFormat::StarknetPrivateKey {
             // A Stark key is below the curve order, about 2^251.
             "04c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f36231".to_string()
+        } else if format == WalletSecretFormat::MoneroSpendKey {
+            // A spend key is a reduced scalar, below about 2^252.
+            "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362308".to_string()
         } else if format == WalletSecretFormat::HederaPrivateKey {
             // A Hedera key is stored in the DER that names its scheme.
             "302e020100300506032b6570042204204c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318".to_string()
@@ -254,7 +250,7 @@ fn tezos_edsk_keys_read_as_their_seed() {
         assert_eq!(address(Chain::Tezos, &seed), text(account, "address"));
         assert_eq!(
             export_format(Chain::Tezos),
-            Some(WalletSecretFormat::TezosSecretKey)
+            WalletSecretFormat::TezosSecretKey
         );
         let written =
             encode_private_key(Chain::Tezos, WalletSecretFormat::TezosSecretKey, &seed).unwrap();

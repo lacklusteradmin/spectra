@@ -54,7 +54,7 @@ async fn every_export_reads_back_as_the_same_wallet() {
             {
                 continue;
             }
-            let (source, source_directory) = service().await;
+            let (source, _source_database) = service().await;
             let wallet = import(&source, fixture(chain, method)).await;
             for kind in source.wallet_key_exports(wallet.id.clone()).await.unwrap() {
                 let export = source
@@ -76,7 +76,7 @@ async fn every_export_reads_back_as_the_same_wallet() {
                     // Monero's keys are checked against its own wallet below.
                     WalletKeyKind::MoneroSpendKey | WalletKeyKind::MoneroViewKey => continue,
                 };
-                let (target, target_directory) = service().await;
+                let (target, _target_database) = service().await;
                 let restored = import(&target, commit).await;
                 assert_eq!(
                     shown_address(&restored),
@@ -84,11 +84,7 @@ async fn every_export_reads_back_as_the_same_wallet() {
                     "{chain} {method:?} {kind:?} {:?}",
                     export.format
                 );
-                drop(target);
-                std::fs::remove_dir_all(target_directory).unwrap();
             }
-            drop(source);
-            std::fs::remove_dir_all(source_directory).unwrap();
         }
     }
 }
@@ -99,7 +95,7 @@ async fn monero_exports_the_spend_and_view_keys_its_wallets_print() {
     let fixtures: serde_json::Value =
         serde_json::from_str(include_str!("../../../tests/fixtures/monero-phrases.json")).unwrap();
     let vector = &fixtures["electrum"][0];
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let mut commit = fixture(Chain::Monero, WalletSetupMethod::ImportPhrase);
     commit.seed_phrase = Some(vector["phrase"].as_str().unwrap().into());
     let wallet = import(&service, commit).await;
@@ -113,14 +109,12 @@ async fn monero_exports_the_spend_and_view_keys_its_wallets_print() {
             .unwrap();
         assert_eq!(export.value, vector[field].as_str().unwrap(), "{kind:?}");
     }
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// BIP-84's own test vector: the native SegWit account of its phrase.
 #[tokio::test]
 async fn a_native_segwit_account_exports_bip84s_zpub() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let mut commit = fixture(Chain::Bitcoin, WalletSetupMethod::ImportPhrase);
     commit.seed_phrase = Some(ABANDON.into());
     let wallet = import(&service, commit).await;
@@ -132,8 +126,6 @@ async fn a_native_segwit_account_exports_bip84s_zpub() {
         export.value,
         "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs"
     );
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// A phrase spread over many addresses has no one key; a Cardano phrase's
@@ -142,7 +134,7 @@ async fn a_native_segwit_account_exports_bip84s_zpub() {
 /// the `tr` descriptor that watches it.
 #[tokio::test]
 async fn what_cannot_be_exported_is_not_offered_and_is_refused() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let bitcoin = import(
         &service,
         fixture(Chain::Bitcoin, WalletSetupMethod::ImportPhrase),
@@ -184,7 +176,7 @@ async fn what_cannot_be_exported_is_not_offered_and_is_refused() {
         .unwrap();
     assert_eq!(export.format.format, WalletSecretFormat::AccountDescriptor);
     assert!(export.value.starts_with("tr(["), "{}", export.value);
-    let (target, target_directory) = crate::derivation::setup::tests::service().await;
+    let (target, _target_database) = crate::derivation::setup::tests::service().await;
     let watched = import(
         &target,
         watch(
@@ -204,7 +196,6 @@ async fn what_cannot_be_exported_is_not_offered_and_is_refused() {
         (again.format.format, again.value),
         (WalletSecretFormat::AccountDescriptor, export.value.clone())
     );
-    std::fs::remove_dir_all(target_directory).unwrap();
     let cardano = import(
         &service,
         fixture(Chain::Cardano, WalletSetupMethod::ImportPhrase),
@@ -235,14 +226,12 @@ async fn what_cannot_be_exported_is_not_offered_and_is_refused() {
             .unwrap()
             .is_empty()
     );
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// The seal opens only with the wallet's password.
 #[tokio::test]
 async fn an_export_needs_the_wallets_password() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let mut commit = fixture(Chain::Solana, WalletSetupMethod::ImportPhrase);
     commit.password = Some("right password".into());
     let wallet = import(&service, commit).await;
@@ -263,8 +252,6 @@ async fn an_export_needs_the_wallets_password() {
         .await
         .unwrap();
     assert_eq!(export.format.format, WalletSecretFormat::SolanaKeypair);
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// A phrase on any Substrate network imports along a junction path to
@@ -292,7 +279,7 @@ async fn a_substrate_phrase_derives_along_its_junction_path() {
                 continue;
             }
             let expected = vector[field].as_str().unwrap();
-            let (source, directory) = service().await;
+            let (source, _database) = service().await;
             let mut commit =
                 crate::derivation::setup::tests::fixture(chain, WalletSetupMethod::ImportPhrase);
             commit.seed_phrase = Some(fixtures["phrase"].as_str().unwrap().into());
@@ -334,7 +321,7 @@ async fn a_substrate_phrase_derives_along_its_junction_path() {
                     .export_wallet_key(wallet.id.clone(), WalletKeyKind::PrivateKey, None)
                     .await
                     .unwrap();
-                let (target, target_directory) = service().await;
+                let (target, _target_database) = service().await;
                 let mut key = crate::derivation::setup::tests::fixture(
                     chain,
                     WalletSetupMethod::ImportPrivateKey,
@@ -345,8 +332,6 @@ async fn a_substrate_phrase_derives_along_its_junction_path() {
                     Some(expected),
                     "{chain} {path:?}"
                 );
-                drop(target);
-                std::fs::remove_dir_all(target_directory).unwrap();
             } else {
                 assert!(exports.is_empty(), "{chain} {path:?}");
                 assert!(
@@ -356,8 +341,6 @@ async fn a_substrate_phrase_derives_along_its_junction_path() {
                         .is_err()
                 );
             }
-            drop(source);
-            std::fs::remove_dir_all(directory).unwrap();
         }
     }
 }
@@ -367,7 +350,7 @@ async fn a_substrate_phrase_derives_along_its_junction_path() {
 /// stored; so is a Polkadot HMAC override that would change nothing.
 #[tokio::test]
 async fn a_substrate_import_refuses_paths_it_cannot_read_one_way() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     for path in [
         "//0x1234",
         "m/44'/354'/0'",
@@ -386,6 +369,4 @@ async fn a_substrate_import_refuses_paths_it_cannot_read_one_way() {
     commit.derivation_overrides.hmac_key = Some("Bitcoin seed".into());
     assert!(service.import_wallets(commit).await.is_err());
     assert!(service.app_state().await.wallets.is_empty());
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }

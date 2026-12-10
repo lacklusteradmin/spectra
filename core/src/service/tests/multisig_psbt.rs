@@ -145,7 +145,10 @@ async fn indexer(chain: Chain, funds: Funds, posted: Posted) -> MockServer {
 
 /// A fresh data directory on `chain` reading `server`: Dogecoin's through
 /// Blockbook, one of its indexers, rather than its default.
-async fn service(chain: Chain, server: &MockServer) -> Arc<WalletService> {
+async fn service(
+    chain: Chain,
+    server: &MockServer,
+) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: chain,
@@ -153,8 +156,7 @@ async fn service(chain: Chain, server: &MockServer) -> Arc<WalletService> {
     }])
     .unwrap();
     service.set_secret_store(Arc::new(InMemorySecretStore::new()));
-    let database =
-        std::env::temp_dir().join(format!("multisig-psbt-{}.sqlite", crate::store::new_id()));
+    let database = crate::test_support::temp_path("multisig-psbt.sqlite");
     service
         .opened(database.to_string_lossy().into_owned())
         .await
@@ -175,7 +177,7 @@ async fn service(chain: Chain, server: &MockServer) -> Arc<WalletService> {
             .await
             .unwrap();
     }
-    service
+    (service, database)
 }
 
 fn commit(chain: Chain, kind: WalletImportKind) -> WalletImportCommit {
@@ -332,7 +334,7 @@ fn signed_by(session: &MultisigSession) -> Vec<String> {
 async fn a_litecoin_psbt_cannot_pay_an_mweb_address() {
     let account = Account::psbt(Chain::Litecoin);
     let server = indexer(Chain::Litecoin, Funds::default(), Posted::default()).await;
-    let service = service(Chain::Litecoin, &server).await;
+    let (service, _database) = service(Chain::Litecoin, &server).await;
     let vault = account.watch(&service).await;
     let key = secp256k1::PublicKey::from_secret_key(
         &secp256k1::Secp256k1::new(),
@@ -372,7 +374,7 @@ async fn a_psbt_spends_the_largest_free_coins_and_pays_change_to_the_next_change
         (account.at(1, 0), vec![("cc".repeat(32), 2, 50_000)]),
     ]);
     let server = indexer(Chain::Bitcoin, funds, Posted::default()).await;
-    let service = service(Chain::Bitcoin, &server).await;
+    let (service, _database) = service(Chain::Bitcoin, &server).await;
     let vault = account.watch(&service).await;
     service
         .discover_utxo_addresses(vault.clone(), Chain::Bitcoin)
@@ -435,7 +437,7 @@ async fn a_signature_needs_a_cosigners_key_and_the_reviewed_digest() {
         .unwrap()
         .insert(account.at(0, 0), vec![("aa".repeat(32), 0, 100_000)]);
     let server = indexer(Chain::Bitcoin, funds, Posted::default()).await;
-    let service = service(Chain::Bitcoin, &server).await;
+    let (service, _database) = service(Chain::Bitcoin, &server).await;
     let vault = account.watch(&service).await;
     let created = service
         .create_multisig(
@@ -490,7 +492,7 @@ async fn a_spent_or_changed_input_stops_the_signature() {
         (account.at(0, 2), vec![("bb".repeat(32), 1, 300_000)]),
     ]);
     let server = indexer(Chain::Bitcoin, funds.clone(), Posted::default()).await;
-    let service = service(Chain::Bitcoin, &server).await;
+    let (service, _database) = service(Chain::Bitcoin, &server).await;
     let vault = account.cosigner(&service, 0).await;
     service
         .discover_utxo_addresses(vault.clone(), Chain::Bitcoin)
@@ -547,7 +549,7 @@ async fn a_dogecoin_spend_without_a_rate_pays_the_static_fee_per_started_kilobyt
             .collect(),
     );
     let server = indexer(Chain::Dogecoin, funds, Posted::default()).await;
-    let service = service(Chain::Dogecoin, &server).await;
+    let (service, _database) = service(Chain::Dogecoin, &server).await;
     let vault = account.watch(&service).await;
     for (amount, inputs, fee) in [("0.5", 1, "1000000"), ("4.5", 5, "2000000")] {
         let created = service
@@ -576,7 +578,7 @@ async fn dogecoin_cosigners_in_fresh_data_directories_find_the_coins_and_finish_
     ]);
     let posted = Posted::default();
     let server = indexer(Chain::Dogecoin, funds, posted.clone()).await;
-    let coordinator = service(Chain::Dogecoin, &server).await;
+    let (coordinator, _database) = service(Chain::Dogecoin, &server).await;
     let vault = account.watch(&coordinator).await;
     coordinator
         .discover_utxo_addresses(vault.clone(), Chain::Dogecoin)
@@ -593,7 +595,7 @@ async fn dogecoin_cosigners_in_fresh_data_directories_find_the_coins_and_finish_
 
     let mut copy = created.data.clone();
     for cosigner in [0, 1] {
-        let directory = service(Chain::Dogecoin, &server).await;
+        let (directory, _database) = service(Chain::Dogecoin, &server).await;
         let wallet = account.cosigner(&directory, cosigner).await;
         let imported = directory.import_multisig(wallet, copy).await.unwrap();
         assert_eq!(imported.transaction_id, created.transaction_id);

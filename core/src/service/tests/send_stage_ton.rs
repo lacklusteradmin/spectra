@@ -63,15 +63,8 @@ async fn ton_prepared_expiry_matches_the_signed_deployment_and_active_wallet_mes
         .unwrap();
         let secrets = Arc::new(crate::secrets::backends::InMemorySecretStore::new());
         service.set_secret_store(secrets.clone());
-        service
-            .opened(
-                std::env::temp_dir()
-                    .join(format!("ton-expiry-{}.sqlite", crate::store::new_id()))
-                    .to_string_lossy()
-                    .into(),
-            )
-            .await
-            .unwrap();
+        let database = crate::test_support::temp_path("ton-expiry.sqlite");
+        service.opened(database.string()).await.unwrap();
         service
             .upsert_wallet(crate::store::state::WalletState::single_address(
                 "w", "TON", chain, &sender, None, false,
@@ -98,6 +91,7 @@ async fn ton_prepared_expiry_matches_the_signed_deployment_and_active_wallet_mes
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             })
             .await
             .unwrap();
@@ -227,10 +221,7 @@ async fn expired_uncertain_submission_queries_execution_before_refusing_rebroadc
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "ton-expired-recovery-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("ton-expired-recovery.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         service
             .upsert_wallet(crate::store::state::WalletState::single_address(
@@ -266,6 +257,7 @@ async fn expired_uncertain_submission_queries_execution_before_refusing_rebroadc
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
         let prepared = PreparedPayload::Ton {
             seqno: 7,

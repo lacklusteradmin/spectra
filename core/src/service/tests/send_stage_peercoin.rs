@@ -10,18 +10,6 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
 const SEED: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
-struct TestDirectory(std::path::PathBuf);
-impl TestDirectory {
-    fn path(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-impl Drop for TestDirectory {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 fn address(chain: Chain, path: &str) -> String {
     crate::derivation::dispatch::derive_for_chain(
         chain,
@@ -83,6 +71,7 @@ fn request(chain: Chain, recipient: String) -> SendExecutionRequest {
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     }
 }
 
@@ -90,27 +79,19 @@ async fn service(
     chain: Chain,
     endpoint: String,
     path: &str,
-) -> (Arc<WalletService>, TestDirectory, Arc<InMemorySecretStore>) {
-    let directory = TestDirectory(
-        std::env::temp_dir().join(format!("spectra-peercoin-{}", crate::store::new_id())),
-    );
-    std::fs::create_dir_all(directory.path()).unwrap();
+) -> (
+    Arc<WalletService>,
+    crate::test_support::TempPath,
+    Arc<InMemorySecretStore>,
+) {
+    let database = crate::test_support::temp_path("wallet.sqlite");
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: chain,
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    service
-        .opened(
-            directory
-                .path()
-                .join("wallet.sqlite")
-                .to_string_lossy()
-                .into(),
-        )
-        .await
-        .unwrap();
+    service.opened(database.string()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     store_seed_phrase(&*secrets, "w", SEED, &Default::default(), Some("secret")).unwrap();
     service.set_secret_store(secrets.clone());
@@ -135,7 +116,7 @@ async fn service(
         .unwrap(),
     );
     service.upsert_wallet(wallet).await.unwrap();
-    (service, directory, secrets)
+    (service, database, secrets)
 }
 
 #[tokio::test]
@@ -208,7 +189,7 @@ async fn protected_peercoin_account_quotes_and_signs_all_sources_after_restart()
                 } else { panic!("unexpected provider request {path}"); };
                 ResponseTemplate::new(200).set_body_json(body)
             }).mount(&server).await;
-            let (wallet, directory, secrets) = service(chain, server.uri(), &root_path).await;
+            let (wallet, database, secrets) = service(chain, server.uri(), &root_path).await;
             for (path, branch, index) in [
                 (&receive_path, crate::wallet_db::AddressBranch::Receive, 4),
                 (&change_path, crate::wallet_db::AddressBranch::Change, 3),
@@ -281,16 +262,7 @@ async fn protected_peercoin_account_quotes_and_signs_all_sources_after_restart()
                 endpoints: vec![server.uri()],
             }])
             .unwrap();
-            resumed
-                .opened(
-                    directory
-                        .path()
-                        .join("wallet.sqlite")
-                        .to_string_lossy()
-                        .into(),
-                )
-                .await
-                .unwrap();
+            resumed.opened(database.string()).await.unwrap();
             resumed.set_secret_store(secrets);
             assert!(
                 resumed
@@ -330,7 +302,7 @@ async fn protected_peercoin_account_quotes_and_signs_all_sources_after_restart()
 #[tokio::test]
 async fn peercoin_rejects_precision_minimum_and_fee_before_network_or_storage() {
     let server = MockServer::start().await;
-    let (wallet, _directory, _secrets) =
+    let (wallet, _database, _secrets) =
         service(Chain::Peercoin, server.uri(), "m/44'/6'/0'/0/0").await;
     for amount in ["0.000001", "0.009999", "0.0100001", "21000000.000001"] {
         let mut req = request(Chain::Peercoin, address(Chain::Peercoin, "m/44'/6'/0'/0/9"));
@@ -460,7 +432,7 @@ async fn an_owned_peercoin_build_pays_the_fee_its_preview_quoted() {
         Arc::new(500.into()),
     )
     .await;
-    let (wallet, _directory, _secrets) = service(chain, server.uri(), root_path).await;
+    let (wallet, _database, _secrets) = service(chain, server.uri(), root_path).await;
     wallet
         .register_owned_address(
             "w".into(),
@@ -484,7 +456,7 @@ async fn an_owned_peercoin_build_pays_the_fee_its_preview_quoted() {
         destination: address(chain, "m/84'/6'/0'/0/9"),
         overrides: None,
         memo: None,
-        utxo: None,
+        options: None,
     };
     let review = wallet.review_owned_send(input.clone()).await.unwrap();
     let quoted = review.preview.unwrap().estimated_network_fee;
@@ -521,7 +493,7 @@ async fn a_peercoin_input_spent_after_review_is_refused_at_signing() {
         Arc::new(500.into()),
     )
     .await;
-    let (wallet, _directory, _secrets) = service(chain, server.uri(), root_path).await;
+    let (wallet, _database, _secrets) = service(chain, server.uri(), root_path).await;
     let built = wallet
         .build_send(request(chain, address(chain, "m/84'/6'/0'/0/9")))
         .await
@@ -562,7 +534,7 @@ async fn an_unconfirmed_peercoin_output_is_not_spent() {
         confirmations.clone(),
     )
     .await;
-    let (wallet, _directory, _secrets) = service(chain, server.uri(), root_path).await;
+    let (wallet, _database, _secrets) = service(chain, server.uri(), root_path).await;
     let recipient = address(chain, "m/84'/6'/0'/0/9");
     let refused = wallet
         .build_send(request(chain, recipient.clone()))

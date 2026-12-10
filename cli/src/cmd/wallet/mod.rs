@@ -6,11 +6,12 @@
 //! `create` adds one; `show` reads one; `change` edits or deletes one;
 //! `secrets` uses its keys; `account` reads and builds the network-specific
 //! operations of its account; `private` scans and spends Zcash's shielded
-//! and Litecoin's MWEB funds.
+//! and Litecoin's MWEB funds; `monero` makes and checks Monero's proofs.
 
 mod account;
 mod change;
 mod create;
+mod monero;
 mod private;
 mod secrets;
 mod setup;
@@ -159,6 +160,31 @@ pub enum WalletCommand {
     /// The proof of a Monero payment this wallet sent: the transaction key
     /// monero-wallet-cli's `check_tx_key` verifies.
     ProvePayment(account::ProvePaymentArgs),
+    /// A Monero payment proof, as monero-wallet-cli's `get_tx_proof` makes
+    /// it: an `InProof` with the view key for one of the wallet's own
+    /// addresses, an `OutProof` with the transaction keys for another
+    /// address a send this device signed paid.
+    ProveTransaction(monero::ProveTransactionArgs),
+    /// Check a Monero payment proof against the network's daemon, as
+    /// monero-wallet-cli's `check_tx_proof` does.
+    CheckTransactionProof(monero::CheckTransactionArgs),
+    /// A Monero spend proof, as monero-wallet-cli's `get_spend_proof`
+    /// makes it: that the wallet spent a transaction's inputs.
+    ProveSpend(monero::ProveSpendArgs),
+    /// Check a Monero spend proof, as monero-wallet-cli's
+    /// `check_spend_proof` does.
+    CheckSpendProof(monero::CheckSpendArgs),
+    /// A Monero reserve proof, as monero-wallet-cli's `get_reserve_proof`
+    /// makes it: of what the wallet holds unspent, or that an account holds
+    /// an amount.
+    ProveReserve(monero::ProveReserveArgs),
+    /// Check a Monero reserve proof, as monero-wallet-cli's
+    /// `check_reserve_proof` does: what it holds and what of that is spent.
+    CheckReserveProof(monero::CheckReserveArgs),
+    /// Import the key images monero-wallet-cli's `export_key_images` wrote
+    /// into a view-only Monero wallet, which then sees what it spends; it
+    /// scans again from its restore height.
+    ImportKeyImages(monero::ImportKeyImagesArgs),
     /// Scan a Zcash wallet's shielded pools from a lightwalletd server, a
     /// batch at a time until the scan is complete (one batch with `--once`).
     /// The first batch creates the shielded account from the seed.
@@ -239,6 +265,13 @@ pub fn run(ctx: &Ctx, out: Out, command: WalletCommand) -> CliResult<()> {
         W::TokenAccounts(args) => account::token_accounts(ctx, out, args),
         W::CloseTokenAccounts(args) => account::close_token_accounts(ctx, out, args),
         W::ProvePayment(args) => account::prove_payment(ctx, out, args),
+        W::ProveTransaction(args) => monero::prove_transaction(ctx, out, args),
+        W::CheckTransactionProof(args) => monero::check_transaction(ctx, out, args),
+        W::ProveSpend(args) => monero::prove_spend(ctx, out, args),
+        W::CheckSpendProof(args) => monero::check_spend(ctx, out, args),
+        W::ProveReserve(args) => monero::prove_reserve(ctx, out, args),
+        W::CheckReserveProof(args) => monero::check_reserve(ctx, out, args),
+        W::ImportKeyImages(args) => monero::import_key_images(ctx, out, args),
         W::ZcashSync(args) => private::zcash_sync(ctx, out, args),
         W::ZcashStatus(args) => private::zcash_status(ctx, out, args),
         W::Shield(args) => private::shield(ctx, out, args),

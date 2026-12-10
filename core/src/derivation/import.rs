@@ -128,9 +128,6 @@ impl WalletImportCommit {
 }
 
 /// The address a private-key import stores on its chain.
-///
-/// A chain with no private-key derivation refuses here, before the key is
-/// sealed, rather than storing a wallet that could never sign with it.
 pub fn derive_private_key_import_address(
     private_key: &str,
     chain: Chain,
@@ -142,13 +139,8 @@ pub fn derive_private_key_import_address(
         false,
     )
     .map_err(DerivationError::invalid)?
-    .and_then(|result| result.address)
-    .ok_or_else(|| {
-        DerivationError::refused(
-            "%@ cannot derive an address from a private key.",
-            [chain.chain_display_name()],
-        )
-    })
+    .address
+    .ok_or_else(|| DerivationError::invalid("derivation returned no address"))
 }
 
 /// The account a TON key import stores: the one `version` gives the key the
@@ -347,7 +339,7 @@ fn icp_principal_for(commit: &WalletImportCommit) -> Option<String> {
                 false,
                 true,
             )
-            .ok()??
+            .ok()?
             .public_key_hex
         }
         WalletImportKind::Phrase => {
@@ -384,7 +376,7 @@ fn starknet_public_key_for(commit: &WalletImportCommit) -> Option<String> {
                 false,
                 true,
             )
-            .ok()??
+            .ok()?
             .public_key_hex
         }
         WalletImportKind::Phrase => {
@@ -549,19 +541,6 @@ mod tests {
             ton_wallet_version: None,
             upgrade_wallet_id: None,
             created: false,
-        }
-    }
-
-    /// A testnet is never offered on its own — the importer picks a mainnet and
-    /// the network selector decides which network it lands on.
-    #[test]
-    fn the_private_key_picker_offers_mainnets_only() {
-        for chain in Chain::all().filter(|c| c.derives_from_private_key()) {
-            assert!(
-                !chain.is_testnet() || chain.mainnet_counterpart() != chain,
-                "{} is a testnet and would be offered",
-                chain.str_id()
-            );
         }
     }
 

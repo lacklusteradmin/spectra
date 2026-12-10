@@ -260,15 +260,8 @@ fn restrict_dir(path: &Path) -> Result<(), SecretStoreError> {
 mod tests {
     use super::*;
 
-    fn temp_root(tag: &str) -> PathBuf {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "spectra-secret-backends-{tag}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&path);
-        path
+    fn temp_root(tag: &str) -> crate::test_support::TempPath {
+        crate::test_support::temp_path(&format!("spectra-secret-backends-{tag}"))
     }
 
     /// Every assertion a `SecretStore` implementation must satisfy. Both
@@ -367,9 +360,8 @@ mod tests {
     #[test]
     fn file_store_conforms() {
         let root = temp_root("conforms");
-        let store = FileSecretStore::new(&root).unwrap();
+        let store = FileSecretStore::new(&*root).unwrap();
         assert_conforms(&store);
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -404,7 +396,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let root = temp_root("perms");
-        let store = FileSecretStore::new(&root).unwrap();
+        let store = FileSecretStore::new(&*root).unwrap();
         store
             .save_secret(SecretClass::Seed, "wallet-1".into(), "envelope".into())
             .unwrap();
@@ -413,8 +405,6 @@ mod tests {
         assert_eq!(mode(&root), 0o700);
         assert_eq!(mode(&root.join("seed")), 0o700);
         assert_eq!(mode(&root.join("seed").join("wallet-1")), 0o600);
-
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[cfg(unix)]
@@ -426,10 +416,8 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).unwrap();
 
-        let _store = FileSecretStore::new(&root).unwrap();
+        let _store = FileSecretStore::new(&*root).unwrap();
         let mode = std::fs::metadata(&root).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700);
-
-        std::fs::remove_dir_all(&root).unwrap();
     }
 }

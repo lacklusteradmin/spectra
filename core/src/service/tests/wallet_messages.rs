@@ -9,7 +9,7 @@ use crate::derivation::setup::tests::{fixture, service};
 async fn every_scheme_signs_what_its_address_verifies() {
     for chain in Chain::all() {
         let descriptor = crate::derivation::setup::wallet_setup_descriptor(chain);
-        let (service, directory) = service().await;
+        let (service, _database) = service().await;
         for method in [
             WalletSetupMethod::ImportPhrase,
             WalletSetupMethod::ImportPrivateKey,
@@ -58,7 +58,5 @@ async fn every_scheme_signs_what_its_address_verifies() {
                 .await
                 .unwrap();
         }
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -35,10 +35,7 @@ fn the_catalog_chain_ids_all_resolve() {
 /// keeps the tokens the user added, and only the user's are stored.
 #[tokio::test]
 async fn only_the_users_tokens_are_stored() {
-    let db = std::env::temp_dir().join(format!(
-        "spectra-custom-tokens-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("spectra-custom-tokens.sqlite");
     let db = db.to_string_lossy().into_owned();
     let service = WalletService::new(Vec::new()).expect("service");
     service.opened(db.clone()).await.expect("open");
@@ -92,7 +89,6 @@ async fn only_the_users_tokens_are_stored() {
             .any(|e| !e.is_built_in && e.token.symbol == "MOON"),
         "reopening dropped a token the user added"
     );
-    let _ = std::fs::remove_file(&db);
 }
 
 /// A built-in row is not the user's to remove.
@@ -197,10 +193,7 @@ async fn reopening_prefers_catalog_identity_and_deduplicates_protocol_aliases() 
         token_preferences: vec![alias, custom.clone(), second_alias],
         ..Default::default()
     };
-    let db = std::env::temp_dir().join(format!(
-        "spectra-token-alias-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("spectra-token-alias.sqlite");
     crate::wallet_db::app_state_save(
         &crate::wallet_db::WalletDatabase::new(db.to_str().unwrap()),
         &state,

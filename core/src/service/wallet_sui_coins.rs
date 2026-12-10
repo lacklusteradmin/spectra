@@ -202,6 +202,7 @@ impl WalletService {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             };
             let prepared = PreparedPayload::SuiMerge(prepared);
             this.save_prepared_send(crate::send::stages::NewArtifact {

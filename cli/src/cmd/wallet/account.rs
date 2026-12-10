@@ -468,15 +468,20 @@ struct ProofReport {
 impl Report for ProofReport {
     fn render(&self) {
         let proof = &self.proof;
-        println!();
-        println!(
-            "  check_tx_key {} {} {}",
-            proof.txid, proof.tx_key, proof.address
-        );
-        println!(
-            "  {}",
-            out::hint(&format!("proves {} {} received", proof.amount, self.symbol))
-        );
+        for payment in &proof.payments {
+            println!();
+            println!(
+                "  check_tx_key {} {} {}",
+                proof.txid, proof.tx_key, payment.address
+            );
+            println!(
+                "  {}",
+                out::hint(&format!(
+                    "proves {} {} received",
+                    payment.amount, self.symbol
+                ))
+            );
+        }
     }
 }
 

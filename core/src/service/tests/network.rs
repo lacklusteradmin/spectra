@@ -235,10 +235,8 @@ mod receipt_cost_completeness {
                 assert_eq!(receipt.block_number, Some(7));
                 if chain == Chain::WorldChain {
                     assert!(receipt.cost.is_none());
-                    let database = std::env::temp_dir()
-                        .join(format!("op-receipt-{}.sqlite", crate::store::new_id()))
-                        .to_string_lossy()
-                        .into_owned();
+                    let scratch = crate::test_support::temp_path("op-receipt.sqlite");
+                    let database = scratch.string();
                     service.opened(database).await.unwrap();
                     let old: crate::store::persistence_models::TransactionRecord =
                         serde_json::from_value(json!({

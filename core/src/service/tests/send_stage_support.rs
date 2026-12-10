@@ -92,7 +92,7 @@ pub(crate) struct Wallet {
     pub id: String,
     pub address: String,
     pub chain: Chain,
-    database: std::path::PathBuf,
+    database: crate::test_support::TempPath,
 }
 
 impl Wallet {
@@ -108,8 +108,7 @@ impl Wallet {
         service.set_secret_store(Arc::new(
             crate::secrets::backends::InMemorySecretStore::new(),
         ));
-        let database =
-            std::env::temp_dir().join(format!("staged-send-{}.sqlite", crate::store::new_id()));
+        let database = crate::test_support::temp_path("staged-send.sqlite");
         service
             .opened(database.to_string_lossy().into())
             .await
@@ -240,6 +239,7 @@ impl Wallet {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         }
     }
 

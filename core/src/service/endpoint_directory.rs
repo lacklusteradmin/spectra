@@ -612,16 +612,8 @@ mod tests {
 
     #[tokio::test]
     async fn custom_nodes_use_the_same_api_adapters_and_survive_reopening() {
-        let db = std::env::temp_dir()
-            .join(format!(
-                "spectra-endpoints-{}.sqlite",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-            ))
-            .to_string_lossy()
-            .into_owned();
+        let scratch = crate::test_support::temp_path("spectra-endpoints.sqlite");
+        let db = scratch.string();
         let service = WalletService::new_catalog().unwrap();
         service.opened(db.clone()).await.unwrap();
         let server = MockServer::start().await;
@@ -958,7 +950,7 @@ mod tests {
     #[tokio::test]
     async fn same_api_endpoints_keep_independent_capabilities_and_requests() {
         let service = WalletService::new_catalog().unwrap();
-        let db = std::env::temp_dir().join(format!("endpoint-caps-{}.db", crate::store::new_id()));
+        let db = crate::test_support::temp_path("endpoint-caps.db");
         service.opened(db.to_string_lossy().into()).await.unwrap();
         let balance = MockServer::start().await;
         let broadcast = MockServer::start().await;

@@ -4,15 +4,8 @@ use crate::store::state::StateCommand;
 const BTC: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 const BTC2: &str = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
 
-fn tmp_db(tag: &str) -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-address-book-{tag}-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db(tag: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-address-book-{tag}.sqlite"))
 }
 
 fn service() -> std::sync::Arc<WalletService> {
@@ -179,7 +172,8 @@ async fn renames_and_removes() {
 
 #[tokio::test]
 async fn survives_a_restart_in_order() {
-    let db = tmp_db("persist");
+    let scratch = tmp_db("persist");
+    let db = scratch.string();
 
     let first = service();
     first.opened(db.clone()).await.expect("open");
@@ -201,8 +195,6 @@ async fn survives_a_restart_in_order() {
         .collect();
     assert_eq!(names, vec!["Hot", "Cold"]);
     assert_eq!(reopened.address_book[0].name, "Hot");
-
-    let _ = std::fs::remove_file(&db);
 }
 
 /// Base58 is case-sensitive: two addresses that differ only in case are two

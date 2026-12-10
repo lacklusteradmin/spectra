@@ -221,6 +221,7 @@ impl WalletService {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             };
             let signing_payload_hex = hex::encode(&prepared.transaction.message);
             let closed = prepared

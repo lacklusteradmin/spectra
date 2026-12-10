@@ -171,24 +171,20 @@ impl WalletService {
                 (derived, key)
             }
             SigningMaterial::PrivateKey(key) => {
-                if !chain.derives_from_private_key() {
-                    return Err(invalid(
-                        "requested chain does not support private-key wallets",
-                    ));
-                }
                 let key = Zeroizing::new(
                     key.trim()
                         .strip_prefix("0x")
                         .unwrap_or(key.trim())
                         .to_string(),
                 );
-                let derived = crate::derivation::dispatch::derive_from_private_key(
+                let mut derived = crate::derivation::dispatch::derive_from_private_key(
                     id,
                     key.to_string(),
                     true,
                     true,
-                )?
-                .ok_or_else(|| invalid("private-key derivation is unavailable for this chain"))?;
+                )?;
+                // A Monero spend key signs with the view key derived from it.
+                let key = derived.private_key_hex.take().unwrap_or(key);
                 (derived, key)
             }
         };

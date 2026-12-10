@@ -30,7 +30,6 @@ fn peercoin_networks_use_native_precision_and_protocol_rules() {
         assert!(chain.uses_utxo_client());
         assert!(chain.uses_account_utxo());
         assert!(chain.supports_watch_only_import());
-        assert!(chain.derives_from_private_key());
         assert!(chain.has_send_preview());
         assert!(chain.send_execution_shape().fee_fallback.is_none());
         assert!(chain.static_fee_units().is_none());
@@ -270,7 +269,6 @@ fn new_evm_mainnets_have_native_assets_and_shared_wallet_rules() {
         assert_eq!(chain.mainnet_counterpart(), chain);
         assert_eq!(chain.evm_chain_id().unwrap(), chain_id);
         assert_eq!(chain.address_slot(), "ethereum");
-        assert!(chain.derives_from_private_key());
         assert!(chain.supports_watch_only_import());
         assert!(chain.sends_tokens());
         assert!(chain.allows_token_standard(crate::registry::TokenStandard::Erc20));

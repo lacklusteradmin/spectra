@@ -1,14 +1,8 @@
 use crate::service::WalletService;
 use crate::store::persistence_models::TransactionRecord;
 
-fn tmp_db(tag: &str) -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-status-{tag}-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    path.to_string_lossy().into_owned()
+fn tmp_db(tag: &str) -> crate::test_support::TempPath {
+    crate::test_support::temp_path(&format!("spectra-status-{tag}.sqlite"))
 }
 
 fn pending_send(id: &str, chain: crate::registry::Chain) -> TransactionRecord {
@@ -53,10 +47,8 @@ async fn a_polled_transaction_waits_out_its_interval() {
 async fn applying_a_resolution_stores_it_and_reports_the_change() {
     use crate::store::ResolvedPendingStatus;
     let service = WalletService::new(Vec::new()).expect("service");
-    service
-        .opened(tmp_db("apply-resolved"))
-        .await
-        .expect("open");
+    let scratch = tmp_db("apply-resolved");
+    service.opened(scratch.string()).await.expect("open");
     service
         .upsert_history_records(vec![pending_send("tx1", crate::registry::Chain::Bitcoin)])
         .await

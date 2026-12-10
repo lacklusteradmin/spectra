@@ -1,4 +1,5 @@
-//! Network-specific addresses for raw signing keys and seeds, including Cardano extended keys.
+//! Network-specific addresses for raw signing keys and seeds, including
+//! Cardano extended keys and Monero spend keys.
 use super::types::DerivationResult;
 use crate::{error::SpectraBridgeError, registry::Chain};
 
@@ -37,6 +38,23 @@ pub(super) fn derive(
             public_key_hex: want_public_key.then(|| hex::encode(public)),
             private_key_hex: None,
         });
+    }
+    // A Monero wallet signs and scans with the spend key and the view key
+    // derived from it, which its private key carries.
+    if chain.mainnet_counterpart() == Chain::Monero {
+        let spend: &[u8; 32] = bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| SpectraBridgeError::invalid("Private key must be exactly 32 bytes"))?;
+        return Ok(super::monero::derive_from_spend_seed(
+            chain,
+            spend,
+            super::types::Wants {
+                address: want_address,
+                public_key: want_public_key,
+                private_key: true,
+            },
+        )?);
     }
     if chain.is_starknet() {
         let private = super::starknet::private_key(&bytes)?;

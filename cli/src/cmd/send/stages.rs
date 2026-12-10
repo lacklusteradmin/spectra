@@ -97,6 +97,7 @@ pub fn build(ctx: &Ctx, out: Out, args: BuildArgs) -> CliResult<()> {
         memo: args.memo.memo(),
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     }))?;
     out.report(&ArtifactReport { artifact })
 }

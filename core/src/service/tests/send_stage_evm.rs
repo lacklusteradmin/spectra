@@ -116,16 +116,13 @@ async fn submitted(server: &MockServer) -> Vec<String> {
 /// A password-protected phrase wallet's store, opened by a service per
 /// step, as each CLI process opens it with the endpoints it was given.
 struct Store {
-    database: String,
+    database: crate::test_support::TempPath,
     secrets: Arc<InMemorySecretStore>,
 }
 
 impl Store {
     async fn new() -> Self {
-        let database = std::env::temp_dir()
-            .join(format!("evm-stages-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
+        let database = crate::test_support::temp_path("evm-stages.sqlite");
         let secrets = Arc::new(InMemorySecretStore::new());
         store_seed_phrase(&*secrets, "w", SEED, &Default::default(), Some(PASSWORD)).unwrap();
         let store = Self { database, secrets };
@@ -153,7 +150,7 @@ impl Store {
         }])
         .unwrap();
         service.set_secret_store(self.secrets.clone());
-        service.opened(self.database.clone()).await.unwrap();
+        service.opened(self.database.string()).await.unwrap();
         service
     }
 
@@ -227,6 +224,7 @@ fn request(to: &str, amount: &str) -> SendExecutionRequest {
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     }
 }
 
@@ -754,15 +752,8 @@ mod evm_funds_tests {
         service.set_secret_store(Arc::new(
             crate::secrets::backends::InMemorySecretStore::new(),
         ));
-        service
-            .opened(
-                std::env::temp_dir()
-                    .join(format!("evm-funds-{}.sqlite", crate::store::new_id()))
-                    .to_string_lossy()
-                    .into(),
-            )
-            .await
-            .unwrap();
+        let database = crate::test_support::temp_path("evm-funds.sqlite");
+        service.opened(database.string()).await.unwrap();
         let wallet = service
             .import_wallets(fixture(chain, WalletSetupMethod::ImportPhrase))
             .await
@@ -786,6 +777,7 @@ mod evm_funds_tests {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
 
         service.network_checks.forget();

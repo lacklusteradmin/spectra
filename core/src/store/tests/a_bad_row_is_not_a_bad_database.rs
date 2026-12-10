@@ -3,16 +3,8 @@ use crate::store::state::ResidentState;
 /// Refusing corrupt metadata must leave every wallet and the bad bytes on disk.
 #[test]
 fn unreadable_preferences_refuse_loading_without_deleting_wallets() {
-    let db = {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "spectra-badrow-{}-{:?}.sqlite",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        path.to_string_lossy().into_owned()
-    };
+    let scratch = crate::test_support::temp_path("spectra-badrow.sqlite");
+    let db = scratch.string();
 
     let mut state = ResidentState::default();
     state.wallets.push(crate::store::state::WalletState {
@@ -69,16 +61,8 @@ fn unreadable_preferences_refuse_loading_without_deleting_wallets() {
 /// An invalid wallet refuses the entire load and leaves every stored row intact.
 #[test]
 fn an_unreadable_wallet_refuses_loading_without_deleting_rows() {
-    let db = {
-        let mut path = std::env::temp_dir();
-        path.push(format!(
-            "spectra-badwallet-{}-{:?}.sqlite",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        path.to_string_lossy().into_owned()
-    };
+    let scratch = crate::test_support::temp_path("spectra-badwallet.sqlite");
+    let db = scratch.string();
 
     let wallet = |id: &str, name: &str| crate::store::state::WalletState {
         id: id.into(),

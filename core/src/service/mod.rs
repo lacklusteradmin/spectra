@@ -340,7 +340,11 @@ impl WalletService {
     }
 }
 
+mod monero_proofs;
 mod monero_wallet;
-pub use monero_wallet::{MoneroPaymentProof, MoneroSyncStatus};
+pub use monero_proofs::{
+    MoneroKeyImageImport, MoneroPaymentCheck, MoneroReserve, MoneroReserveCheck,
+};
+pub use monero_wallet::{MoneroPaymentProof, MoneroProvenPayment, MoneroSyncStatus};
 mod multisig;
 pub use multisig::{MultisigAccount, MultisigSession, MultisigSigner, MultisigSpend};

@@ -319,3 +319,47 @@ fn each_chain_offers_the_lengths_of_its_own_formats() {
         10
     );
 }
+
+/// Monero creates its 25-word seed unless a Polyseed is asked for, and each
+/// restores a wallet; no other length is made.
+#[test]
+fn monero_creates_its_seed_by_default_or_a_polyseed() {
+    let lengths: Vec<(u32, WalletSecretFormat)> =
+        crate::validation::created_phrase_lengths(Chain::Monero)
+            .into_iter()
+            .map(|length| (length.word_count, length.format))
+            .collect();
+    assert_eq!(
+        lengths,
+        [
+            (25, WalletSecretFormat::MoneroPhrase),
+            (16, WalletSecretFormat::Polyseed)
+        ]
+    );
+    let seed = generate_seed_phrase(Chain::Monero, None).unwrap();
+    assert_eq!(seed.split_whitespace().count(), 25);
+    assert_eq!(polyseed_birthday(&seed), None);
+    let polyseed = generate_seed_phrase(Chain::MoneroStagenet, Some(16)).unwrap();
+    assert!(polyseed_birthday(&polyseed).is_some());
+    for (chain, phrase) in [(Chain::Monero, &seed), (Chain::MoneroStagenet, &polyseed)] {
+        let derived = crate::derivation::dispatch::derive_for_chain(
+            chain,
+            phrase,
+            "",
+            None,
+            None,
+            None,
+            crate::derivation::types::Wants::ADDRESS,
+        )
+        .unwrap();
+        assert!(crate::send::flow::is_valid_send_address(
+            chain,
+            derived.address.unwrap()
+        ));
+    }
+    let refused = generate_seed_phrase(Chain::Monero, Some(12))
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("25, 16"), "{refused}");
+    assert!(generate_seed_phrase(Chain::Bitcoin, Some(16)).is_err());
+}

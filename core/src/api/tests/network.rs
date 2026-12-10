@@ -108,6 +108,37 @@ async fn a_slow_check_runs_on_without_holding_up_requests() {
     }
 }
 
+/// A check that runs on ends with the checks that started it: once they
+/// are dropped, an endpoint that has not answered is sent no retry.
+#[tokio::test]
+async fn a_check_ends_when_its_checks_are_dropped() {
+    let checks = Arc::new(NetworkChecks::default());
+    let fast = evm_node("0x1", 1).await;
+    let failing = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&failing)
+        .await;
+    assert_eq!(
+        checks
+            .admit(Chain::Ethereum, vec![evm(&fast), evm(&failing)])
+            .await,
+        Ok(vec![evm(&fast)])
+    );
+    let asked = || async { failing.received_requests().await.unwrap().len() };
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while asked().await == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the failing endpoint is asked");
+    drop(checks);
+    // Past the first retry's delay (`RetryProfile::ChainRead`, at most 420 ms).
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(asked().await, 1);
+}
+
 /// A request that weighs every endpoint waits for each one's check, and
 /// gets them in the order it gave, whichever answered first; one that
 /// answers nothing is left out.

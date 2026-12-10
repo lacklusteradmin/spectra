@@ -161,7 +161,12 @@ async fn toncenter() -> (MockServer, Arc<Mutex<Toncenter>>) {
 
 /// The watched multisig; signers 0 and 2's W5 wallets; and a v4R2 wallet
 /// of signer 1's key, which is not the signer's account.
-async fn wallets() -> (Arc<WalletService>, MockServer, Arc<Mutex<Toncenter>>) {
+async fn wallets() -> (
+    Arc<WalletService>,
+    MockServer,
+    Arc<Mutex<Toncenter>>,
+    crate::test_support::TempPath,
+) {
     let (server, live) = toncenter().await;
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
@@ -169,7 +174,7 @@ async fn wallets() -> (Arc<WalletService>, MockServer, Arc<Mutex<Toncenter>>) {
         endpoints: vec![server.uri()],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!("ton-multisig-{}.sqlite", crate::store::new_id()));
+    let db = crate::test_support::temp_path("ton-multisig.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
@@ -207,7 +212,7 @@ async fn wallets() -> (Arc<WalletService>, MockServer, Arc<Mutex<Toncenter>>) {
         }
         service.upsert_wallet(wallet).await.unwrap();
     }
-    (service, server, live)
+    (service, server, live, db)
 }
 
 fn destination() -> TonAccount {
@@ -278,7 +283,7 @@ async fn sign(
 
 #[tokio::test]
 async fn the_contracts_signers_read_each_named_by_its_own_wallet_here() {
-    let (service, _server, _) = wallets().await;
+    let (service, _server, _, _database) = wallets().await;
     let account = service.multisig_account("vault".into()).await.unwrap();
     let fixture = fixture();
     assert_eq!(account.scheme, MultisigScheme::TonMultisig);
@@ -327,7 +332,7 @@ async fn the_contracts_signers_read_each_named_by_its_own_wallet_here() {
 
 #[tokio::test]
 async fn an_order_is_built_only_within_what_the_multisig_holds_and_awaits_its_proposal() {
-    let (service, _server, live) = wallets().await;
+    let (service, _server, live, _database) = wallets().await;
     let refusal = service
         .create_multisig("vault".into(), spend(4))
         .await
@@ -379,7 +384,7 @@ async fn an_order_is_built_only_within_what_the_multisig_holds_and_awaits_its_pr
 async fn an_order_carries_the_comment_the_spend_names() {
     use crate::registry::PaymentMemoKind;
     use crate::send::payment_memo::PaymentMemo;
-    let (service, _server, live) = wallets().await;
+    let (service, _server, live, _database) = wallets().await;
     let with = |kind, value: &str| MultisigSpend {
         memo: Some(PaymentMemo {
             kind,
@@ -423,7 +428,7 @@ async fn an_order_carries_the_comment_the_spend_names() {
 
 #[tokio::test]
 async fn a_signer_proposes_and_approves_only_what_the_contract_would_take() {
-    let (service, _server, live) = wallets().await;
+    let (service, _server, live, _database) = wallets().await;
     let fixture = fixture();
     let multisig = account(fixture["multisig"]["raw"].as_str().unwrap());
     let created = service

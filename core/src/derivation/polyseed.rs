@@ -1,5 +1,5 @@
 //! Polyseed: the 16-word Monero phrase Feather, Cake and current Monero
-//! wallets create.
+//! wallets create, and one of the two Spectra creates.
 //!
 //! Each word is an element of GF(2048); together they are a polynomial whose
 //! value at 2 is zero. The first word is the checksum, the other fifteen carry
@@ -7,7 +7,8 @@
 //! birthday (10 bits, months since November 2021) and feature flags (5 bits).
 //! The key is PBKDF2-HMAC-SHA256 over the 150-bit secret, salted with the
 //! coin, birthday and features. Ported from the reference implementation
-//! (tevador/polyseed dd998e2), whose wordlists `core/data/wordlists/polyseed`
+//! (tevador/polyseed dd998e2), reading and creating as its `polyseed_decode`
+//! and `polyseed_create` do, whose wordlists `core/data/wordlists/polyseed`
 //! copies; vectors from that implementation are in
 //! `core/tests/fixtures/monero-phrases.json`.
 
@@ -21,7 +22,10 @@ use crate::derivation::error::DerivationError;
 
 const NUM_WORDS: usize = 16;
 const SECRET_BITS: u32 = 150;
+/// The secret's bytes: 150 bits, the last byte's top two clear.
+const SECRET_BYTES: usize = 19;
 const DATE_BITS: u32 = 10;
+const FEATURE_BITS: u32 = 5;
 const DATE_MASK: u32 = (1 << DATE_BITS) - 1;
 /// The one feature bit current wallets set: the secret is masked with a
 /// password-derived key.
@@ -256,6 +260,79 @@ pub(crate) fn decode(phrase: &str) -> Result<Polyseed, DerivationError> {
     })
 }
 
+/// A new English phrase, as the reference implementation's
+/// `polyseed_create` makes one: 150 random bits, the birthday of now and no
+/// features.
+pub(crate) fn generate() -> Zeroizing<String> {
+    use rand::RngCore;
+    let mut secret = Zeroizing::new([0u8; 32]);
+    rand::thread_rng().fill_bytes(&mut secret[..SECRET_BYTES]);
+    secret[SECRET_BYTES - 1] &= 0x3f;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let seed = Polyseed {
+        secret,
+        birthday: birthday_of(now),
+        features: 0,
+    };
+    words(&encode_coefficients(&seed), &wordlists()[0])
+}
+
+/// The birthday a phrase created at `time` (Unix seconds) records: whole
+/// months since the epoch, wrapping after 1024.
+fn birthday_of(time: u64) -> u32 {
+    if time < EPOCH {
+        return 0;
+    }
+    ((time - EPOCH) / TIME_STEP) as u32 & DATE_MASK
+}
+
+/// The phrase `coefficients` are in `list`, one word each.
+fn words(coefficients: &[u16; NUM_WORDS], list: &PolyseedWordlist) -> Zeroizing<String> {
+    Zeroizing::new(
+        coefficients
+            .iter()
+            .map(|coefficient| list.words[usize::from(*coefficient)])
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+/// Pack a seed into its sixteen words: each data word takes 10 secret bits,
+/// most significant first, then one bit of the birthday-and-features field;
+/// the first word is the checksum that makes the polynomial's value at 2
+/// zero. The inverse of [`decode_coefficients`].
+fn encode_coefficients(seed: &Polyseed) -> [u16; NUM_WORDS] {
+    let extra = (seed.features << DATE_BITS) | seed.birthday;
+    let mut extra_bits = FEATURE_BITS + DATE_BITS;
+    let mut coefficients = [0u16; NUM_WORDS];
+    let mut secret_index = 0usize;
+    let mut secret_bits = 8u32;
+    let mut remaining_bits = SECRET_BITS - 8;
+    for coefficient in &mut coefficients[1..] {
+        let mut word = 0u32;
+        let mut word_bits = 0u32;
+        while word_bits < 10 {
+            if secret_bits == 0 {
+                secret_index += 1;
+                secret_bits = remaining_bits.min(8);
+                remaining_bits -= secret_bits;
+            }
+            let chunk_bits = secret_bits.min(10 - word_bits);
+            secret_bits -= chunk_bits;
+            word_bits += chunk_bits;
+            word = (word << chunk_bits)
+                | ((u32::from(seed.secret[secret_index]) >> secret_bits) & ((1 << chunk_bits) - 1));
+        }
+        extra_bits -= 1;
+        *coefficient = ((word << 1) | ((extra >> extra_bits) & 1)) as u16;
+    }
+    coefficients[0] = evaluate(&coefficients);
+    coefficients[1] ^= MONERO_COIN;
+    coefficients
+}
+
 /// Multiplication by 2 in GF(2048) as the reference implementation defines it.
 fn mul2(x: u16) -> u16 {
     const TABLE: [u16; 8] = [5, 7, 1, 3, 13, 15, 9, 11];
@@ -334,6 +411,33 @@ mod tests {
         // Dec 2021: the reference asserts birthday <= creation < birthday + ~1 month.
         assert!(seed.birthday_unix() <= 1_638_446_400);
         assert!(seed.birthday_unix() + 2_630_000 > 1_638_446_400);
+    }
+
+    /// The reference phrase's fields pack back into its own words.
+    #[test]
+    fn a_seed_encodes_to_the_words_it_was_read_from() {
+        let words: Vec<&str> = EN1.split(' ').collect();
+        let (list, seed) = read_words(&words).ok().unwrap();
+        assert_eq!(*super::words(&encode_coefficients(&seed), list), EN1);
+    }
+
+    #[test]
+    fn a_new_phrase_reads_back_with_the_birthday_of_now() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let first = generate();
+        let seed = decode(&first).unwrap();
+        assert_eq!(first.split(' ').count(), NUM_WORDS);
+        assert_eq!(seed.features, 0);
+        assert!(seed.birthday_unix() <= now && now < seed.birthday_unix() + TIME_STEP);
+        assert_eq!(seed.secret[SECRET_BYTES - 1] & 0xc0, 0);
+        assert!(seed.secret[SECRET_BYTES..].iter().all(|byte| *byte == 0));
+        assert_ne!(
+            *decode(&generate()).unwrap().monero_key(),
+            *seed.monero_key()
+        );
     }
 
     #[test]

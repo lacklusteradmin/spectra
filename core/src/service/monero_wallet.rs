@@ -12,9 +12,10 @@ pub struct MoneroSyncStatus {
     pub target_height: u64,
     pub unlocked_piconeros: u64,
     pub complete: bool,
-    /// Whether the wallet sees what it spends. A view-only wallet has no
-    /// spend key, so no key image: its balance is what it received, and an
-    /// output spent elsewhere still counts in it.
+    /// Whether the wallet sees what it spends: it holds its spend key, or
+    /// it is view-only and has imported the key image of every output it
+    /// has found. Without an output's key image its spend is not seen, so
+    /// the output still counts in the balance.
     pub spends_known: bool,
     /// Each account an output arrived in, with its highest address index
     /// one arrived at: what the scan watches wallet2's lookahead past.
@@ -39,7 +40,7 @@ fn status(
         target_height: wallet.target_height,
         unlocked_piconeros: wallet.balance()?,
         complete: wallet.target_height > 0 && wallet.next_height >= wallet.target_height,
-        spends_known,
+        spends_known: spends_known || wallet.outputs.iter().all(|o| o.key_image.is_some()),
         used_subaddresses: wallet
             .used_subaddresses
             .iter()
@@ -159,6 +160,9 @@ impl WalletService {
                             outputs: Vec::new(),
                             transfers: Vec::new(),
                             used_subaddresses: Default::default(),
+                            pool: Vec::new(),
+                            pool_spent: Vec::new(),
+                            imported_key_images: Default::default(),
                         },
                         cache_key(&wallet_id, keys.view.view.as_slice()),
                     )
@@ -177,7 +181,7 @@ impl WalletService {
         .await
     }
 }
-fn cache_key(wallet_id: &str, view: &[u8]) -> Zeroizing<Vec<u8>> {
+pub(super) fn cache_key(wallet_id: &str, view: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut hash = Sha256::new();
     hash.update(b"Spectra Monero local cache v1");
     hash.update(wallet_id.as_bytes());
@@ -290,16 +294,30 @@ impl WalletService {
                 "Finish Monero sync before reading history",
             ));
         }
-        Ok(wallet
-            .transfers
+        // A transaction in the pool is pending, and has no block yet. The
+        // chain names no counterparty: a send's recipient is the one its
+        // record holds.
+        let confirmed = wallet.transfers.iter().map(|transfer| {
+            (
+                transfer,
+                HistoryOutcome::Confirmed,
+                i64::try_from(transfer.block_height).ok(),
+            )
+        });
+        let pending = wallet
+            .pool
             .iter()
-            .map(|transfer| HistoryEntry {
+            .filter(|held| !wallet.transfers.iter().any(|t| t.txid == held.txid))
+            .map(|transfer| (transfer, HistoryOutcome::Pending, None));
+        Ok(confirmed
+            .chain(pending)
+            .map(|(transfer, outcome, block_height)| HistoryEntry {
                 txid: transfer.txid.clone(),
                 contract: None,
                 amount: HistoryAmount::Units(transfer.amount_piconeros.into()),
                 incoming: transfer.is_incoming,
-                outcome: HistoryOutcome::Confirmed,
-                block_height: None,
+                outcome,
+                block_height,
                 timestamp: Some(transfer.timestamp as f64),
                 counterparty: String::new(),
             })
@@ -320,7 +338,7 @@ impl WalletService {
                 )
             })
     }
-    async fn load_monero(
+    pub(super) async fn load_monero(
         &self,
         wallet_id: &str,
     ) -> Result<(u64, LocalWallet, Zeroizing<Vec<u8>>), SpectraBridgeError> {
@@ -343,11 +361,7 @@ impl WalletService {
             wallet_id,
             chain,
         )?
-        .ok_or_else(|| {
-            SpectraBridgeError::failure(
-                "Sync the local Monero wallet before building a transaction",
-            )
-        })?;
+        .ok_or_else(|| SpectraBridgeError::failure("Sync this Monero wallet first"))?;
         let plaintext = Zeroizing::new(crate::secrets::seed_envelope::decrypt(
             payload.as_bytes(),
             &key,
@@ -364,7 +378,7 @@ impl WalletService {
         }
         Ok((revision, wallet, key))
     }
-    async fn save_monero(
+    pub(super) async fn save_monero(
         &self,
         revision: Option<u64>,
         wallet: &LocalWallet,
@@ -393,19 +407,18 @@ impl WalletService {
         )?;
         Ok(())
     }
-    pub(super) async fn prepare_monero(
+    /// The wallet as a send sees it, under its sender lock: what Spectra
+    /// has signed and not yet seen spent counts as spent.
+    async fn monero_spendable(
         &self,
-        request: &crate::send::SendExecutionRequest,
-        amount: u64,
-    ) -> Result<PreparedMoneroTransaction, SpectraBridgeError> {
-        let (_, initial, _) = self.load_monero(&request.wallet_id).await?;
-        let chain = initial.chain_id;
-        let _guard = self.lock_sender(chain, &initial.sender).await?;
-        let (_, mut wallet, key) = self.load_monero(&request.wallet_id).await?;
+        wallet_id: &str,
+    ) -> Result<(LocalWallet, Zeroizing<Vec<u8>>), SpectraBridgeError> {
+        let (_, mut wallet, key) = self.load_monero(wallet_id).await?;
+        let chain = wallet.chain_id;
         let db = self.bound_database().await?;
-        let wallet_id = request.wallet_id.clone();
+        let id = wallet_id.to_string();
         let saved_sends = tokio::task::spawn_blocking(move || {
-            crate::wallet_db::signed_sends_for_wallet(&db, chain, &wallet_id)
+            crate::wallet_db::signed_sends_for_wallet(&db, chain, &id)
         })
         .await??;
         let reserved: std::collections::HashSet<_> = saved_sends
@@ -428,11 +441,14 @@ impl WalletService {
                 output.spent = true;
             }
         }
-        let pair = self
-            .monero_view_keys(&request.wallet_id, chain, &wallet.sender)?
-            .ok_or_else(|| SpectraBridgeError::failure("Monero view key missing"))?
-            .pair()?;
-        let rpc = crate::api::monero_daemon_rpc::daemon(
+        Ok((wallet, key))
+    }
+
+    async fn monero_daemon(
+        &self,
+        chain: Chain,
+    ) -> Result<crate::api::monero_daemon_rpc::Daemon, SpectraBridgeError> {
+        Ok(crate::api::monero_daemon_rpc::daemon(
             &self
                 .monero_endpoint(
                     chain,
@@ -440,8 +456,150 @@ impl WalletService {
                 )
                 .await?,
         )
+        .await?)
+    }
+
+    /// A Monero send's quote at the normal priority, from the synced
+    /// wallet. A send spends from one account, the richest, so the most it
+    /// can send is that account's unlocked funds less the most fee spending
+    /// all of them can need; the fee is that bound for the outputs `amount`
+    /// spends there.
+    pub(super) async fn preview_monero_send(
+        &self,
+        chain: Chain,
+        wallet_id: &str,
+        amount: &str,
+        destination: &str,
+    ) -> Result<crate::send::preview_types::SendPreview, SpectraBridgeError> {
+        let (wallet, _) = self.monero_spendable(wallet_id).await?;
+        if wallet.next_height < wallet.target_height {
+            return Err(SpectraBridgeError::failure(
+                "Monero local wallet must finish syncing before building",
+            ));
+        }
+        let decimals = u32::from(chain.native_decimals());
+        let amount = u64::try_from(crate::amount::input::parse_raw_amount(amount, decimals)?)
+            .map_err(|_| SpectraBridgeError::invalid("Amount exceeds protocol range"))?;
+        let network = crate::derivation::monero::address_network(chain)?;
+        // An address not yet typed is priced as the wallet's own: the fee
+        // depends on the payment's kind of address, not on its keys.
+        let recipient = MoneroAddress::from_str(network, destination)
+            .or_else(|_| MoneroAddress::from_str(network, &wallet.sender))
+            .map_err(SpectraBridgeError::failure)?;
+        let pair = self
+            .monero_view_keys(wallet_id, chain, &wallet.sender)?
+            .ok_or_else(|| SpectraBridgeError::failure("Monero view key missing"))?
+            .pair()?;
+        let rpc = self.monero_daemon(chain).await?;
+        let rate = monero_local::fee_rate(&rpc, crate::send::FeePriority::Normal).await?;
+        let accounts = monero_local::accounts(&wallet)?;
+        let total = |outputs: &[::monero_wallet::WalletOutput]| {
+            outputs
+                .iter()
+                .map(|o| u128::from(o.commitment().amount))
+                .sum::<u128>()
+        };
+        let held: u128 = accounts.values().map(|outputs| total(outputs)).sum();
+        let change = |account: u32| {
+            ::monero_wallet::send::Change::new(
+                pair.clone(),
+                ::monero_wallet::address::SubaddressIndex::new(account, 0),
+            )
+        };
+        // The account the build spends from: the richest, the lowest of
+        // equals.
+        let (max, fee) = match accounts
+            .iter()
+            .max_by_key(|(account, outputs)| (total(outputs), std::cmp::Reverse(**account)))
+        {
+            None => (0, 0),
+            Some((&account, outputs)) => {
+                // The most one transaction spends: the account's largest
+                // outputs, as many as fit.
+                let (most, all) =
+                    monero_local::most_at_once(rate, outputs, &[(recipient, 1)], &change(account))?;
+                let outputs = &outputs[..most];
+                // The fee for the fewest of them that cover the amount and
+                // their own fee, as the build takes them.
+                let mut fee = all;
+                let mut spent = 0_u128;
+                for count in 1..=most {
+                    spent += u128::from(outputs[count - 1].commitment().amount);
+                    let needed = monero_local::fee_bound(
+                        rate,
+                        &outputs[..count],
+                        &[(recipient, amount.max(1))],
+                        change(account),
+                    )?;
+                    if spent >= u128::from(amount) + u128::from(needed) {
+                        fee = needed;
+                        break;
+                    }
+                }
+                (total(outputs).saturating_sub(u128::from(all)), fee)
+            }
+        };
+        let units = |value: u128| crate::amount::decimal::from_units(value, decimals);
+        Ok(crate::send::preview_types::SendPreview {
+            estimated_network_fee: units(u128::from(fee)),
+            spendable_balance: units(held),
+            max_sendable: units(max),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Normal priority, for this transaction's size; a send spends from one account",
+            )),
+            ..Default::default()
+        })
+    }
+
+    /// Build a Monero send: its recipient and each further one, at the
+    /// request's fee priority. A send of the whole account pays its first
+    /// recipient what the fee bound left over, which the request's amount
+    /// then says.
+    pub(super) async fn prepare_monero(
+        &self,
+        request: &mut crate::send::SendExecutionRequest,
+        amount: u64,
+    ) -> Result<PreparedMoneroTransaction, SpectraBridgeError> {
+        let (_, initial, _) = self.load_monero(&request.wallet_id).await?;
+        let chain = initial.chain_id;
+        let _guard = self.lock_sender(chain, &initial.sender).await?;
+        let (wallet, key) = self.monero_spendable(&request.wallet_id).await?;
+        let decimals = u32::from(chain.native_decimals());
+        let mut payments = vec![monero_local::MoneroPayment {
+            address: request.to_address.clone(),
+            amount,
+        }];
+        for payment in &request.additional_payments {
+            payments.push(monero_local::MoneroPayment {
+                address: payment.address.clone(),
+                amount: u64::try_from(crate::amount::input::parse_raw_amount(
+                    &payment.amount,
+                    decimals,
+                )?)
+                .map_err(|_| SpectraBridgeError::invalid("Amount exceeds protocol range"))?,
+            });
+        }
+        let pair = self
+            .monero_view_keys(&request.wallet_id, chain, &wallet.sender)?
+            .ok_or_else(|| SpectraBridgeError::failure("Monero view key missing"))?
+            .pair()?;
+        let rpc = self.monero_daemon(chain).await?;
+        let prepared = monero_local::prepare(
+            &wallet,
+            &rpc,
+            pair,
+            &payments,
+            request.fee_priority.unwrap_or_default(),
+            &key,
+        )
         .await?;
-        Ok(monero_local::prepare(&wallet, &rpc, pair, &request.to_address, amount, &key).await?)
+        if prepared.payments[0].amount != amount {
+            request.amount_str = crate::amount::decimal::from_units(
+                u128::from(prepared.payments[0].amount),
+                decimals,
+            );
+        }
+        Ok(prepared)
     }
     /// Called under the sender lock by sign_send. Scan new blocks before spending.
     pub(super) async fn sign_monero(
@@ -473,19 +631,91 @@ impl WalletService {
     }
 }
 
-/// What proves a Monero payment to its recipient: the transaction, its
-/// key and the address it paid, which monero-wallet-cli checks with
-/// `check_tx_key <txid> <tx key> <address>`.
+/// A Monero send this device signed: its plan, its transaction and the
+/// transaction's keys.
+pub(super) struct SignedMonero {
+    pub prepared: PreparedMoneroTransaction,
+    pub transaction: ::monero_wallet::transaction::Transaction,
+    pub tx_key: Zeroizing<[u8; 32]>,
+    pub additional: Vec<Zeroizing<[u8; 32]>>,
+}
+
+impl WalletService {
+    /// The send this device signed as `txid`, checked against its signed
+    /// bytes; `None` for a transaction it did not sign.
+    pub(super) async fn signed_monero(
+        &self,
+        wallet_id: &str,
+        chain: Chain,
+        txid: &str,
+    ) -> Result<Option<SignedMonero>, SpectraBridgeError> {
+        let db = self.bound_database().await?;
+        let id = wallet_id.to_string();
+        let sends = tokio::task::spawn_blocking(move || {
+            crate::wallet_db::signed_sends_for_wallet(&db, chain, &id)
+        })
+        .await??;
+        let Some((prepared, raw)) = sends.into_iter().find_map(|stored| {
+            let crate::send::stages::PreparedPayload::Monero(prepared) = stored.prepared else {
+                return None;
+            };
+            let submission = stored.submission?;
+            (submission.transaction_hash.as_deref() == Some(txid))
+                .then_some((prepared, submission.payload))
+        }) else {
+            return Ok(None);
+        };
+        let raw = hex::decode(raw.raw_hex()?)?;
+        let transaction = ::monero_wallet::transaction::Transaction::read(&mut raw.as_slice())
+            .map_err(SpectraBridgeError::failure)?;
+        if hex::encode(transaction.hash()) != txid {
+            return Err(SpectraBridgeError::failure(
+                "The stored Monero transaction is not the one asked for",
+            ));
+        }
+        // A transaction that carries additional keys carries one per
+        // output, each derived after the first key.
+        let outputs = transaction.prefix().outputs.len();
+        let carries_additional =
+            ::monero_wallet::extra::Extra::read(&mut transaction.prefix().extra.as_slice())
+                .ok()
+                .and_then(|extra| extra.keys())
+                .is_some_and(|(_, additional)| additional.is_some());
+        let (_, _, key) = self.load_monero(wallet_id).await?;
+        let (tx_key, additional) =
+            prepared.transaction_keys(&key, if carries_additional { outputs } else { 0 })?;
+        Ok(Some(SignedMonero {
+            prepared,
+            transaction,
+            tx_key,
+            additional,
+        }))
+    }
+}
+
+/// What proves a Monero send's payments to their recipients: the
+/// transaction, its key, and each address it paid, which monero-wallet-cli
+/// checks with `check_tx_key <txid> <tx key> <address>`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Record)]
 #[serde(rename_all = "camelCase")]
 pub struct MoneroPaymentProof {
     pub txid: String,
-    /// The transaction key `r`, hex. It shows whoever holds it what the
-    /// transaction paid the address, and nothing else.
+    /// The transaction key `r`, hex, followed by each additional key where
+    /// the transaction carries them, as monero-wallet-cli's `get_tx_key`
+    /// prints it. It shows whoever holds it what the transaction paid an
+    /// address, and nothing else.
     pub tx_key: String,
+    /// Each address the transaction paid, in the order reviewed.
+    pub payments: Vec<MoneroProvenPayment>,
+}
+
+/// One address a Monero proof covers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
+pub struct MoneroProvenPayment {
     pub address: String,
     /// What the proof shows the address received, as an exact decimal of
-    /// XMR.
+    /// XMR: what `check_tx_key` reports for it.
     pub amount: String,
 }
 
@@ -506,50 +736,61 @@ impl WalletService {
             if chain.mainnet_counterpart() != Chain::Monero {
                 return Ok(None);
             }
-            let db = this.bound_database().await?;
-            let id = wallet_id.clone();
-            let sends = tokio::task::spawn_blocking(move || {
-                crate::wallet_db::signed_sends_for_wallet(&db, chain, &id)
-            })
-            .await??;
-            let Some((prepared, raw)) = sends.into_iter().find_map(|stored| {
-                let crate::send::stages::PreparedPayload::Monero(prepared) = stored.prepared else {
-                    return None;
-                };
-                let submission = stored.submission?;
-                (submission.transaction_hash.as_deref() == Some(txid.as_str()))
-                    .then_some((prepared, submission.payload))
-            }) else {
+            let Some(SignedMonero {
+                prepared,
+                transaction,
+                tx_key: main,
+                additional,
+            }) = this.signed_monero(&wallet_id, chain, &txid).await?
+            else {
                 return Ok(None);
             };
-            let (_, _, key) = this.load_monero(&wallet_id).await?;
-            let tx_key = prepared.transaction_key(&key)?;
-            let raw = hex::decode(raw.raw_hex()?)?;
-            let transaction = ::monero_wallet::transaction::Transaction::read(&mut raw.as_slice())
-                .map_err(SpectraBridgeError::failure)?;
-            if hex::encode(transaction.hash()) != txid {
-                return Err(SpectraBridgeError::failure(
-                    "The stored Monero transaction is not the one asked for",
-                ));
+            let additional: Vec<[u8; 32]> = additional.iter().map(|key| **key).collect();
+            let mut payments: Vec<MoneroProvenPayment> = Vec::new();
+            for paid in &prepared.payments {
+                if payments.iter().any(|proven| proven.address == paid.address) {
+                    continue;
+                }
+                let address = MoneroAddress::from_str_with_unchecked_network(&paid.address)
+                    .map_err(SpectraBridgeError::failure)?;
+                let received: u128 = crate::send::monero_proof::received_with_tx_key(
+                    &transaction,
+                    &main,
+                    &additional,
+                    &address,
+                )?
+                .iter()
+                .map(|amount| u128::from(*amount))
+                .sum();
+                let sent: u128 = prepared
+                    .payments
+                    .iter()
+                    .filter(|other| other.address == paid.address)
+                    .map(|other| u128::from(other.amount))
+                    .sum();
+                // A key that does not prove the payment is not shown as its
+                // proof.
+                if received < sent {
+                    return Err(SpectraBridgeError::failure(
+                        "The Monero transaction key does not prove this payment",
+                    ));
+                }
+                payments.push(MoneroProvenPayment {
+                    address: paid.address.clone(),
+                    amount: crate::amount::decimal::from_units(
+                        received,
+                        u32::from(chain.native_decimals()),
+                    ),
+                });
             }
-            let address = MoneroAddress::from_str_with_unchecked_network(&prepared.recipient)
-                .map_err(SpectraBridgeError::failure)?;
-            let received = monero_local::received_with_tx_key(&transaction, &tx_key, &address)?;
-            // A key that does not prove the payment is not shown as its proof.
-            if !received.contains(&prepared.amount) {
-                return Err(SpectraBridgeError::failure(
-                    "The Monero transaction key does not prove this payment",
-                ));
+            let mut tx_key = hex::encode(*main);
+            for key in &additional {
+                tx_key.push_str(&hex::encode(key));
             }
-            let total: u128 = received.iter().map(|amount| u128::from(*amount)).sum();
             Ok(Some(MoneroPaymentProof {
                 txid,
-                tx_key: hex::encode(*tx_key),
-                address: prepared.recipient,
-                amount: crate::amount::decimal::from_units(
-                    total,
-                    u32::from(chain.native_decimals()),
-                ),
+                tx_key,
+                payments,
             }))
         })
         .await

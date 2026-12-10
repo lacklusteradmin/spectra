@@ -53,6 +53,19 @@ pub(super) fn validate_execution_amount(
     if let Some(rate) = &request.fee_rate_svb {
         crate::send::payload::fee_units(rate, 8)?;
     }
+    let offered = if request.contract_address.is_none() {
+        chain.send_options_offered()
+    } else {
+        crate::registry::SendOptionsOffered::default()
+    };
+    if (request.fee_priority.is_some() && !offered.fee_priority)
+        || (!request.additional_payments.is_empty() && !offered.further_recipients)
+        || (!request.coins.is_empty() && !offered.coins)
+    {
+        return Err(SpectraBridgeError::invalid(
+            "This send does not take that option",
+        ));
+    }
     let decimals = if request.contract_address.is_none() {
         u32::from(chain.native_decimals())
     } else {

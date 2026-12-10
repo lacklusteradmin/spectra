@@ -79,7 +79,12 @@ async fn horizon() -> (MockServer, Arc<Mutex<Horizon>>) {
 
 /// The account (p0's key, which alone no longer meets a payment's medium
 /// threshold) and its signers p1 and p2, each a wallet of its phrase.
-async fn wallets() -> (Arc<WalletService>, MockServer, Arc<Mutex<Horizon>>) {
+async fn wallets() -> (
+    Arc<WalletService>,
+    MockServer,
+    Arc<Mutex<Horizon>>,
+    crate::test_support::TempPath,
+) {
     let (server, live) = horizon().await;
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
@@ -87,10 +92,7 @@ async fn wallets() -> (Arc<WalletService>, MockServer, Arc<Mutex<Horizon>>) {
         endpoints: vec![server.uri()],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!(
-        "stellar-multisig-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("stellar-multisig.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
@@ -127,7 +129,7 @@ async fn wallets() -> (Arc<WalletService>, MockServer, Arc<Mutex<Horizon>>) {
         )
         .unwrap();
     }
-    (service, server, live)
+    (service, server, live, db)
 }
 
 fn spend() -> MultisigSpend {
@@ -160,7 +162,7 @@ async fn sign(
 
 #[tokio::test]
 async fn each_threshold_reads_with_the_signers_it_weighs() {
-    let (service, _server, _) = wallets().await;
+    let (service, _server, _, _database) = wallets().await;
     let account = service.multisig_account("p0".into()).await.unwrap();
     assert_eq!(
         account
@@ -201,7 +203,7 @@ async fn each_threshold_reads_with_the_signers_it_weighs() {
 
 #[tokio::test]
 async fn an_ordinary_send_the_master_key_cannot_make_alone_is_refused_before_it_is_built() {
-    let (service, _server, live) = wallets().await;
+    let (service, _server, live, _database) = wallets().await;
     let refusal = service
         .build_send(crate::send::SendExecutionRequest {
             token_standard: None,
@@ -220,6 +222,7 @@ async fn an_ordinary_send_the_master_key_cannot_make_alone_is_refused_before_it_
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         })
         .await
         .unwrap_err()
@@ -247,7 +250,7 @@ async fn an_ordinary_send_the_master_key_cannot_make_alone_is_refused_before_it_
 
 #[tokio::test]
 async fn a_session_fixes_its_sequence_fee_memo_and_threshold_when_built() {
-    let (service, _server, _) = wallets().await;
+    let (service, _server, _, _database) = wallets().await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     assert_eq!(created.scheme, MultisigScheme::StellarSigners);
     // The medium threshold, the sequence after the account's, the base fee.
@@ -275,7 +278,7 @@ async fn a_session_fixes_its_sequence_fee_memo_and_threshold_when_built() {
 
 #[tokio::test]
 async fn a_submission_short_of_the_payment_threshold_is_refused() {
-    let (service, _server, live) = wallets().await;
+    let (service, _server, live, _database) = wallets().await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     let by_p1 = sign(&service, &created, "p1").await.unwrap();
     assert_eq!((by_p1.signed_weight, by_p1.complete), (1, false));
@@ -299,7 +302,7 @@ async fn a_submission_short_of_the_payment_threshold_is_refused() {
 
 #[tokio::test]
 async fn a_session_is_refused_once_its_signers_sequence_or_deadline_moved_on() {
-    let (service, _server, live) = wallets().await;
+    let (service, _server, live, _database) = wallets().await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     for (pointer, changed, expected) in [
         (

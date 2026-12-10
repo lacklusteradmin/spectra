@@ -28,10 +28,7 @@ async fn balance_commit_replaces_protocol_aliases_without_duplicating_funds() {
     );
     wallet.holdings = vec![old.clone(), old, current.clone()];
     let service = WalletService::new(Vec::new()).unwrap();
-    let db = std::env::temp_dir().join(format!(
-        "spectra-balance-alias-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("spectra-balance-alias.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     service.upsert_wallet(wallet).await.unwrap();
     let entry = refresh_entries_for(&service.app_state().await).remove(0);
@@ -115,10 +112,7 @@ async fn trc10_and_trc20_refresh_as_distinct_assets_and_survive_reopen() {
         capabilities: EndpointCapability::ALL.to_vec(),
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!(
-        "mixed-protocol-balances-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("mixed-protocol-balances.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     service
         .apply_state_command(StateCommand::SetAppSetting {
@@ -254,8 +248,7 @@ async fn a_first_read_of_unchanged_zeros_still_marks_the_balances_read() {
 #[tokio::test]
 async fn balance_commit_preserves_metadata_and_refuses_stale_network() {
     let service = WalletService::new(vec![]).unwrap();
-    let path =
-        std::env::temp_dir().join(format!("balance-owned-{}.sqlite", crate::store::new_id()));
+    let path = crate::test_support::temp_path("balance-owned.sqlite");
     service.opened(path.to_string_lossy().into()).await.unwrap();
     let mut w = WalletState::single_address(
         "w",
@@ -389,10 +382,7 @@ async fn requested_refresh_is_bounded_and_shares_overlapping_wallet_reads() {
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let path = std::env::temp_dir().join(format!(
-        "balance-concurrency-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let path = crate::test_support::temp_path("balance-concurrency.sqlite");
     service.opened(path.to_string_lossy().into()).await.unwrap();
     for i in 0..10 {
         service

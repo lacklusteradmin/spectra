@@ -346,7 +346,7 @@ fn commit(kind: WalletImportKind, secret: &str, named: Option<&str>) -> WalletIm
     }
 }
 
-async fn service(endpoint: &str) -> Arc<WalletService> {
+async fn service(endpoint: &str) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         chain_id: Chain::Hedera,
         endpoints: vec![endpoint.to_string()],
@@ -361,20 +361,19 @@ async fn service(endpoint: &str) -> Arc<WalletService> {
     service.set_secret_store(Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    let database =
-        std::env::temp_dir().join(format!("hedera-import-{}.sqlite", crate::store::new_id()));
+    let database = crate::test_support::temp_path("hedera-import.sqlite");
     service
         .opened(database.to_string_lossy().into())
         .await
         .unwrap();
-    service
+    (service, database)
 }
 
 #[tokio::test]
 async fn an_import_holds_the_one_account_the_key_holds_alone() {
     let state = Ledger::new();
     let server = mirror(state.clone()).await;
-    let service = service(&server.uri()).await;
+    let (service, _database) = service(&server.uri()).await;
 
     // A key that holds no account yet: an account is created first.
     state.holders.lock().unwrap().clear();
@@ -458,7 +457,7 @@ async fn a_bare_key_is_sealed_as_the_scheme_its_account_holds() {
     .unwrap();
     *state.key.lock().unwrap() = hex::encode(&ecdsa.bytes);
     let server = mirror(state.clone()).await;
-    let service = service(&server.uri()).await;
+    let (service, _database) = service(&server.uri()).await;
     let outcome = service
         .import_wallets(commit(
             WalletImportKind::PrivateKey,

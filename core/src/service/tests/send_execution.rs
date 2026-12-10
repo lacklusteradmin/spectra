@@ -70,6 +70,7 @@ pub(super) mod request_fixture {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         }
     }
 }
@@ -423,8 +424,7 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let db =
-            std::env::temp_dir().join(format!("send-record-{}.sqlite", crate::store::new_id()));
+        let db = crate::test_support::temp_path("send-record.sqlite");
         service.opened(db.to_string_lossy().into()).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         service.set_secret_store(secrets.clone());
@@ -501,6 +501,7 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
         let prepared = service.build_send(request).await.unwrap();
         let signed = service
@@ -622,10 +623,7 @@ async fn aptos_build_and_sign_bind_the_reviewed_total_gas_budget() {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let db = std::env::temp_dir().join(format!(
-            "aptos-gas-review-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let db = crate::test_support::temp_path("aptos-gas-review.sqlite");
         service.opened(db.to_string_lossy().into()).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         service.set_secret_store(secrets.clone());
@@ -713,10 +711,8 @@ async fn nonce_journal_survives_response_loss_restart_and_concurrent_sends() {
     use sha3::Digest;
     use std::sync::atomic::{AtomicBool, Ordering};
     let server = MockServer::start().await;
-    let db = std::env::temp_dir()
-        .join(format!("nonce-journal-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("nonce-journal.sqlite");
+    let db = scratch.string();
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: crate::registry::Chain::Ethereum,
@@ -971,10 +967,7 @@ mod signed_world_chain_fee_budget {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let db = std::env::temp_dir().join(format!(
-            "world-signed-fee-budget-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let db = crate::test_support::temp_path("world-signed-fee-budget.sqlite");
         service.opened(db.to_string_lossy().into()).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         service.set_secret_store(secrets.clone());
@@ -1112,10 +1105,7 @@ mod owned_world_chain_nonce_rollover {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let db = std::env::temp_dir().join(format!(
-            "owned-preview-rollover-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let db = crate::test_support::temp_path("owned-preview-rollover.sqlite");
         service.opened(db.to_string_lossy().into()).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         service.set_secret_store(secrets.clone());
@@ -1240,6 +1230,7 @@ fn request(chain_id: Chain, token_standard: Option<&str>) -> SendExecutionReques
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     }
 }
 

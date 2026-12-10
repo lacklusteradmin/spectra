@@ -3,8 +3,12 @@
 use super::*;
 
 impl Chain {
+    /// Whether a phrase on this chain can be read with a passphrase: one of
+    /// its phrase formats takes one.
     pub fn supports_derivation_passphrase(self) -> bool {
-        self.mainnet_counterpart() != Self::Monero
+        self.phrase_formats()
+            .into_iter()
+            .any(crate::derivation::setup::WalletSecretFormat::takes_passphrase)
     }
     pub fn supports_derivation_hmac_override(self) -> bool {
         matches!(
@@ -40,17 +44,18 @@ impl Chain {
     }
 
     /// The signature scheme a raw key on this chain is a secret of, or `None`
-    /// where a key alone yields no address. Two chains with one scheme read
+    /// where the stored key names its own. Two chains with one scheme read
     /// the same key as the same secret; across schemes the same bytes are a
     /// different key, which a wallet's key must not become.
     pub fn key_scheme(self) -> Option<KeyScheme> {
         // A Hedera key is one of two schemes, which its stored DER form
         // names; no other network reads that form.
-        if !self.derives_from_private_key() || self.finds_accounts_by_key() {
+        if self.finds_accounts_by_key() {
             return None;
         }
         Some(match self.mainnet_counterpart() {
             Self::Cardano => KeyScheme::Ed25519Extended,
+            Self::Monero => KeyScheme::MoneroSpend,
             substrate if substrate.is_substrate() => KeyScheme::Sr25519,
             Self::Solana
             | Self::Stellar
@@ -65,22 +70,14 @@ impl Chain {
         })
     }
 
-    /// Whether a raw private key yields an address on this chain.
-    /// Shared by derivation and import eligibility. Testnets follow their
-    /// mainnet; derivation handles network-specific address encoding.
-    pub fn derives_from_private_key(self) -> bool {
-        self.mainnet_counterpart() != Self::Monero
-    }
-
-    /// The private-key encodings an import on this chain accepts, or none
-    /// where a key alone yields no address.
+    /// The private-key encodings an import on this chain accepts. Every
+    /// network's key yields its address; testnets follow their mainnet.
     pub fn private_key_formats(self) -> Vec<crate::derivation::setup::WalletSecretFormat> {
         use crate::derivation::setup::WalletSecretFormat as F;
-        if !self.derives_from_private_key() {
-            return Vec::new();
-        }
         let native = match self.mainnet_counterpart() {
             Self::Cardano => return vec![F::CardanoExtendedKey],
+            // Hex too, but a spend key: its view key is derived from it.
+            Self::Monero => return vec![F::MoneroSpendKey],
             // A felt, which wallets write without its leading zeros.
             Self::Starknet => return vec![F::StarknetPrivateKey],
             _ if self.wif_version().is_some() => Some(F::Wif),
@@ -137,18 +134,19 @@ impl Chain {
         }
     }
 
-    /// The phrase encoding a wallet created on this chain is generated in:
-    /// one every wallet for the chain restores. For Monero that is the
-    /// 25-word seed, which older wallets read and Polyseed's do not replace;
-    /// for Algorand the 25-word mnemonic, which every Algorand wallet
+    /// The phrase encodings a wallet created on this chain is generated in,
+    /// the default first: one every wallet for the chain restores. Monero
+    /// creates its 25-word seed, which every Monero wallet restores, or a
+    /// Polyseed, which records its birthday but Monero's own CLI and GUI do
+    /// not read; Algorand its 25-word mnemonic, which every Algorand wallet
     /// imports and only some BIP-39 phrases.
-    pub fn created_phrase_format(self) -> crate::derivation::setup::WalletSecretFormat {
+    pub fn created_phrase_formats(self) -> Vec<crate::derivation::setup::WalletSecretFormat> {
         use crate::derivation::setup::WalletSecretFormat as F;
         match self.mainnet_counterpart() {
-            Self::Monero => F::MoneroPhrase,
-            Self::Ton => F::TonMnemonic,
-            Self::Algorand => F::AlgorandMnemonic,
-            _ => F::Bip39Phrase,
+            Self::Monero => vec![F::MoneroPhrase, F::Polyseed],
+            Self::Ton => vec![F::TonMnemonic],
+            Self::Algorand => vec![F::AlgorandMnemonic],
+            _ => vec![F::Bip39Phrase],
         }
     }
 

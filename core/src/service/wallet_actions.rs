@@ -33,6 +33,12 @@ pub enum WalletAction {
     Stake,
     /// Scan blocks on this device for the wallet's funds (Monero).
     ScanBlocks,
+    /// Import the key images a view-only wallet's own software exports, so
+    /// it sees what it spent (Monero).
+    ImportKeyImages,
+    /// Make and check proofs that a transaction paid an address, that the
+    /// wallet sent it, or what the wallet holds (Monero).
+    Proofs,
     /// The addresses and coins behind the balance of an account-discovery
     /// UTXO wallet.
     Coins,
@@ -103,7 +109,7 @@ pub enum WalletActionSection {
 
 impl WalletAction {
     /// Every action, in the order a wallet's page offers them.
-    pub(crate) const ALL: [Self; 29] = [
+    pub(crate) const ALL: [Self; 31] = [
         Self::Send,
         Self::Multisig,
         Self::Receive,
@@ -112,6 +118,8 @@ impl WalletAction {
         Self::AddKeys,
         Self::Stake,
         Self::ScanBlocks,
+        Self::ImportKeyImages,
+        Self::Proofs,
         Self::Coins,
         Self::HeldTokens,
         Self::TokenApprovals,
@@ -143,6 +151,8 @@ impl WalletAction {
             | Self::AddKeys
             | Self::Stake
             | Self::ScanBlocks
+            | Self::ImportKeyImages
+            | Self::Proofs
             | Self::Coins
             | Self::HeldTokens
             | Self::TokenApprovals
@@ -183,6 +193,12 @@ impl WalletAction {
             }
             Self::Stake => "This wallet's staking positions, and staking from it.",
             Self::ScanBlocks => "Scan blocks on this device for this wallet's funds.",
+            Self::ImportKeyImages => {
+                "Import the key images this wallet's own software exports, so this view-only wallet sees what it spent."
+            }
+            Self::Proofs => {
+                "Prove that a transaction paid an address, that this wallet sent it, or what it holds, and check such proofs."
+            }
             Self::TokenAccounts => {
                 "Close the empty token accounts this wallet keeps and get their rent back."
             }
@@ -315,6 +331,8 @@ pub(crate) fn offers(wallet: &WalletState, action: WalletAction) -> bool {
         // The scan reads with the wallet's own keys, or a view-only
         // wallet's view key.
         WalletAction::ScanBlocks => chain.scans_for_balance(),
+        WalletAction::ImportKeyImages => chain.scans_for_balance() && !signs,
+        WalletAction::Proofs => chain.scans_for_balance(),
         WalletAction::Coins => chain.lists_account_coins(),
         WalletAction::HeldTokens => chain.lists_held_tokens(),
         WalletAction::TokenApprovals => chain.is_evm(),

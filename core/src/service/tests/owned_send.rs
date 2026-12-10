@@ -55,18 +55,18 @@ async fn node() -> MockServer {
 
 /// Two watched Ethereum wallets, "Source" holding ten ether and "Other",
 /// and an Arbitrum wallet "Elsewhere" at `elsewhere`.
-async fn wallets(endpoints: Vec<String>, elsewhere: &str) -> Arc<WalletService> {
+async fn wallets(
+    endpoints: Vec<String>,
+    elsewhere: &str,
+) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Ethereum,
         endpoints,
     }])
     .unwrap();
-    let database = std::env::temp_dir()
-        .join(format!("owned-send-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(database).await.unwrap();
+    let database = crate::test_support::temp_path("owned-send.sqlite");
+    service.opened(database.string()).await.unwrap();
     let mut source =
         WalletState::single_address("source", "Source", Chain::Ethereum, SOURCE, None, true);
     let mut ether = Chain::Ethereum.native_holding_template();
@@ -86,7 +86,7 @@ async fn wallets(endpoints: Vec<String>, elsewhere: &str) -> Arc<WalletService> 
     ] {
         service.upsert_wallet(wallet).await.unwrap();
     }
-    service
+    (service, database)
 }
 
 fn input(destination: &str, amount: &str) -> super::super::send_review::SendReviewInput {
@@ -97,7 +97,7 @@ fn input(destination: &str, amount: &str) -> super::super::send_review::SendRevi
         destination: destination.into(),
         overrides: None,
         memo: None,
-        utxo: None,
+        options: None,
     }
 }
 
@@ -117,7 +117,7 @@ fn pending_send(id: &str, address: &str, amount: &str, hash: &str) -> Transactio
 /// address, in whatever case it is typed; a stranger's is not.
 #[tokio::test]
 async fn another_of_the_users_wallets_is_an_own_destination() {
-    let service = wallets(vec![], &format!("0x{}", "44".repeat(20))).await;
+    let (service, _database) = wallets(vec![], &format!("0x{}", "44".repeat(20))).await;
     let own = |destination: String| {
         let service = service.clone();
         async move {
@@ -139,7 +139,7 @@ async fn another_of_the_users_wallets_is_an_own_destination() {
 #[tokio::test]
 async fn an_owned_build_keeps_its_reviews_advisories_and_fee() {
     let server = node().await;
-    let service = wallets(vec![server.uri()], &format!("0x{}", "44".repeat(20))).await;
+    let (service, _database) = wallets(vec![server.uri()], &format!("0x{}", "44".repeat(20))).await;
     let quote = service.review_owned_send(input(OTHER, "1")).await.unwrap();
     assert!(quote.requires_self_send_confirmation);
     let quoted_fee = quote
@@ -185,7 +185,7 @@ async fn an_owned_build_keeps_its_reviews_advisories_and_fee() {
 #[tokio::test]
 async fn transfer_ends_and_destinations_are_named_by_their_holder() {
     let elsewhere = format!("0x{}", "44".repeat(20));
-    let service = wallets(vec![], &elsewhere).await;
+    let (service, _database) = wallets(vec![], &elsewhere).await;
     service
         .apply_state_command(StateCommand::AddAddressBookEntry {
             name: "Alice".into(),
@@ -254,7 +254,7 @@ async fn transfer_ends_and_destinations_are_named_by_their_holder() {
 #[tokio::test]
 async fn a_replacement_resends_the_exact_amount_and_a_cancellation_sends_nothing_home() {
     let server = node().await;
-    let service = wallets(vec![server.uri()], &format!("0x{}", "44".repeat(20))).await;
+    let (service, _database) = wallets(vec![server.uri()], &format!("0x{}", "44".repeat(20))).await;
     service
         .upsert_history_records(vec![pending_send(
             "pending",
@@ -445,7 +445,7 @@ mod watch_only_preview {
 #[tokio::test]
 async fn a_send_offers_the_users_other_wallets_on_its_network() {
     let elsewhere = format!("0x{}", "44".repeat(20));
-    let service = wallets(vec![], &elsewhere).await;
+    let (service, _database) = wallets(vec![], &elsewhere).await;
     service
         .apply_state_command(StateCommand::AddAddressBookEntry {
             name: "Alice".into(),
@@ -483,10 +483,8 @@ async fn a_send_offers_the_users_other_wallets_on_its_network() {
 async fn an_account_is_offered_at_its_reserved_receive_address() {
     const SEED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let service = WalletService::new(Vec::new()).unwrap();
-    let database = std::env::temp_dir()
-        .join(format!("own-recipients-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
+    let scratch = crate::test_support::temp_path("own-recipients.sqlite");
+    let database = scratch.string();
     service.opened(database).await.unwrap();
     let account = |id: &str, name: &str, chain: Chain| {
         let base = chain

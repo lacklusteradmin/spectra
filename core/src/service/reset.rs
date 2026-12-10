@@ -97,10 +97,8 @@ mod tests {
     #[tokio::test]
     async fn owned_reset_refuses_invalid_scope_and_waits_for_secret_cleanup() {
         let service = WalletService::new(vec![]).unwrap();
-        let path = std::env::temp_dir()
-            .join(format!("reset-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
+        let scratch = crate::test_support::temp_path("reset.sqlite");
+        let path = scratch.string();
         service.opened(path.clone()).await.unwrap();
         let wallet = crate::store::state::WalletState {
             id: "w".into(),

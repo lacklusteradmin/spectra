@@ -405,6 +405,9 @@ pub enum KeyScheme {
     Ed25519Extended,
     /// A Stark curve scalar: Starknet's.
     Stark,
+    /// A Monero private spend key, a reduced Ed25519 scalar its view key is
+    /// the hash of.
+    MoneroSpend,
 }
 
 impl Chain {
@@ -606,6 +609,20 @@ pub enum SendFeeField {
     FeeSats,
     /// The chain computes its own fee at signing time.
     None,
+}
+
+/// What a send of a network's own coin takes beside its recipient and
+/// amount ([`crate::send::SendOptions`]). A token send takes none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Record)]
+pub struct SendOptionsOffered {
+    /// A fee rate in sat/vB.
+    pub fee_rate: bool,
+    /// A [`crate::send::FeePriority`].
+    pub fee_priority: bool,
+    /// The coins it spends.
+    pub coins: bool,
+    /// Recipients paid in the same transaction after the first.
+    pub further_recipients: bool,
 }
 
 /// How a chain's fee enters a send, beyond the amount and the destination.

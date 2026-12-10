@@ -29,7 +29,11 @@ async fn reopened_account_with_balances(
     chain: Chain,
     receive_units: u64,
     change_units: u64,
-) -> (Arc<WalletService>, std::path::PathBuf, MockServer) {
+) -> (
+    Arc<WalletService>,
+    crate::test_support::TempPath,
+    MockServer,
+) {
     reopened_account_holding(chain, 0, receive_units, change_units).await
 }
 
@@ -38,7 +42,11 @@ async fn reopened_account_holding(
     root_units: u64,
     receive_units: u64,
     change_units: u64,
-) -> (Arc<WalletService>, std::path::PathBuf, MockServer) {
+) -> (
+    Arc<WalletService>,
+    crate::test_support::TempPath,
+    MockServer,
+) {
     let base = crate::derivation::path::default_path_from_catalog(chain).unwrap();
     let context = UtxoDerivation::new(chain, SEED, base.clone()).unwrap();
     let root = context.derive(0).unwrap().0;
@@ -102,10 +110,8 @@ async fn reopened_account_holding(
         })
         .mount(&server)
         .await;
-    let directory =
-        std::env::temp_dir().join(format!("account-balance-{}", crate::store::new_id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let database = directory.join("state.db").to_string_lossy().into_owned();
+    let scratch = crate::test_support::temp_path("state.db");
+    let database = scratch.string();
     let endpoints = vec![ChainEndpoints {
         capabilities: vec![EndpointCapability::Balance],
         chain_id: chain,
@@ -146,13 +152,13 @@ async fn reopened_account_holding(
     drop(service);
     let reopened = WalletService::serving(endpoints).unwrap();
     reopened.opened(database).await.unwrap();
-    (reopened, directory, server)
+    (reopened, scratch, server)
 }
 
 #[tokio::test]
 async fn account_utxo_balances_include_rotated_receive_and_change_with_native_precision() {
     for chain in Chain::all().filter(|chain| chain.uses_account_utxo()) {
-        let (reopened, directory, _server) =
+        let (reopened, _database, _server) =
             reopened_account_with_balances(chain, 12_345_678, 2_345_678).await;
         let wallet = reopened.refresh_wallet_balances("w".into()).await.unwrap();
         let native = wallet
@@ -173,15 +179,13 @@ async fn account_utxo_balances_include_rotated_receive_and_change_with_native_pr
                 .smallest_unit,
             "14691356"
         );
-        drop(reopened);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 
 #[tokio::test]
 async fn peercoin_wallet_balance_can_exceed_the_per_transaction_money_limit() {
     for chain in [Chain::Peercoin, Chain::PeercoinTestnet] {
-        let (service, directory, _server) =
+        let (service, _database, _server) =
             reopened_account_with_balances(chain, 20_000_000_000_000, 2_000_000_000_000).await;
         let balance = service
             .account_utxo_wallet_balance("w", chain)
@@ -189,8 +193,6 @@ async fn peercoin_wallet_balance_can_exceed_the_per_transaction_money_limit() {
             .unwrap();
         assert_eq!(balance.smallest_unit, "22000000000000");
         assert_eq!(balance.amount_display, "22000000");
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 
@@ -205,7 +207,7 @@ async fn account_utxo_wallet_balance_refuses_integer_overflow() {
         } else {
             (0, u64::MAX, 1)
         };
-        let (service, directory, _server) =
+        let (service, _database, _server) =
             reopened_account_holding(chain, root, receive, change).await;
         let error = service
             .account_utxo_wallet_balance("w", chain)
@@ -215,8 +217,6 @@ async fn account_utxo_wallet_balance_refuses_integer_overflow() {
             error.to_string().contains("UTXO wallet balance overflow"),
             "{chain}: {error}"
         );
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 

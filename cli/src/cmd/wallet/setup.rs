@@ -175,7 +175,28 @@ impl Report for MethodsReport {
                 .iter()
                 .map(|format| format_name(format.format, &account_key))
                 .collect();
-            let fields: Vec<&str> = option.fields.iter().map(|field| flag_for(*field)).collect();
+            // The overrides are keys of one JSON file.
+            let overrides: Vec<&str> = option
+                .fields
+                .iter()
+                .filter_map(|field| match field {
+                    WalletSetupField::Passphrase => Some("passphrase"),
+                    WalletSetupField::HmacKey => Some("hmacKey"),
+                    _ => None,
+                })
+                .collect();
+            let mut fields: Vec<String> = option
+                .fields
+                .iter()
+                .filter_map(|field| flag_for(*field))
+                .map(String::from)
+                .collect();
+            if !overrides.is_empty() {
+                fields.push(format!(
+                    "--derivation-input-file {{{}}}",
+                    overrides.join(", ")
+                ));
+            }
             println!(
                 "  {}  {}{}",
                 out::hint(&format!("{:<22}", method_name(option.method))),
@@ -212,12 +233,15 @@ fn method_name(method: WalletSetupMethod) -> &'static str {
     }
 }
 
-fn flag_for(field: WalletSetupField) -> &'static str {
+/// The flag that sets `field`; `None` for a derivation override, which is a
+/// key of `--derivation-input-file`.
+fn flag_for(field: WalletSetupField) -> Option<&'static str> {
     match field {
-        WalletSetupField::RestoreHeight => "--restore-height",
-        WalletSetupField::NamedAccount => "--named-account",
-        WalletSetupField::TonWalletVersion => "--ton-wallet",
-        WalletSetupField::JunctionPath => "--path //hard/soft",
+        WalletSetupField::RestoreHeight => Some("--restore-height"),
+        WalletSetupField::NamedAccount => Some("--named-account"),
+        WalletSetupField::TonWalletVersion => Some("--ton-wallet"),
+        WalletSetupField::JunctionPath => Some("--path //hard/soft"),
+        WalletSetupField::Passphrase | WalletSetupField::HmacKey => None,
     }
 }
 
@@ -245,6 +269,7 @@ fn format_name(format: WalletSecretFormat, account_key: &str) -> &str {
         WalletSecretFormat::AccountXpub => account_key,
         WalletSecretFormat::AccountDescriptor => "pkh(…), sh(wpkh(…)), wpkh(…) or tr(…) descriptor",
         WalletSecretFormat::MoneroViewKey => "private view key (64 hex)",
+        WalletSecretFormat::MoneroSpendKey => "private spend key (64 hex)",
         WalletSecretFormat::MultisigDescriptor => "sortedmulti(…) descriptor",
         WalletSecretFormat::SuiMultisigPublicKey => {
             "{\"threshold\", \"publicKeys\": [{\"publicKey\", \"weight\"}]}"

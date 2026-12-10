@@ -38,7 +38,6 @@ fn a_phrase_derives_the_key_and_address_filecoin_signing_tools_derives() {
             true,
             true,
         )
-        .unwrap()
         .unwrap();
         assert_eq!(raw.address.as_deref(), row["address"].as_str());
     }

@@ -40,6 +40,11 @@ alloy-rlp = { version = "0.3", features = ["derive"] }
 bitcoin = { version = "0.32", features = ["rand-std"] }
 monero-wallet = "0.2"
 monero-daemon-rpc = "0.2"
+# A Monero key image file is ChaCha20 (64-bit nonce) under the CryptoNight
+# hash of the view key. The CryptoNight crate republishes Cuprate's source
+# until Cuprate publishes its own.
+chacha20 = { version = "0.10", features = ["legacy"] }
+cuprate-cryptonight = { package = "cuprate-cryptonight-mirror", version = "0.1.0" }
 aes-gcm = "0.10"
 zeroize = { version = "1", features = ["alloc", "derive"] }
 uniffi = { version = "0.31.2", features = ["tokio"] }
@@ -97,6 +102,9 @@ tracing = "0.1"
 starknet-crypto = "=0.8.1"
 
 [dev-dependencies]
+# Scratch directories that tests remove when they finish or fail
+# (`core/src/test_support.rs`).
+tempfile = "3"
 wiremock = "0.6"
 # A loopback gRPC server for Hedera's consensus-node tests; the features
 # tonic's server already builds hyper with.

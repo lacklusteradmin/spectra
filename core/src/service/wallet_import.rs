@@ -578,6 +578,16 @@ pub(super) fn plan_import(
             let private = derived.private_key_hex.unwrap_or_default();
             Some(crate::derivation::monero::ViewKeys::from_private(chain, &private)?.view)
         }
+        WalletImportKind::PrivateKey => {
+            let derived = crate::derivation::dispatch::derive_from_private_key(
+                chain,
+                commit.private_key.clone().unwrap_or_default(),
+                false,
+                false,
+            )?;
+            let private = derived.private_key_hex.unwrap_or_default();
+            Some(crate::derivation::monero::ViewKeys::from_private(chain, &private)?.view)
+        }
         _ => None,
     }
     .map(|view| Zeroizing::new(hex::encode(*view)));

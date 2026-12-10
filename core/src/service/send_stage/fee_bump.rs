@@ -377,6 +377,7 @@ impl WalletService {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
         let symbol = super::send_records::send_asset_names(&self.app_state().await, chain, None).0;
         self.save_prepared_send(NewArtifact {

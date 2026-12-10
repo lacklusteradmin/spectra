@@ -172,6 +172,7 @@ impl WalletService {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
         self.save_prepared_send(NewArtifact {
             sender: owner.to_string(),

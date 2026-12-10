@@ -28,7 +28,7 @@ fn vectors() -> serde_json::Value {
 /// transparent receiver is the wallet's address; anything else has none.
 #[tokio::test]
 async fn the_shielded_account_is_the_one_the_standard_path_names() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let wallet = imported(&service, Chain::Zcash, WalletSetupMethod::ImportPhrase).await;
     assert_eq!(shielded_account(&wallet).unwrap(), 0);
     assert_eq!(
@@ -60,14 +60,13 @@ async fn the_shielded_account_is_the_one_the_standard_path_names() {
         shielded_account(&bitcoin).unwrap_err().to_string(),
         "Only a Zcash wallet holds shielded funds."
     );
-    std::fs::remove_dir_all(directory).unwrap();
 
     // The same address from its key, or watched: no seed, no account.
     for method in [
         WalletSetupMethod::ImportPrivateKey,
         WalletSetupMethod::WatchAddresses,
     ] {
-        let (service, directory) = crate::derivation::setup::tests::service().await;
+        let (service, _database) = crate::derivation::setup::tests::service().await;
         let wallet = imported(&service, Chain::Zcash, method).await;
         assert_eq!(
             shielded_account(&wallet).unwrap_err().to_string(),
@@ -79,7 +78,6 @@ async fn the_shielded_account_is_the_one_the_standard_path_names() {
                 .await
                 .is_err()
         );
-        std::fs::remove_dir_all(directory).unwrap();
     }
 }
 
@@ -88,7 +86,7 @@ async fn the_shielded_account_is_the_one_the_standard_path_names() {
 /// counts toward its balance.
 #[tokio::test]
 async fn an_unsynced_wallet_holds_nothing_shielded() {
-    let (service, directory) = service().await;
+    let (service, _database) = service().await;
     let wallet = imported(&service, Chain::Zcash, WalletSetupMethod::ImportPhrase).await;
     // Restored with no height: from Sapling's activation, the first block
     // a ZIP-32 key could receive at.
@@ -118,7 +116,6 @@ async fn an_unsynced_wallet_holds_nothing_shielded() {
         service.zcash_shielded_total(&wallet.id).await.unwrap(),
         None
     );
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// The address a synced account shows is the reference implementation's for
@@ -129,8 +126,7 @@ fn an_account_receives_at_its_reference_unified_address() {
     let vector = &vectors["unified"]["vectors"][3];
     assert!(vector["p2pkh_bytes"].is_null() && vector["diversifier_index"] == 0);
     let network = Network::MainNetwork;
-    let directory = std::env::temp_dir().join(crate::store::new_id());
-    let path = directory.join("wallet.sqlite");
+    let path = crate::test_support::temp_path("wallet.sqlite");
     let mut db = open_zcash_db(&path, network).unwrap();
     assert_eq!(unified_address(&db, &network).unwrap(), None);
     let seed = hex::decode(vector["root_seed"].as_str().unwrap()).unwrap();
@@ -158,7 +154,6 @@ fn an_account_receives_at_its_reference_unified_address() {
         ("0", "0")
     );
     assert!(shielded_history(&path, Chain::Zcash).unwrap().is_empty());
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// With no lightwalletd server among the network's endpoints there is

@@ -10,7 +10,9 @@
 //! **Polyseed (16 words)** — Feather, Cake and current wallets. The words
 //!   carry a 150-bit secret the key is derived from ([`super::polyseed`]).
 //!
-//! Either way:
+//! **Private spend key** — what `--generate-from-spend-key` restores.
+//!
+//! Either way, as wallet2's `account_base::generate`:
 //!     private_spend = sc_reduce32(key)
 //!     private_view  = sc_reduce32(Keccak256(private_spend))
 //!
@@ -21,9 +23,8 @@ use crate::derivation::error::DerivationError;
 
 use zeroize::Zeroizing;
 
-/// Derive (private_spend, public_spend, private_view, public_view) from
-/// a 32-byte BIP-39 seed prefix.
-/// Expand a 32-byte spend seed into (private_spend, public_spend, private_view, public_view) via sc_reduce32 + Keccak256.
+/// Expand a 32-byte spend seed into (private_spend, public_spend,
+/// private_view, public_view) via sc_reduce32 + Keccak256.
 pub(crate) fn derive_monero_keys_from_spend_seed(
     spend_seed: &[u8; 32],
 ) -> Result<([u8; 32], [u8; 32], [u8; 32], [u8; 32]), DerivationError> {
@@ -111,23 +112,25 @@ pub(crate) fn monero_base58_encode(data: &[u8]) -> String {
     out
 }
 
-/// The inverse of [`monero_base58_encode`] for whole 8-byte blocks, which
-/// is all a signature or key needs; `None` for anything else, an unknown
-/// character or a block that overflows.
+/// The inverse of [`monero_base58_encode`]: `None` for an unknown
+/// character, a last block of a length no block encodes to, or a block
+/// whose value overflows its bytes.
 pub(crate) fn monero_base58_decode(text: &str) -> Option<Vec<u8>> {
     const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    const ENCODED_BLOCK_SIZES: [usize; 9] = [0, 2, 3, 5, 6, 7, 9, 10, 11];
     let text = text.as_bytes();
-    if !text.len().is_multiple_of(11) {
-        return None;
-    }
-    let mut out = Vec::with_capacity(text.len() / 11 * 8);
+    let mut out = Vec::with_capacity(text.len() / 11 * 8 + 8);
     for block in text.chunks(11) {
+        let size = ENCODED_BLOCK_SIZES.iter().position(|n| *n == block.len())?;
         let mut value: u128 = 0;
         for character in block {
             let digit = ALPHABET.iter().position(|a| a == character)?;
             value = value * 58 + digit as u128;
         }
-        out.extend(u64::try_from(value).ok()?.to_be_bytes());
+        if value >> (8 * size) != 0 {
+            return None;
+        }
+        out.extend(&value.to_be_bytes()[16 - size..]);
     }
     Some(out)
 }
@@ -154,9 +157,18 @@ pub(crate) fn derive_from_seed_phrase(
     seed_phrase: &str,
     wants: Wants,
 ) -> Result<DerivationResult, DerivationError> {
-    let spend_seed = spend_key_from_phrase(seed_phrase)?;
+    derive_from_spend_seed(chain, &*spend_key_from_phrase(seed_phrase)?, wants)
+}
+
+/// Derive a Monero wallet on `chain`'s network from its spend seed: a
+/// phrase's key, or a private spend key. Both keys are spend ‖ view.
+pub(crate) fn derive_from_spend_seed(
+    chain: Chain,
+    spend_seed: &[u8; 32],
+    wants: Wants,
+) -> Result<DerivationResult, DerivationError> {
     let (private_spend, public_spend, private_view, public_view) =
-        derive_monero_keys_from_spend_seed(&spend_seed)?;
+        derive_monero_keys_from_spend_seed(spend_seed)?;
 
     let address = if wants.address {
         Some(encode_monero_main_address(

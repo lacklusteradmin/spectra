@@ -15,18 +15,18 @@ fn record(id: &str, chain: Chain, status: &str) -> TransactionRecord {
     }))
     .unwrap()
 }
-async fn service(chain: Chain, server: &MockServer) -> (std::sync::Arc<WalletService>, String) {
+async fn service(
+    chain: Chain,
+    server: &MockServer,
+) -> (std::sync::Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: chain,
         endpoints: vec![server.uri()],
     }])
     .unwrap();
-    let path = std::env::temp_dir()
-        .join(format!("spectra-recheck-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(path.clone()).await.unwrap();
+    let path = crate::test_support::temp_path("spectra-recheck.sqlite");
+    service.opened(path.string()).await.unwrap();
     (service, path)
 }
 async fn save(service: &WalletService, record: TransactionRecord) {
@@ -36,7 +36,8 @@ async fn save(service: &WalletService, record: TransactionRecord) {
 #[tokio::test]
 async fn explicit_recheck_targets_failed_and_confirmed_records_on_the_stored_network() {
     let server = MockServer::start().await;
-    let (service, path) = service(Chain::BitcoinTestnet4, &server).await;
+    let (service, scratch) = service(Chain::BitcoinTestnet4, &server).await;
+    let path = scratch.string();
     Mock::given(any())
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({"confirmed":true,"block_height":123})),
@@ -87,7 +88,7 @@ async fn explicit_recheck_targets_failed_and_confirmed_records_on_the_stored_net
 #[tokio::test]
 async fn a_status_change_is_not_announced_while_status_notifications_are_off() {
     let server = MockServer::start().await;
-    let (service, _) = service(Chain::BitcoinTestnet4, &server).await;
+    let (service, _database) = service(Chain::BitcoinTestnet4, &server).await;
     Mock::given(any())
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({"confirmed":true,"block_height":123})),
@@ -114,7 +115,7 @@ async fn a_status_change_is_not_announced_while_status_notifications_are_off() {
 #[tokio::test]
 async fn explicit_recheck_restores_pending_polling_and_clears_reorg_metadata() {
     let server = MockServer::start().await;
-    let (service, _) = service(Chain::Dogecoin, &server).await;
+    let (service, _database) = service(Chain::Dogecoin, &server).await;
     Mock::given(any())
         .respond_with(
             ResponseTemplate::new(200)
@@ -153,7 +154,7 @@ async fn explicit_recheck_restores_pending_polling_and_clears_reorg_metadata() {
 #[tokio::test]
 async fn explicit_recheck_refuses_invalid_scope_before_network_or_tracker_mutation() {
     let server = MockServer::start().await;
-    let (service, _) = service(Chain::Bitcoin, &server).await;
+    let (service, _database) = service(Chain::Bitcoin, &server).await;
     assert!(
         WalletService::new(vec![])
             .unwrap()
@@ -219,7 +220,7 @@ async fn explicit_recheck_failed_or_mismatched_provider_preserves_saved_state() 
         json!({"hash":"cd".repeat(32),"block_height":5,"confirmations":99}),
     ] {
         let server = MockServer::start().await;
-        let (service, _) = service(Chain::Dogecoin, &server).await;
+        let (service, _database) = service(Chain::Dogecoin, &server).await;
         Mock::given(any())
             .respond_with(ResponseTemplate::new(200).set_body_json(response))
             .mount(&server)
@@ -252,7 +253,8 @@ async fn explicit_recheck_failed_or_mismatched_provider_preserves_saved_state() 
 async fn explicit_recheck_does_not_resurrect_deleted_or_overwrite_changed_transactions() {
     for action in ["delete", "hash", "metadata"] {
         let server = MockServer::start().await;
-        let (service, path) = service(Chain::Bitcoin, &server).await;
+        let (service, scratch) = service(Chain::Bitcoin, &server).await;
+        let path = scratch.string();
         save(&service, record("target", Chain::Bitcoin, "failed")).await;
         Mock::given(any())
             .respond_with(move |_: &Request| {
@@ -311,7 +313,8 @@ async fn explicit_recheck_does_not_resurrect_deleted_or_overwrite_changed_transa
 #[tokio::test]
 async fn dogecoin_stops_after_first_confirmation_across_restart_but_can_be_rechecked() {
     let server = MockServer::start().await;
-    let (service, path) = service(Chain::Dogecoin, &server).await;
+    let (service, scratch) = service(Chain::Dogecoin, &server).await;
+    let path = scratch.string();
     let mut row = record("target", Chain::Dogecoin, "pending");
     row.confirmation_count = None;
     row.receipt_block_number = None;

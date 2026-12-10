@@ -135,10 +135,8 @@ mod tests {
     #[tokio::test]
     async fn more_history_needs_a_page_read_and_a_failed_read_is_reported() {
         use crate::service::{HistoryRefreshOutcome, HistoryWalletDiagnostics};
-        let path = std::env::temp_dir()
-            .join(format!("history-status-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
+        let scratch = crate::test_support::temp_path("history-status.sqlite");
+        let path = scratch.string();
         let database = crate::wallet_db::WalletDatabase::new(&path);
         for (id, chain, address) in [
             ("btc", Chain::Bitcoin, "bc1qreceive"),
@@ -203,7 +201,6 @@ mod tests {
             .record_history_run(Chain::Ethereum, &Ok(run(None)))
             .await;
         assert_eq!(failed().await, none);
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]

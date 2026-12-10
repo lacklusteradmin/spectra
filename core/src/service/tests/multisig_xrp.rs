@@ -105,18 +105,24 @@ async fn node(v2: bool) -> (MockServer, Arc<Mutex<Ledger>>) {
     (server, live)
 }
 
-async fn service(endpoint: String) -> (Arc<WalletService>, Arc<InMemorySecretStore>) {
+async fn service(
+    endpoint: String,
+) -> (
+    Arc<WalletService>,
+    Arc<InMemorySecretStore>,
+    crate::test_support::TempPath,
+) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: Chain::Xrp,
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!("xrp-multisig-{}.sqlite", crate::store::new_id()));
+    let db = crate::test_support::temp_path("xrp-multisig.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
-    (service, secrets)
+    (service, secrets, db)
 }
 
 /// A wallet holding fixture key `name`'s phrase, at its address.
@@ -156,13 +162,20 @@ async fn key_wallet(service: &WalletService, secrets: &InMemorySecretStore, name
 }
 
 /// The account (p0's key, its master disabled) and the list's p1 and p2.
-async fn wallets(v2: bool) -> (Arc<WalletService>, MockServer, Arc<Mutex<Ledger>>) {
+async fn wallets(
+    v2: bool,
+) -> (
+    Arc<WalletService>,
+    MockServer,
+    Arc<Mutex<Ledger>>,
+    crate::test_support::TempPath,
+) {
     let (server, live) = node(v2).await;
-    let (service, secrets) = service(server.uri()).await;
+    let (service, secrets, database) = service(server.uri()).await;
     for name in ["p0", "p1", "p2"] {
         key_wallet(&service, &secrets, name).await;
     }
-    (service, server, live)
+    (service, server, live, database)
 }
 
 fn spend() -> MultisigSpend {
@@ -205,7 +218,7 @@ fn signed(session: &MultisigSession) -> Vec<String> {
 #[tokio::test]
 async fn the_signer_list_and_a_disabled_master_key_read_from_either_api_version() {
     for v2 in [false, true] {
-        let (service, _server, _) = wallets(v2).await;
+        let (service, _server, _, _database) = wallets(v2).await;
         let account = service.multisig_account("p0".into()).await.unwrap();
         // The master key signs for nothing: only the list is a permission.
         let [listed] = account.permissions.as_slice() else {
@@ -237,7 +250,7 @@ async fn the_signer_list_and_a_disabled_master_key_read_from_either_api_version(
 
 #[tokio::test]
 async fn an_ordinary_send_is_refused_before_it_is_built_once_the_master_key_is_disabled() {
-    let (service, _server, live) = wallets(false).await;
+    let (service, _server, live, _database) = wallets(false).await;
     let refusal = service
         .build_send(crate::send::SendExecutionRequest {
             token_standard: None,
@@ -256,6 +269,7 @@ async fn an_ordinary_send_is_refused_before_it_is_built_once_the_master_key_is_d
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         })
         .await
         .unwrap_err()
@@ -272,7 +286,7 @@ async fn an_ordinary_send_is_refused_before_it_is_built_once_the_master_key_is_d
 
 #[tokio::test]
 async fn a_session_fixes_its_sequence_fee_tag_and_last_ledger_when_built() {
-    let (service, _server, _) = wallets(false).await;
+    let (service, _server, _, _database) = wallets(false).await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     assert_eq!(created.scheme, MultisigScheme::XrplSignerList);
     assert_eq!(created.sequence.as_deref(), Some("9"));
@@ -297,7 +311,7 @@ async fn a_session_fixes_its_sequence_fee_tag_and_last_ledger_when_built() {
 
 #[tokio::test]
 async fn a_submission_short_of_the_quorum_or_counting_a_disabled_signer_is_refused() {
-    let (service, _server, live) = wallets(false).await;
+    let (service, _server, live, _database) = wallets(false).await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     let by_p1 = sign(&service, &created, "p1").await.unwrap();
     assert_eq!(signed(&by_p1), [key("p1", "address")]);
@@ -327,7 +341,7 @@ async fn a_submission_short_of_the_quorum_or_counting_a_disabled_signer_is_refus
 
 #[tokio::test]
 async fn a_signer_whose_own_master_key_is_disabled_cannot_sign() {
-    let (service, _server, live) = wallets(false).await;
+    let (service, _server, live, _database) = wallets(false).await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     live.lock()
         .unwrap()
@@ -344,7 +358,7 @@ async fn a_signer_whose_own_master_key_is_disabled_cannot_sign() {
 
 #[tokio::test]
 async fn a_session_is_refused_once_its_list_sequence_or_last_ledger_moved_on() {
-    let (service, _server, live) = wallets(false).await;
+    let (service, _server, live, _database) = wallets(false).await;
     let created = service.create_multisig("p0".into(), spend()).await.unwrap();
     type Change = fn(&mut Ledger);
     let changes: [(Change, Change, &str); 3] = [

@@ -230,6 +230,7 @@ impl WalletService {
                 memo: memo.clone(),
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             };
             this.save_prepared_send(crate::send::stages::NewArtifact {
                 sender,

@@ -835,6 +835,7 @@ fn mweb_request(
         memo: None,
         coins: Vec::new(),
         additional_payments: Vec::new(),
+        fee_priority: None,
     }
 }
 

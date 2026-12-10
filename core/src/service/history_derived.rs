@@ -128,14 +128,8 @@ mod tests {
     use super::*;
     use crate::store::persistence_models::TransactionRecord;
 
-    fn temp_db(label: &str) -> String {
-        let path = std::env::temp_dir().join(format!(
-            "history_derived_{label}_{}_{:?}.sqlite",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        path.to_string_lossy().into_owned()
+    fn temp_db(label: &str) -> crate::test_support::TempPath {
+        crate::test_support::temp_path(&format!("history_derived_{label}.sqlite"))
     }
 
     fn record(id: &str, wallet: &str, chain: &str, created_at_swift: f64) -> TransactionRecord {
@@ -155,7 +149,8 @@ mod tests {
             "an unopened store has no database to read"
         );
 
-        let db = temp_db("bound");
+        let scratch = temp_db("bound");
+        let db = scratch.string();
         service.opened(db.clone()).await.expect("open");
         service
             .upsert_history_records(vec![record(
@@ -186,7 +181,8 @@ mod tests {
     #[tokio::test]
     async fn derived_views_use_the_rows_unix_timestamp() {
         let service = WalletService::new(Vec::new()).expect("service");
-        let db = temp_db("timestamps");
+        let scratch = temp_db("timestamps");
+        let db = scratch.string();
         service.opened(db.clone()).await.expect("open");
         crate::wallet_db::wallet_upsert(
             &service.bound_database().await.unwrap(),
@@ -224,7 +220,8 @@ mod tests {
     #[tokio::test]
     async fn a_page_larger_than_the_cap_is_cut_to_it() {
         let service = WalletService::new(Vec::new()).expect("service");
-        service.opened(temp_db("page_cap")).await.expect("open");
+        let scratch = temp_db("page_cap");
+        service.opened(scratch.string()).await.expect("open");
         crate::wallet_db::wallet_upsert(
             &service.bound_database().await.unwrap(),
             &crate::store::state::WalletState::single_address(
@@ -371,21 +368,16 @@ mod replaceable_tests {
         }
     }
 
-    fn database() -> String {
-        std::env::temp_dir()
-            .join(format!(
-                "spectra-replaceable-{}.sqlite",
-                crate::store::new_id()
-            ))
-            .to_string_lossy()
-            .into_owned()
+    fn database() -> crate::test_support::TempPath {
+        crate::test_support::temp_path("spectra-replaceable.sqlite")
     }
 
     /// The list is the store's, newest first, and survives reopening it.
     #[tokio::test]
     async fn the_store_answers_and_a_reopened_service_answers_the_same() {
         let service = Arc::new(WalletService::new(vec![]).unwrap());
-        let db = database();
+        let scratch = database();
+        let db = scratch.string();
         service.opened(db.clone()).await.unwrap();
         crate::wallet_db::wallet_upsert(
             &service.bound_database().await.unwrap(),
@@ -480,8 +472,7 @@ mod read_failure_tests {
     async fn unreadable_history_is_not_an_empty_page() {
         let service = WalletService::new(vec![]).unwrap();
         assert!(service.history_page(Default::default()).await.is_err());
-        let path =
-            std::env::temp_dir().join(format!("history-refusal-{}.sqlite", crate::store::new_id()));
+        let path = crate::test_support::temp_path("history-refusal.sqlite");
         service
             .opened(path.to_string_lossy().into_owned())
             .await

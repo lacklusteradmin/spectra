@@ -11,7 +11,6 @@ fn private_key_one_uses_the_exact_litecoin_network() {
     ] {
         let result =
             crate::derivation::dispatch::derive_from_private_key(chain, key.clone(), true, true)
-                .unwrap()
                 .unwrap();
         assert_eq!(result.address.as_deref(), Some(expected));
         assert_eq!(

@@ -62,14 +62,13 @@ pub(crate) fn exportable_keys(wallet: &WalletState) -> Vec<WalletKeyKind> {
                 Vec::new()
             }
         }
-        WalletSigning::PrivateKey { .. } => vec![WalletKeyKind::PrivateKey],
-        WalletSigning::SeedPhrase { .. } if chain.scans_for_balance() => {
+        _ if chain.scans_for_balance() => {
             vec![WalletKeyKind::MoneroSpendKey, WalletKeyKind::MoneroViewKey]
         }
+        WalletSigning::PrivateKey { .. } => vec![WalletKeyKind::PrivateKey],
         WalletSigning::SeedPhrase { .. } => [
             (
-                crate::derivation::key_formats::export_format(chain).is_some()
-                    && !chain.uses_account_utxo()
+                !chain.uses_account_utxo()
                     && !chain.phrase_address_has_stake_key()
                     && !(chain.mainnet_counterpart() == crate::registry::Chain::Algorand
                         && wallet.derivation_path.is_some())
@@ -160,6 +159,22 @@ impl WalletService {
                 };
                 (format, zeroize::Zeroizing::new(key))
             }
+            (
+                WalletSigning::PrivateKey { .. },
+                WalletKeyKind::MoneroSpendKey | WalletKeyKind::MoneroViewKey,
+            ) => {
+                let key =
+                    crate::secrets::wallet::load_private_key(&*store()?, &wallet.id, password)?;
+                let keys = crate::derivation::dispatch::derive_from_private_key(
+                    chain,
+                    key.to_string(),
+                    false,
+                    false,
+                )?
+                .private_key_hex
+                .unwrap_or_default();
+                monero_key(kind, &keys)
+            }
             (WalletSigning::PrivateKey { .. }, _) => {
                 let key =
                     crate::secrets::wallet::load_private_key(&*store()?, &wallet.id, password)?;
@@ -178,15 +193,7 @@ impl WalletService {
                         )?
                         .private_key_hex
                         .unwrap_or_default();
-                        let half = if kind == WalletKeyKind::MoneroSpendKey {
-                            &keys[..64]
-                        } else {
-                            &keys[64..]
-                        };
-                        (
-                            WalletSecretFormat::HexSecret32,
-                            zeroize::Zeroizing::new(half.to_string()),
-                        )
+                        monero_key(kind, &keys)
                     }
                     WalletKeyKind::AccountPublicKey => {
                         let path = wallet.derivation_path.as_deref().unwrap_or_default();
@@ -251,13 +258,26 @@ impl WalletService {
     }
 }
 
+/// The half of a Monero wallet's private key (spend ‖ view, in hex) `kind`
+/// names, in the format each is imported in.
+fn monero_key(kind: WalletKeyKind, keys: &str) -> (WalletSecretFormat, zeroize::Zeroizing<String>) {
+    let (format, half) = if kind == WalletKeyKind::MoneroSpendKey {
+        (WalletSecretFormat::MoneroSpendKey, keys.get(..64))
+    } else {
+        (WalletSecretFormat::MoneroViewKey, keys.get(64..))
+    };
+    (
+        format,
+        zeroize::Zeroizing::new(half.unwrap_or_default().to_string()),
+    )
+}
+
 /// A key in hex, written in its network's export encoding.
 fn export_private_key(
     chain: Chain,
     key_hex: &str,
 ) -> Result<(WalletSecretFormat, zeroize::Zeroizing<String>), SpectraBridgeError> {
-    let format = crate::derivation::key_formats::export_format(chain)
-        .ok_or_else(|| SpectraBridgeError::failure("This network takes no private key"))?;
+    let format = crate::derivation::key_formats::export_format(chain);
     let value = crate::derivation::key_formats::encode_private_key(chain, format, key_hex)?;
     Ok((format, value))
 }

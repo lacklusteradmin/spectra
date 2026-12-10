@@ -204,7 +204,7 @@ mod tests {
     }
     #[tokio::test]
     async fn movement_baseline_survives_reopen_and_consumes_each_change_once() {
-        let path = std::env::temp_dir().join(format!("movement-{}.db", crate::store::new_id()));
+        let path = crate::test_support::temp_path("movement.db");
         let service = WalletService::new(vec![]).unwrap();
         service.opened(path.to_string_lossy().into()).await.unwrap();
         service
@@ -245,7 +245,6 @@ mod tests {
             .await
             .unwrap();
         assert!(reopened.app_state().await.movement_baseline.is_none());
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]

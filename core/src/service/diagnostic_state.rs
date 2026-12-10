@@ -326,10 +326,7 @@ mod tests {
     async fn chain_diagnostics_read_the_named_network_into_the_bundle() {
         use crate::diagnostics::*;
         let service = WalletService::new_catalog().unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "chain-diagnostics-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("chain-diagnostics.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         let row = |wallet: &str, source: &str| HistoryDiagnostics {
             wallet_id: wallet.into(),
@@ -445,10 +442,7 @@ mod tests {
     #[tokio::test]
     async fn diagnostic_intents_persist_and_recover() {
         let service = WalletService::new(vec![]).unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "diagnostic-owned-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("diagnostic-owned.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         service
             .apply_diagnostic_command(DiagnosticCommand::Degraded {

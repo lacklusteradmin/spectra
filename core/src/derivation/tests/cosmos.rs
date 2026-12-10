@@ -89,7 +89,6 @@ fn a_raw_key_holds_the_account_its_phrase_holds() {
             true,
             true,
         )
-        .unwrap()
         .unwrap();
         assert_eq!(
             derived.address.as_deref(),

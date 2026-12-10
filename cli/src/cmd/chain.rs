@@ -922,9 +922,11 @@ fn save_history(
 struct HistoryRow {
     hash: String,
     kind: TransactionKind,
+    status: spectra_core::store::wallet_domain::TransactionStatus,
     amount: String,
     symbol: String,
     counterparty: String,
+    block_height: Option<i64>,
     timestamp: f64,
 }
 
@@ -1006,9 +1008,11 @@ pub fn history(ctx: &Ctx, out: Out, args: HistoryArgs) -> CliResult<()> {
             .map(|entry| HistoryRow {
                 hash: entry.tx_hash,
                 kind: entry.kind,
+                status: entry.status,
                 amount: entry.amount,
                 symbol: entry.symbol,
                 counterparty: entry.counterparty,
+                block_height: entry.block_height,
                 timestamp: entry.timestamp,
             })
             .collect(),

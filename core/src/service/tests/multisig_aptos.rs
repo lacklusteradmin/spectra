@@ -57,14 +57,14 @@ async fn node() -> (MockServer, Arc<Mutex<Node>>) {
 }
 
 /// The watched account and the wallets of its two Ed25519 members.
-async fn wallets(endpoint: String) -> Arc<WalletService> {
+async fn wallets(endpoint: String) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: CHAIN,
         endpoints: vec![endpoint],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!("aptos-multikey-{}.sqlite", crate::store::new_id()));
+    let db = crate::test_support::temp_path("aptos-multikey.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
@@ -117,7 +117,7 @@ async fn wallets(endpoint: String) -> Arc<WalletService> {
             .unwrap();
         store_seed_phrase(&*secrets, id, phrase, &Default::default(), None).unwrap();
     }
-    service
+    (service, db)
 }
 
 fn spend() -> MultisigSpend {
@@ -151,7 +151,7 @@ async fn sign(
 #[tokio::test]
 async fn a_session_takes_the_accounts_next_sequence_and_an_hour_to_expire() {
     let (server, live) = node().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let created = service
         .create_multisig("vault".into(), spend())
         .await
@@ -176,7 +176,7 @@ async fn a_session_takes_the_accounts_next_sequence_and_an_hour_to_expire() {
 #[tokio::test]
 async fn a_session_is_refused_once_the_key_rotated_or_the_sequence_moved_on() {
     let (server, live) = node().await;
-    let service = wallets(server.uri()).await;
+    let (service, _database) = wallets(server.uri()).await;
     let created = service
         .create_multisig("vault".into(), spend())
         .await

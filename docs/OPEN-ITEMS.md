@@ -50,6 +50,63 @@ in it. An absent feature is not a supported capability.
   and digests against SDK vectors, select between coin objects and the address
   balance in core, simulate before review, and drive the send, merge and
   stake paths through the CLI.
+- [ ] **Show the memo a Zcash shielded receipt carries.** The scan reads
+  each transaction it finds whole and decrypts it on the device
+  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#zcash-shielded-funds)), but
+  `shielded_history` reads only amounts and the first recipient, and
+  `HistoryEntry` has no memo, so a payer's memo is never shown. Read each
+  received note's text memo from the wallet database into the history row,
+  render it in both apps, and prove it through the CLI on a fixture whose memo
+  an independent wallet wrote.
+- [ ] **Pay a TEX address from Zcash shielded funds (ZIP-320).** A TEX
+  address takes only transparent funds, so a shielded send to one is refused
+  ("A TEX address is paid from the wallet's transparent balance") and a
+  proposal of more than one transaction is refused before it is made.
+  Exchanges that refuse shielded deposits give TEX addresses. librustzcash
+  pays one in two
+  transactions through an ephemeral transparent address: check that flow in
+  `zcash_client_backend` 0.25, review both transactions as one send,
+  broadcast the second only once the first is accepted, and recover funds
+  left at the ephemeral address when the second fails, proved through the
+  CLI.
+- [ ] **Read ZIP-321 payment codes and pay several Zcash recipients.** A
+  `zcash:` code is read and written as BIP-21 (`PaymentUriFormat::Bip21`):
+  its base64url `memo` and the numbered payments of a multi-payment request
+  (`address.1`, `amount.1`) are not read, and a shielded send pays one
+  recipient. librustzcash's `TransactionRequest` parses and builds these
+  requests and pays several recipients in one proposal. Read and write
+  ZIP-321 with vectors from `zcash_client_backend`, offer further recipients
+  on shielded sends, and prove a multi-recipient send through the CLI.
+- [ ] **Watch a Zcash wallet by its unified full viewing key, and export
+  one.** A Zcash wallet added from a key or watched has no shielded account
+  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#zcash-shielded-funds)), so it sees
+  only its transparent address. Import a UFVK (ZIP-316) as a watch-only
+  shielded account with a restore height, refuse one for another network,
+  show a seeded wallet's own UFVK behind its password, and prove the scan of
+  a watched account against the same account's seeded scan through the CLI.
+- [ ] **Choose coins and pay several recipients in a Zcash transparent
+  send.** `send_options_offered` offers chosen coins and further recipients
+  to Bitcoin and its test networks alone, so a transparent Zcash send pays
+  one recipient from coins core chooses. Its fee follows ZIP-317's
+  conventional fee, so a fee rate does not apply. Offer both, with the fee
+  computed per ZIP-317 for the chosen inputs and outputs, proved against
+  librustzcash's builder and through the CLI.
+- [ ] **Sign a Monero view-only wallet's send on a cold device.** A view-only
+  wallet imports key images, so its balance is complete, but it cannot send.
+  In wallet2's offline flow the view-only wallet exports its outputs
+  (`export_outputs`) to a cold wallet holding the spend key, which returns
+  their key images; the view-only wallet writes an unsigned transaction
+  (`transfer` to `unsigned_monero_tx`), the cold wallet signs it
+  (`sign_transfer`) and the view-only wallet broadcasts it (`submit_transfer`).
+  Implement each step with the official wallet's files on regtest as
+  reference, and drive them through the CLI.
+- [ ] **Follow Monero's FCMP++ and Carrot hard fork.** A daemon not on hard
+  fork 16 is refused, so once mainnet forks, scanning and sending stop.
+  Sending needs FCMP++ membership proofs in place of CLSAG rings, and scanning
+  needs Carrot addressing. No mainnet height is set as of 2026-12-09; the
+  stressnet forked on 2026-10-05. Both depend on `monero-wallet`
+  (monero-oxide) supporting them; test against the stressnet before
+  mainnet.
 
 ### Multisig accounts
 

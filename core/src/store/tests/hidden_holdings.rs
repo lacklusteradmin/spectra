@@ -108,9 +108,7 @@ async fn only_a_held_asset_can_be_hidden() {
 
 #[tokio::test]
 async fn a_hidden_holding_stays_hidden_after_reopening() {
-    let directory = std::env::temp_dir().join(crate::store::new_id());
-    std::fs::create_dir_all(&directory).unwrap();
-    let db = directory.join("state.sqlite");
+    let db = crate::test_support::temp_path("state.sqlite");
     {
         let service = service(Some(&db)).await;
         let mut wallet =
@@ -127,5 +125,4 @@ async fn a_hidden_holding_stays_hidden_after_reopening() {
         reopened.app_state().await.wallets[0].hidden_holdings,
         ["ethereum:native"]
     );
-    std::fs::remove_dir_all(directory).unwrap();
 }

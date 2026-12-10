@@ -17,10 +17,10 @@ fn shielded_only() -> UnifiedAddressRequest {
 }
 
 /// A wallet database with no account yet, in a directory of its own.
-fn empty_db() -> (std::path::PathBuf, ZcashDb) {
-    let directory = std::env::temp_dir().join(crate::store::new_id());
-    let db = open_zcash_db(&directory.join("wallet.sqlite"), Network::MainNetwork).unwrap();
-    (directory, db)
+fn empty_db() -> (crate::test_support::TempPath, ZcashDb) {
+    let path = crate::test_support::temp_path("wallet.sqlite");
+    let db = open_zcash_db(&path, Network::MainNetwork).unwrap();
+    (path, db)
 }
 
 /// The keys a seed derives under ZIP-32 give the receivers the reference
@@ -98,7 +98,7 @@ fn a_tex_address_is_its_transparent_key_hash() {
 /// send, and no account to send from.
 #[test]
 fn payments_are_refused_before_notes_are_chosen() {
-    let (directory, mut db) = empty_db();
+    let (_database, mut db) = empty_db();
     let network = Network::MainNetwork;
     let vectors = vectors();
     let unified = vectors["unified"]["vectors"][3]["unified_addr"]
@@ -158,7 +158,6 @@ fn payments_are_refused_before_notes_are_chosen() {
             .to_string(),
         "Sync the shielded wallet before sending from it."
     );
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// A parameter file is used only when it is exactly the published one: its
@@ -179,7 +178,7 @@ fn only_the_published_sapling_parameters_are_used() {
 /// A reviewed proposal that no longer decodes is not signed.
 #[test]
 fn an_undecodable_proposal_is_not_signed() {
-    let (directory, mut db) = empty_db();
+    let (_database, mut db) = empty_db();
     let prepared = PreparedZcashShielded {
         proposal_hex: "ff".into(),
         payments: Vec::new(),
@@ -192,7 +191,6 @@ fn an_undecodable_proposal_is_not_signed() {
     };
     let error = sign(&mut db, &Network::MainNetwork, &[0; 32], 0, &prepared, None).unwrap_err();
     assert_eq!(error.to_string(), "The reviewed proposal no longer decodes");
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 type Proposal = ProposalError<String, String, String, String, String, u32>;

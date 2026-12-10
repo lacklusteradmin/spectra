@@ -283,13 +283,9 @@ mod tests {
     #[tokio::test]
     async fn custom_endpoints_only_keeps_every_catalog_url_out() {
         use crate::store::state::{AppSettingUpdate, StateCommand};
-        let directory = std::env::temp_dir().join(crate::store::new_id());
-        std::fs::create_dir_all(&directory).unwrap();
+        let database = crate::test_support::temp_path("state.db");
         let service = WalletService::new_catalog().unwrap();
-        service
-            .opened(directory.join("state.db").to_string_lossy().into_owned())
-            .await
-            .unwrap();
+        service.opened(database.string()).await.unwrap();
         let chain = Chain::BaseSepolia;
         let set = |update| StateCommand::SetAppSetting { update };
         for (url, api, capabilities) in [
@@ -369,8 +365,6 @@ mod tests {
         let urls = own().await;
         assert_eq!(urls[0], "http://127.0.0.1:1/rpc");
         assert!(reaches_catalog(&urls));
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 
     /// The reserve is read from a verified endpoint: XRP's base reserve, and
@@ -432,7 +426,7 @@ mod tests {
 
         // A wallet's answer: its chain's reserve until it holds its coin,
         // and nothing on a network without one.
-        let path = std::env::temp_dir().join(format!("reserve-{}.sqlite", crate::store::new_id()));
+        let path = crate::test_support::temp_path("reserve.sqlite");
         service
             .open_state(path.to_string_lossy().into())
             .await

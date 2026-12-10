@@ -3,20 +3,15 @@ use crate::wallet_db::error::DbError;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-fn path() -> String {
-    std::env::temp_dir()
-        .join(format!(
-            "spectra-connection-{}.sqlite",
-            crate::store::new_id()
-        ))
-        .to_string_lossy()
-        .into_owned()
+fn path() -> crate::test_support::TempPath {
+    crate::test_support::temp_path("spectra-connection.sqlite")
 }
 
 #[test]
 fn one_blocked_database_does_not_block_another_database() {
-    let a = WalletDatabase::new(&path());
-    let b = WalletDatabase::new(&path());
+    let (a_path, b_path) = (path(), path());
+    let a = WalletDatabase::new(&a_path.string());
+    let b = WalletDatabase::new(&b_path.string());
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let worker = std::thread::spawn(move || {
@@ -44,7 +39,8 @@ fn one_blocked_database_does_not_block_another_database() {
 
 #[test]
 fn cloned_handle_keeps_connection_until_last_owner_releases_it() {
-    let path = path();
+    let scratch = path();
+    let path = scratch.string();
     let first = WalletDatabase::new(&path);
     let second = first.clone();
     assert!(Arc::ptr_eq(&first, &second));
@@ -78,11 +74,13 @@ fn cloned_handle_keeps_connection_until_last_owner_releases_it() {
 #[tokio::test]
 async fn service_holds_connection_until_rebind_or_drop() {
     let service = crate::service::WalletService::new(vec![]).unwrap();
-    let first_path = path();
+    let scratch = path();
+    let first_path = scratch.string();
     service.opened(first_path.clone()).await.unwrap();
     let weak = Arc::downgrade(&service.state_binding.connection().await.unwrap());
     assert!(weak.upgrade().is_some());
-    service.opened(path()).await.unwrap();
+    let scratch = path();
+    service.opened(scratch.string()).await.unwrap();
     assert!(weak.upgrade().is_none());
     let active = Arc::downgrade(&service.state_binding.connection().await.unwrap());
     drop(service);
@@ -94,7 +92,8 @@ async fn service_holds_connection_until_rebind_or_drop() {
 /// before it can reach a page.
 #[test]
 fn a_history_row_without_a_text_id_or_with_an_unknown_status_is_refused() {
-    let database = WalletDatabase::new(&path());
+    let scratch = path();
+    let database = WalletDatabase::new(&scratch.string());
     database
         .with_connection(|conn| {
             let insert = |payload: &str| {

@@ -1,5 +1,6 @@
 //! Subaddresses and view keys against wallet2's own
-//! (`monero-subaddresses.json`, from monero-ts).
+//! (`monero-subaddresses.json`, from monero-ts), and a spend key against
+//! monero-wallet-rpc's (`monero-proofs.json`).
 
 use super::*;
 
@@ -99,5 +100,61 @@ fn a_view_key_is_read_only_with_its_own_primary_address() {
     ] {
         let error = view_keys(chain, address, &key).err().unwrap().to_string();
         assert!(error.contains(refusal), "{chain} {address}: {error}");
+    }
+}
+
+/// A private spend key restores the wallet monero-wallet-rpc made it for:
+/// its address and its view key.
+#[test]
+fn a_spend_key_restores_the_official_wallet() {
+    let proofs: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/monero-proofs.json")).unwrap();
+    let wallet = &proofs["b"];
+    let text = |field: &str| wallet[field].as_str().unwrap().to_string();
+    let key = crate::derivation::key_formats::parse_private_key(
+        Chain::Monero,
+        &text("private_spend_key").to_uppercase(),
+    )
+    .unwrap();
+    assert_eq!(*key, text("private_spend_key"));
+    let derived = crate::derivation::dispatch::derive_from_private_key(
+        Chain::Monero,
+        key.to_string(),
+        true,
+        true,
+    )
+    .unwrap();
+    assert_eq!(derived.address.unwrap(), text("address"));
+    let private = derived.private_key_hex.unwrap();
+    assert_eq!(
+        *private,
+        format!("{}{}", text("private_spend_key"), text("private_view_key"))
+    );
+    let keys = crate::derivation::monero::ViewKeys::from_private(Chain::Monero, &private).unwrap();
+    assert_eq!(hex::encode(*keys.view), text("private_view_key"));
+    // A stagenet wallet of the same key.
+    let stagenet = crate::derivation::dispatch::derive_from_private_key(
+        Chain::MoneroStagenet,
+        key.to_string(),
+        true,
+        false,
+    )
+    .unwrap()
+    .address
+    .unwrap();
+    assert!(stagenet.starts_with('5'), "{stagenet}");
+    // Refused: the group order and above, which wallet2 would reduce first,
+    // the zero key, a short one.
+    let order = "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010";
+    for refused in [
+        order.to_string(),
+        "ff".repeat(32),
+        "00".repeat(32),
+        "ab".repeat(31),
+    ] {
+        assert!(
+            crate::derivation::key_formats::parse_private_key(Chain::Monero, &refused).is_err(),
+            "{refused}"
+        );
     }
 }

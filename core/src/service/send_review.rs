@@ -13,9 +13,11 @@ pub struct SendReviewInput {
     /// recipient, or a Bitcoin send's `OP_RETURN` text.
     #[uniffi(default = None)]
     pub memo: Option<crate::send::payment_memo::PaymentMemo>,
-    /// A Bitcoin send's fee rate, coins and further recipients.
+    /// What the send takes beside its recipient and amount, where the
+    /// network offers it: Bitcoin's fee rate, coins and further recipients,
+    /// Monero's fee priority and further recipients.
     #[uniffi(default = None)]
-    pub utxo: Option<crate::send::UtxoSendOptions>,
+    pub options: Option<crate::send::SendOptions>,
 }
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct OwnedSendReview {
@@ -77,7 +79,7 @@ impl WalletService {
                 .as_ref()
                 .map(|memo| memo.validated(quote.request.chain_id))
                 .transpose()?;
-            if let Some(options) = input.utxo.as_ref().filter(|options| !options.is_empty()) {
+            if let Some(options) = input.options.as_ref().filter(|options| !options.is_empty()) {
                 options.apply(&mut quote.request)?;
             }
             if let Some(crate::send::preview_types::SendPreview {
@@ -252,7 +254,7 @@ mod tests {
             destination: format!("0x{}", "11".repeat(20)),
             overrides: None,
             memo: None,
-            utxo: None,
+            options: None,
         }
     }
     fn reviewed(input: &SendReviewInput) -> ReviewedSend {
@@ -277,6 +279,7 @@ mod tests {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
         }
     }
@@ -403,8 +406,7 @@ mod tests {
                 endpoints: vec![server.uri()],
             }])
             .unwrap();
-            let database =
-                std::env::temp_dir().join(format!("send-review-{}.sqlite", crate::store::new_id()));
+            let database = crate::test_support::temp_path("send-review.sqlite");
             service
                 .opened(database.to_string_lossy().into())
                 .await

@@ -135,6 +135,7 @@ struct Account {
     keys: HashMap<&'static str, [u8; 32]>,
     live: Arc<Mutex<Pallet>>,
     _server: MockServer,
+    _database: crate::test_support::TempPath,
 }
 
 async fn account() -> Account {
@@ -145,10 +146,7 @@ async fn account() -> Account {
         endpoints: vec![server.uri()],
     }])
     .unwrap();
-    let db = std::env::temp_dir().join(format!(
-        "substrate-multisig-{}.sqlite",
-        crate::store::new_id()
-    ));
+    let db = crate::test_support::temp_path("substrate-multisig.sqlite");
     service.opened(db.to_string_lossy().into()).await.unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     service.set_secret_store(secrets.clone());
@@ -210,6 +208,7 @@ async fn account() -> Account {
         keys,
         live,
         _server: server,
+        _database: db,
     }
 }
 

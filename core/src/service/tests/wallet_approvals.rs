@@ -31,7 +31,7 @@ fn a_revocation_approves_nothing() {
 /// asked anything.
 #[tokio::test]
 async fn only_an_evm_wallet_has_approvals() {
-    let (service, directory) = crate::derivation::setup::tests::service().await;
+    let (service, _database) = crate::derivation::setup::tests::service().await;
     let wallet = service
         .import_wallets(crate::derivation::setup::tests::fixture(
             Chain::Solana,
@@ -47,8 +47,6 @@ async fn only_an_evm_wallet_has_approvals() {
         Err(SpectraBridgeError::InvalidInput { .. })
     ));
     assert!(service.wallet_ens_name("missing".into()).await.is_err());
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 const OWNER: &str = "0x9858effd232b4033e47d90003d41ec34ecaeda94";
@@ -197,15 +195,8 @@ async fn standing_approvals_are_found_revoked_and_named() {
     service.set_secret_store(Arc::new(
         crate::secrets::backends::InMemorySecretStore::new(),
     ));
-    service
-        .opened(
-            std::env::temp_dir()
-                .join(format!("approvals-{}.sqlite", crate::store::new_id()))
-                .to_string_lossy()
-                .into(),
-        )
-        .await
-        .unwrap();
+    let database = crate::test_support::temp_path("approvals.sqlite");
+    service.opened(database.string()).await.unwrap();
     let set = |update| StateCommand::SetAppSetting { update };
     let import = |chain| service.import_wallets(fixture(chain, WalletSetupMethod::ImportPhrase));
     let approver = import(Chain::Ethereum).await.unwrap().wallets.remove(0);

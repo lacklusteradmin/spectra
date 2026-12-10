@@ -4,8 +4,13 @@ use crate::registry::Chain;
 use crate::service::{HistoryQuery, HistoryQueryFilter};
 
 /// A database holding `wallets`, so their history is visible.
-fn database_with(wallets: Vec<WalletState>) -> std::sync::Arc<WalletDatabase> {
-    let db = tmp_db();
+fn database_with(
+    wallets: Vec<WalletState>,
+) -> (
+    crate::test_support::TempPath,
+    std::sync::Arc<WalletDatabase>,
+) {
+    let (path, db) = tmp_db();
     app_state_save(
         &db,
         &ResidentState {
@@ -14,7 +19,7 @@ fn database_with(wallets: Vec<WalletState>) -> std::sync::Arc<WalletDatabase> {
         },
     )
     .unwrap();
-    db
+    (path, db)
 }
 
 /// A confirmed receive on `wallet_id`'s Ethereum account.
@@ -59,7 +64,7 @@ fn paged(db: &WalletDatabase, query: HistoryQuery) -> (Vec<String>, Vec<bool>) {
 /// none.
 #[test]
 fn each_transaction_is_one_row_in_pages_searches_and_the_summary() {
-    let db = database_with(vec![wallet("w1", Chain::Ethereum)]);
+    let (_database, db) = database_with(vec![wallet("w1", Chain::Ethereum)]);
     let mut rows: Vec<TransactionRecord> = (0..55)
         .map(|i| {
             receive(
@@ -139,7 +144,7 @@ fn each_transaction_is_one_row_in_pages_searches_and_the_summary() {
 /// asset is unknown, which share nothing to call them one.
 #[test]
 fn identities_keep_case_sensitive_hashes_and_unknown_assets_apart() {
-    let db = database_with(vec![wallet("w1", Chain::Solana)]);
+    let (_database, db) = database_with(vec![wallet("w1", Chain::Solana)]);
     let rows: Vec<_> = [
         ("case-upper", "A".repeat(88), Some("solana:native")),
         ("case-lower", "a".repeat(88), Some("solana:native")),
@@ -170,7 +175,7 @@ fn identities_keep_case_sensitive_hashes_and_unknown_assets_apart() {
 /// a cursor continues only the query it came from.
 #[test]
 fn a_cursor_seeks_by_time_then_id_and_continues_only_its_own_query() {
-    let db = database_with(vec![wallet("w1", Chain::Ethereum)]);
+    let (_database, db) = database_with(vec![wallet("w1", Chain::Ethereum)]);
     let rows: Vec<_> = (0..9)
         .map(|i| {
             receive(
@@ -275,7 +280,7 @@ fn a_cursor_seeks_by_time_then_id_and_continues_only_its_own_query() {
 #[test]
 fn a_transfer_of_nothing_is_neither_sent_nor_received() {
     use crate::store::wallet_domain::{TransactionDirection, TransactionKind};
-    let db = database_with(vec![wallet("w1", Chain::Ethereum)]);
+    let (_database, db) = database_with(vec![wallet("w1", Chain::Ethereum)]);
     let mut sent = receive("sent", "w1", &format!("0x{:064x}", 1), 1.0);
     sent.kind = TransactionKind::Send;
     sent.amount = "0.5".into();

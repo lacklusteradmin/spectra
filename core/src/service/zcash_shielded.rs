@@ -945,6 +945,7 @@ impl WalletService {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         };
         // A payment is reviewed as any send is; shielding moves the
         // wallet's own funds and warns of nothing.

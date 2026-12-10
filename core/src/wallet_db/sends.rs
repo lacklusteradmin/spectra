@@ -394,6 +394,7 @@ mod query_tests {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
             prepared: PreparedPayload::IcpStaking(prepared),
             submission: None,

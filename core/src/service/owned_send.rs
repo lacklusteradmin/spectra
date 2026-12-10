@@ -568,6 +568,10 @@ impl WalletService {
                 self.preview_account_send(chain, &wallet_id, &amount, &destination)
                     .await?
             }
+            Chain::Monero => {
+                self.preview_monero_send(chain, &wallet_id, &amount, &destination)
+                    .await?
+            }
             Chain::Tron => {
                 self.fetch_tron_send_preview(
                     chain,
@@ -720,6 +724,7 @@ impl WalletService {
                 memo: None,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
+                fee_priority: None,
             },
             preview,
         })

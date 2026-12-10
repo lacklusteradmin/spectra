@@ -10,18 +10,19 @@ const SEED: &str =
 
 /// A wallet on `chain` at `path`'s account, its own address the path's,
 /// reading from `server`.
-async fn account(chain: Chain, server: &MockServer, path: &str) -> Arc<WalletService> {
+async fn account(
+    chain: Chain,
+    server: &MockServer,
+    path: &str,
+) -> (Arc<WalletService>, crate::test_support::TempPath) {
     let service = WalletService::serving(vec![ChainEndpoints {
         capabilities: EndpointCapability::ALL.to_vec(),
         chain_id: chain,
         endpoints: vec![server.uri()],
     }])
     .unwrap();
-    let database = std::env::temp_dir()
-        .join(format!("wallet-coins-{}.sqlite", crate::store::new_id()))
-        .to_string_lossy()
-        .into_owned();
-    service.opened(database).await.unwrap();
+    let database = crate::test_support::temp_path("wallet-coins.sqlite");
+    service.opened(database.string()).await.unwrap();
     let context = UtxoDerivation::new(chain, SEED, path.into()).unwrap();
     let mut wallet = WalletState::single_address(
         "w",
@@ -34,7 +35,7 @@ async fn account(chain: Chain, server: &MockServer, path: &str) -> Arc<WalletSer
     wallet.xpub =
         Some(UtxoDerivation::account_xpub(chain, SEED, path, &Default::default()).unwrap());
     service.upsert_wallet(wallet).await.unwrap();
-    service
+    (service, database)
 }
 
 /// Each address in its place on the account with what it holds, receive
@@ -83,7 +84,7 @@ async fn an_account_lists_its_addresses_in_place_its_coins_and_its_next_receive_
         })
         .mount(&server)
         .await;
-    let service = account(chain, &server, path).await;
+    let (service, _database) = account(chain, &server, path).await;
     // Handed out, then received at.
     assert_eq!(
         service
@@ -257,7 +258,7 @@ async fn a_peercoin_reward_still_maturing_is_held_and_not_spendable() {
         })
         .mount(&server)
         .await;
-    let service = account(chain, &server, path).await;
+    let (service, _database) = account(chain, &server, path).await;
     let coins = service.wallet_coins("w".into()).await.unwrap();
     let txid = |index: usize| parents[index].0.compute_txid().to_string();
     let outputs: Vec<_> = coins
@@ -373,7 +374,7 @@ async fn a_bitcoin_coin_says_what_it_carries_and_whether_it_is_frozen() {
         })
         .mount(&server)
         .await;
-    let service = account(chain, &server, path).await;
+    let (service, _database) = account(chain, &server, path).await;
     let read = |coins: WalletCoins| {
         coins
             .outputs

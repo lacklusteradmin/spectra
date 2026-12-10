@@ -1,15 +1,8 @@
 use crate::service::WalletService;
 use crate::store::state::StateCommand;
 
-fn tmp_db() -> String {
-    let mut path = std::env::temp_dir();
-    path.push(format!(
-        "spectra-open-idem-{}-{:?}.sqlite",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&path);
-    path.to_string_lossy().into_owned()
+fn tmp_db() -> crate::test_support::TempPath {
+    crate::test_support::temp_path("spectra-open-idem.sqlite")
 }
 
 /// A second `open_state` must not discard state written since the first.
@@ -17,7 +10,8 @@ fn tmp_db() -> String {
 #[tokio::test]
 async fn reopening_does_not_revert_newer_writes() {
     let service = WalletService::new(Vec::new()).expect("service");
-    let db = tmp_db();
+    let scratch = tmp_db();
+    let db = scratch.string();
     service.opened(db.clone()).await.expect("open");
 
     service
@@ -34,14 +28,14 @@ async fn reopening_does_not_revert_newer_writes() {
         reopened.settings.fiat_currency,
         crate::store::state::FiatCurrency::Eur
     );
-    let _ = std::fs::remove_file(&db);
 }
 
 /// A different database is a genuine open, and does replace the state.
 #[tokio::test]
 async fn opening_a_different_database_replaces_the_state() {
     let service = WalletService::new(Vec::new()).expect("service");
-    let first = tmp_db();
+    let scratch = tmp_db();
+    let first = scratch.string();
     service.opened(first.clone()).await.expect("open");
     service
         .apply_state_command(StateCommand::SetAppSetting {
@@ -53,13 +47,9 @@ async fn opening_a_different_database_replaces_the_state() {
         .expect("apply");
 
     let second = format!("{first}.other");
-    let _ = std::fs::remove_file(&second);
     let switched = service.opened(second.clone()).await.expect("open other");
     assert_eq!(
         switched.settings.fiat_currency,
         crate::store::state::FiatCurrency::Usd
     );
-
-    let _ = std::fs::remove_file(&first);
-    let _ = std::fs::remove_file(&second);
 }

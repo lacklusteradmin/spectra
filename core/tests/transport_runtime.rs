@@ -11,14 +11,28 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 static TRANSPORT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// A directory for one test's state, removed with everything in it when it drops,
+/// a failing test included.
+fn scratch_directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("spectra-test-")
+        .tempdir()
+        .unwrap()
+}
+
 #[tokio::test]
 async fn committed_settings_switch_proxy_and_reset_without_a_shell_callback() {
     let _transport = TRANSPORT.lock().await;
-    let directory = std::env::temp_dir().join(format!("spectra-transport-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
+    let directory = scratch_directory();
     let service = WalletService::new(vec![]).unwrap();
     service
-        .open_state(directory.join("state.sqlite").to_string_lossy().into())
+        .open_state(
+            directory
+                .path()
+                .join("state.sqlite")
+                .to_string_lossy()
+                .into(),
+        )
         .await
         .unwrap();
     for update in [
@@ -32,7 +46,7 @@ async fn committed_settings_switch_proxy_and_reset_without_a_shell_callback() {
     }
     assert!(matches!(
         service
-            .configure_network_runtime(directory.to_string_lossy().into())
+            .configure_network_runtime(directory.path().to_string_lossy().into())
             .await
             .unwrap(),
         TorStatus::Ready
@@ -54,8 +68,6 @@ async fn committed_settings_switch_proxy_and_reset_without_a_shell_callback() {
         .await
         .unwrap();
     assert!(matches!(tor_status(), TorStatus::Stopped));
-    drop(service);
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// A SOCKS5 proxy that answers every JSON-RPC call it carries with `0x1`,
@@ -141,10 +153,9 @@ async fn socks5_proxy() -> (
 #[tokio::test]
 async fn a_reopened_store_routes_through_its_saved_proxy_by_hostname() {
     let _transport = TRANSPORT.lock().await;
-    let directory =
-        std::env::temp_dir().join(format!("spectra-transport-proxy-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
+    let directory = scratch_directory();
     let database = directory
+        .path()
         .join("state.sqlite")
         .to_string_lossy()
         .into_owned();
@@ -179,7 +190,7 @@ async fn a_reopened_store_routes_through_its_saved_proxy_by_hostname() {
     reopened.open_state(database).await.unwrap();
     assert!(matches!(
         reopened
-            .configure_network_runtime(directory.to_string_lossy().into())
+            .configure_network_runtime(directory.path().to_string_lossy().into())
             .await
             .unwrap(),
         TorStatus::Ready
@@ -205,6 +216,4 @@ async fn a_reopened_store_routes_through_its_saved_proxy_by_hostname() {
         .await
         .unwrap();
     assert!(matches!(tor_status(), TorStatus::Stopped));
-    drop(reopened);
-    std::fs::remove_dir_all(directory).unwrap();
 }

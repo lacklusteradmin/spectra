@@ -636,6 +636,7 @@ struct Account {
     /// (address, path) of receive 7 and change 3.
     receive: (String, Option<String>),
     change: (String, Option<String>),
+    _database: crate::test_support::TempPath,
 }
 
 impl Account {
@@ -659,11 +660,8 @@ impl Account {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let database = std::env::temp_dir()
-            .join(format!("account-send-{}.sqlite", crate::store::new_id()))
-            .to_string_lossy()
-            .into_owned();
-        service.opened(database).await.unwrap();
+        let database = crate::test_support::temp_path("account-send.sqlite");
+        service.opened(database.string()).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         store_seed_phrase(&*secrets, "w", SEED, &Default::default(), None).unwrap();
         service.set_secret_store(secrets);
@@ -708,6 +706,7 @@ impl Account {
             root,
             receive,
             change,
+            _database: database,
         }
     }
 
@@ -828,6 +827,7 @@ impl Account {
             memo: None,
             coins: Vec::new(),
             additional_payments: Vec::new(),
+            fee_priority: None,
         }
     }
 }
@@ -1260,7 +1260,7 @@ async fn a_bitcoin_send_pays_each_recipient_its_memo_from_the_coins_chosen() {
     }];
     let refused = dogecoin.service.build_send(request).await.unwrap_err();
     assert!(
-        refused.to_string().contains("Only a Bitcoin send"),
+        refused.to_string().contains("does not take that option"),
         "{refused}"
     );
 }

@@ -210,6 +210,59 @@ def checks(run):
               'wallet', 'import', '--chain', 'Ethereum', '--name', 'PK Wallet', '--private-key-file', str(key_file),
               SPECTRA_PASSWORD='correct horse')
 
+    # monero-wallet-rpc's wallet B, from the proof vectors: watched by its
+    # view key, then given its spend key, which upgrades it in place and
+    # exports back with the view key derived from it. A key wallet2 would
+    # reduce first is refused, and a phrase is created in either Monero
+    # format. Proofs and key images read the chain or a synced wallet, so
+    # only their refusals run here; tests/acceptance/monero_regtest.py runs
+    # them.
+    run.section('monero keys and proofs')
+    vectors = json.loads((ROOT / 'core/tests/fixtures/monero-proofs.json').read_text())
+    official = vectors['b']
+    run.check('watches a wallet by its view key', OK,
+              'wallet', 'watch', '--chain', 'Monero', '--name', 'Watch B', '--address', official['address'],
+              '--view-key', official['private_view_key'])
+    run.check('its spend key upgrades it', OK,
+              'wallet', 'import', '--chain', 'Monero', '--name', 'Spend B', '--private-key-env', 'SPECTRA_KEY',
+              SPECTRA_KEY=official['private_spend_key'], contains='Watch B')
+    run.check('a new process reads it back able to sign', OK,
+              '--json', 'wallet', 'show', 'Watch B', contains='"isWatchOnly":false')
+    run.check('its export is the spend key', OK,
+              '--json', 'wallet', 'export', 'Watch B', '--yes', contains=f'"spendKey":"{official["private_spend_key"]}"')
+    run.check('and the view key derived from it', OK,
+              '--json', 'wallet', 'export', 'Watch B', '--key', 'view-key', '--yes',
+              contains=f'"viewKey":"{official["private_view_key"]}"')
+    run.check('a spend key at the group order is refused', REJECTED,
+              'wallet', 'import', '--chain', 'Monero', '--name', 'Order XMR', '--private-key-env', 'SPECTRA_KEY',
+              SPECTRA_KEY='edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010')
+    status, output = run.spectra('--json', 'wallet', 'new', '--chain', 'Monero', '--name', 'Polyseed XMR',
+                                 '--words', '16', '--no-password')
+    run.holds('creates a 16-word Polyseed', status == OK and len(json.loads(output)['seedPhrase'].split()) == 16,
+              output)
+    run.check('and no length Monero does not create', USAGE,
+              'wallet', 'new', '--chain', 'Monero', '--name', 'Short XMR', '--words', '12', '--no-password')
+    images = run.data / 'b.key-images'
+    images.write_bytes(bytes.fromhex(vectors['key_images']['file']))
+    run.check('a wallet with its spend key imports no key images', REJECTED,
+              'wallet', 'import-key-images', 'Watch B', '--file', str(images))
+    other = json.loads((ROOT / 'core/tests/fixtures/monero-subaddresses.json').read_text())['networks'][0]
+    run.check('watches another wallet', OK,
+              'wallet', 'watch', '--chain', 'Monero', '--name', 'Watch XMR', '--address', other['primary'],
+              '--view-key', other['private_view_key'])
+    run.check('which refuses another wallet\'s key images', REJECTED,
+              'wallet', 'import-key-images', 'Watch XMR', '--file', str(images))
+    run.check('and a file that is not key images', REJECTED,
+              'wallet', 'import-key-images', 'Watch XMR', '--file', '/dev/null')
+    run.check('a view-only wallet makes no spend proof', REJECTED,
+              'wallet', 'prove-spend', 'Watch XMR', '--txid', '00' * 32)
+    run.check('nor a payment proof to another address', REJECTED,
+              'wallet', 'prove-transaction', 'Watch XMR', '--txid', '00' * 32, '--address', official['address'])
+    run.check('a proof is checked only on Monero', USAGE,
+              'wallet', 'check-spend-proof', '--chain', 'Bitcoin', '--txid', '00' * 32, '--signature', 'SpendProofV1')
+    run.check('an account to prove needs an amount', USAGE,
+              'wallet', 'prove-reserve', 'Watch B', '--account', '0')
+
     # Commands that disclose a secret, move funds or destroy state need --yes.
     run.section('confirmation gates')
     run.check('export will not print a seed without --yes', USAGE, 'wallet', 'export', 'Acceptance BTC')

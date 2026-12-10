@@ -319,10 +319,7 @@ mod tests {
             endpoints: vec![server.uri()],
         }])
         .unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "rebroadcast-owned-{}.sqlite",
-            crate::store::new_id()
-        ));
+        let path = crate::test_support::temp_path("rebroadcast-owned.sqlite");
         service.opened(path.to_string_lossy().into()).await.unwrap();
         service
             .upsert_wallet(WalletState::single_address(
