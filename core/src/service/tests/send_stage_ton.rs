@@ -112,7 +112,7 @@ async fn ton_prepared_expiry_matches_the_signed_deployment_and_active_wallet_mes
             );
         }
         let signed = service
-            .sign_send(artifact.id, artifact.review_digest, None)
+            .sign_send(artifact.id, artifact.review_digest, None, None)
             .await
             .unwrap();
         let boc = STANDARD

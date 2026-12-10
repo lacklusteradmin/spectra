@@ -202,10 +202,7 @@ mod network_index_tests {
     fn a_testnet_resolves_its_own_rpc_endpoints() {
         assert_eq!(
             rpc_endpoints(Chain::EthereumSepolia),
-            vec![
-                "https://ethereum-sepolia-rpc.publicnode.com".to_string(),
-                "https://1rpc.io/sepolia".to_string(),
-            ]
+            vec!["https://ethereum-sepolia-rpc.publicnode.com".to_string()]
         );
         assert_eq!(
             rpc_endpoints(Chain::EthereumHoodi),

@@ -20,7 +20,7 @@ const GAS_HEADROOM_PERCENT: u64 = 40;
 const UNSIMULATED_TRANSFER_GAS: u64 = crate::registry::COSMOS_TRANSFER_GAS_ESTIMATE;
 
 /// The gas limit a simulation's `gas_used` calls for.
-fn gas_limit(gas_used: u64) -> Option<u64> {
+pub(in crate::service) fn gas_limit(gas_used: u64) -> Option<u64> {
     gas_used
         .checked_mul(100 + GAS_HEADROOM_PERCENT)
         .map(|gas| gas.div_ceil(100))
@@ -29,7 +29,7 @@ fn gas_limit(gas_used: u64) -> Option<u64> {
 /// The price a transaction pays per unit of gas on `chain`: the network's
 /// floor, or its fee market's current price and a fifth more (the price may
 /// rise before the transaction lands) where that is higher.
-async fn gas_price(
+pub(in crate::service) async fn gas_price(
     client: &CosmosClient,
     chain: Chain,
 ) -> Result<crate::registry::GasPrice, SpectraBridgeError> {
@@ -54,7 +54,7 @@ async fn gas_price(
 }
 
 /// The account a send must come from, refused while the chain has none.
-async fn existing_account(
+pub(in crate::service) async fn existing_account(
     client: &CosmosClient,
     chain: Chain,
     sender: &str,
@@ -295,9 +295,9 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(spendable),
             max_sendable: units(spendable.saturating_sub(fee)),
-            fee_rate_description: Some(
-                "Simulated gas at the network's gas price; vesting coins excluded".into(),
-            ),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Simulated gas at the network's gas price; vesting coins excluded",
+            )),
             ..Default::default()
         })
     }

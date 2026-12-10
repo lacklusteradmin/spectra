@@ -41,7 +41,7 @@ impl WalletService {
             } else {
                 None
             };
-            this.owned_staking_positions(chain_id, &owner, identity.as_ref(), &known)
+            this.owned_staking_positions(&wallet_id, chain_id, &owner, identity.as_ref(), &known)
                 .await
         })
         .await
@@ -64,6 +64,13 @@ impl WalletService {
                     "Dissolve delay applies only to ICP neurons",
                 ));
             }
+            if request.registration_wallet_id.is_some()
+                && chain.staking_registration_chain().is_none()
+            {
+                return Err(SpectraBridgeError::invalid(
+                    "Only a Bitcoin stake names a registering wallet",
+                ));
+            }
             if request.action == crate::staking::StakingAction::DelegateVote
                 && model != StakingModel::StakeKey
             {
@@ -71,7 +78,12 @@ impl WalletService {
                     "Only a Cardano stake key delegates a vote",
                 ));
             }
-            for value in [&request.validator_id, &request.position_id, &request.amount] {
+            for value in [
+                &request.validator_id,
+                &request.position_id,
+                &request.amount,
+                &request.registration_wallet_id,
+            ] {
                 if value
                     .as_ref()
                     .is_some_and(|s| s.is_empty() || s.trim() != s)
@@ -95,12 +107,20 @@ impl WalletService {
                 ));
             }
             let mut resolved_amount = request.amount.clone();
-            if resolved_amount.is_none() && model != StakingModel::StakeKey {
+            if resolved_amount.is_none()
+                && !matches!(model, StakingModel::StakeKey | StakingModel::BtcDelegation)
+            {
                 let targets = this
                     .stored_staking_targets(&request.wallet_id, chain)
                     .await?;
                 let positions = this
-                    .owned_staking_positions(chain, &owner, Some(&identity), &targets)
+                    .owned_staking_positions(
+                        &request.wallet_id,
+                        chain,
+                        &owner,
+                        Some(&identity),
+                        &targets,
+                    )
                     .await?;
                 let position = positions
                     .iter()
@@ -152,6 +172,16 @@ impl WalletService {
                         this.prepare_cardano_staking(&request, &owner).await?;
                     resolved_amount = Some(crate::amount::decimal::from_units(
                         u128::from(lovelace),
+                        u32::from(chain.native_decimals()),
+                    ));
+                    prepared
+                }
+                StakingModel::BtcDelegation => {
+                    let (prepared, sats) = this
+                        .prepare_babylon_staking(&request, &owner, &identity)
+                        .await?;
+                    resolved_amount = Some(crate::amount::decimal::from_units(
+                        u128::from(sats),
                         u32::from(chain.native_decimals()),
                     ));
                     prepared
@@ -248,9 +278,12 @@ impl WalletService {
                 )
                 .await
             }
-            StakingModel::Delegation | StakingModel::NominationPool | StakingModel::StakeKey => {
-                self.send_endpoints(chain_id).await
-            }
+            // Every Bitcoin stake's transaction goes to Bitcoin; a
+            // registration goes to Babylon Genesis on its own.
+            StakingModel::Delegation
+            | StakingModel::NominationPool
+            | StakingModel::StakeKey
+            | StakingModel::BtcDelegation => self.send_endpoints(chain_id).await,
         }
     }
 
@@ -323,6 +356,24 @@ impl WalletService {
                     })?;
                     this.fetch_pending_transaction_status(chain, api, &record)
                         .await?
+                }
+                StakingModel::BtcDelegation => {
+                    let hash = record.transaction_hash.as_deref().ok_or_else(|| {
+                        SpectraBridgeError::invalid("Missing staking transaction hash")
+                    })?;
+                    let status = this
+                        .utxo_client(chain, &[EndpointCapability::Verification])
+                        .await?
+                        .fetch_tx_status(hash)
+                        .await?;
+                    if status.confirmed {
+                        crate::api::transaction_status::TransactionStatus::Confirmed {
+                            succeeded: true,
+                            block: status.block_height,
+                        }
+                    } else {
+                        crate::api::transaction_status::TransactionStatus::Pending
+                    }
                 }
             };
             if let crate::api::transaction_status::TransactionStatus::Confirmed {
@@ -401,6 +452,7 @@ impl WalletService {
     /// A neuron is read with the wallet's key, so ICP needs its `identity`.
     async fn owned_staking_positions(
         &self,
+        wallet_id: &str,
         chain: Chain,
         owner: &str,
         identity: Option<&super::send_identity::ResolvedSendIdentity>,
@@ -419,6 +471,10 @@ impl WalletService {
                 self.fetch_icp_staking_positions(identity).await
             }
             StakingModel::StakeKey => self.fetch_cardano_staking_positions(chain, owner).await,
+            StakingModel::BtcDelegation => {
+                self.fetch_babylon_staking_positions(wallet_id, chain, owner, targets)
+                    .await
+            }
         }
     }
 
@@ -434,6 +490,18 @@ impl WalletService {
                 .into_iter()
                 .filter(|s| s.view.wallet_id == wallet_id && s.view.chain_id == chain)
                 .filter_map(|s| {
+                    // A Bitcoin stake is named by its staking transaction,
+                    // once signed.
+                    if let PreparedPayload::Babylon(
+                        crate::staking::babylon::PreparedBabylon::Stake(stake),
+                    ) = &s.prepared
+                    {
+                        return s
+                            .submission
+                            .as_ref()
+                            .and_then(|_| stake.staking_txid().ok())
+                            .map(|txid| txid.to_string());
+                    }
                     s.view.staking.and_then(|r| {
                         if chain.names_positions_by_pool() {
                             r.validator_id.or(r.position_id)
@@ -455,6 +523,7 @@ impl WalletService {
             StakingModel::NominationPool => self.validate_substrate_staking_state(stored).await,
             StakingModel::Neuron => self.validate_icp_staking_state(stored).await,
             StakingModel::StakeKey => self.validate_cardano_staking_state(stored).await,
+            StakingModel::BtcDelegation => self.validate_babylon_staking_state(stored).await,
         }
     }
 
@@ -473,6 +542,13 @@ impl WalletService {
             self.api_endpoints(
                 chain,
                 EndpointApi::IcpReplica,
+                &[EndpointCapability::Staking],
+            )
+            .await?
+        } else if let Some(registration) = chain.staking_registration_chain() {
+            self.api_endpoints(
+                registration,
+                EndpointApi::CosmosRest,
                 &[EndpointCapability::Staking],
             )
             .await?
@@ -548,6 +624,7 @@ fn staking_review(
                     _ => None,
                 }),
         ),
+        PreparedPayload::Babylon(p) => (u128::from(p.network_fee()), Exact, None),
         _ => return Err(invalid()),
     };
     let decimals = u32::from(request.chain_id.native_decimals());
@@ -562,6 +639,12 @@ fn staking_review(
         lockup_seconds: request.lockup_seconds,
         reward_payout_is_delayed: neuron
             && request.action == crate::staking::StakingAction::ClaimRewards,
+        bitcoin_stake: match prepared {
+            PreparedPayload::Babylon(crate::staking::babylon::PreparedBabylon::Stake(stake)) => {
+                Some(stake.review_terms())
+            }
+            _ => None,
+        },
     };
     Ok((
         review,
@@ -603,7 +686,7 @@ mod tests {
                 url
             );
         }
-        for chain in [Chain::Bitcoin, Chain::SolanaDevnet] {
+        for chain in [Chain::Litecoin, Chain::SolanaDevnet] {
             assert!(
                 service
                     .fetch_staking_validators(chain, crate::staking::StakingAction::Stake)

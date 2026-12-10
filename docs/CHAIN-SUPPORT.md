@@ -22,7 +22,7 @@ elsewhere a code is the address alone.
 
 | Network | Test networks | Tokens | Multisig | Staking | Memo | Signs messages | Payment code |
 |---|---|---|---|---|---|---|---|
-| [Bitcoin](#bitcoin) | Testnet 3, Testnet 4, Signet | Runes, BRC-20 (held only), Ordinals inscriptions | P2WSH | — | OP_RETURN text | P2PKH; BIP-322 | `bitcoin:` |
+| [Bitcoin](#bitcoin) | Testnet 3, Testnet 4, Signet | Runes, BRC-20 (held only), Ordinals inscriptions | P2WSH | [Babylon](#bitcoin-staking) | OP_RETURN text | P2PKH; BIP-322 | `bitcoin:` |
 | [Litecoin](#litecoin) | Testnet | — | P2WSH | — | — | P2PKH | `litecoin:` |
 | [Bitcoin Cash](#bitcoin-cash) | Testnet 3 | — | P2SH | — | — | P2PKH | `bitcoincash:` |
 | [BSV](#bsv) | Testnet | — | — | — | — | P2PKH | — |
@@ -146,8 +146,8 @@ a Tron or Safe session read from another signer may.
 
 ### Staking
 
-The Solana, Sui, Aptos, NEAR, Polkadot, Internet Computer and Cardano mainnets
-expose owned live positions and real transaction preparation, signing and
+The Solana, Sui, Aptos, NEAR, Polkadot, Internet Computer and Cardano mainnets,
+and Bitcoin through Babylon, expose owned live positions and real transaction preparation, signing and
 explicit broadcast. Core derives each action from current ownership, stake and
 unlock state. Watch-only wallets cannot sign. Unknown yield or reward amounts
 remain unknown. Reviews include exact amounts, fees or fee budgets. Artifacts,
@@ -297,7 +297,9 @@ Litecoin testnet also `ttub`, Decred's its own `tpub`, Kaspa testnet `ktub`).
 The Bitcoin Cash, Dogecoin, Dash and Decred test networks have no built-in
 indexer, and one configured for them cannot be asked its network: it serves
 reads, and every send and multisig submission there is refused. Zcash testnet's
-transparent funds need a configured Blockbook.
+transparent funds need a configured Blockbook, and Litecoin testnet's a
+configured Esplora: its built-in endpoints are peer-to-peer nodes, which serve
+only its MWEB history.
 
 **Multisig.** Bitcoin and Litecoin hold P2WSH `sortedmulti` accounts and
 Bitcoin Cash and Dogecoin P2SH `sortedmulti` ones, each with its test networks.
@@ -417,6 +419,75 @@ nested P2WPKH, P2PKH and Taproot key-path inputs.
 
 **Test networks.** Testnet 3, Testnet 4 and Signet, each with its own Esplora
 and UniSat Open API.
+
+### Bitcoin staking
+
+A single-key native SegWit or Taproot wallet on Bitcoin stakes through
+Babylon's phase 2: the bitcoin stays on Bitcoin, locked to the wallet's key,
+and a finality provider of Babylon Genesis stakes with it. A legacy or nested
+SegWit address does not stake, since its signatures are part of its
+transaction's id and the transaction Babylon registered would not be the one
+that confirms.
+
+**Stakes.** A stake names one finality provider from Babylon's active set ten
+blocks back, those with voting power and neither jailed, slashed nor removed,
+the most powerful first. Its amount lies between the minimum and maximum of
+the parameters version Babylon names at its Bitcoin tip, and it runs for the
+longest staking time they allow. It spends only plain coins, as a send does,
+at the fee rate a send pays by default, with change to the wallet's address.
+While those parameters name an allow list that has not expired, a stake is
+refused.
+
+The stake pays a Taproot output under BIP-341's unspendable internal key with
+three leaves: a timelock the wallet's key alone spends once the staking time
+has passed, an unbonding path that also needs a quorum of the covenant
+committee, and a slashing path that needs the finality provider and that
+quorum. Babylon Genesis registers it before Bitcoin sees it:
+`MsgCreateBTCDelegation` carries the staking transaction, the unbonding
+transaction, both slashing transactions with the wallet's signatures over
+them, and a BIP-322 proof of possession binding the Bitcoin key to a Babylon
+Genesis address. That address is one of the user's own Babylon Genesis
+wallets, chosen for the stake: it signs the registration, pays its fee in BABY
+(the gas a node's simulation of the registration uses, with two fifths more,
+at the network's gas price) and receives the stake's rewards. Signing opens
+both wallets, each with its own password; the review shows the staking and
+unbonding times, the unbonding fee, the slashing rate, the registering address
+and the registration's fee.
+
+**Broadcast.** A stake's first broadcast sends its registration to Babylon
+Genesis and goes no further; once Babylon's covenant committee has signed the
+stake, a later broadcast sends Bitcoin the very transaction Babylon
+registered. Before signing, the parameters, the provider's place in the
+active set, the registering account's number and sequence and its BABY
+balance are read again. A registering wallet that sends another transaction
+before the registration lands leaves the stake unable to register, and its
+broadcast fails.
+
+**Positions.** A position is a delegation Babylon holds for the wallet's key,
+looked up from the stakes the wallet signed and its twenty newest outgoing
+Bitcoin transactions, so a restored wallet finds its stakes once its history
+is read. It is activating until Bitcoin confirms the stake and Babylon marks
+it active, and then offers unbonding. An unbonding sends the unbonding
+transaction Babylon registered, paying the parameters' unbonding fee, with the
+committee's signatures Babylon holds and the wallet's; it is refused until a
+quorum of the committee has signed it. The bitcoin becomes withdrawable once
+its lock has passed: the unbonding time after the unbonding transaction
+confirms, the staking time after the stake confirms, or the unbonding time
+after a slashing transaction leaves its change. A withdrawal spends that
+output through its timelock path to the wallet's address at the default fee
+rate.
+
+Scripts, the staking, unbonding, slashing and withdrawal transactions, the
+wallet's signatures and the registration are checked byte for byte against
+btc-staking-ts 2.8.6, and a native SegWit proof of possession against
+bip322-js; a Taproot one, which bip322-js signs with auxiliary randomness, is
+checked as a valid BIP-322 signature by the same key. A delegation read from
+Babylon Genesis rebuilds into the same transactions, and its committee's
+signatures verify against them.
+
+**Not offered.** Claiming the BABY rewards, staking to more than one finality
+provider or for a shorter time, and staking through Babylon's dApp, whose
+`window.btcwallet` signs no script path ([dApps](#bitcoin)).
 
 ### Litecoin
 
@@ -1673,7 +1744,9 @@ direction, and the cut moves to that block. The mark holds until a read reaches
 the end of the history on a node that keeps every block. A page past a node's
 last ends a direction.
 
-**Not offered.** Tokens (IBC denominations, CW-20s), staking and multisig.
+**Not offered.** Tokens (IBC denominations, CW-20s), staking and multisig. A
+Babylon Genesis wallet signs and pays for the registration of a Bitcoin stake
+([Bitcoin staking](#bitcoin-staking)) and stakes no BABY of its own.
 Evidence is in [the 2026-11-24 audit](../audits/networks/notes.md#thirteen-cosmos-sdk-mainnets-2026-11-24),
 and for the test networks [the 2026-11-30 one](../audits/networks/notes.md#three-cosmos-sdk-test-networks-2026-11-30).
 

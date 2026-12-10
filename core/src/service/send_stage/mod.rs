@@ -8,14 +8,14 @@ use zeroize::Zeroizing;
 mod algorand;
 mod aptos;
 mod cardano;
-mod cosmos;
+pub(super) mod cosmos;
 mod evm;
 mod fee_bump;
 mod filecoin;
 mod hedera;
 mod icp;
 mod inscription;
-mod litecoin;
+pub(super) mod litecoin;
 mod near;
 mod peercoin;
 mod protocols;
@@ -247,16 +247,23 @@ impl WalletService {
     }
 
     /// The caller confirms a fingerprint, never supplies replacement transaction fields.
+    /// `password` opens the artifact's wallet; `registration_password` the
+    /// wallet that registers a Bitcoin stake on Babylon Genesis
+    /// ([`crate::staking::StakingRequest::registration_wallet_id`]), where
+    /// that wallet has one, and nothing else.
+    #[uniffi::method(default(registration_password = None))]
     pub async fn sign_send(
         &self,
         id: String,
         review_digest: String,
         password: Option<String>,
+        registration_password: Option<String>,
     ) -> Result<SendArtifact, SpectraBridgeError> {
         let this = self.clone();
         crate::service::worker::run(async move {
             let this = &this;
             let password = password.map(Zeroizing::new);
+            let registration_password = registration_password.map(Zeroizing::new);
             let mut stored = this.load_send_artifact(id).await?;
             if stored.view.stage != SendStage::Prepared
                 || stored.view.review_digest != review_digest
@@ -271,6 +278,15 @@ impl WalletService {
                 &stored.view.wallet_id,
                 chain,
             )?;
+            let stake = matches!(
+                stored.prepared,
+                PreparedPayload::Babylon(crate::staking::babylon::PreparedBabylon::Stake(_))
+            );
+            if registration_password.is_some() && !stake {
+                return Err(SpectraBridgeError::invalid(
+                    "Only a Bitcoin stake signs with a registering wallet",
+                ));
+            }
             let signer = this
                 .resolve_send_identity(
                     chain,
@@ -323,6 +339,14 @@ impl WalletService {
                         )),
                         nonce: Some(p.nonce),
                     }
+                }
+                PreparedPayload::Babylon(_) => {
+                    this.sign_babylon_staking(
+                        &stored,
+                        &signer,
+                        registration_password.as_ref().map(|p| p.as_str()),
+                    )
+                    .await?
                 }
                 _ => this.sign_staged_protocol(chain, &stored, &signer).await?,
             };
@@ -540,8 +564,11 @@ impl WalletService {
         // An expired local signature may already have executed. Read the exact
         // committed hash before rejecting expiry or resubmitting saved bytes.
         // An absent result is still pending; failed reads never claim a refund.
+        // A Bitcoin stake's transaction never expires, and Bitcoin takes the
+        // same bytes again as the one transaction they are.
         if !stored.view.attempts.is_empty()
             && !icp_staking
+            && !matches!(&stored.prepared, PreparedPayload::Babylon(_))
             && (stored.view.staking.is_some() && chain != Chain::Polkadot
                 || matches!(
                     &stored.prepared,

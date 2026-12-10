@@ -36,6 +36,29 @@ pub struct StakingReview {
     pub lockup_seconds: Option<u64>,
     /// ICP maturity is queued for a delayed payout and modulated by governance.
     pub reward_payout_is_delayed: bool,
+    /// A Bitcoin stake's terms: its locks, what a slashing takes and the
+    /// registration on Babylon Genesis. `None` for every other action.
+    #[uniffi(default = None)]
+    pub bitcoin_stake: Option<BitcoinStakeTerms>,
+}
+
+/// What a Bitcoin stake through Babylon Genesis commits to, as its review
+/// shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, uniffi::Record)]
+pub struct BitcoinStakeTerms {
+    /// The blocks the bitcoin stays locked unless unbonded early.
+    pub staking_blocks: u32,
+    /// The blocks an unbonding waits before its bitcoin is withdrawable.
+    pub unbonding_blocks: u32,
+    /// What the unbonding transaction pays, in BTC.
+    pub unbonding_fee: String,
+    /// The share of the stake a slashing takes, as a decimal fraction.
+    pub slashing_rate: String,
+    /// The Babylon Genesis address that registers the stake and receives
+    /// its rewards.
+    pub registration_address: String,
+    /// What the registration pays Babylon Genesis, in BABY.
+    pub registration_fee: String,
 }
 
 /// An intent resolved against the wallet's owned identity and current chain state.
@@ -49,6 +72,12 @@ pub struct StakingRequest {
     pub amount: Option<String>,
     /// Explicit ICP neuron dissolve delay. It is part of the signed review.
     pub lockup_seconds: Option<u64>,
+    /// The wallet on the network a stake is registered on
+    /// ([`StakingInputRules::registration_wallet_chain`]) that signs the
+    /// registration, pays its fee and receives the rewards: a Babylon
+    /// Genesis wallet for a Bitcoin stake.
+    #[uniffi(default = None)]
+    pub registration_wallet_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, uniffi::Enum)]
@@ -93,6 +122,11 @@ pub struct StakingInputRules {
     pub validator_required: bool,
     pub lockup_required: bool,
     pub positions_require_authorization: bool,
+    /// The network whose wallet the action needs beside the staking one
+    /// ([`StakingRequest::registration_wallet_id`]): Babylon Genesis for a
+    /// Bitcoin stake.
+    #[uniffi(default = None)]
+    pub registration_wallet_chain: Option<crate::registry::Chain>,
 }
 
 #[uniffi::export]
@@ -105,7 +139,7 @@ pub fn staking_input_rules(
     // amount.
     let amount_required = match chain {
         Chain::Polkadot => matches!(action, StakingAction::Stake | StakingAction::Unstake),
-        Chain::Icp => action == StakingAction::Stake,
+        Chain::Icp | Chain::Bitcoin => action == StakingAction::Stake,
         Chain::Solana | Chain::Sui | Chain::Aptos | Chain::Near => !matches!(
             action,
             StakingAction::ClaimRewards | StakingAction::DelegateVote
@@ -125,6 +159,9 @@ pub fn staking_input_rules(
             },
         lockup_required: chain == Chain::Icp && action == StakingAction::Stake,
         positions_require_authorization: chain.staking_reads_require_authorization(),
+        registration_wallet_chain: chain
+            .staking_registration_chain()
+            .filter(|_| action == StakingAction::Stake),
     }
 }
 

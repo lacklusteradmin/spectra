@@ -216,26 +216,77 @@ pub(crate) fn prepare_transfer(
 }
 
 impl PreparedCosmosTransfer {
-    fn coin(&self, amount: u128) -> proto::Coin {
-        proto::Coin {
-            denom: self.denom.clone(),
-            amount: amount.to_string(),
-        }
-    }
-
-    /// The `TxBody`: one `MsgSend`, the memo and the timeout height.
-    pub(crate) fn body_bytes(&self) -> Vec<u8> {
+    /// The transaction its terms make: one `MsgSend`.
+    fn transaction(&self) -> CosmosTransaction<'_> {
         let send = proto::MsgSend {
             from_address: self.sender.clone(),
             to_address: self.recipient.clone(),
-            amount: vec![self.coin(self.amount)],
+            amount: vec![proto::Coin {
+                denom: self.denom.clone(),
+                amount: self.amount.to_string(),
+            }],
         };
-        proto::TxBody {
+        CosmosTransaction {
+            chain_id: &self.chain_id,
+            denom: &self.denom,
+            sender: &self.sender,
             messages: vec![proto::Any {
                 type_url: MSG_SEND.into(),
                 value: send.encode_to_vec(),
             }],
-            memo: self.memo.clone(),
+            memo: &self.memo,
+            timeout_height: self.timeout_height,
+            account_number: self.account_number,
+            sequence: self.sequence,
+            gas_limit: self.gas_limit,
+            fee: self.fee,
+        }
+    }
+
+    /// The `TxBody`: one `MsgSend`, the memo and the timeout height.
+    #[cfg(test)]
+    pub(crate) fn body_bytes(&self) -> Vec<u8> {
+        self.transaction().body_bytes()
+    }
+
+    pub(crate) fn simulation_bytes(&self) -> Vec<u8> {
+        self.transaction().simulation_bytes()
+    }
+
+    pub(crate) fn sign(
+        &self,
+        chain: Chain,
+        key: &SecretKey,
+    ) -> Result<(Vec<u8>, String), SendError> {
+        self.transaction().sign(chain, key)
+    }
+}
+
+/// A transaction of any messages from one signer, as its sign document
+/// binds it.
+pub(crate) struct CosmosTransaction<'a> {
+    /// The chain id the sign document binds.
+    pub chain_id: &'a str,
+    pub denom: &'a str,
+    pub sender: &'a str,
+    pub messages: Vec<proto::Any>,
+    /// Empty when the transaction carries none.
+    pub memo: &'a str,
+    /// The last block the transaction may be included in; 0 for none.
+    pub timeout_height: u64,
+    pub account_number: u64,
+    pub sequence: u64,
+    pub gas_limit: u64,
+    /// What the transaction pays, in `denom`'s base units.
+    pub fee: u128,
+}
+
+impl CosmosTransaction<'_> {
+    /// The `TxBody`: the messages, the memo and the timeout height.
+    pub(crate) fn body_bytes(&self) -> Vec<u8> {
+        proto::TxBody {
+            messages: self.messages.clone(),
+            memo: self.memo.to_string(),
             timeout_height: self.timeout_height,
         }
         .encode_to_vec()
@@ -256,7 +307,10 @@ impl PreparedCosmosTransfer {
             }],
             fee: Some(proto::Fee {
                 amount: (self.fee > 0)
-                    .then(|| self.coin(self.fee))
+                    .then(|| proto::Coin {
+                        denom: self.denom.to_string(),
+                        amount: self.fee.to_string(),
+                    })
                     .into_iter()
                     .collect(),
                 gas_limit: self.gas_limit,
@@ -280,7 +334,7 @@ impl PreparedCosmosTransfer {
     /// The signed `TxRaw` a node takes, and the hash it lands under: the
     /// uppercase hex of SHA-256 over those bytes, as nodes and explorers
     /// write it. Refused unless the prepared network is `chain`'s and `key`
-    /// holds the prepared sender.
+    /// holds the sender.
     pub(crate) fn sign(
         &self,
         chain: Chain,
@@ -309,7 +363,7 @@ impl PreparedCosmosTransfer {
         let sign_doc = proto::SignDoc {
             body_bytes: body_bytes.clone(),
             auth_info_bytes: auth_info_bytes.clone(),
-            chain_id: self.chain_id.clone(),
+            chain_id: self.chain_id.to_string(),
             account_number: self.account_number,
         }
         .encode_to_vec();

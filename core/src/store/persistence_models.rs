@@ -102,8 +102,6 @@ pub struct TransactionRecord {
     /// Exact decimal in the gas asset.
     pub receipt_network_fee: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fee_rate_description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub confirmation_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// Exact decimal in the gas asset.
@@ -169,7 +167,6 @@ mod tests {
             receipt_gas_used: None,
             receipt_effective_gas_price_gwei: None,
             receipt_network_fee: None,
-            fee_rate_description: None,
             confirmation_count: None,
             confirmed_network_fee: None,
             used_change_output: None,

@@ -62,3 +62,10 @@ short_mechanic = "Register the stake key and delegate it to a pool; rewards each
 unbonding_period = "None: the ADA never leaves the wallet"
 minimum_stake = "The current stake key deposit, refunded on deregistration"
 explanation = "The wallet's addresses name one stake key, which registers for a refundable deposit and delegates everything those addresses hold to one pool; the ADA stays spendable. Delegating the key's vote to a DRep, or to Always Abstain or Always No Confidence, is a separate certificate, and rewards can be withdrawn only once the vote is delegated. Rewards are withdrawn whole; deregistering withdraws them and refunds the deposit."
+
+[[chains]]
+chain = "bitcoin"
+short_mechanic = "Lock BTC to a Babylon Genesis finality provider; the stake is registered from a Babylon Genesis wallet."
+unbonding_period = "The current unbonding time (about 2 days); a stake also unlocks by itself when its staking time ends"
+minimum_stake = "Current Babylon minimum stake"
+explanation = "Native SegWit and Taproot wallets stake from plain coins only. The bitcoin goes to a Taproot output that only the wallet's key can spend once the lock ends; while it is staked, unbonding also needs Babylon's covenant committee. A double-signing finality provider can have part of the stake slashed. Babylon Genesis holds the registration: one of your Babylon Genesis wallets signs it, pays its BABY fee and receives the rewards. The stake runs for the longest staking time Babylon allows, unless it is unbonded first. Unbonding costs a fixed fee; withdrawing returns the bitcoin to the wallet once its lock has passed."

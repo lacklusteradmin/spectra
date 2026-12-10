@@ -231,9 +231,6 @@ fn merge_utxo(existing: TransactionRecord, incoming: TransactionRecord) -> Trans
         receipt_gas_used: existing.receipt_gas_used,
         receipt_effective_gas_price_gwei: existing.receipt_effective_gas_price_gwei,
         receipt_network_fee: existing.receipt_network_fee,
-        fee_rate_description: incoming
-            .fee_rate_description
-            .or(existing.fee_rate_description),
         confirmation_count: incoming.confirmation_count.or(existing.confirmation_count),
         confirmed_network_fee: incoming
             .confirmed_network_fee
@@ -281,9 +278,6 @@ fn merge_account_based(
         receipt_gas_used: existing.receipt_gas_used,
         receipt_effective_gas_price_gwei: existing.receipt_effective_gas_price_gwei,
         receipt_network_fee: existing.receipt_network_fee,
-        fee_rate_description: incoming
-            .fee_rate_description
-            .or(existing.fee_rate_description),
         confirmation_count: incoming.confirmation_count.or(existing.confirmation_count),
         confirmed_network_fee: existing.confirmed_network_fee,
         used_change_output: incoming.used_change_output.or(existing.used_change_output),
@@ -333,9 +327,6 @@ fn merge_evm(
         receipt_network_fee: incoming
             .receipt_network_fee
             .or(existing.receipt_network_fee),
-        fee_rate_description: incoming
-            .fee_rate_description
-            .or(existing.fee_rate_description),
         confirmation_count: incoming.confirmation_count.or(existing.confirmation_count),
         confirmed_network_fee: existing.confirmed_network_fee,
         used_change_output: incoming.used_change_output.or(existing.used_change_output),
@@ -399,7 +390,6 @@ mod tests {
             receipt_gas_used: Some("100".to_string()),
             receipt_effective_gas_price_gwei: Some("2.5".into()),
             receipt_network_fee: Some("0.01".into()),
-            fee_rate_description: Some("normal".to_string()),
             confirmation_count: Some(2),
             confirmed_network_fee: Some("1".into()),
             used_change_output: Some(true),

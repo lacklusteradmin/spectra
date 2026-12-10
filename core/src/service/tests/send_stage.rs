@@ -223,6 +223,7 @@ fn staking(chain: Chain, action: StakingAction, outcomes: &[SubmissionOutcome]) 
             position_id: None,
             amount: None,
             lockup_seconds: None,
+            registration_wallet_id: None,
         }),
         ..artifact(SendStage::Signed, outcomes)
     }

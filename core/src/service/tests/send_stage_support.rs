@@ -270,7 +270,12 @@ impl Wallet {
         artifact: &SendArtifact,
     ) -> Result<SendArtifact, SpectraBridgeError> {
         self.service
-            .sign_send(artifact.id.clone(), artifact.review_digest.clone(), None)
+            .sign_send(
+                artifact.id.clone(),
+                artifact.review_digest.clone(),
+                None,
+                None,
+            )
             .await
     }
 

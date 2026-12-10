@@ -504,8 +504,9 @@ impl WalletService {
                             .ok_or_else(|| {
                                 SpectraBridgeError::failure("Invalid Cardano fee estimate")
                             })?;
-                    preview.fee_rate_description =
-                        Some("Network fee and the minimum ADA sent with the token".into());
+                    preview.fee_basis = Some(crate::error::LocalizableMessage::sentence(
+                        "Network fee and the minimum ADA sent with the token",
+                    ));
                 }
                 Chain::Ton => {
                     preview.estimated_network_fee =
@@ -513,8 +514,9 @@ impl WalletService {
                             .ok_or_else(|| {
                                 SpectraBridgeError::failure("Invalid jetton gas budget")
                             })?;
-                    preview.fee_rate_description =
-                        Some("Network estimate and 0.1 TON attached to the jetton wallet".into());
+                    preview.fee_basis = Some(crate::error::LocalizableMessage::sentence(
+                        "Network estimate and 0.1 TON attached to the jetton wallet",
+                    ));
                 }
                 // A rune's output carries the network's least output, which
                 // leaves the sender with it.
@@ -526,8 +528,9 @@ impl WalletService {
                     preview.estimated_network_fee =
                         crate::amount::decimal::add(&preview.estimated_network_fee, &carried)
                             .ok_or_else(|| SpectraBridgeError::failure("Invalid fee estimate"))?;
-                    preview.fee_rate_description =
-                        Some("Network fee and the least output that carries the rune".into());
+                    preview.fee_basis = Some(crate::error::LocalizableMessage::sentence(
+                        "Network fee and the least output that carries the rune",
+                    ));
                 }
                 _ => {}
             }

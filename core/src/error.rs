@@ -33,6 +33,11 @@ impl LocalizableMessage {
             args,
         }
     }
+
+    /// A sentence with no values.
+    pub fn sentence(template: &'static str) -> Self {
+        Self::new(template, [""; 0])
+    }
 }
 
 /// Serialized as the English sentence it reads as, for the CLI.

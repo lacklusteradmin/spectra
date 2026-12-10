@@ -16,3 +16,4 @@ names.
 | NEAR (`near`) | `account_staking` | 2026-10-04 |
 | Polkadot Asset Hub (`polkadot`) | — | not checked |
 | Internet Computer (`internet-computer`) | `internet_computer` | 2026-10-04 |
+| Bitcoin through Babylon Genesis (`bitcoin`) | `babylon` | 2026-12-09 |

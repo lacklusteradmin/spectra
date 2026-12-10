@@ -121,6 +121,9 @@ pub(crate) enum PreparedPayload {
     LitecoinMweb(super::litecoin_mweb::prepared::PreparedMwebSpend),
     /// A Litecoin payment from transparent funds to an MWEB address.
     LitecoinPegIn(super::litecoin_mweb::prepared::PreparedPegIn),
+    /// A Bitcoin stake through Babylon Genesis, its unbonding or a
+    /// withdrawal of its bitcoin.
+    Babylon(crate::staking::babylon::PreparedBabylon),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Enum, PartialEq, Eq)]

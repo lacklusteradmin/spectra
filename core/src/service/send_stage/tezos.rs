@@ -372,9 +372,9 @@ impl WalletService {
             estimated_network_fee: units(cost),
             spendable_balance: units(plan.account.balance),
             max_sendable: units(plan.account.balance.saturating_sub(cost)),
-            fee_rate_description: Some(
-                "Simulated gas at the network's minimal fee, and the storage burn of creating an empty recipient".into(),
-            ),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Simulated gas at the network's minimal fee, and the storage burn of creating an empty recipient",
+            )),
             ..Default::default()
         })
     }

@@ -504,7 +504,7 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
         };
         let prepared = service.build_send(request).await.unwrap();
         let signed = service
-            .sign_send(prepared.id.clone(), prepared.review_digest, None)
+            .sign_send(prepared.id.clone(), prepared.review_digest, None, None)
             .await
             .unwrap_or_else(|e| panic!("{chain:?}: {e}"));
         *transaction_hash.lock().unwrap() = signed.transaction_hash.clone();
@@ -696,7 +696,7 @@ async fn aptos_build_and_sign_bind_the_reviewed_total_gas_budget() {
         assert_eq!(details["Aptos"]["max_gas"], 10000);
         assert_eq!(details["Aptos"]["gas_price"], 100);
         let signed = service
-            .sign_send(prepared.id, prepared.review_digest, None)
+            .sign_send(prepared.id, prepared.review_digest, None, None)
             .await
             .unwrap();
         let signed = crate::send::aptos::decode(
@@ -1010,7 +1010,7 @@ mod signed_world_chain_fee_budget {
         });
         let prepared = service.build_send(request).await.unwrap();
         let signed = service
-            .sign_send(prepared.id, prepared.review_digest, None)
+            .sign_send(prepared.id, prepared.review_digest, None, None)
             .await
             .unwrap();
         assert_eq!(signed.stage, SendStage::Signed);
@@ -1156,7 +1156,7 @@ mod owned_world_chain_nonce_rollover {
         let prepared = service.build_send(request.clone()).await.unwrap();
         let size_at_127 = hex::decode(&prepared.signing_payload_hex).unwrap().len();
         let signed = service
-            .sign_send(prepared.id, prepared.review_digest, None)
+            .sign_send(prepared.id, prepared.review_digest, None, None)
             .await
             .unwrap();
         assert_eq!(signed.stage, SendStage::Signed);

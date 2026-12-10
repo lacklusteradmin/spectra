@@ -250,13 +250,14 @@ async fn protected_litecoin_wallet_builds_and_signs_known_receive_and_change_aft
                     .sign_send(
                         built.id.clone(),
                         built.review_digest.clone(),
-                        Some("wrong".into())
+                        Some("wrong".into()),
+                        None
                     )
                     .await
                     .is_err()
             );
             let signed = resumed
-                .sign_send(built.id, built.review_digest, Some("secret".into()))
+                .sign_send(built.id, built.review_digest, Some("secret".into()), None)
                 .await
                 .unwrap();
             assert_eq!(signed.stage, SendStage::Signed);
@@ -297,7 +298,7 @@ async fn stale_and_duplicate_litecoin_inputs_are_refused() {
         .await;
     assert!(
         wallet
-            .sign_send(built.id, built.review_digest, None)
+            .sign_send(built.id, built.review_digest, None, None)
             .await
             .unwrap_err()
             .to_string()
@@ -391,7 +392,7 @@ async fn an_mweb_destination_is_paid_by_a_peg_in() {
         (10_000, 2_100, recipient.as_str())
     );
     let signed = wallet
-        .sign_send(built.id, built.review_digest, None)
+        .sign_send(built.id, built.review_digest, None, None)
         .await
         .unwrap();
     let raw = hex::decode(signed.signed_payload.unwrap()).unwrap();
@@ -449,7 +450,7 @@ async fn litecoin_private_key_wallet_uses_its_actual_network_and_needs_no_path()
             .await
             .unwrap();
         let signed = wallet
-            .sign_send(built.id, built.review_digest, None)
+            .sign_send(built.id, built.review_digest, None, None)
             .await
             .unwrap();
         assert_eq!(signed.stage, SendStage::Signed);
@@ -574,7 +575,7 @@ async fn litecoin_build_boundaries_default_fee_covers_many_inputs_and_respects_e
         assert_eq!(prepared.inputs.len(), count);
         assert!(prepared.fee >= 1_000);
         let signed = wallet
-            .sign_send(built.id, built.review_digest, None)
+            .sign_send(built.id, built.review_digest, None, None)
             .await
             .unwrap();
         let tx: bitcoin::Transaction =

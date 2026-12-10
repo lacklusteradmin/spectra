@@ -16,7 +16,10 @@ pub struct SendPreview {
     pub spendable_balance: String,
     /// The most of the sent asset that can go once the fee is paid.
     pub max_sendable: String,
-    pub fee_rate_description: Option<String>,
+    /// What the fee is based on: the rate it pays, or what it covers and how
+    /// it was estimated, as a sentence each front end translates. None where
+    /// the fee and its terms say it all: an EVM fee's terms are its rate.
+    pub fee_basis: Option<crate::error::LocalizableMessage>,
     /// The transaction's size, where the builder measured it.
     pub estimated_transaction_bytes: Option<i64>,
     pub terms: SendFeeTerms,

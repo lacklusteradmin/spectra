@@ -107,8 +107,8 @@ cosigners as data, as PSBTs do. What remains:
   add an independently verified indexer API, registry capabilities, pagination
   and durable merge/continuation handling. Prove received and externally
   submitted transactions through CLI fixtures, not only local submissions.
-- [ ] **Restore verified default providers for BCH, DOGE, ZEC, DCR and DASH
-  testnets.** These networks currently require custom endpoints before reads
+- [ ] **Restore verified default providers for BCH, DOGE, ZEC, DCR, DASH and
+  LTC testnets.** These networks currently require custom endpoints before reads
   or transfers. Verify the concrete network and every advertised capability,
   including balance, UTXOs, history, fee/status reads and submission routing.
   CLI checks must distinguish missing configuration from provider failure;
@@ -148,24 +148,25 @@ cosigners as data, as PSBTs do. What remains:
   exchange rates at the stake's activation epoch and now, and read a departed
   pool's validator from the system state's inactive validators, checked
   against `@mysten/sui`'s staking reads.
-- [ ] **Stake bitcoin through Babylon.** Babylon's phase-2 staking is not
-  offered, natively or through a dApp. A stake is a Bitcoin transaction paying
-  a Taproot output whose tree (NUMS internal key) holds a timelock, an
-  unbonding and a slashing leaf over the staker's, one finality provider's and
-  the covenant committee's keys, registered first on Babylon Genesis with
-  `MsgCreateBTCDelegation` (the stake, unbonding and two slashing
-  transactions, the staker's script-path signatures on both slashing
-  transactions, and a proof of possession binding the BTC key to the `bbn`
-  account) and broadcast on Bitcoin only once the covenant quorum has signed;
-  unbonding and withdrawal later spend its other leaves. Build each
-  transaction and script from the parameters version Babylon names, prove
-  scripts, sighashes and signatures against btc-staking-ts and Babylon's own
-  vectors, track each delegation's status from Babylon's API, and drive stake,
-  unbond and withdraw through the CLI against a loopback Babylon and Esplora.
-  The dApp route needs the same script-path signing, checked against the
-  templates rebuilt from the page's parameters, and Babylon's
-  `window.bbnwallet` for the Genesis account
-  ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#bitcoin)).
+- [ ] **Stake bitcoin through Babylon's dApp.** A Bitcoin wallet stakes
+  through Babylon natively ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#bitcoin-staking)),
+  but not through Babylon's own dApp: `window.btcwallet` signs no Taproot
+  script path, so the dApp's slashing and unbonding PSBTs are refused, and
+  the Genesis account it registers from needs Babylon's `window.bbnwallet`.
+  Sign those script paths only against the transactions rebuilt from the
+  page's parameters, as the native stake builds them, and answer `bbnwallet`
+  from a Babylon Genesis wallet the user picks.
+- [ ] **Free the coins of a Bitcoin stake that can no longer register.** A
+  stake whose registering Babylon Genesis wallet sends another transaction
+  before the registration lands fails at broadcast, and the coins its staking
+  transaction spends stay reserved: later sends leave them out. Release them
+  once Babylon holds no delegation for the stake and Bitcoin has not seen its
+  transaction, proved through the CLI.
+- [ ] **Claim Babylon staking rewards.** A Bitcoin stake's BABY rewards
+  accrue to the Babylon Genesis wallet that registered it, which cannot claim
+  them: offer the `incentive` module's `MsgWithdrawReward` from that wallet,
+  with its pending rewards read from Babylon's `incentive` API, checked
+  against Babylon's own client.
 - [ ] **Sign Bitcoin dApps' marketplace PSBTs.** A Bitcoin dApp's PSBT is
   signed only with a hash of every output and only over the wallet's plain
   coins, so a listing that signs an inscribed or rune-holding coin with

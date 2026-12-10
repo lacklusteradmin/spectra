@@ -170,6 +170,48 @@
   },
   "checked": "2026-10-04"
  },
+ "babylon": {
+  "checked_at": "2026-12-09",
+  "scope": "Read-only reads of Babylon Genesis mainnet's REST gateway and independent SDK vectors; nothing was signed with a funded key, registered or broadcast.",
+  "endpoint": "https://babylon-rest.publicnode.com",
+  "independent_sdk": {
+   "btc_staking_ts": "2.8.6",
+   "babylon_proto_ts": "1.22.1",
+   "bitcoinjs_lib": "6.1.7",
+   "bip322_js": "2.0.0",
+   "cosmjs": "0.39.0",
+   "generator": "tests/vectors/generate-babylon-staking-vectors.cjs",
+   "fixture": "core/tests/fixtures/babylon-staking.json"
+  },
+  "facts": {
+   "chain_id": "bbn-1",
+   "params_version_at_btc_tip": 5,
+   "covenant_committee": 9,
+   "covenant_quorum": 6,
+   "staking_value_sat": [
+    "500000",
+    "500000000000"
+   ],
+   "staking_time_blocks": [
+    64000,
+    64000
+   ],
+   "slashing_rate": "0.001000000000000000",
+   "min_slashing_tx_fee_sat": "150000",
+   "unbonding_time_blocks": 301,
+   "unbonding_fee_sat": "9600",
+   "allow_list_expiration_height": "139920",
+   "routes": [
+    "/babylon/btcstaking/v1/params/btc_height/{height} answers {params, version}",
+    "/babylon/btcstaking/v1/params/{version}",
+    "/babylon/btclightclient/v1/tip",
+    "/babylon/btcstaking/v1/finality_providers",
+    "/babylon/finality/v1/finality_providers/{height}",
+    "/babylon/btcstaking/v1/btc_delegation/{staking_txid}: an unknown stake is HTTP 500 whose message says 'not found'"
+   ],
+   "captured_delegation": "One ACTIVE delegation, its finality providers and the active set are in the fixture's `captured` section; btc-staking-ts rebuilds its unbonding and slashing transactions byte for byte, and every staker and covenant signature on them verifies."
+  }
+ },
  "internet_computer": {
   "checked_at": "2026-10-04",
   "scope": "Read-only protocol research and independent SDK vectors; no live funding or governance broadcast.",

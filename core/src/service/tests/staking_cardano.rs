@@ -106,6 +106,7 @@ impl Staking {
             position_id: None,
             amount: None,
             lockup_seconds: None,
+            registration_wallet_id: None,
         }
     }
 

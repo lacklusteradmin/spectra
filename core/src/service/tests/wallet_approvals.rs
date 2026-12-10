@@ -286,7 +286,7 @@ async fn standing_approvals_are_found_revoked_and_named() {
     );
 
     let signed = service
-        .sign_send(built.id.clone(), built.review_digest.clone(), None)
+        .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
         .await
         .unwrap();
     service

@@ -28,50 +28,23 @@ import common
 
 _EVM_RS = (common.ROOT / "core" / "src" / "registry" / "evm.rs").read_text()
 
-# Where the enum and chains.toml spell a chain differently
-# (core/src/registry/tests/mod.rs `expected_id`).
-_ID_EXCEPTIONS = {
-    "MegaEth": "megaeth",
-    "ZeroG": "0g",
-    "BnbChain": "bnb",
-    "OpBnb": "opbnb",
-    "ZkSyncEra": "zksync-era",
-    "ZkSyncEraSepolia": "zksync-era-sepolia",
-    "BnbChainTestnet": "bnb-testnet",
-}
-
-
-def _catalog_id(variant):
-    if variant in _ID_EXCEPTIONS:
-        return _ID_EXCEPTIONS[variant]
-    out = []
-    for i, ch in enumerate(variant):
-        starts_word = ch.isupper() and i > 0 and (
-            variant[i - 1].islower() or variant[i - 1].isdigit()
-            or (i + 1 < len(variant) and variant[i + 1].islower()))
-        if starts_word:
-            out.append("-")
-        out.append(ch.lower())
-    return "".join(out)
-
-
 def _fn_body(name):
     start = _EVM_RS.index(f"fn {name}(")
     end = _EVM_RS.index("\n    }\n", start)
     return _EVM_RS[start:end]
 
 
-CHAIN_IDS = {_catalog_id(v): int(n) for v, n in re.findall(r"Chain::(\w+) => (\d+)", _fn_body("evm_chain_id"))}
-_LEGACY = {_catalog_id(v) for v in re.findall(r"Self::(\w+)", _fn_body("evm_legacy_transactions"))}
-_TIP_FLOOR = {_catalog_id(v): int(n.replace("_", ""))
+CHAIN_IDS = {common.CHAIN_ID[v]: int(n) for v, n in re.findall(r"Chain::(\w+) => (\d+)", _fn_body("evm_chain_id"))}
+_LEGACY = {common.CHAIN_ID[v] for v in re.findall(r"Self::(\w+)", _fn_body("evm_legacy_transactions"))}
+_TIP_FLOOR = {common.CHAIN_ID[v]: int(n.replace("_", ""))
               for v, n in re.findall(r"Self::(\w+) => ([\d_]+)", _fn_body("evm_min_priority_fee_wei"))}
 _ROLLUP_BODY = _fn_body("evm_rollup_fee_model")
-_ROLLUP_CONCRETE = {_catalog_id(v): m for v, m in re.findall(
-    r"self == Self::(\w+) \{\s*return Some\(OpStackFeeModel::(\w+)\)", _ROLLUP_BODY)}
+_ROLLUP_CONCRETE = {common.CHAIN_ID[v]: m for v, m in re.findall(
+    r"self == Self::(\w+) \{\s*return Some\(RollupFeeModel::(\w+)\)", _ROLLUP_BODY)}
 _ROLLUP_FAMILY = {}
-for _arm, _model in re.findall(r"((?:\|?\s*Self::\w+\s*)+)=>\s*Some\(OpStackFeeModel::(\w+)\)", _ROLLUP_BODY):
+for _arm, _model in re.findall(r"((?:\|?\s*Self::\w+\s*)+)=>\s*Some\(RollupFeeModel::(\w+)\)", _ROLLUP_BODY):
     for _variant in re.findall(r"Self::(\w+)", _arm):
-        _ROLLUP_FAMILY[_catalog_id(_variant)] = _model
+        _ROLLUP_FAMILY[common.CHAIN_ID[_variant]] = _model
 assert CHAIN_IDS and _LEGACY and _TIP_FLOOR and _ROLLUP_FAMILY, "registry parse found nothing"
 
 
@@ -85,7 +58,9 @@ def is_legacy(chain):
 
 
 def tip_floor(chain):
-    return _TIP_FLOOR.get(_family(chain), 0)
+    """`evm_min_priority_fee_wei`: a fact of one concrete network, not taken
+    from a test network's mainnet."""
+    return _TIP_FLOOR.get(chain, 0)
 
 
 def rollup_model(chain):
@@ -104,9 +79,11 @@ SEL_TRANSFER = "a9059cbb"
 SEL_L1_FEE_UPPER_BOUND = "f1c7a58b"   # getL1FeeUpperBound(uint256)
 SEL_OPERATOR_FEE = "275aedd2"         # getOperatorFee(uint256)
 SEL_L1_FEE = "49948e0e"               # getL1Fee(bytes)
+SEL_TOKEN_RATIO = "06f837d3"          # tokenRatio()
 NFT_INTERFACES = ("80ac58cd", "d9b67a26", "ffffffff")  # ERC-721, ERC-1155, ERC-165's invalid id
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 GAS_ORACLE = "0x420000000000000000000000000000000000000F"
+SCROLL_GAS_ORACLE = "0x5300000000000000000000000000000000000002"
 # An empty account above zkSync Era's reserved system range (below 2^16).
 RECIPIENT = "0x5bec7a00000000000000000000000000000c0ffe"
 UNKNOWN_HASH = "0x" + "de" * 32
@@ -686,20 +663,32 @@ def _probe_fee(url, chain, address, notes):
     return common.ok("; ".join(steps))
 
 
+def _l1_fee(payload):
+    """`getL1Fee(bytes)` over `payload`, in hex."""
+    size = len(payload) // 2
+    return SEL_L1_FEE + f"{32:064x}{size:064x}" + payload.ljust(((size + 31) // 32) * 64, "0")
+
+
 def _rollup_fee(url, model, gas):
     """`fetch_rollup_fee` for a plain transfer of about 60 unsigned bytes."""
     size = 60
-    if model == "Bedrock":
-        payload = "02" + "11" * (size - 1)
-        data = SEL_L1_FEE + f"{32:064x}{size:064x}" + payload.ljust(((size + 31) // 32) * 64, "0")
-        calls = [("getL1Fee(bytes)", data)]
-    else:
-        calls = [("getL1FeeUpperBound", SEL_L1_FEE_UPPER_BOUND + f"{size:064x}")]
-        if model == "FjordWithOperator":
-            calls.append(("getOperatorFee", SEL_OPERATOR_FEE + f"{gas:064x}"))
+    payload = "02" + "11" * (size - 1)
+    upper_bound = ("getL1FeeUpperBound", SEL_L1_FEE_UPPER_BOUND + f"{size:064x}")
+    operator_fee = ("getOperatorFee", SEL_OPERATOR_FEE + f"{gas:064x}")
+    calls = {
+        "FjordWithOperator": [upper_bound, operator_fee],
+        "Fjord": [upper_bound],
+        "Bedrock": [("getL1Fee(bytes)", _l1_fee(payload))],
+        "MantleArsia": [upper_bound, ("tokenRatio", SEL_TOKEN_RATIO), operator_fee],
+        # Asked about the transaction padded by the 68 bytes a signature adds at most.
+        "Scroll": [("getL1Fee(bytes)", _l1_fee(payload + "ff" * 68))],
+    }.get(model)
+    if calls is None:
+        raise Bad(f"no request for rollup fee model {model}")
+    oracle = SCROLL_GAS_ORACLE if model == "Scroll" else GAS_ORACLE
     answers = []
     for name, data in calls:
-        method, params = _eth_call(GAS_ORACLE, data)
+        method, params = _eth_call(oracle, data)
         result, problem = _rpc(url, method, params)
         if problem:
             raise Bad(f"gas oracle {name} {problem}")

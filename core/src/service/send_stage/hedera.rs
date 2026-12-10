@@ -329,9 +329,9 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(balance),
             max_sendable: units(balance.saturating_sub(fee)),
-            fee_rate_description: Some(
-                "The most the fee can be, at the network's exchange rate; it charges what the transfer costs".into(),
-            ),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "The most the fee can be, at the network's exchange rate; it charges what the transfer costs",
+            )),
             ..Default::default()
         })
     }

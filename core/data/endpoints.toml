@@ -305,7 +305,7 @@ id = "tezos.rpc.smartpy"
 api = "tezos-rpc"
 chain_id = "tezos"
 endpoint = "https://mainnet.smartpy.io"
-capabilities = ["balance", "fee", "broadcast", "verification"]
+capabilities = ["balance", "fee", "verification"]
 
 # Keyless: an account's transactions and an operation's status.
 [[endpoints]]
@@ -541,13 +541,6 @@ endpoint = "https://blockbook.ltc.zelcore.io"
 capabilities = ["balance", "history", "utxo", "fee", "broadcast", "verification"]
 
 [[endpoints]]
-id = "litecoin.testnet.litecoinspace"
-api = "esplora"
-chain_id = "litecoin-testnet"
-endpoint = "https://litecoinspace.org/testnet/api"
-capabilities = ["balance", "history", "utxo", "fee", "broadcast", "verification"]
-
-[[endpoints]]
 id = "dogecoin.mainnet.blockcypher"
 api = "blockcypher"
 chain_id = "dogecoin"
@@ -640,13 +633,6 @@ id = "bitcoingold.mainnet.zelcore"
 api = "blockbook"
 chain_id = "bitcoin-gold"
 endpoint = "https://blockbook.btg.zelcore.io"
-capabilities = ["balance", "history", "utxo", "broadcast", "verification"]
-
-[[endpoints]]
-id = "dash.mainnet.zelcore"
-api = "blockbook"
-chain_id = "dash"
-endpoint = "https://blockbook.dash.zelcore.io"
 capabilities = ["balance", "history", "utxo", "broadcast", "verification"]
 
 [[endpoints]]
@@ -1064,7 +1050,7 @@ id = "stellar.horizon.lobstr"
 api = "horizon"
 chain_id = "stellar"
 endpoint = "https://horizon.stellar.lobstr.co"
-capabilities = ["balance", "history", "fee", "broadcast", "token-balance", "token-discovery", "token-history", "verification"]
+capabilities = ["balance", "fee", "broadcast", "token-balance", "token-discovery", "verification"]
 
 [[endpoints]]
 id = "stellar.testnet.horizon"
@@ -1130,13 +1116,6 @@ endpoint = "https://ethereum-rpc.publicnode.com"
 capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
 
 [[endpoints]]
-id = "ethereum.rpc.1rpc"
-api = "evm-json-rpc"
-chain_id = "ethereum"
-endpoint = "https://1rpc.io/eth"
-capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
-
-[[endpoints]]
 id = "ethereum.explorer.blockscout"
 api = "blockscout"
 chain_id = "ethereum"
@@ -1149,13 +1128,6 @@ id = "ethereum.sepolia.rpc.publicnode"
 api = "evm-json-rpc"
 chain_id = "ethereum-sepolia"
 endpoint = "https://ethereum-sepolia-rpc.publicnode.com"
-capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
-
-[[endpoints]]
-id = "ethereum.sepolia.rpc.1rpc"
-api = "evm-json-rpc"
-chain_id = "ethereum-sepolia"
-endpoint = "https://1rpc.io/sepolia"
 capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
 
 [[endpoints]]
@@ -1203,18 +1175,11 @@ endpoint = "https://geth-mordor.etc-network.info"
 capabilities = ["balance", "fee", "broadcast", "verification"]
 
 [[endpoints]]
-id = "ethereumclassic.mordor.rpc.0xrpc"
-api = "evm-json-rpc"
-chain_id = "ethereum-classic-mordor"
-endpoint = "https://0xrpc.io/mordor"
-capabilities = ["balance", "fee", "broadcast", "verification"]
-
-[[endpoints]]
 id = "arbitrum.rpc.publicnode"
 api = "evm-json-rpc"
 chain_id = "arbitrum"
 endpoint = "https://arbitrum-one-rpc.publicnode.com"
-capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+capabilities = ["balance", "fee", "broadcast", "token-balance"]
 
 [[endpoints]]
 id = "arbitrum.rpc.arb1"
@@ -1249,7 +1214,7 @@ id = "optimism.rpc.publicnode"
 api = "evm-json-rpc"
 chain_id = "optimism"
 endpoint = "https://optimism-rpc.publicnode.com"
-capabilities = ["balance", "fee", "broadcast", "token-balance", "verification"]
+capabilities = ["balance", "fee", "broadcast", "token-balance"]
 
 [[endpoints]]
 id = "optimism.rpc.1rpc"
@@ -2025,13 +1990,6 @@ endpoint = "https://terra-api.polkachu.com"
 capabilities = ["balance", "history", "fee", "broadcast", "verification"]
 
 [[endpoints]]
-id = "kava.rest.official"
-api = "cosmos-rest"
-chain_id = "kava"
-endpoint = "https://api.data.kava.io"
-capabilities = ["balance", "history", "fee", "broadcast", "verification"]
-
-[[endpoints]]
 id = "kava.rest.publicnode"
 api = "cosmos-rest"
 chain_id = "kava"
@@ -2099,14 +2057,14 @@ id = "babylon.rest.publicnode"
 api = "cosmos-rest"
 chain_id = "babylon"
 endpoint = "https://babylon-rest.publicnode.com"
-capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+capabilities = ["balance", "history", "fee", "broadcast", "verification", "staking"]
 
 [[endpoints]]
 id = "babylon.rest.validatus"
 api = "cosmos-rest"
 chain_id = "babylon"
 endpoint = "https://api.babylon.validatus.com"
-capabilities = ["balance", "history", "fee", "broadcast", "verification"]
+capabilities = ["balance", "history", "fee", "broadcast", "verification", "staking"]
 
 [[endpoints]]
 id = "osmosis.rest.official"

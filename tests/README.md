@@ -71,6 +71,7 @@ to load under `python -O` or `PYTHONOPTIMIZE`.
 | `wallet_operations.py` | Operations a wallet's page builds, against loopback nodes: closing XRP and Stellar accounts, deleting a NEAR access key, refunding NEAR token storage, merging Sui coins and closing Solana token accounts, each built, signed, broadcast once with the exact signed bytes and recorded in history; a refused closing stores nothing. |
 | `icp_staking.py` | An ICP neuron stake signed and reopened, then refused before funding on a forged certificate; recheck and repair leave the stored payload unchanged. |
 | `staking_cardano.py` | A Cardano phrase wallet's first delegation registering its stake key, signed in another process and broadcast once as signed; the key then a position whose reward claim fails until its vote is delegated to a predefined DRep, after which its rewards are withdrawn. |
+| `staking_babylon.py` | A Bitcoin stake through Babylon Genesis against one loopback node serving Esplora, the UniSat indexer and a Babylon gateway: refused without a registering Babylon Genesis wallet, signed with nothing sent, registered on Babylon by its first broadcast and held until the covenant committee signs, then sent to Bitcoin as the bytes Babylon holds; found again from history in a restored data directory, unbonded with the committee's quorum (each signature checked over a BIP-341 sighash the suite computes), refused a withdrawal before the unbonding has passed, then withdrawn to the wallet. |
 | `send_near.py` | A NEAR send across processes: a refused broadcast submits nothing, an uncertain one is retried with the same bytes, and the final status is recovered before the nonce, expiry or fee could change. |
 | `send_cosmos.py` | A Cosmos Hub send with a memo across processes: signing submits nothing, a node's refusal leaves it uncertain with its reason, the retry submits the same bytes with the memo and timeout height, and the status poll confirms it. |
 | `monero_regtest.py` | Optional: a real `monerod` behind a loopback proxy, run by hand with `--monerod /path/to/monerod`. Not part of `make test-cli`. |
@@ -118,7 +119,10 @@ node tests/vectors/generate-account-key-vectors.cjs
 Two pins are held back on purpose: `@noble/hashes` stays on 1.x because the
 DFINITY 3.4.3 packages require it as a peer, and `overrides` keeps bip322-js
 2.0.0 on bitcoinjs-lib 6.1.8: from 6.1.9 its fee check rejects the UTXO-less
-`to_spend` transaction bip322-js builds. Some fixtures hold randomized
+`to_spend` transaction bip322-js builds. Babylon's btc-staking-ts 2.8.6 takes
+bitcoinjs-lib 6.1.7 as a peer, which the top level's 7.0.2 cannot satisfy, so
+the two sit in the install's one workspace, [`vectors/babylon/`](vectors/babylon/),
+installed with the rest; its generator loads them from there. Some fixtures hold randomized
 values (Taproot BIP-322, sr25519, Kaspa and Monero message signatures, and new
 TON mnemonics), which change on every run. The Python generators and
 `polyseed-vectors.c` are not part of the install: their headers give their own
@@ -169,6 +173,7 @@ source.
 | `generate-account-utxo-vectors.cjs` | Signed transactions spending several account addresses with separate input keys, one paying two recipients and an `OP_RETURN` memo, from bitcoinjs-lib and kaspa-wasm. |
 | `generate-runestone-vectors.cjs` | Transfer runestones (one edict and a pointer) for rune ids from block 1 to past 2 million and amounts up to 2^128 − 1, each decoded back, from @magiceden-oss/runestone-lib. |
 | `generate-bitcoin-psbt-vectors.cjs` | A dApp's PSBTs a wallet signs part of, from bitcoinjs-lib 7.0.2 on testnet: P2WPKH, nested P2WPKH (ALL\|ANYONECANPAY) and P2PKH inputs beside another wallet's, finalized; Taproot key-path inputs beside another wallet's, with each signature's BIP-341 sighash and output key. |
+| `generate-babylon-staking-vectors.cjs` | Babylon phase-2 BTC stakes driven through btc-staking-ts 2.8.6's `BabylonBtcStakingManager`, by native SegWit and Taproot stakers (the only ones that stake) at accounts 0 and 1, under the mainnet parameters and two synthetic sets: scripts, leaves, control blocks and outputs, the staking, unbonding and slashing transactions, the staker's script-path signatures, the proof of possession, `MsgCreateBTCDelegation` in a CosmJS-signed Babylon Genesis transaction, the unbonding finished with a covenant quorum's signatures, and the withdrawals from an unbonding, an expiry and a slashing; with `--capture`, mainnet parameters, finality providers and a delegation read from a Babylon Genesis node, which btc-staking-ts rebuilds and whose signatures are checked. |
 | `extract-bip352-send-vectors.py` | BIP-352's sending test vectors, from the BIP's own JSON: each case's inputs, eligible keys, silent payment recipients and the outputs they derive. Its header names the source and its checksum. |
 | `generate-substrate-path-vectors.cjs` | Substrate hard/soft derivation paths and passphrases, with sr25519 keys and SS58 addresses, from polkadot.js. |
 | `generate-private-key-vectors.cjs` | Each chain's own private-key encodings, from the chains' SDKs. |

@@ -116,7 +116,9 @@ impl WalletService {
             estimated_network_fee: decimal(quote.budget),
             spendable_balance: decimal(quote.spendable),
             max_sendable: decimal(quote.spendable.saturating_sub(quote.required(0, false)?)),
-            fee_rate_description: Some("Protocol prepayment budget; storage stake retained".into()),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Protocol prepayment budget; storage stake retained",
+            )),
             ..Default::default()
         })
     }

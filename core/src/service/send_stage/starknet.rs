@@ -377,10 +377,14 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(balance),
             max_sendable: units(balance.saturating_sub(fee)),
-            fee_rate_description: Some(if deploying {
-                "The most the network can charge, deploying the account and sending: estimates with 50% headroom on gas and its price".into()
+            fee_basis: Some(if deploying {
+                crate::error::LocalizableMessage::sentence(
+                    "The most the network can charge, deploying the account and sending: estimates with 50% headroom on gas and its price",
+                )
             } else {
-                "The most the network can charge: an estimate with 50% headroom on gas and its price".into()
+                crate::error::LocalizableMessage::sentence(
+                    "The most the network can charge: an estimate with 50% headroom on gas and its price",
+                )
             }),
             ..Default::default()
         })

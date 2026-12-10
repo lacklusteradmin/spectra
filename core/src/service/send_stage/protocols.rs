@@ -236,6 +236,11 @@ impl WalletService {
                     "EVM signing uses its typed signer",
                 ));
             }
+            PreparedPayload::Babylon(_) => {
+                return Err(SpectraBridgeError::failure(
+                    "A Bitcoin stake signs with its registering wallet",
+                ));
+            }
             PreparedPayload::Ton { .. } => self.sign_staged_ton(chain, stored, signer).await?,
             PreparedPayload::Tron(_) => self.sign_staged_tron(stored, signer).await?,
             PreparedPayload::Aptos(_) => self.sign_staged_aptos(stored, signer).await?,

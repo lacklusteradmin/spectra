@@ -250,6 +250,7 @@ async fn sign(service: &WalletService, artifact: &SendArtifact) -> Result<SendAr
             artifact.id.clone(),
             artifact.review_digest.clone(),
             Some(PASSWORD.into()),
+            None,
         )
         .await
         .map_err(|error| error.to_string())
@@ -412,7 +413,12 @@ async fn signing_confirms_the_review_and_happens_once() {
         .await
         .unwrap();
     let refused = service
-        .sign_send(built.id.clone(), "altered".into(), Some(PASSWORD.into()))
+        .sign_send(
+            built.id.clone(),
+            "altered".into(),
+            Some(PASSWORD.into()),
+            None,
+        )
         .await
         .unwrap_err();
     assert!(
@@ -808,7 +814,12 @@ mod evm_funds_tests {
         for balance in [0, transaction.value_wei, budget - 1] {
             state.lock().unwrap().balance = balance;
             let refused = service
-                .sign_send(prepared.id.clone(), prepared.review_digest.clone(), None)
+                .sign_send(
+                    prepared.id.clone(),
+                    prepared.review_digest.clone(),
+                    None,
+                    None,
+                )
                 .await
                 .unwrap_err();
             assert_eq!(
@@ -822,7 +833,12 @@ mod evm_funds_tests {
         }
         state.lock().unwrap().balance = budget;
         let signed = service
-            .sign_send(prepared.id.clone(), prepared.review_digest.clone(), None)
+            .sign_send(
+                prepared.id.clone(),
+                prepared.review_digest.clone(),
+                None,
+                None,
+            )
             .await
             .unwrap();
         assert_eq!(signed.stage, crate::send::stages::SendStage::Signed);

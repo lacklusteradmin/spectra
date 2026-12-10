@@ -199,12 +199,16 @@ impl WalletService {
         let units = |raw: u64| {
             crate::amount::decimal::from_units(u128::from(raw), u32::from(chain.native_decimals()))
         };
-        let fee_rate_sat_vb = chain.peercoin_fee_per_kb_units()? / 1_000;
+        let fee_per_kb = chain.peercoin_fee_per_kb_units()?;
+        let fee_rate_sat_vb = fee_per_kb / 1_000;
         let mut preview = crate::send::preview_types::SendPreview {
             estimated_network_fee: "0".into(),
             spendable_balance: units(total),
             max_sendable: "0".into(),
-            fee_rate_description: Some("0.01 PPC/kB".into()),
+            fee_basis: Some(crate::error::LocalizableMessage::new(
+                "%@ %@/kB",
+                [units(fee_per_kb), chain.coin_symbol().to_string()],
+            )),
             estimated_transaction_bytes: Some(0),
             terms: crate::send::preview_types::SendFeeTerms::Utxo {
                 fee_rate_sat_vb,

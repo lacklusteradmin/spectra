@@ -123,6 +123,7 @@ mod send_preflight;
 mod send_preview;
 mod send_records;
 mod staking;
+mod staking_babylon;
 mod staking_cardano;
 mod staking_icp;
 mod staking_protocols;

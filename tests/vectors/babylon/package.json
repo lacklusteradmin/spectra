@@ -1,0 +1,9 @@
+{
+  "name": "spectra-test-vectors-babylon",
+  "private": true,
+  "dependencies": {
+    "@babylonlabs-io/btc-staking-ts": "2.8.6",
+    "bitcoinjs-lib": "6.1.7",
+    "ecpair": "2.1.0"
+  }
+}

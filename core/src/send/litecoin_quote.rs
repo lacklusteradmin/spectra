@@ -72,7 +72,7 @@ pub(crate) fn quote_inputs(
         estimated_network_fee: coins(actual_fee),
         spendable_balance: coins(total),
         max_sendable: coins(maximum),
-        fee_rate_description: Some(format!("{rate} sat/vB")),
+        fee_basis: Some(crate::error::LocalizableMessage::new("%@ sat/vB", [rate])),
         estimated_transaction_bytes: Some(i64::try_from(size).map_err(SendError::invalid)?),
         terms: SendFeeTerms::Utxo {
             fee_rate_sat_vb: rate,

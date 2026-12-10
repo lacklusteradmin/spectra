@@ -175,6 +175,7 @@ impl WalletService {
                 prepared.id.clone(),
                 prepared.review_digest,
                 password.as_ref().map(|p| p.to_string()),
+                None,
             )
             .await?;
         let stored = self.load_send_artifact(signed.id.clone()).await?;

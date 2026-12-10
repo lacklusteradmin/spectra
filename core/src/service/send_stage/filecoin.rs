@@ -206,7 +206,7 @@ impl WalletService {
             0 => None,
             _ => client.fetch_actor(address).await?,
         };
-        let (fee, description) = match actor {
+        let (fee, fee_basis) = match actor {
             Some(actor) => {
                 let gas = client
                     .estimate_gas(
@@ -222,10 +222,17 @@ impl WalletService {
                     })?;
                 (
                     fee,
-                    "Gas limit at the fee cap: the most a transfer can cost",
+                    crate::error::LocalizableMessage::sentence(
+                        "Gas limit at the fee cap: the most a transfer can cost",
+                    ),
                 )
             }
-            None => (MAX_FEE, "No FIL to send: the most any message may pay"),
+            None => (
+                MAX_FEE,
+                crate::error::LocalizableMessage::sentence(
+                    "No FIL to send: the most any message may pay",
+                ),
+            ),
         };
         let units = |amount: u128| {
             crate::amount::decimal::from_units(amount, u32::from(chain.native_decimals()))
@@ -234,7 +241,7 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(balance),
             max_sendable: units(balance.saturating_sub(fee)),
-            fee_rate_description: Some(description.into()),
+            fee_basis: Some(fee_basis),
             ..Default::default()
         })
     }

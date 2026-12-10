@@ -90,6 +90,42 @@ pub struct PasswordArgs {
     password_env: String,
 }
 
+/// Where the password of the wallet that registers a Bitcoin stake on
+/// Babylon Genesis comes from, read only when that wallet has one.
+#[derive(clap::Args, Debug, Clone)]
+pub struct RegistrationPasswordArgs {
+    /// Read the registering wallet's password from this file; `-` means
+    /// stdin.
+    #[arg(long, value_name = "PATH")]
+    registration_password_file: Option<String>,
+    /// Read the registering wallet's password from this environment
+    /// variable.
+    #[arg(
+        long,
+        value_name = "VAR",
+        default_value = "SPECTRA_REGISTRATION_PASSWORD"
+    )]
+    registration_password_env: String,
+}
+
+impl RegistrationPasswordArgs {
+    /// The password `wallet` signs with, or `None` when it has none.
+    pub fn for_wallet(&self, wallet: &WalletState) -> CliResult<Option<String>> {
+        if !wallet.signing.requires_password() {
+            return Ok(None);
+        }
+        SecretSource {
+            file: self.registration_password_file.clone(),
+            env: Some(self.registration_password_env.clone()),
+        }
+        .resolve(
+            "registering wallet's password",
+            "registration-password-file",
+        )
+        .map(Some)
+    }
+}
+
 impl PasswordArgs {
     /// The file, else the variable when it is set, else the prompt.
     pub fn resolve(&self) -> CliResult<String> {

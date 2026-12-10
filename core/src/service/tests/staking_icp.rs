@@ -132,6 +132,7 @@ impl Neurons {
             position_id: position.map(Into::into),
             amount: amount.map(Into::into),
             lockup_seconds: lockup,
+            registration_wallet_id: None,
         }
     }
 
@@ -291,6 +292,7 @@ fn signing_rechecks_current_controller_unlock_amount_and_claimable_maturity() {
         validator_id: None,
         amount: None,
         lockup_seconds: None,
+        registration_wallet_id: None,
     };
     let mut neuron = Neuron {
         id: Some(NeuronId { id: 42 }),

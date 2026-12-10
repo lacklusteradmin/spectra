@@ -306,6 +306,7 @@ mod tests {
             position_id: Some("polkadot:pool:7".into()),
             amount: amount.map(str::to_string),
             lockup_seconds: None,
+            registration_wallet_id: None,
         }
     }
     async fn prepare(

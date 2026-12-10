@@ -5,6 +5,7 @@ use clap::Args;
 use colored::Colorize as _;
 use serde::Serialize;
 use spectra_core::registry::Chain;
+use spectra_core::send::preview_types::SendFeeTerms;
 use spectra_core::send::{CoinOutpoint, SendPayment, SendPreflight, UtxoSendOptions};
 use spectra_core::service::send_review::{OwnedSendReview, SendReviewInput};
 use spectra_core::service::{MoneroSyncStatus, OwnedSendPreview};
@@ -202,8 +203,20 @@ impl Report for PreviewReport {
         }
         out::wide_field(12, "spendable", &preview.spendable_balance);
         out::wide_field(12, "max sendable", &preview.max_sendable);
-        if let Some(rate) = &preview.fee_rate_description {
-            out::wide_field(12, "fee rate", rate);
+        if let Some(basis) = &preview.fee_basis {
+            out::wide_field(12, "fee basis", &basis.to_string());
+        }
+        if let SendFeeTerms::Evm { terms } = &preview.terms {
+            out::wide_field(
+                12,
+                "max fee",
+                &format!("{} gwei", terms.max_fee_per_gas_gwei),
+            );
+            out::wide_field(
+                12,
+                "priority fee",
+                &format!("{} gwei", terms.max_priority_fee_per_gas_gwei),
+            );
         }
         if let Some(check) = &quote.recipient
             && check.is_own_address

@@ -301,9 +301,9 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(spendable),
             max_sendable: units(spendable.saturating_sub(fee)),
-            fee_rate_description: Some(
-                "Network minimum fee; the account's minimum balance is kept".into(),
-            ),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Network minimum fee; the account's minimum balance is kept",
+            )),
             ..Default::default()
         })
     }

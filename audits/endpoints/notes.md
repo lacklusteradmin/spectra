@@ -2,6 +2,182 @@
 
 What each endpoint check found, newest first. The per-endpoint table is in [README.md](README.md).
 
+## The failures checked again, 2026-12-10
+
+Checked: 2026-12-10, read-only and without credentials.
+Each endpoint that failed the run below on the service was probed again
+alone (`python3 -B audits/endpoints/probe --id … --workers 1`), and those
+still failing were asked by core (`spectra endpoints probe --chain …`) and by
+curl. `capabilities.json` keeps the run's records, the six endpoints since
+removed among them; the README gives each row's later result.
+
+### Removed from the catalog
+
+| Endpoint | Found |
+|---|---|
+| 1rpc's Ethereum (`1rpc.io/eth`) | HTTP 410 "This endpoint has been discontinued", and the usage limit again. |
+| 1rpc's Sepolia (`1rpc.io/sepolia`) | "chain is not available on free plan, please upgrade to paid plan", then the usage limit. |
+| 0xrpc's Mordor (`0xrpc.io/mordor`) | The host no longer resolves, to core as to the probe. Mordor keeps ETC Cooperative's and etc-network's nodes. |
+| Kava's own REST (`api.data.kava.io`) | HTTP 503 to every request, and to core. Kava keeps PublicNode's and Polkachu's. |
+| zelcore's Dash Blockbook (`blockbook.dash.zelcore.io`) | HTTP 500 "Service unavailable" to every request, and to core. Dash keeps BlockCypher's and Atomic Wallet's. |
+| litecoinspace's testnet (`litecoinspace.org/testnet/api`) | Every request timed out, core's too; its mainnet answers. Litecoin testnet keeps only its peer-to-peer history. |
+
+### Claims narrowed
+
+- **SmartPy's Tezos node loses `broadcast`.** Its injection route timed out and answered nothing in 60 seconds to curl; its
+  reads pass. Tezos keeps TzKT's and tzBeta's broadcast.
+- **LOBSTR's Horizon loses `history` and `token-history`.** It keeps 553,661
+  ledgers (about a month; Stellar's own Horizon keeps 6.3 million) and
+  answers HTTP 404 for the payments of an account with none in them.
+  `verification` stays: a transaction older than those ledgers is 404 too,
+  but one being confirmed is new.
+- **PublicNode's Arbitrum and OP nodes lose `verification`.** Each refuses
+  `eth_getTransactionReceipt` as an archive request needing a personal
+  token (HTTP 403), for a transaction in the latest block too,
+  so it confirms no send. Arbitrum keeps Arbitrum's own node and 1rpc's, OP
+  Optimism's own and 1rpc's.
+
+### Core and the probe corrected
+
+- **A NearBlocks page without `meta` ends the list when it holds fewer rows
+  than were asked for.** `assets/fts?limit=250` for an account holding four
+  tokens answers `{"data": [...]}` alone; asked for two at a time, it gives
+  `meta.next_page`, and the last page behind a cursor gives `meta.prev_page`.
+  Core refused the short page, so a NEAR account's token discovery failed;
+  a full page without `meta` is still refused.
+- **The probe takes a tip floor from the concrete network**, as
+  `evm_min_priority_fee_wei` is: BNB testnet's own 0.1 gwei (before: BNB
+  Chain's, none), with which its fee passes.
+
+### Kept
+
+- **Passed when asked alone:** TronGrid's two, TON Center's testnet v2 and
+  UniSat's Fractal, dYdX's kingnodes and Cosmos
+  Hub testnet's Polkachu. The 429s were the run's own volume; the
+  two simulations were a block or a sequence behind a busy sample account.
+- **1rpc's other 11 failing endpoints** still answer "usage limit for your current
+  plan" to the development machine, as after the 2026-11-26 run's first hour.
+- **dcrdata** answers core and curl; the probe's TLS handshakes are refused
+  with a decode error.
+- **PublicNode's BNB, Base and Polygon nodes**, which refuse an unknown
+  hash's receipt as an archive request, as on 2026-11-26, and read a mined
+  transaction's.
+- **The pruned Cosmos nodes** (Injective's own and testnet's two, Dymension's
+  crouton, Allora's own) name their lowest kept block, from which core reads
+  a history.
+- **Cosmos Hub testnet's polypore sentries and ITRocket** timed out again on
+  a busy sample's sent search; Cumulo and Polkachu answer it.
+- **Monad's "screening unavailable"** to the undecodable broadcast, as on
+  2026-11-26.
+- **XRPL altnet** lists no transactions for the token sample's account,
+  which holds a trust line; its `history` passes.
+- **NearBlocks** answered HTTP 429 to later requests from the development machine.
+
+## Every built-in endpoint's claims, 2026-12-10
+
+Checked: 2026-12-10, read-only and without credentials:
+the capability probe (`python3 -B audits/endpoints/probe`) over every
+endpoint in `core/data/endpoints.toml`, each claimed capability exercised
+with the requests Spectra's adapter makes, against a sample address, token
+and transaction derived from the network itself. A broadcast route was sent
+a payload that decodes to no transaction. The probe now reads each network's
+facts from `core/src/registry/`, a test network's struct update included;
+before, it stopped at loading. 0G Galileo's three endpoints were probed again
+alone, once the probe read that network's chain id. Core's own
+network check (`identity.json`) was not run again: each README row gives its
+network result with the date it was checked.
+
+### Results
+
+`capabilities.json`: 332 endpoints on 136 networks. 254 passed every claim
+the probe checks; the two Babylon Genesis gateways also pass `staking`, which
+the probe cannot check, from the 2026-12-09 check below, so the file counts
+256. Of 1,546 claimed capabilities, 1,338 passed, 164 failed, 40 were
+unchecked and 4 had no check in the probe. The 78 endpoints with a failure:
+
+| Cause | Endpoints |
+|---|---|
+| No sample on the network: no recent funded sender, payment or transfer the probe could use (Algorand testnet 4, Filecoin Calibration 4, 0G Galileo 3, Merlin 2, VeChain testnet 2, BSV testnet, Kaspa, Peercoin testnet) | 18 |
+| 1rpc: its usage limit on 11 networks (5 others passed); Ethereum's route discontinued; Sepolia's "not available on free plan" | 13 |
+| gRPC (lightwalletd), Litecoin's peer-to-peer protocol and Hedera's consensus nodes: core's probe only | 10 |
+| PublicNode: a receipt refused as an archive request that needs a personal token (Arbitrum, OP, BNB, Base, Polygon) | 5 |
+| A Cosmos history search below the node's lowest kept block, HTTP 500 code 13 (Injective's own, Dymension's crouton, Allora's own, Injective testnet's sentry and k8s) | 5 |
+| Timeouts: Cosmos Hub testnet's sent search on both polypore sentries and ITRocket, Litecoin testnet's litecoinspace, SmartPy's Tezos broadcast | 5 |
+| `staking` claimed with no check in the probe (Koios' two, Babylon's two) | 4 |
+| Down: Kava's own REST (HTTP 503), zelcore's Dash Blockbook (HTTP 500), 0xrpc's Mordor (the host no longer resolves), dcrdata (TLS handshakes refused) | 4 |
+| Keyless rate limits: TronGrid's two (HTTP 429), TON Center's testnet broadcast (HTTP 429) | 3 |
+| Monad: "screening unavailable" (HTTP 503) to the undecodable broadcast | 2 |
+| NearBlocks: a page without `meta`, which core refuses (mainnet `assets/fts`, testnet `ft-txns`) | 2 |
+| A Cosmos simulation a block or a sequence behind the chain: dYdX's kingnodes, Cosmos Hub testnet's Polkachu | 2 |
+| PublicNode's BNB testnet: fee history prices a transfer at zero, which core refuses; it and OP Sepolia have no ERC-20 to read | 2 |
+| LOBSTR's Horizon: HTTP 404 for an account's payments and a transaction | 1 |
+| UniSat's Fractal: "get tx failed" for the sample transaction | 1 |
+| XRPL altnet: `account_tx` lists no transactions for an active account | 1 |
+
+### Since 2026-11-26
+
+- **First checked by the probe.** Of the 33 test-network endpoints added
+  since, 13 pass every claim: Tezos Shadownet's four, Starknet Sepolia's
+  three, Osmosis testnet's two, Injective testnet's PublicNode and Polkachu,
+  Cosmos Hub testnet's Cumulo and Hedera testnet's mirror.
+- **Now passing.** Both Starknet nodes (no sample on 2026-11-26),
+  BlockCypher's four, UniSat's Signet (HTTP 403 on 2026-12-09), mempool's
+  Fractal, TON Center v3's jetton listing, opBNB's own and PublicNode nodes'
+  fee history, Kava's, Saga's and BandChain's PublicNode or own searches,
+  Babylon's two gateways' `fee`, and 1rpc on Arbitrum, OP, Avalanche,
+  Hyperliquid and Linea. Solana's PublicNode and ZAN's Sui testnet pass the
+  narrower claims they have made since.
+- **New failures.** 1rpc's Ethereum route answers HTTP 301, 410 "This
+  endpoint has been discontinued" (naming gateway.lavanet.xyz) and 402 "no
+  longer available" (naming gateway.fm). 0xrpc.io, Mordor's route, no longer
+  resolves. LOBSTR's Horizon, zelcore's Dash Blockbook and Kava's own REST
+  answer errors to every request, and Dymension's crouton now prunes below
+  the sample's height. UniSat's Fractal refused the sample transaction, and
+  XRPL altnet's `account_tx` listed none for an active account. The probe
+  found no sample on Merlin, BSV testnet, Kaspa or Peercoin testnet.
+- **Still failing.** Monad's "screening unavailable", PublicNode's archive
+  receipts (OP's too now), NearBlocks' pages without `meta` (mainnet's too
+  now), BNB testnet's zero-priced fee history, TronGrid's rate limit, and
+  dcrdata's TLS refusals, as on 2026-11-26.
+
+### Not settled here
+
+- The probe has no `staking` check for Cosmos REST or Koios.
+- The probe finds no sample on quiet test networks (Algorand, Filecoin
+  Calibration, VeChain, 0G Galileo), whose claims rest on the 2026-11-30
+  network checks and reads, nor on Merlin.
+- What the catalog does about the failing endpoints is not decided here.
+
+## Babylon Genesis staking routes, 2026-12-09
+
+Checked: 2026-12-09, with GETs only and no credentials, against both built-in
+Babylon Genesis gateways, `babylon-rest.publicnode.com` and
+`api.babylon.validatus.com`, for the `staking` claim a Bitcoin stake's
+registration and positions read (the capability probe stops at a registry
+pattern that no longer matches, so this ran on its own).
+
+Both answered alike, at Babylon height 5292242 (chain id `bbn-1`):
+
+- `/babylon/btclightclient/v1/tip`: Bitcoin block 979483.
+- `/babylon/btcstaking/v1/params/btc_height/979483`: `{params, version}`,
+  version 5, the same parameters `/params/5` gives: a committee of 9 with
+  quorum 6, stakes of 500,000 to 500,000,000,000 sat for exactly 64,000
+  blocks, unbonding 301 blocks for 9,600 sat, slashing rate 0.001, and an
+  allow list that expired at Babylon block 139,920.
+- `/babylon/btcstaking/v1/finality_providers`: 133 providers;
+  `/babylon/finality/v1/finality_providers/5292232`, ten blocks back: 18 in
+  the active set, all unjailed with voting power; one provider read by its
+  key under `/finality_providers/{key}/finality_provider`.
+- `/babylon/btcstaking/v1/btc_delegation/{staking txid}`: the delegation in
+  `core/tests/fixtures/babylon-staking.json`'s `captured` section, `ACTIVE`,
+  with the same staking transaction; an unknown staking txid is HTTP 500,
+  code 1102, "the BTC delegation is not found", which core reads as no
+  delegation.
+
+Through core, `spectra --json staking validators --chain bitcoin` listed the
+same 18 providers, the most powerful first, each with the 500,000 sat
+minimum.
+
 ## UniSat Open API for Bitcoin's networks, 2026-12-09
 
 Checked: 2026-12-09, with GETs only and no credentials: the capability

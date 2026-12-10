@@ -295,7 +295,8 @@ pub(crate) fn offers(wallet: &WalletState, action: WalletAction) -> bool {
         WalletAction::AddKeys => !upgrade_methods(wallet).is_empty(),
         // Positions are read from the address, so a watched wallet sees them;
         // every staking action still needs the key. A Cardano address stakes
-        // only through a stake key it names.
+        // only through a stake key it names, a Bitcoin one only where it is
+        // native SegWit or Taproot.
         WalletAction::Stake => {
             !chain.is_testnet()
                 && chain.supports_staking()
@@ -306,6 +307,10 @@ pub(crate) fn offers(wallet: &WalletState, action: WalletAction) -> bool {
                             Ok(Some(_))
                         )
                     }))
+                && (chain.staking_registration_chain().is_none()
+                    || wallet
+                        .address_on(chain)
+                        .is_some_and(crate::staking::babylon::address_stakes))
         }
         // The scan reads with the wallet's own keys, or a view-only
         // wallet's view key.

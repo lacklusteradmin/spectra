@@ -104,14 +104,12 @@ pub struct EvmSendOverridesInput {
 /// transaction can spend on gas; a native send's maximum is the balance that
 /// leaves, and a token's is its whole balance, since gas is paid in the coin.
 ///
-/// `token_balance` is the token's balance when the transfer moves one;
-/// `custom_fees` says the fees are the user's rather than the network's.
+/// `token_balance` is the token's balance when the transfer moves one.
 pub(crate) fn evm_send_preview(
     chain: crate::registry::Chain,
     prepared: &crate::send::evm::PreparedEvmTransaction,
     native_balance_wei: u128,
     token_balance: Option<String>,
-    custom_fees: bool,
 ) -> Result<crate::send::preview_types::SendPreview, crate::send::error::SendError> {
     let nonce = i64::try_from(prepared.nonce)
         .map_err(|_| crate::send::error::SendError::invalid("EVM nonce exceeds supported range"))?;
@@ -133,15 +131,7 @@ pub(crate) fn evm_send_preview(
         estimated_network_fee: native(fee_wei),
         max_sendable: spendable.clone(),
         spendable_balance: spendable,
-        fee_rate_description: Some(format!(
-            "{}{}",
-            if chain.evm_legacy_transactions() {
-                format!("Gas price {max_fee} gwei")
-            } else {
-                format!("Max {max_fee} gwei / Priority {priority_fee} gwei")
-            },
-            if custom_fees { " (custom)" } else { "" }
-        )),
+        fee_basis: None,
         estimated_transaction_bytes: None,
         terms: crate::send::preview_types::SendFeeTerms::Evm {
             terms: crate::send::preview_types::EvmFeeTerms {
@@ -266,14 +256,11 @@ mod preview_tests {
             &prepared(21_000, 20_000_000_000, 1_500_000_000),
             0,
             None,
-            false,
         )
         .unwrap();
         assert_eq!(preview.estimated_network_fee, "0.00042");
-        assert_eq!(
-            preview.fee_rate_description.as_deref(),
-            Some("Max 20 gwei / Priority 1.5 gwei")
-        );
+        // The terms are the rate; no note repeats them.
+        assert_eq!(preview.fee_basis, None);
         assert_eq!(
             preview.terms,
             SendFeeTerms::Evm {
@@ -285,17 +272,15 @@ mod preview_tests {
                 }
             }
         );
-        let custom = evm_send_preview(
+        let dearer = evm_send_preview(
             crate::registry::Chain::Ethereum,
             &prepared(21_000, 50_000_000_000, 3_000_000_000),
             0,
             None,
-            true,
         )
         .unwrap();
-        // 21000 × 50 gwei, and the description says whose fees they are.
-        assert_eq!(custom.estimated_network_fee, "0.00105");
-        assert!(custom.fee_rate_description.unwrap().ends_with("(custom)"));
+        // 21000 × 50 gwei.
+        assert_eq!(dearer.estimated_network_fee, "0.00105");
     }
 
     #[test]
@@ -303,7 +288,7 @@ mod preview_tests {
         let mut transfer = prepared(21_000, 1_000_000_000, 0);
         transfer.additional_fee_wei = 5;
         let preview =
-            evm_send_preview(crate::registry::Chain::Ethereum, &transfer, 0, None, false).unwrap();
+            evm_send_preview(crate::registry::Chain::Ethereum, &transfer, 0, None).unwrap();
         assert_eq!(preview.estimated_network_fee, "0.000021000000000005");
     }
 
@@ -317,7 +302,6 @@ mod preview_tests {
             &transfer,
             1_000_210_000_000_000_000,
             None,
-            false,
         )
         .unwrap();
         assert_eq!(native.max_sendable, "0.99979");
@@ -327,7 +311,6 @@ mod preview_tests {
             &transfer,
             1_000_210_000_000_000_000,
             Some("1".into()),
-            false,
         )
         .unwrap();
         assert_eq!(token.max_sendable, "1");
@@ -337,7 +320,6 @@ mod preview_tests {
             &transfer,
             1_000_000_000_000,
             None,
-            false,
         )
         .unwrap();
         assert_eq!(short.max_sendable, "0");
@@ -351,18 +333,13 @@ mod preview_tests {
                 &prepared(0, 1, 0),
                 0,
                 None,
-                false
             )
             .is_err()
         );
         let mut transfer = prepared(21_000, 1, 0);
         transfer.nonce = u64::MAX;
-        assert!(
-            evm_send_preview(crate::registry::Chain::Ethereum, &transfer, 0, None, false).is_err()
-        );
+        assert!(evm_send_preview(crate::registry::Chain::Ethereum, &transfer, 0, None).is_err());
         transfer.nonce = i64::MAX as u64;
-        assert!(
-            evm_send_preview(crate::registry::Chain::Ethereum, &transfer, 0, None, false).is_ok()
-        );
+        assert!(evm_send_preview(crate::registry::Chain::Ethereum, &transfer, 0, None).is_ok());
     }
 }

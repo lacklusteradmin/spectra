@@ -390,8 +390,9 @@ pub fn endpoint_capability_options(
         Nearblocks => &[History, TokenHistory, TokenDiscovery],
         Fastnear => &[Staking],
         // A node's transaction index answers an address's history, where the
-        // node keeps one.
-        CosmosRest => &[Balance, History, Fee, Broadcast, Verification],
+        // node keeps one; a node of the network another's stakes register on
+        // answers its staking modules.
+        CosmosRest => &[Balance, History, Fee, Broadcast, Verification, Staking],
         // A node's transfer and event logs are an address's VET and token
         // history; a contract call answers for one token the caller names.
         ThorRest => &[
@@ -425,7 +426,7 @@ pub fn endpoint_capability_options(
     values
         .iter()
         .copied()
-        .filter(|value| *value != Staking || chain.supports_staking())
+        .filter(|value| *value != Staking || chain.supports_staking() || chain.registers_staking())
         .filter(|value| *value != TokenBalance || chain.hosts_tokens())
         .collect()
 }

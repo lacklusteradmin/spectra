@@ -54,7 +54,6 @@ fn record(id: &str, hash: &str, confirmations: Option<i64>) -> TransactionRecord
         receipt_gas_used: None,
         receipt_effective_gas_price_gwei: None,
         receipt_network_fee: None,
-        fee_rate_description: None,
         confirmation_count: confirmations,
         confirmed_network_fee: None,
         used_change_output: None,

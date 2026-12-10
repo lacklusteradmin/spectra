@@ -308,7 +308,7 @@ mod service {
         };
         balance("1");
         let refusal = service
-            .sign_send(built.id.clone(), built.review_digest.clone(), None)
+            .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
             .await
             .unwrap_err()
             .to_string();
@@ -317,7 +317,7 @@ mod service {
         assert_eq!(stored.stage, crate::send::stages::SendStage::Prepared);
         balance("0");
         let signed = service
-            .sign_send(built.id, built.review_digest, None)
+            .sign_send(built.id, built.review_digest, None, None)
             .await
             .unwrap();
         assert_eq!(signed.stage, crate::send::stages::SendStage::Signed);

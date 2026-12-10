@@ -14,6 +14,9 @@ use crate::api::http::{HttpClient, RetryProfile, race};
 use crate::api::transaction_status::TransactionStatus;
 use crate::registry::{Chain, CosmosFeeMarket, CosmosNetwork, CosmosTxSearch, GasPrice};
 
+mod babylon;
+pub(crate) use babylon::*;
+
 /// An account's number and its next sequence, which a sign document binds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CosmosAccount {
@@ -834,5 +837,5 @@ fn history_entry(tx: &Value, address: &str, denom: &str) -> Result<Option<Histor
 }
 
 #[cfg(test)]
-#[path = "tests/cosmos_rest.rs"]
+#[path = "../tests/cosmos_rest.rs"]
 mod tests;

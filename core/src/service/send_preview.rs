@@ -94,9 +94,8 @@ impl WalletService {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Fee])
             .await?;
-        let native = |units: u128, source: &'static str| NativeFeeEstimate {
+        let native = |units: u128| NativeFeeEstimate {
             units,
-            source,
             gas_unit_price_octas: None,
         };
         match chain.mainnet_counterpart() {
@@ -105,16 +104,15 @@ impl WalletService {
                 let client = NearClient::new(endpoints);
                 Ok(native(
                     client.transfer_fee_budget("", &"0".repeat(64)).await?,
-                    "rpc",
                 ))
             }
             Chain::Xrp => {
                 let drops = XrplClient::new(endpoints).fetch_fee().await?;
-                Ok(native(drops as u128, "rpc"))
+                Ok(native(drops as u128))
             }
             Chain::Stellar => {
                 let stroops = HorizonClient::new(endpoints).fetch_base_fee().await?;
-                Ok(native(stroops as u128, "rpc"))
+                Ok(native(stroops as u128))
             }
             Chain::Aptos => {
                 let price = AptosClient::new(endpoints).fetch_gas_price().await?;
@@ -123,13 +121,13 @@ impl WalletService {
                     .checked_mul(max_gas)
                     .filter(|budget| *budget > 0)
                     .ok_or_else(|| SpectraBridgeError::failure("Invalid fee"))?;
-                let mut fee = native(u128::from(budget), "rpc");
+                let mut fee = native(u128::from(budget));
                 fee.gas_unit_price_octas = Some(price);
                 Ok(fee)
             }
             // Every remaining supported chain gets its estimate from the registry.
             _ => match chain.static_fee_units() {
-                Some(units) => Ok(native(units, "static")),
+                Some(units) => Ok(native(units)),
                 None => Err(SpectraBridgeError::failure(format!(
                     "fee estimation not supported for {}",
                     chain.chain_display_name()
@@ -250,7 +248,6 @@ impl WalletService {
             &prepared,
             native_balance_wei,
             token_balance,
-            custom_fees.is_some(),
         )?)
     }
 
@@ -308,9 +305,9 @@ impl WalletService {
                 estimated_network_fee: trx(u128::from(state.fee_budget_sun)),
                 max_sendable: state.token.balance_display.clone(),
                 spendable_balance: state.token.balance_display,
-                fee_rate_description: Some(
-                    "TRC-10 paid bandwidth and account activation upper bound".into(),
-                ),
+                fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                    "TRC-10 paid bandwidth and account activation upper bound",
+                )),
                 ..Default::default()
             });
         }
@@ -334,7 +331,9 @@ impl WalletService {
                 estimated_network_fee: trx(u128::from(fee_sun)),
                 max_sendable: spendable.clone(),
                 spendable_balance: spendable,
-                fee_rate_description: Some("Static bandwidth estimate".into()),
+                fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                    "Static bandwidth estimate",
+                )),
                 ..Default::default()
             });
         }
@@ -360,7 +359,9 @@ impl WalletService {
             estimated_network_fee: trx(u128::from(crate::send::tron::TRC20_TYPICAL_FEE_SUN)),
             max_sendable: token_balance.clone(),
             spendable_balance: token_balance,
-            fee_rate_description: Some("Static energy estimate".into()),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Static energy estimate",
+            )),
             ..Default::default()
         })
     }
@@ -408,7 +409,9 @@ impl WalletService {
             ),
             spendable_balance: String::new(),
             max_sendable: String::new(),
-            fee_rate_description: Some("Substrate RPC quote of the asset transfer".into()),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Substrate RPC quote of the asset transfer",
+            )),
             estimated_transaction_bytes: i64::try_from(bytes).ok(),
             terms: SendFeeTerms::Flat,
         })
@@ -469,9 +472,9 @@ impl WalletService {
                     estimated_network_fee: units(fee),
                     spendable_balance: units(balance),
                     max_sendable: units(balance.saturating_sub(fee)),
-                    fee_rate_description: Some(
-                        "Substrate RPC quote; existential deposit retained".into(),
-                    ),
+                    fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                        "Substrate RPC quote; existential deposit retained",
+                    )),
                     estimated_transaction_bytes: i64::try_from(bytes).ok(),
                     terms: SendFeeTerms::Flat,
                 });
@@ -490,9 +493,9 @@ impl WalletService {
                     estimated_network_fee: units(u128::from(fee)),
                     spendable_balance: units(total),
                     max_sendable: units(u128::from(max)),
-                    fee_rate_description: Some(
-                        "Protocol fee for this transaction's size; ADA held with tokens stays with them as change".into(),
-                    ),
+                    fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                        "Protocol fee for this transaction's size; ADA held with tokens stays with them as change",
+                    )),
                     ..Default::default()
                 });
             }
@@ -512,15 +515,13 @@ impl WalletService {
             })?;
         let max_sendable = crate::amount::decimal::sub_or_zero(&balance_display, &fee_display)
             .ok_or_else(|| SpectraBridgeError::failure(format!("{chain} balance unreadable")))?;
-        let fee_rate_description = match fee.gas_unit_price_octas {
-            Some(price) => format!("{price} octas/unit"),
-            None => fee.source.to_string(),
-        };
         Ok(SendPreview {
             estimated_network_fee: fee_display,
             spendable_balance: balance_display,
             max_sendable,
-            fee_rate_description: Some(fee_rate_description),
+            fee_basis: fee
+                .gas_unit_price_octas
+                .map(|price| crate::error::LocalizableMessage::new("%@ octas/unit", [price])),
             ..Default::default()
         })
     }
@@ -531,8 +532,6 @@ impl WalletService {
 pub(crate) struct NativeFeeEstimate {
     /// Smallest units; some chains' fees do not fit u64.
     pub units: u128,
-    /// `"rpc"` when a node quoted it, `"static"` when the catalog did.
-    pub source: &'static str,
     /// Aptos's quoted unit price, distinct from the total reserved fee.
     pub gas_unit_price_octas: Option<u64>,
 }

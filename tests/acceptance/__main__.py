@@ -58,6 +58,7 @@ SUITES = {
     'staking': 'staking signed, retried and recovered across processes',
     'icp_staking': 'ICP neuron staking reopened and refused on a forged certificate',
     'staking_cardano': 'a Cardano stake key registered, its vote delegated and its rewards claimed across processes',
+    'staking_babylon': 'a Bitcoin stake registered on Babylon Genesis, found again from history, unbonded and withdrawn',
     'send_near': 'NEAR durable retries and final status recovery',
     'send_cosmos': 'a Cosmos Hub memo send rejected, retried as signed and confirmed',
     'send': 'a password-protected owned send',

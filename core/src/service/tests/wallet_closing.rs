@@ -216,7 +216,7 @@ async fn a_blocker_that_appears_after_the_review_is_refused_at_signing() {
         .unwrap();
     *blockers.lock().unwrap() = vec![serde_json::json!({"LedgerEntryType": "Escrow"})];
     let refusal = service
-        .sign_send(built.id.clone(), built.review_digest.clone(), None)
+        .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
         .await
         .unwrap_err()
         .to_string();
@@ -225,7 +225,7 @@ async fn a_blocker_that_appears_after_the_review_is_refused_at_signing() {
     assert_eq!(stored.stage, crate::send::stages::SendStage::Prepared);
     blockers.lock().unwrap().clear();
     let signed = service
-        .sign_send(built.id, built.review_digest, None)
+        .sign_send(built.id, built.review_digest, None, None)
         .await
         .unwrap();
     assert_eq!(signed.stage, crate::send::stages::SendStage::Signed);

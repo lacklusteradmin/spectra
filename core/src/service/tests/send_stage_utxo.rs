@@ -929,7 +929,7 @@ async fn an_account_transfer_spends_outputs_from_each_address_with_its_own_key()
         );
         let signed = account
             .service
-            .sign_send(built.id, built.review_digest, None)
+            .sign_send(built.id, built.review_digest, None, None)
             .await
             .unwrap();
         assert_eq!(signed.stage, SendStage::Signed, "{chain}");
@@ -957,7 +957,7 @@ async fn an_output_spent_after_review_is_refused_at_signing() {
             .remove(&account.change.0);
         let refused = account
             .service
-            .sign_send(built.id.clone(), built.review_digest, None)
+            .sign_send(built.id.clone(), built.review_digest, None, None)
             .await
             .unwrap_err();
         assert!(
@@ -1323,7 +1323,7 @@ async fn a_zcash_transfer_is_signed_and_sent_only_on_its_branch_before_its_expir
     let sign = || {
         account
             .service
-            .sign_send(built.id.clone(), built.review_digest.clone(), None)
+            .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
     };
     // NU5's branch, NU6.2's, and NU6.3's, which NU7 replaced.
     for stale in [0xc2d6_d0b4, 0x5437_f330, 0x37a5_165b] {
@@ -1438,7 +1438,7 @@ async fn each_new_network_builds_signs_and_broadcasts_through_its_indexer() {
         assert_eq!(prepared.fee, expected_fee, "{chain}");
         let signed = account
             .service
-            .sign_send(built.id, built.review_digest, None)
+            .sign_send(built.id, built.review_digest, None, None)
             .await
             .unwrap();
         let hash = signed.transaction_hash.clone().unwrap();
@@ -1500,7 +1500,7 @@ async fn an_indexer_on_another_network_is_refused_before_signing() {
     account.service.network_checks.forget();
     let refused = account
         .service
-        .sign_send(built.id.clone(), built.review_digest, None)
+        .sign_send(built.id.clone(), built.review_digest, None, None)
         .await
         .unwrap_err();
     assert!(
@@ -1525,7 +1525,7 @@ async fn an_indexer_on_another_network_is_refused_before_signing() {
         .unwrap();
     let signed = account
         .service
-        .sign_send(built.id, built.review_digest, None)
+        .sign_send(built.id, built.review_digest, None, None)
         .await
         .unwrap();
     account.ledger.lock().unwrap().claimed_identity = Some("11".repeat(32));
@@ -1639,7 +1639,7 @@ async fn sign_and_broadcast(
     };
     let signed = account
         .service
-        .sign_send(built.id, built.review_digest, None)
+        .sign_send(built.id, built.review_digest, None, None)
         .await
         .unwrap();
     let hash = signed.transaction_hash.clone().unwrap();
@@ -2167,7 +2167,7 @@ async fn an_inscription_is_sent_whole_to_its_recipient_first() {
         .insert(inscribed.clone(), vec![("1:0".into(), 1)]);
     let refused = account
         .service
-        .sign_send(built.id.clone(), built.review_digest.clone(), None)
+        .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
         .await
         .unwrap_err();
     assert!(refused.to_string().contains("runes"), "{refused}");

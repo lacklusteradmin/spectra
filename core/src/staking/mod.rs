@@ -5,6 +5,7 @@ mod types;
 pub use types::*;
 
 mod aptos;
+pub(crate) mod babylon;
 mod cardano;
 mod icp;
 mod near;
@@ -36,6 +37,7 @@ pub(crate) async fn fetch_validators(
         Chain::Polkadot => polkadot::fetch_validators(endpoints).await,
         Chain::Icp => icp::fetch_validators(endpoints).await,
         Chain::Cardano => cardano::fetch_validators(endpoints).await,
+        Chain::Bitcoin => babylon::fetch_validators(endpoints).await,
         _ => return None,
     })
 }

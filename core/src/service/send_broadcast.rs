@@ -49,7 +49,14 @@ impl WalletService {
         use EndpointApi as Api;
         use SignedPayload::{Base64, Hex, Kaspa};
         let txid = match (api, payload) {
-            (api, Hex(raw)) if api.is_utxo_indexer() => {
+            // A stake's staking transaction, once Babylon Genesis has it.
+            (
+                api,
+                Hex(raw)
+                | SignedPayload::BabylonStake {
+                    staking_tx: raw, ..
+                },
+            ) if api.is_utxo_indexer() => {
                 let endpoints = eps
                     .iter()
                     .map(|url| crate::api::endpoint::Endpoint {

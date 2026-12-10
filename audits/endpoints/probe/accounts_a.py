@@ -917,13 +917,15 @@ def probe_near(row):
     return run(row, checks, chain_sample(chain, _near_sample))
 
 
-def _nearblocks_next(response, what):
-    if "meta" not in response and response.get("data") == []:
+def _nearblocks_next(response, what, limit):
+    """`next_page`: a page without `meta` ends the list when it holds fewer
+    rows than were asked for."""
+    if "meta" not in response and isinstance(response.get("data"), list) and len(response["data"]) < limit:
         return None
     if "data" not in response and "message" in response:
         raise Bad(f"{what}: refused: {str(response['message'])[:160]}")
     meta = response.get("meta")
-    need(isinstance(meta, dict), f"{what}: a nonempty page without `meta`; core refuses it (\"missing pagination metadata\")")
+    need(isinstance(meta, dict), f"{what}: a full page without `meta`; core refuses it (\"missing pagination metadata\")")
     nxt = meta.get("next_page")
     need(nxt is None or (isinstance(nxt, str) and nxt), f"{what}: invalid next_page {nxt!r}")
     return nxt
@@ -944,7 +946,7 @@ def probe_nearblocks(row):
         receipts = page.get("data")
         need(isinstance(receipts, list) and receipts, "receipts: no data for an active account")
         need(len(receipts) <= 50 and all(isinstance(r.get("transaction_hash"), str) and r["transaction_hash"] for r in receipts), "receipts: transaction_hash")
-        _nearblocks_next(page, "receipts")
+        _nearblocks_next(page, "receipts", 50)
         tx_hash = receipts[0]["transaction_hash"]
         root = jget(f"{base}/txns/{tx_hash}/receipts", "txns receipts").get("data")
         need(isinstance(root, dict), f"txns/{{hash}}/receipts: data is {type(root).__name__}, core reads one receipt tree")
@@ -969,7 +971,7 @@ def probe_nearblocks(row):
         rows = page.get("data")
         need(isinstance(rows, list) and rows, "ft-txns: no data for a token holder")
         need(all(isinstance(r.get("transaction_hash"), str) and r["transaction_hash"] for r in rows), "ft-txns: transaction_hash")
-        _nearblocks_next(page, "ft-txns")
+        _nearblocks_next(page, "ft-txns", 50)
         tx_hash = rows[0]["transaction_hash"]
         full = jget(f"{base}/txns/{tx_hash}/fts", "txns fts")
         activities = full.get("data")
@@ -989,7 +991,7 @@ def probe_nearblocks(row):
         need(isinstance(rows, list) and len(rows) <= 250, "assets/fts: no data list")
         for entry in rows:
             need(isinstance(entry.get("contract"), str) and digits(entry.get("amount")) and _nearblocks_decimals(entry.get("meta")), "assets/fts: contract, amount or meta.decimals")
-        _nearblocks_next(page, "assets/fts")
+        _nearblocks_next(page, "assets/fts", 250)
         held = {entry["contract"] for entry in rows if int(entry["amount"]) > 0}
         need(s["token"] in held, f"assets/fts lacks the holder's {s['token_id']}")
         return f"assets/fts: {len(rows)} contracts, {s['token_id']} among them"

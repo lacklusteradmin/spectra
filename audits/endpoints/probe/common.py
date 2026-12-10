@@ -7,6 +7,7 @@ anything; nothing is signed.
 """
 import json
 import pathlib
+import re
 import time
 import tomllib
 import urllib.error
@@ -139,6 +140,21 @@ ENDPOINTS = _load("endpoints.toml")["endpoints"]
 _TOKENS = _load("tokens.toml")
 _TESTNET_TOKENS = _load("testnet-tokens.toml")
 CHAINS = {row["id"]: row for row in _load("chains.toml")["chains"]}
+
+
+def _chain_ids():
+    """Each `Chain` variant's catalog id. Variants are declared in
+    chains.toml's order, and core names a variant by the row at its index
+    (`catalog::chains::catalog_id`)."""
+    source = (ROOT / "core" / "src" / "registry" / "mod.rs").read_text()
+    body = re.search(r"\ndeclare_chains! \{(.*?)\n\}", source, re.S)
+    variants = re.findall(r"^\s*(\w+),", re.sub(r"//[^\n]*", "", body.group(1)), re.M) if body else []
+    if len(variants) != len(CHAINS):
+        raise RuntimeError(f"registry drift: {len(variants)} Chain variants, {len(CHAINS)} chains.toml rows")
+    return dict(zip(variants, CHAINS))
+
+
+CHAIN_ID = _chain_ids()
 
 
 def deployments(chain):

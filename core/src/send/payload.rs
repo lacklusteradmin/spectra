@@ -69,13 +69,24 @@ pub(crate) enum SignedPayload {
     /// A Starknet transfer, behind its account's deployment when it has
     /// none, submitted in turn.
     Starknet(Box<crate::api::starknet_json_rpc::StarknetSignedTransfer>),
+    /// A Bitcoin stake: its staking transaction's bytes in hex, which a
+    /// Bitcoin node takes once Babylon Genesis has the stake, and the
+    /// Babylon Genesis transaction registering it, its `TxRaw` in standard
+    /// base64.
+    BabylonStake {
+        staking_tx: String,
+        registration: String,
+    },
 }
 
 impl SignedPayload {
     /// The raw transaction a hex payload carries.
     pub(crate) fn raw_hex(&self) -> Result<&str, super::error::SendError> {
         match self {
-            Self::Hex(raw) => Ok(raw),
+            Self::Hex(raw)
+            | Self::BabylonStake {
+                staking_tx: raw, ..
+            } => Ok(raw),
             _ => Err(super::error::SendError::invalid(
                 "Signed transaction is not raw bytes",
             )),
@@ -106,6 +117,14 @@ impl std::fmt::Display for SignedPayload {
             }
             // As the submissions' parameters name each transaction.
             Self::Starknet(transfer) => write!(f, "{}", transfer.request_bodies()),
+            Self::BabylonStake {
+                staking_tx,
+                registration,
+            } => write!(
+                f,
+                "{}",
+                serde_json::json!({ "staking_tx": staking_tx, "registration_tx": registration })
+            ),
         }
     }
 }

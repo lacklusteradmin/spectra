@@ -11,6 +11,7 @@ use crate::api::utxo::Txid;
 use crate::registry::Chain;
 use crate::send::error::SendError;
 use crate::send::stages::{PreparedPayload, StoredSend, UtxoPreparedInput};
+use crate::staking::babylon::PreparedBabylon;
 
 /// A resource one signed transaction consumes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +125,20 @@ impl StoredSend {
             PreparedPayload::AccountTransfer(p) => outpoints(&p.inputs),
             PreparedPayload::Litecoin(p) | PreparedPayload::Peercoin(p) => outpoints(&p.inputs),
             PreparedPayload::LitecoinPegIn(p) => outpoints(&p.inputs),
+            // A stake spends its coins; its registration's Babylon sequence
+            // is Babylon's own to refuse twice. An unbonding or withdrawal
+            // spends the one output it names.
+            PreparedPayload::Babylon(p) => match p {
+                PreparedBabylon::Stake(stake) => outpoints(&stake.inputs),
+                PreparedBabylon::Unbond(unbond) => vec![Reservation::Outpoint {
+                    txid: unbond.staking_txid,
+                    index: unbond.staking_index,
+                }],
+                PreparedBabylon::Withdraw(withdraw) => vec![Reservation::Outpoint {
+                    txid: withdraw.txid,
+                    index: withdraw.index,
+                }],
+            },
             PreparedPayload::LitecoinMweb(p) => p
                 .inputs
                 .iter()

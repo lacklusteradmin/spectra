@@ -18,7 +18,6 @@ mod fee_estimates_are_typed {
         ] {
             let fee = service.native_fee_estimate(chain).await.expect("fee");
             assert_eq!(fee.units, units, "{}", chain.str_id());
-            assert_eq!(fee.source, "static");
         }
     }
 
@@ -58,7 +57,6 @@ mod fee_estimates_are_typed {
             .unwrap();
             let fee = service.native_fee_estimate(chain).await.unwrap();
             assert_eq!(fee.units, 7607442456250000000000);
-            assert_eq!(fee.source, "rpc");
         }
     }
 
@@ -113,7 +111,6 @@ mod fee_estimates_are_typed {
                 .await
                 .expect("live testnet fee");
             assert_eq!(fee.units, units);
-            assert_eq!(fee.source, "rpc");
         }
     }
 
@@ -156,7 +153,7 @@ mod fee_estimates_are_typed {
             .expect("preview");
         // 100 octas for each of the 10,000 gas units the transaction reserves.
         assert_eq!(
-            preview.fee_rate_description.as_deref(),
+            preview.fee_basis.map(|note| note.to_string()).as_deref(),
             Some("100 octas/unit")
         );
         assert_eq!(preview.estimated_network_fee, "0.01");

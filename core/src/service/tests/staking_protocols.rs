@@ -405,6 +405,7 @@ impl Staking {
             position_id: (!stake).then(|| position(self.chain)),
             amount: Some(amount.into()),
             lockup_seconds: None,
+            registration_wallet_id: None,
         }
     }
 
@@ -430,7 +431,12 @@ impl Staking {
         artifact: &crate::send::stages::SendArtifact,
     ) -> Result<crate::send::stages::SendArtifact, SpectraBridgeError> {
         self.service
-            .sign_send(artifact.id.clone(), artifact.review_digest.clone(), None)
+            .sign_send(
+                artifact.id.clone(),
+                artifact.review_digest.clone(),
+                None,
+                None,
+            )
             .await
     }
 

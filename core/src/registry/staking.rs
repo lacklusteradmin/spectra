@@ -20,6 +20,12 @@ pub(crate) enum StakingModel {
     /// refundable deposit, delegates everything it stakes to a pool and its
     /// vote to a DRep, and withdraws its rewards: Cardano.
     StakeKey,
+    /// Bitcoin locked in a Taproot output only the wallet's key, a covenant
+    /// committee and a finality provider can spend, registered on another
+    /// network ([`Chain::staking_registration_chain`]) whose wallet pays
+    /// the registration and receives the rewards: Bitcoin through Babylon
+    /// Genesis.
+    BtcDelegation,
 }
 
 impl Chain {
@@ -34,8 +40,23 @@ impl Chain {
             Chain::Polkadot => Some(StakingModel::NominationPool),
             Chain::Icp => Some(StakingModel::Neuron),
             Chain::Cardano => Some(StakingModel::StakeKey),
+            Chain::Bitcoin => Some(StakingModel::BtcDelegation),
             _ => None,
         }
+    }
+
+    /// The network a stake on this one is registered on, whose wallet signs
+    /// the registration, pays its fee and receives the rewards, and whose
+    /// nodes answer every staking read: Babylon Genesis for Bitcoin. `None`
+    /// where a stake is the staking network's own transaction.
+    pub fn staking_registration_chain(self) -> Option<Chain> {
+        (self.staking_model() == Some(StakingModel::BtcDelegation)).then_some(Chain::Babylon)
+    }
+
+    /// Whether another network's stakes are registered on this one, so its
+    /// nodes serve staking though it stakes nothing of its own.
+    pub fn registers_staking(self) -> bool {
+        Chain::all().any(|chain| chain.staking_registration_chain() == Some(self))
     }
 
     pub fn supports_staking(self) -> bool {

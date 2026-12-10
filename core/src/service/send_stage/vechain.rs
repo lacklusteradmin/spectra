@@ -323,9 +323,9 @@ impl WalletService {
             ),
             spendable_balance: units(held),
             max_sendable: units(max_sendable),
-            fee_rate_description: Some(
-                "Simulated gas at the block's base fee and the suggested tip, paid in VTHO".into(),
-            ),
+            fee_basis: Some(crate::error::LocalizableMessage::sentence(
+                "Simulated gas at the block's base fee and the suggested tip, paid in VTHO",
+            )),
             ..Default::default()
         })
     }

@@ -10,7 +10,7 @@ use spectra_core::service::OwnedReplacementDraft;
 
 use super::{ArtifactReport, ArtifactsReport, BroadcastReport, MemoArgs};
 use crate::cmd::resolve_chain;
-use crate::ctx::{Ctx, PasswordArgs, WalletArg};
+use crate::ctx::{Ctx, PasswordArgs, RegistrationPasswordArgs, WalletArg};
 use crate::error::{CliError, CliResult};
 use crate::out::{self, Out, Report};
 
@@ -49,6 +49,8 @@ pub struct SignArgs {
     endpoint: Option<String>,
     #[command(flatten)]
     password: PasswordArgs,
+    #[command(flatten)]
+    registration_password: RegistrationPasswordArgs,
 }
 
 #[derive(Args)]
@@ -118,11 +120,25 @@ pub fn sign(ctx: &Ctx, out: Out, args: SignArgs) -> CliResult<()> {
     let password = args
         .password
         .for_wallet(&ctx.find_wallet(&stored.wallet_id)?)?;
+    // A Bitcoin stake is signed by its registering wallet as well.
+    let registration_password = match stored
+        .staking
+        .as_ref()
+        .and_then(|request| request.registration_wallet_id.as_deref())
+    {
+        Some(wallet) => args
+            .registration_password
+            .for_wallet(&ctx.find_wallet(wallet)?)?,
+        None => None,
+    };
     let service =
         ctx.service_with_endpoints(stored.chain_id, args.endpoint.into_iter().collect())?;
-    let artifact =
-        ctx.rt
-            .block_on(service.sign_send(args.transaction_id, args.review_digest, password))?;
+    let artifact = ctx.rt.block_on(service.sign_send(
+        args.transaction_id,
+        args.review_digest,
+        password,
+        registration_password,
+    ))?;
     out.report(&ArtifactReport { artifact })
 }
 

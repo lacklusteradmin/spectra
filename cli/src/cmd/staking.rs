@@ -70,6 +70,10 @@ pub struct BuildArgs {
     /// Explicit ICP neuron dissolve delay, in seconds.
     #[arg(long)]
     lockup_seconds: Option<u64>,
+    /// Bitcoin: the Babylon Genesis wallet (id, name or address) that
+    /// registers the stake, pays its fee and receives the rewards.
+    #[arg(long, value_name = "WALLET")]
+    registration_wallet: Option<String>,
 }
 
 /// The actions `staking build` prepares, one value each; clap refuses any
@@ -290,6 +294,11 @@ fn build(ctx: &Ctx, out: Out, args: BuildArgs) -> CliResult<()> {
         position_id: args.position,
         amount: args.amount,
         lockup_seconds: args.lockup_seconds,
+        registration_wallet_id: args
+            .registration_wallet
+            .as_deref()
+            .map(|wallet| ctx.find_wallet(wallet).map(|wallet| wallet.id))
+            .transpose()?,
     };
     let artifact = ctx
         .rt

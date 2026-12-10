@@ -127,7 +127,7 @@ impl OutputReader {
 
 /// How an account transfer's fee follows from its inputs and outputs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum FeePolicy {
+pub(in crate::service) enum FeePolicy {
     /// The Bitcoin-format networks: the signed virtual size at a sat/vB rate
     /// (an exact decimal), rounded up once.
     Rate(String),
@@ -261,10 +261,10 @@ pub(in crate::service) fn change_dust(chain: Chain) -> Result<u64, SpectraBridge
 }
 
 /// The selected inputs, the fee and the change of a spend of `amount`.
-pub(super) struct Selection {
-    pub(super) inputs: Vec<UtxoPreparedInput>,
-    pub(super) fee: u64,
-    pub(super) change: u64,
+pub(in crate::service) struct Selection {
+    pub(in crate::service) inputs: Vec<UtxoPreparedInput>,
+    pub(in crate::service) fee: u64,
+    pub(in crate::service) change: u64,
 }
 
 /// Spend every `forced` input (the coins the user chose, a replaced
@@ -274,7 +274,7 @@ pub(super) struct Selection {
 /// fee; a spend that pays nobody needs change that stands. `fixed_fee` is a
 /// reviewed fee the spend must pay instead, which must not be below the
 /// policy's.
-pub(super) fn select(
+pub(in crate::service) fn select(
     forced: Vec<UtxoPreparedInput>,
     mut candidates: Vec<UtxoPreparedInput>,
     payments: &[(Vec<u8>, u64)],
@@ -373,7 +373,7 @@ impl WalletService {
     /// Every confirmed output of the wallet's account on `chain` that a
     /// send may spend, each with the source address whose key spends it:
     /// none the user froze.
-    pub(super) async fn account_inputs(
+    pub(in crate::service) async fn account_inputs(
         &self,
         chain: Chain,
         wallet_id: &str,
@@ -472,7 +472,7 @@ impl WalletService {
     /// The fee rule a spend on `chain` follows: on the Bitcoin-format
     /// networks the reviewed rate or the network's current one, never below
     /// the network's minimum; else the network's own.
-    pub(super) async fn account_fee_policy(
+    pub(in crate::service) async fn account_fee_policy(
         &self,
         chain: Chain,
         rate: Option<&str>,
@@ -711,7 +711,7 @@ impl WalletService {
     /// the wallet's, unspent and of the reviewed amount; or, for one in
     /// `pending`, after its own checks found it still spendable while
     /// unconfirmed ([`WalletService::pending_inputs`]).
-    pub(super) async fn unspent_input_keys(
+    pub(in crate::service) async fn unspent_input_keys(
         &self,
         chain: Chain,
         inputs: &[UtxoPreparedInput],
@@ -850,10 +850,10 @@ impl WalletService {
             }
             None => (0, 0, false, 0),
         };
-        let (rate, rate_description) = match &policy {
+        let (rate, fee_basis) = match &policy {
             FeePolicy::Rate(rate) => (
                 crate::amount::decimal::to_f64(rate).ceil() as u64,
-                Some(format!("{rate} sat/vB")),
+                Some(crate::error::LocalizableMessage::new("%@ sat/vB", [rate])),
             ),
             _ => (0, None),
         };
@@ -861,7 +861,7 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(total),
             max_sendable: units(max_sendable),
-            fee_rate_description: rate_description,
+            fee_basis,
             estimated_transaction_bytes: Some(i64::try_from(size).unwrap_or(i64::MAX)),
             terms: crate::send::preview_types::SendFeeTerms::Utxo {
                 fee_rate_sat_vb: rate,

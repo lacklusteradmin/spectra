@@ -1,5 +1,167 @@
 # Changelog
 
+## Beta Commit 288
+
+- **A send preview's fee note is a sentence each front end translates**
+  (`SendPreview.fee_basis`, `LocalizableMessage::sentence`, `strings/`)
+  - `fee_rate_description` is `fee_basis`, a `LocalizableMessage` (before: an
+    English string the apps showed as it was); a rate is `%@ sat/vB`,
+    `%@ %@/kB` or `%@ octas/unit` with its number as an argument.
+  - The three string tables gain the 16 fee notes they lacked and the three
+    rate templates.
+  - The tables' label for the note is "Fee Basis", 计费依据 and 計費依據
+    (before: "Fee Rate", which most notes are not).
+  - Peercoin's rate is read from the registry's fee per kilobyte (before: the
+    literal "0.01 PPC/kB").
+  - The shared path's fee note is gone for every chain but Aptos (before:
+    "rpc" or "static"), and `NativeFeeEstimate.source` with it.
+  - An EVM preview has no fee note: its `EvmFeeTerms` carry the rate
+    (before: "Max … gwei / Priority … gwei", or "Gas price … gwei", with
+    " (custom)" for the user's fees).
+- **`TransactionRecord.fee_rate_description` is removed** (nothing set it;
+  a stored record that names it still loads).
+- **`spectra send preview` labels the fee note "fee basis" and prints an EVM
+  preview's fees** (`cli/src/cmd/send/owned.rs`)
+  - The note's row is "fee basis" (before: "fee rate").
+  - An EVM preview prints its max fee and priority fee, which the fee note
+    carried before.
+- **Bitcoin stakes through Babylon Genesis** (`StakingModel::BtcDelegation`,
+  `core/src/staking/babylon/`, `core/src/service/staking_babylon.rs`,
+  `core/data/staking.toml`)
+  - A native SegWit or Taproot Bitcoin wallet stakes plain coins to one
+    finality provider of Babylon's active set for the longest staking time
+    the parameters allow, unbonds with the covenant quorum's signatures, and
+    withdraws once the lock has passed (before: Bitcoin offered no staking).
+  - A stake's first broadcast sends its `MsgCreateBTCDelegation`, with a
+    BIP-322 proof of possession, to Babylon Genesis and is refused until the
+    covenant committee signs; a later broadcast sends Bitcoin the staking
+    transaction Babylon holds.
+  - Positions come from Babylon's delegations for the wallet's signed stakes
+    and its 20 newest outgoing Bitcoin transactions, so a restored wallet
+    finds its stakes once its history is read.
+  - Stake is among a Bitcoin wallet's actions only where its address stakes
+    (`wallet_actions`).
+  - The three string tables gain 24 sentences: Babylon's refusals and notes,
+    Bitcoin's `staking.toml` row, and the review's and the registration
+    wallet's labels (`staking.*`).
+- **A Bitcoin stake names the Babylon Genesis wallet that registers it**
+  (`StakingRequest.registration_wallet_id`,
+  `StakingInputRules.registration_wallet_chain`, `spectra staking build
+  --registration-wallet`)
+  - That wallet signs the registration, pays its BABY fee (the simulated gas
+    with two fifths more) and receives the rewards; any other stake that
+    names one is refused.
+  - `sign_send` takes the registering wallet's password as
+    `registration_password`, by default none (`spectra send sign
+    --registration-password-file`, `SPECTRA_REGISTRATION_PASSWORD`).
+  - `StakingReview.bitcoin_stake` (`BitcoinStakeTerms`) carries the staking
+    and unbonding times, the unbonding fee, the slashing rate, the registering
+    address and the registration's fee.
+- **Babylon's REST routes have a client of their own**
+  (`core/src/api/cosmos_rest/babylon.rs`): parameters by Bitcoin height and
+  by version, the light client's tip, finality providers and the active set,
+  and delegations by staking transaction; `core/src/api/cosmos_rest.rs`
+  moved to `cosmos_rest/mod.rs`.
+- **Both built-in Babylon Genesis gateways claim `staking`**
+  (`core/data/endpoints.toml`), offered on a chain that registers another
+  chain's stakes (`Chain::registers_staking`).
+- **The endpoint probe reads core's registry again, each network's own
+  facts** (`audits/endpoints/probe/accounts_a.py`, `accounts_b.py`,
+  `common.py`, `evm.py`)
+  - A network written with struct update syntax (`..COSMOS_HUB`) takes the
+    fields it does not set from its base (before: the Cosmos Hub, Osmosis and
+    Injective testnets stopped the probe at "registry drift: cosmos denom not
+    found").
+  - Algorand, Filecoin, Hedera, Starknet, Tezos and VeChain endpoints are
+    checked against their own network's genesis, chain id or network name
+    (before: a test network's against its mainnet's).
+  - A `Chain` variant's catalog id is its `chains.toml` row by declaration
+    order, as core reads it (before: spelled from the variant's name with a
+    list of exceptions that lacked `ZeroGGalileo`, so 0G Galileo's endpoints
+    failed as another network).
+  - Rollup fee models are read as `RollupFeeModel` (before:
+    `OpStackFeeModel`, so the EVM probe stopped at "registry parse found
+    nothing").
+  - Mantle's fee check also asks the oracle's `tokenRatio`, and Scroll's asks
+    `getL1Fee` of `0x5300…0002` over the transaction padded by 68 bytes, as
+    core does (before: both asked `getL1FeeUpperBound` of `0x42…0F`).
+  - A tip floor is the concrete network's, as `evm_min_priority_fee_wei` is
+    (before: a test network's mainnet's, so BNB testnet's fee read as zero).
+  - A NearBlocks page without `meta` ends the list when it holds fewer rows
+    than were asked for, as core now reads it.
+- **The endpoint catalog drops what stopped answering on 2026-12-10**
+  (`core/data/endpoints.toml`)
+  - Removed: 1rpc's Ethereum (discontinued) and Sepolia (not on its free
+    plan), 0xrpc's Mordor (its host no longer resolves), Kava's own REST
+    (HTTP 503), zelcore's Dash Blockbook (HTTP 500) and litecoinspace's
+    Litecoin testnet (every request timed out), which leaves Litecoin testnet
+    no built-in indexer.
+  - Claims narrowed: SmartPy's Tezos node loses `broadcast` (its injection
+    answers nothing); LOBSTR's Horizon loses `history` and `token-history`
+    (it keeps about a month of ledgers); PublicNode's Arbitrum and OP nodes
+    lose `verification` (every receipt refused as an archive request).
+- **A NearBlocks page without `meta` ends the list when it holds fewer rows
+  than were asked for** (`api::nearblocks`; before: refused as "missing
+  pagination metadata", so a NEAR account's token discovery failed wherever
+  its holdings fit one page). A full page without `meta` is still refused.
+- Measured: 2026-12-09, both built-in Babylon Genesis gateways, read only:
+  Babylon height 5,292,242, Bitcoin light-client tip 979,483, parameters
+  version 5 (a covenant committee of 9 with a quorum of 6; stakes of
+  500,000 to 500,000,000,000 sat for exactly 64,000 blocks; unbonding 301
+  blocks for 9,600 sat; slashing rate 0.001; the allow list expired at
+  Babylon block 139,920); 133 finality providers, 18 active; a captured
+  delegation reads `ACTIVE` and an unknown one HTTP 500 code 1102
+  ([audits/staking](../audits/staking/README.md),
+  [audits/endpoints](../audits/endpoints/notes.md)).
+- Measured: 2026-12-10, the capability probe over every built-in endpoint,
+  read only: 332 probed, 254 pass every claim it checks; of the other 78, 46
+  failed on the service (1rpc 13, PublicNode's archive receipts 5, pruned
+  Cosmos searches 5, timeouts 5, and 18 more), 18 had no sample on their
+  network, 10 are gRPC or peer-to-peer, and 4 claim `staking`, which the
+  probe cannot check ([audits/endpoints](../audits/endpoints/notes.md)).
+- Measured: 2026-12-10, the endpoints that failed on the
+  service probed again alone, then asked by core and curl, read only: TronGrid's
+  two, TON Center's testnet, UniSat's Fractal, dYdX's kingnodes and Cosmos
+  Hub testnet's Polkachu pass, and BNB testnet's fee with its own tip floor;
+  the six removed fail each time; dcrdata answers core and curl
+  ([audits/endpoints](../audits/endpoints/notes.md)).
+- Tests: 24 new, and 1 CLI acceptance suite
+  - Peercoin send stage, updated: a fee note that does not follow the
+    registry's fee per kilobyte.
+  - Babylon protocol 18: scripts, control blocks, the staking, slashing,
+    unbonding and withdrawal transactions, staker and covenant-quorum
+    witnesses, the BIP-322 proof of possession or the registration's
+    message and Babylon transaction other than btc-staking-ts's,
+    babylon-proto-ts's and CosmJS's; a captured mainnet delegation that does
+    not rebuild or whose covenant signatures do not verify; a stake from
+    another address type, out of bounds or not adding up; a quorum short or
+    over; a bad key, threshold or lock taken.
+  - Babylon service 5: a stake broadcast to Bitcoin before Babylon holds it
+    and the committee has signed; a stake, unbond or withdrawal neither
+    network would take signed; a registering wallet signed with another's
+    password; a registration overtaken on Babylon still sent to Bitcoin; a
+    restored wallet that does not find its stake in its history.
+  - NearBlocks 1: a page short of its limit without `meta` refused, or a
+    full one taken as the last.
+  - CLI acceptance 1: `staking_babylon` (stake, registration, broadcast to
+    Bitcoin, restore from history, unbond and withdraw against loopback
+    nodes).
+- Docs: `docs/FFI-BOUNDARY.md` (Export shapes); `docs/CHAIN-SUPPORT.md`
+  (Overview, Staking, UTXO networks, Bitcoin staking, Cosmos SDK networks);
+  `docs/OPEN-ITEMS.md` (History and provider coverage, Staking and
+  governance); `tests/README.md` (CLI acceptance, Test reference data
+  generation); `audits/staking/` (README, `staking.json`);
+  `audits/endpoints/` (README, `notes.md`, `capabilities.json`).
+- Total: 71 .rs files changed (10 new, 1 removed), +6159 −1048 lines; data
+  files: `core/data/staking.toml`, `core/data/endpoints.toml`, the three
+  string tables, fixture `core/tests/fixtures/babylon-staking.json`; config:
+  `.gitignore` (the Babylon vector workspace's `node_modules`); scripts:
+  `audits/endpoints/probe/` (4); dependencies: Rust unchanged, the vector
+  generators gain `@babylonlabs-io/babylon-proto-ts` 1.22.1 and the
+  `tests/vectors/babylon/` workspace (`@babylonlabs-io/btc-staking-ts`
+  2.8.6, `bitcoinjs-lib` 6.1.7, `ecpair` 2.1.0); `cargo test` 1841 → 1865
+  passing; `make test-cli` 69 → 70 passing.
+
 ## Beta Commit 287
 
 - **A Bitcoin send spends only coins the Ordinals indexer lists as carrying

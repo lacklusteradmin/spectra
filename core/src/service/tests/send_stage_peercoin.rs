@@ -249,6 +249,11 @@ async fn protected_peercoin_account_quotes_and_signs_all_sources_after_restart()
                 preview.spendable_balance,
                 if purpose == 44 { "3" } else { "2" }
             );
+            // The registry's fee per kilobyte, in the network's coin.
+            assert_eq!(
+                preview.fee_basis.as_ref().map(ToString::to_string),
+                Some(format!("0.01 {}/kB", chain.coin_symbol()))
+            );
             let mut req = request(chain, to);
             req.amount_str = amount.into();
             req.fee_sat =
@@ -292,13 +297,14 @@ async fn protected_peercoin_account_quotes_and_signs_all_sources_after_restart()
                     .sign_send(
                         built.id.clone(),
                         built.review_digest.clone(),
-                        Some("wrong".into())
+                        Some("wrong".into()),
+                        None
                     )
                     .await
                     .is_err()
             );
             let signed = resumed
-                .sign_send(built.id, built.review_digest, Some("secret".into()))
+                .sign_send(built.id, built.review_digest, Some("secret".into()), None)
                 .await
                 .unwrap();
             assert_eq!(signed.stage, SendStage::Signed);
@@ -522,7 +528,12 @@ async fn a_peercoin_input_spent_after_review_is_refused_at_signing() {
         .unwrap();
     spent.store(true, std::sync::atomic::Ordering::SeqCst);
     let refused = wallet
-        .sign_send(built.id.clone(), built.review_digest, Some("secret".into()))
+        .sign_send(
+            built.id.clone(),
+            built.review_digest,
+            Some("secret".into()),
+            None,
+        )
         .await
         .unwrap_err();
     assert!(
@@ -565,7 +576,12 @@ async fn an_unconfirmed_peercoin_output_is_not_spent() {
     let built = wallet.build_send(request(chain, recipient)).await.unwrap();
     confirmations.store(0, std::sync::atomic::Ordering::SeqCst);
     let refused = wallet
-        .sign_send(built.id.clone(), built.review_digest, Some("secret".into()))
+        .sign_send(
+            built.id.clone(),
+            built.review_digest,
+            Some("secret".into()),
+            None,
+        )
         .await
         .unwrap_err();
     assert!(

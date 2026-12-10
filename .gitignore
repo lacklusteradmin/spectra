@@ -7,5 +7,6 @@ target/
 # Python bytecode
 __pycache__/
 
-# Test vector generator SDKs (npm ci --prefix tests/vectors)
+# Test vector generator SDKs (npm ci --prefix tests/vectors), its workspace's too
 tests/vectors/node_modules/
+tests/vectors/babylon/node_modules/

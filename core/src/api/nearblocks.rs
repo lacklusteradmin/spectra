@@ -120,7 +120,7 @@ impl NearblocksClient {
                     decimals: Some(decimals),
                 });
             }
-            let next = next_page(&response)?;
+            let next = next_page(&response, 250)?;
             if next.is_none() {
                 return Ok(held);
             }
@@ -185,7 +185,7 @@ impl NearblocksClient {
         }
         Ok(crate::api::HistoryPage {
             items,
-            next_cursor: next_page(&response)?,
+            next_cursor: next_page(&response, 50)?,
             truncated_before: None,
         })
     }
@@ -215,7 +215,7 @@ impl NearblocksClient {
                 "NEAR history exceeds requested page size".into(),
             ));
         }
-        let next_cursor = next_page(&page)?;
+        let next_cursor = next_page(&page, 50)?;
         let hashes: std::collections::BTreeSet<String> = receipts
             .iter()
             .map(|receipt| {
@@ -255,8 +255,16 @@ impl NearblocksClient {
     }
 }
 
-fn next_page(response: &Value) -> Result<Option<String>, ApiError> {
-    if response.get("meta").is_none() && response["data"].as_array().is_some_and(Vec::is_empty) {
+/// The cursor of the page after `response`, which asked for `limit` rows.
+/// Nearblocks leaves `meta` out of a page holding fewer rows than were asked
+/// for, the whole list on one page; a page as full as the limit without it
+/// cannot say whether more follow.
+fn next_page(response: &Value, limit: usize) -> Result<Option<String>, ApiError> {
+    if response.get("meta").is_none()
+        && response["data"]
+            .as_array()
+            .is_some_and(|rows| rows.len() < limit)
+    {
         return Ok(None);
     }
     let meta = response["meta"]
@@ -759,6 +767,41 @@ mod inventory_tests {
         NearblocksClient::new(std::sync::Arc::new(vec![server.uri()]))
             .fetch_ft_holdings("holder.near")
             .await
+    }
+
+    /// One page of holdings, as `assets/fts?limit=250` answers it.
+    async fn one_page(page: Value) -> Result<Vec<crate::api::HeldToken>, ApiError> {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(page))
+            .expect(1)
+            .mount(&server)
+            .await;
+        NearblocksClient::new(std::sync::Arc::new(vec![server.uri()]))
+            .fetch_ft_holdings("holder.near")
+            .await
+    }
+
+    fn holdings(count: usize) -> Vec<Value> {
+        (0..count)
+            .map(|index| {
+                json!({"contract": format!("t{index}.near"), "amount": "1",
+                "meta": {"decimals": 6}})
+            })
+            .collect()
+    }
+
+    /// Nearblocks answers a list shorter than the limit with no `meta`
+    /// (2026-12-10); a full page without one could be followed by more.
+    #[tokio::test]
+    async fn a_page_without_meta_ends_the_list_only_when_short_of_the_limit() {
+        let held = one_page(json!({"data": holdings(4)})).await.unwrap();
+        assert_eq!(held.len(), 4);
+        let error = one_page(json!({"data": holdings(250)})).await.unwrap_err();
+        assert!(
+            error.to_string().contains("missing pagination metadata"),
+            "{error}"
+        );
     }
 
     #[tokio::test]

@@ -9,7 +9,8 @@ active address, a recent transaction, a token holder) is read from the
 network itself and shared by every endpoint of that network.
 
 Network facts (chain ids, denominations, genesis hashes, fee routes) are read
-from `core/src/registry/` so the probe checks what core binds, not a copy.
+per network from `core/src/registry/`, through a test network's struct
+update (`..MAINNET`), so the probe checks what core binds, not a copy.
 Storage hashers, SCALE layouts and ABI selectors core reads from runtime
 metadata or derives are fixed here; the selectors are checked against
 `core/tests/fixtures/starknet-vectors.json` at import.
@@ -232,20 +233,46 @@ def _found(pattern, text, what):
     return match.group(1)
 
 
-def _kebab(variant):
-    return re.sub(r"(?<!^)(?=[A-Z])", "-", variant).lower()
+def _fields(body):
+    """A struct literal's top-level fields by name, each with all its text:
+    rustfmt starts each on a line of its own, four spaces in."""
+    return {match.group(1): match.group(0)
+            for match in re.finditer(r"\n    (\w+):.*?(?=\n    \w+:|\Z)", body, re.S)}
 
 
 def _networks(file, struct_name, fields):
-    """Each `const X: S = S { … }` of a registry file, keyed by the chain id
-    its `Self::Variant => &X` names."""
+    """Each `const X: S = S { … }` of a registry file, read by `fields` and
+    keyed by the chain id its `Self::Variant => &X` (or `Some(&X)`, `Ok(&X)`)
+    names. A const that ends in `..BASE` takes each field it does not set
+    from BASE, as Rust's struct update syntax does."""
     text = _registry(file)
     bodies = dict(re.findall(rf"const ([A-Z_]+): {struct_name} = {struct_name} \{{(.*?)\n\}};", text, re.S))
+
+    def resolved(const):
+        own, base = re.fullmatch(r"(.*?)(?:\n    \.\.([A-Z_]+))?\s*", bodies[const], re.S).groups()
+        if base is None:
+            return own
+        if base not in bodies:
+            raise RuntimeError(f"registry drift: {base}, which {const} updates, is not a {struct_name}")
+        return "".join({**_fields(resolved(base)), **_fields(own)}.values())
+
     networks = {}
-    for variant, const in re.findall(r"Self::(\w+) => &([A-Z_]+),", text):
+    for variant, const in re.findall(r"Self::(\w+) => (?:Some\(|Ok\()?&([A-Z_]+)\)?,", text):
         if const in bodies:
-            networks[_kebab(variant)] = {field: read(bodies[const]) for field, read in fields.items()}
+            networks[common.CHAIN_ID[variant]] = {field: read(resolved(const)) for field, read in fields.items()}
+    if not networks:
+        raise RuntimeError(f"registry drift: no {struct_name} in {file}")
     return networks
+
+
+def _arms(fn, value):
+    """Each `Self::Variant => Ok(value)` arm of `fn` in networks.rs, keyed by
+    chain id; `value` is a pattern with one group."""
+    body = _found(rf"(fn {fn}\(.*?\n    \}})", _NETWORKS, f"fn {fn}")
+    arms = {common.CHAIN_ID[variant]: found for variant, found in re.findall(rf"Self::(\w+) => \{{?\s*Ok\({value}\)", body)}
+    if not arms:
+        raise RuntimeError(f"registry drift: no arms of fn {fn}")
+    return arms
 
 
 COSMOS = _networks("cosmos.rs", "CosmosNetwork", {
@@ -259,28 +286,33 @@ SUBSTRATE = _networks("substrate.rs", "SubstrateNetwork", {
     "genesis": lambda body: _found(r'genesis_hash: "(0x[0-9a-f]{64})"', body, "genesis_hash"),
     "balance_bytes": lambda body: int(_found(r"balance_bytes: (\d+)", body, "balance_bytes")),
 })
-_ALGORAND = _registry("algorand.rs")
-ALGORAND_GENESIS_ID = _found(r'genesis_id: "([^"]+)"', _ALGORAND, "algorand genesis_id")
-ALGORAND_GENESIS_HASH = base64.b64encode(bytes(int(b, 16) for b in re.findall(
-    r"0x([0-9a-f]{2})", _found(r"genesis_hash: \[\s*(0x.*?)\]", _ALGORAND, "algorand genesis_hash")))).decode()
-assert len(base64.b64decode(ALGORAND_GENESIS_HASH)) == 32
+ALGORAND = _networks("algorand.rs", "AlgorandNetwork", {
+    "genesis_id": lambda body: _found(r'genesis_id: "([^"]+)"', body, "algorand genesis_id"),
+    "genesis_hash": lambda body: base64.b64encode(bytes(int(b, 16) for b in re.findall(
+        r"0x([0-9a-f]{2})", _found(r"genesis_hash: \[\s*(0x.*?)\]", body, "algorand genesis_hash")))).decode(),
+})
+assert all(len(base64.b64decode(network["genesis_hash"])) == 32 for network in ALGORAND.values())
+VECHAIN = _networks("vechain.rs", "ThorNetwork", {
+    "genesis": lambda body: _found(r'genesis_id: "(0x[0-9a-f]{64})"', body, "vechain genesis"),
+})
+TEZOS = _networks("tezos.rs", "TezosNetwork", {
+    "chain_id": lambda body: _found(r'chain_id: "(Net\w+)"', body, "tezos chain id"),
+})
+STARKNET = _networks("starknet.rs", "StarknetNetwork", {
+    "chain_id": lambda body: _found(r'chain_id: "([A-Z_]+)"', body, "starknet chain id"),
+    "fee_token": lambda body: _found(r'fee_token: "(0x[0-9a-f]+)"', body, "starknet fee token"),
+    "account_class": lambda body: _found(r'account_class_hash: "(0x[0-9a-f]+)"', body, "starknet account class"),
+})
+HEDERA = _networks("hedera.rs", "HederaNetwork", {
+    "genesis": lambda body: _found(r'genesis_block_hash: "(0x[0-9a-f]+)"', body, "hedera genesis"),
+})
 _NETWORKS = _registry("networks.rs")
 ICP_LEDGER_HEX = _found(r'Self::Icp => Ok\("([0-9a-f]{20})"\)', _NETWORKS, "icp ledger id")
 ICP_GOVERNANCE = _found(r'Self::Icp => Ok\("([a-z0-9-]+-cai)"\)', _NETWORKS, "icp governance id")
-CARDANO_MAGIC = {
-    "cardano": int(_found(r"Self::Cardano => Ok\(([\d_]+)\)", _NETWORKS, "cardano magic").replace("_", "")),
-    "cardano-preprod": int(_found(r"Self::CardanoPreprod => Ok\(([\d_]+)\)", _NETWORKS, "preprod magic").replace("_", "")),
-}
-FILECOIN_NETWORK = _found(r'fn filecoin_network_name.*?Self::Filecoin => Ok\("([^"]+)"\)', _NETWORKS, "filecoin name")
-FILECOIN_GENESIS = _found(r'fn filecoin_genesis_cid.*?Self::Filecoin => Ok\("([^"]+)"\)', _NETWORKS, "filecoin genesis")
-_VECHAIN = _registry("vechain.rs")
-VECHAIN_GENESIS = _found(r'genesis_id: "(0x[0-9a-f]{64})"', _VECHAIN, "vechain genesis")
-TEZOS_CHAIN_ID = _found(r'chain_id: "(Net\w+)"', _registry("tezos.rs"), "tezos chain id")
-_STARKNET = _registry("starknet.rs")
-STARKNET_CHAIN_ID = _found(r'chain_id: "([A-Z_]+)"', _STARKNET, "starknet chain id")
-STARKNET_FEE_TOKEN = _found(r'fee_token: "(0x[0-9a-f]+)"', _STARKNET, "starknet fee token")
-STARKNET_ACCOUNT_CLASS = _found(r'account_class_hash: "(0x[0-9a-f]+)"', _STARKNET, "starknet account class")
-HEDERA_GENESIS = _found(r'genesis_block_hash: "(0x[0-9a-f]+)"', _registry("hedera.rs"), "hedera genesis")
+CARDANO_MAGIC = {chain: int(magic.replace("_", ""))
+                 for chain, magic in _arms("cardano_network_magic", r"([\d_]+)").items()}
+FILECOIN_NETWORK = _arms("filecoin_network_name", r'"([^"]+)"')
+FILECOIN_GENESIS = _arms("filecoin_genesis_cid", r'"([^"]+)"')
 
 
 # ── Encodings: base58, SS58, xxHash64, Keccak-256, protobuf, CBOR ──────────
@@ -1272,8 +1304,9 @@ def probe_koios(row):
 
 # ══ algod and Algorand's indexer (core/src/api/algod.rs, algorand_indexer.rs) ══
 
-def algorand_genesis(value):
-    return value.get("genesis-id") == ALGORAND_GENESIS_ID and value.get("genesis-hash") == ALGORAND_GENESIS_HASH
+def algorand_genesis(chain, value):
+    network = ALGORAND[chain]
+    return value.get("genesis-id") == network["genesis_id"] and value.get("genesis-hash") == network["genesis_hash"]
 
 
 def derive_algorand(base):
@@ -1305,7 +1338,7 @@ def probe_algod(row):
 
     def fee():
         params = body_of(GET(f"{base}/v2/transactions/params"), "params")
-        need(algorand_genesis(params), f"genesis {params.get('genesis-id')} {params.get('genesis-hash')}")
+        need(algorand_genesis(row["chain_id"], params), f"genesis {params.get('genesis-id')} {params.get('genesis-hash')}")
         need(isinstance(params.get("last-round"), int) and params["last-round"] > 0, "params: no last-round")
         need(isinstance(params.get("min-fee"), int) and params["min-fee"] > 0, "params: no min-fee")
         need(isinstance(params.get("fee"), int), "params: no fee")
@@ -1323,7 +1356,7 @@ def probe_algod(row):
 
     def verification():
         params = body_of(GET(f"{base}/v2/transactions/params"), "params")
-        need(algorand_genesis(params), "params: another network")
+        need(algorand_genesis(row["chain_id"], params), "params: another network")
         reply = GET(f"{base}/v2/transactions/pending/{txid}")
         if reply.status == 404:
             message = (reply.json or {}).get("message", "") if isinstance(reply.json, dict) else ""
@@ -1352,14 +1385,14 @@ def probe_algorand_indexer(row):
         txs = need(body.get("transactions") if isinstance(body.get("transactions"), list) else None, "no transactions list")
         need(txs, "no transactions for an address that just paid")
         for tx in txs:
-            need(algorand_genesis(tx), f"a transaction without the network's genesis id and hash: {tx.get('id')}")
+            need(algorand_genesis(row["chain_id"], tx), f"a transaction without the network's genesis id and hash: {tx.get('id')}")
             need(isinstance(tx.get("id"), str) and isinstance(tx.get("tx-type"), str), "a transaction without id or type")
             if tx["tx-type"] == "pay":
                 payment = tx.get("payment-transaction", {})
                 need(isinstance(tx.get("sender"), str) and isinstance(payment.get("receiver"), str)
                      and isinstance(payment.get("amount"), int), f"payment {tx['id']}: sender, receiver or amount missing")
         lookup = body_of(GET(f"{base}/v2/transactions/{txid}"), "transaction by id").get("transaction", {})
-        need(lookup.get("id") == txid and algorand_genesis(lookup), f"transaction by id: {json.dumps(lookup)[:120]}")
+        need(lookup.get("id") == txid and algorand_genesis(row["chain_id"], lookup), f"transaction by id: {json.dumps(lookup)[:120]}")
         need(isinstance(lookup.get("confirmed-round"), int) and lookup["confirmed-round"] > 0, "no confirmed-round")
         return ok(f"{len(txs)} transactions, next-token {'present' if body.get('next-token') else 'absent'}; "
                   f"{txid} confirmed in round {lookup['confirmed-round']}")
@@ -1600,7 +1633,7 @@ def probe_thor(row):
     tokens = common.tokens(row["chain_id"])
     genesis = GET(f"{base}/blocks/0")
     identity = (ok("genesis matches") if isinstance(genesis.json, dict) and genesis.json.get("number") == 0
-                and str(genesis.json.get("id", "")).lower() == VECHAIN_GENESIS
+                and str(genesis.json.get("id", "")).lower() == VECHAIN[row["chain_id"]]["genesis"]
                 else fail(f"blocks/0: {genesis.brief(160)}"))
 
     def needs_identity():
@@ -1745,9 +1778,10 @@ def probe_lotus(row):
 
     def identity():
         name = rpc_value(base, "Filecoin.StateNetworkName")
-        need(name == FILECOIN_NETWORK, f"network {name!r}, not {FILECOIN_NETWORK}")
+        network = FILECOIN_NETWORK[row["chain_id"]]
+        need(name == network, f"network {name!r}, not {network}")
         genesis = rpc_value(base, "Filecoin.ChainGetGenesis")
-        need(((genesis.get("Cids") or [{}])[0]).get("/") == FILECOIN_GENESIS, "another genesis block")
+        need(((genesis.get("Cids") or [{}])[0]).get("/") == FILECOIN_GENESIS[row["chain_id"]], "another genesis block")
 
     def attofil(value, what):
         need(digits(value), f"{what}: {value!r} is not a whole number of attoFIL")
@@ -1838,6 +1872,7 @@ def tezos_sample(row):
 
 def probe_tezos(row):
     base = row["endpoint"].rstrip("/")
+    network = TEZOS[row["chain_id"]]["chain_id"]
     try:
         sample = tezos_sample(row)
     except Bad as error:
@@ -1846,7 +1881,7 @@ def probe_tezos(row):
 
     def identity():
         chain_id = body_of(GET(f"{base}/chains/main/chain_id"), "chain_id")
-        need(chain_id == TEZOS_CHAIN_ID, f"chain id {chain_id!r}, not {TEZOS_CHAIN_ID}")
+        need(chain_id == network, f"chain id {chain_id!r}, not {network}")
 
     def header(block):
         head = body_of(GET(f"{base}/chains/main/blocks/{block}/header"), f"{block} header")
@@ -1871,7 +1906,7 @@ def probe_tezos(row):
                    "gas_limit": "1040000", "storage_limit": "60000", "amount": "1", "destination": address}
         reply = POST(f"{base}/chains/main/blocks/head/helpers/scripts/simulate_operation",
                      {"operation": {"branch": branch, "contents": [content], "signature": EDSIG_ZERO},
-                      "chain_id": TEZOS_CHAIN_ID})
+                      "chain_id": network})
         answer = body_of(reply, "simulate_operation")
         results = answer.get("contents") or []
         need(len(results) == 1 and results[0].get("kind") == "transaction", "simulation answered for other operations")
@@ -1894,6 +1929,7 @@ def probe_tezos(row):
 
 def probe_tzkt(row):
     base = row["endpoint"].rstrip("/")
+    network = TEZOS[row["chain_id"]]["chain_id"]
     try:
         sample = tezos_sample(row)
     except Bad as error:
@@ -1902,7 +1938,7 @@ def probe_tzkt(row):
 
     def identity():
         head = body_of(GET(f"{base}/v1/head"), "head")
-        need(head.get("chainId") == TEZOS_CHAIN_ID, f"indexes {head.get('chainId')!r}, not {TEZOS_CHAIN_ID}")
+        need(head.get("chainId") == network, f"indexes {head.get('chainId')!r}, not {network}")
 
     def history():
         identity()
@@ -1944,7 +1980,7 @@ def starknet_call(base, contract, entry_point, calldata):
     return [int(x, 16) for x in answer]
 
 
-def derive_starknet(base):
+def derive_starknet(base, network):
     head = rpc_value(base, "starknet_blockNumber")
     seen = set()
     for number in range(head, head - 40, -1):
@@ -1956,7 +1992,7 @@ def derive_starknet(base):
                 continue
             seen.add(sender)
             reply = RPC(base, "starknet_getClassHashAt", ["latest", sender])
-            if int(str(common.rpc_result(reply) or "0x0"), 16) == int(STARKNET_ACCOUNT_CLASS, 16):
+            if int(str(common.rpc_result(reply) or "0x0"), 16) == int(network["account_class"], 16):
                 return {"address": sender, "tx": txhash, "block": number,
                         "how": "the sender of a recent INVOKE whose account is the class core signs for"}
             if len(seen) >= 80:
@@ -1966,9 +2002,10 @@ def derive_starknet(base):
 
 def probe_starknet(row):
     base = row["endpoint"].rstrip("/")
+    network = STARKNET[row["chain_id"]]
     try:
         sample = shared_sample(("starknet", row["chain_id"]), lambda: from_any(
-            row, common.endpoints("starknet-json-rpc", row["chain_id"]), derive_starknet))
+            row, common.endpoints("starknet-json-rpc", row["chain_id"]), lambda origin: derive_starknet(origin, network)))
     except Bad as error:
         return no_sample(row, error)
     address, txhash = sample["address"], sample["tx"]
@@ -1976,15 +2013,15 @@ def probe_starknet(row):
 
     def identity():
         chain_id = rpc_value(base, "starknet_chainId")
-        need(felt(chain_id) and int(chain_id, 16) == int.from_bytes(STARKNET_CHAIN_ID.encode(), "big"),
-             f"chain id {chain_id!r}, not {STARKNET_CHAIN_ID}")
+        need(felt(chain_id) and int(chain_id, 16) == int.from_bytes(network["chain_id"].encode(), "big"),
+             f"chain id {chain_id!r}, not {network['chain_id']}")
 
     def u256(words, what):
         need(len(words) == 2 and words[1] == 0 and words[0] < 1 << 128, f"{what}: not a u256 under 2^128: {words}")
         return words[0]
 
     def balance():
-        return ok(f"{u256(starknet_call(base, STARKNET_FEE_TOKEN, 'balanceOf', [address]), 'balanceOf')} fri")
+        return ok(f"{u256(starknet_call(base, network['fee_token'], 'balanceOf', [address]), 'balanceOf')} fri")
 
     def token_balance():
         answers = []
@@ -1998,15 +2035,15 @@ def probe_starknet(row):
     def fee():
         identity()
         class_hash = rpc_value(base, "starknet_getClassHashAt", ["latest", address])
-        need(felt(class_hash) and int(class_hash, 16) == int(STARKNET_ACCOUNT_CLASS, 16), f"class {class_hash}")
+        need(felt(class_hash) and int(class_hash, 16) == int(network["account_class"], 16), f"class {class_hash}")
         owner, guardian = (starknet_call(base, address, "get_owner", []), starknet_call(base, address, "get_guardian", []))
         need(len(owner) == 1 and len(guardian) == 1, "get_owner/get_guardian: not one felt each")
         nonce = rpc_value(base, "starknet_getNonce", ["latest", address])
         need(felt(nonce), f"getNonce: {nonce!r}")
-        held = u256(starknet_call(base, STARKNET_FEE_TOKEN, "balanceOf", [address]), "balanceOf")
+        held = u256(starknet_call(base, network["fee_token"], "balanceOf", [address]), "balanceOf")
         zero = {"max_amount": "0x0", "max_price_per_unit": "0x0"}
         invoke = {"type": "INVOKE", "sender_address": address,
-                  "calldata": ["0x1", STARKNET_FEE_TOKEN, starknet_selector("transfer"), "0x3", "0x1", hex(min(held, 1)), "0x0"],
+                  "calldata": ["0x1", network["fee_token"], starknet_selector("transfer"), "0x3", "0x1", hex(min(held, 1)), "0x0"],
                   "signature": [STARK_GENERATOR_X, "0x1"], "nonce": nonce,
                   "resource_bounds": {"l1_gas": zero, "l2_gas": zero, "l1_data_gas": zero},
                   "tip": "0x0", "paymaster_data": [], "nonce_data_availability_mode": "L1",
@@ -2059,9 +2096,9 @@ def derive_hedera(base):
     raise Bad("no recent transfer paid by a user account")
 
 
-def hedera_identity(origin):
+def hedera_identity(origin, chain):
     block = body_of(GET(f"{origin}/api/v1/blocks/0"), "blocks/0")
-    need(str(block.get("hash", "")).lower() == HEDERA_GENESIS, f"block 0 is {block.get('hash')}")
+    need(str(block.get("hash", "")).lower() == HEDERA[chain]["genesis"], f"block 0 is {block.get('hash')}")
 
 
 def probe_hedera_mirror(row):
@@ -2079,7 +2116,7 @@ def probe_hedera_mirror(row):
         return link
 
     def balance():
-        hedera_identity(base)
+        hedera_identity(base, row["chain_id"])
         body = body_of(GET(f"{base}/api/v1/accounts/{account}?transactions=false"), "account")
         need(body.get("account") == account, "another account")
         need(isinstance((body.get("balance") or {}).get("balance"), int), "no balance")
@@ -2087,7 +2124,7 @@ def probe_hedera_mirror(row):
         return ok(f"{body['balance']['balance']} tinybars; key {key.get('_type')}")
 
     def history():
-        hedera_identity(base)
+        hedera_identity(base, row["chain_id"])
         body = body_of(GET(f"{base}/api/v1/transactions?account.id={account}&transactiontype=CRYPTOTRANSFER"
                            "&limit=25&order=desc"), "transactions")
         txs = need(body.get("transactions") if isinstance(body.get("transactions"), list) else None, "no transactions list")
@@ -2100,7 +2137,7 @@ def probe_hedera_mirror(row):
         return ok(f"{len(txs)} transfers, next link {'present' if next_link(body) else 'absent'}")
 
     def fee():
-        hedera_identity(base)
+        hedera_identity(base, row["chain_id"])
         rates = body_of(GET(f"{base}/api/v1/network/exchangerate"), "exchange rate")
         for field in ("current_rate", "next_rate"):
             rate = rates.get(field) or {}
@@ -2114,7 +2151,7 @@ def probe_hedera_mirror(row):
                   f"network time {blocks[0]['timestamp']['to']}")
 
     def verification():
-        hedera_identity(base)
+        hedera_identity(base, row["chain_id"])
         body = body_of(GET(f"{base}/api/v1/transactions/{txid}"), "transaction")
         found = [tx for tx in body.get("transactions") or [] if tx.get("transaction_id") == txid
                  and tx.get("scheduled") is False and (tx.get("nonce") or 0) == 0]
@@ -2131,7 +2168,7 @@ def probe_hedera_hapi(row):
     def broadcast():
         origin = need(book[:-len("/api/v1/network/nodes")] if book.endswith("/api/v1/network/nodes") else None,
                       "not a mirror node's /api/v1/network/nodes")
-        hedera_identity(origin)
+        hedera_identity(origin, row["chain_id"])
         url, nodes, skipped, pages = book, [], [], 0
         while url and pages < 8:
             body = body_of(GET(url), "address book")
