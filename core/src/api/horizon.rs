@@ -824,9 +824,12 @@ impl HorizonClient {
         .await
     }
 
+    /// The fee most transactions of the last ledgers were charged per
+    /// operation, which a send bids, refused above
+    /// [`MAX_BASE_FEE_STROOPS`] and when Horizon states none.
     pub async fn fetch_base_fee(&self) -> Result<u64, ApiError> {
         let stats: HorizonFeeStats = self.get("/fee_stats").await?;
-        Ok(stats.fee_charged.mode.parse::<u64>().unwrap_or(100))
+        base_fee(&stats.fee_charged.mode)
     }
 
     pub async fn fetch_history_page(
@@ -973,6 +976,47 @@ impl HorizonClient {
             }
         })
         .await
+    }
+}
+
+/// The most a send bids per operation: 1 XLM, against the network's
+/// minimum of 100 stroops. Horizon's figure is one server's answer.
+pub(crate) const MAX_BASE_FEE_STROOPS: u64 = 10_000_000;
+
+fn base_fee(mode: &str) -> Result<u64, ApiError> {
+    let stroops: u64 = mode
+        .parse()
+        .ok()
+        .filter(|stroops| *stroops > 0)
+        .or_decode("fee_stats: fee_charged.mode is not a fee")?;
+    if stroops > MAX_BASE_FEE_STROOPS {
+        return Err(ApiError::Rejected(format!(
+            "Stellar asks a fee of {stroops} stroops an operation, above the {MAX_BASE_FEE_STROOPS} Spectra bids at most"
+        )));
+    }
+    Ok(stroops)
+}
+
+#[cfg(test)]
+mod base_fee_tests {
+    use super::*;
+
+    /// The fee Horizon states is read or refused: none, zero or text is no
+    /// fee (it was read as the minimum), and one above the ceiling is not
+    /// bid, where any number a server gave was signed.
+    #[test]
+    fn a_fee_that_is_none_or_above_the_ceiling_is_refused() {
+        assert_eq!(base_fee("100").unwrap(), 100);
+        assert_eq!(base_fee("10000000").unwrap(), MAX_BASE_FEE_STROOPS);
+        for mode in ["", "0", "-1", "1e3", "abc"] {
+            assert!(matches!(base_fee(mode), Err(ApiError::Decode(_))), "{mode}");
+        }
+        for mode in ["10000001", "4294967296", "18446744073709551615"] {
+            assert!(
+                matches!(base_fee(mode), Err(ApiError::Rejected(_))),
+                "{mode}"
+            );
+        }
     }
 }
 

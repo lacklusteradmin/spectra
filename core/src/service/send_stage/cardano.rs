@@ -16,7 +16,7 @@ impl WalletService {
         let StagedAmount { eps, amount, .. } = staged;
         let amount_u64 = protocol_u64(amount)?;
         let to = request.to_address.as_str();
-        Ok(match chain.mainnet_counterpart() {
+        let prepared = match chain.mainnet_counterpart() {
             Chain::Cardano => {
                 let client = KoiosClient::new(eps);
                 let transfer = match request.contract_address.as_deref() {
@@ -30,7 +30,7 @@ impl WalletService {
                     crate::send::payment_memo::PaymentMemo::text(request.memo.as_ref(), chain)?,
                 );
                 let utxos = self.cardano_inputs(chain, sender).await?;
-                PreparedPayload::Cardano(crate::send::cardano::PreparedCardanoTransaction::plan(
+                crate::send::cardano::PreparedCardanoTransaction::plan(
                     &utxos,
                     &client.fetch_protocol_params().await?,
                     sender,
@@ -43,12 +43,19 @@ impl WalletService {
                         .ok_or_else(|| SpectraBridgeError::failure("Slot overflow"))?,
                     None,
                     &message,
-                )?)
+                )?
             }
             _ => {
                 return Err(SpectraBridgeError::failure("Not a Cardano network"));
             }
-        })
+        };
+        // The fee the transaction body states, with any change too small
+        // to stand as an output, is the one the review states.
+        request.fee_amount = Some(crate::amount::decimal::from_units(
+            u128::from(prepared.fee),
+            u32::from(chain.native_decimals()),
+        ));
+        Ok(PreparedPayload::Cardano(prepared))
     }
 
     pub(super) async fn sign_staged_cardano(

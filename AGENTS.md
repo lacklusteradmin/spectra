@@ -90,16 +90,25 @@ Keep them true:
 - A doc states what is true now, and names a file or symbol only while it
   exists. History belongs in `CHANGELOG.md` and git.
 - `OPEN-ITEMS.md` holds remaining work only. Delete an item when it is done.
-- `audits/` holds the newest checks in seven folders, one per aspect: tokens,
-  icons, networks, endpoints, explorers, faucets and staking. Each folder's
-  `README.md` is a table with one row per item, its source and the date it was
-  last checked; its other files hold the data behind the rows. File names
-  carry no dates: each row and entry says when it was checked. A new check
-  updates the row and adds its findings to that folder's files, newest first,
-  without dropping what earlier checks found. (2026-12-01: dated records
-  scattered under `docs/audits/` made "where does this come from, and when was
-  it checked" a search across several records; they were merged into these
-  folders with nothing lost.)
+- `audits/` holds the newest checks in eight folders, one per aspect: tokens,
+  icons, networks, endpoints, explorers, faucets, staking and security. Each
+  folder's `README.md` is a table with one row per item, its source and the
+  date it was last checked; its other files hold the data behind the rows.
+  File names carry no dates: each row and entry says when it was checked. A
+  new check updates the row and adds its findings to that folder's files,
+  newest first, without dropping what earlier checks found. (2026-12-01:
+  dated records scattered under `docs/audits/` made "where does this come
+  from, and when was it checked" a search across several records; they were
+  merged into these folders with nothing lost.)
+- A security review of the code is recorded in `audits/security/` in the
+  same task: what each area was read against, what was found correct, and
+  one row per finding with where it stands. A finding is fixed, or names the
+  `OPEN-ITEMS.md` item that covers it, or says why it is not a defect; none
+  is left in the conversation alone. When a fix lands or an item is deleted,
+  the finding's row changes with it. (2026-12-12: a pre-release audit's
+  findings were kept only in the conversation, about a hundred were neither
+  fixed nor in `OPEN-ITEMS.md`, and two fixes had gaps nobody had written
+  down, until every report was compared with the code again.)
 
 ## CHANGELOG
 

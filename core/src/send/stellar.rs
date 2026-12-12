@@ -28,6 +28,25 @@ enum StellarOperation<'a> {
 /// The largest trustline limit, which the SDK sets when none is given.
 pub(crate) const MAX_TRUST_LIMIT: i64 = i64::MAX;
 
+/// How long after it is signed a transaction may still be applied, in
+/// seconds: the timeout the Stellar SDKs' documentation builds with.
+pub(crate) const TRANSACTION_LIFETIME_SECS: u64 = 180;
+
+/// The `maxTime` of an envelope this module signed: after the envelope
+/// type, the source account, the fee and the sequence number.
+pub(crate) fn max_time(envelope: &[u8]) -> Result<u64, SendError> {
+    match envelope.get(52..72) {
+        Some([0, 0, 0, 1, _, _, _, _, _, _, _, _, max @ ..]) => {
+            Ok(u64::from_be_bytes(max.try_into().map_err(|_| {
+                SendError::invalid("Stellar: malformed time bounds")
+            })?))
+        }
+        _ => Err(SendError::invalid(
+            "Stellar: the signed transaction is not one Spectra wrote",
+        )),
+    }
+}
+
 /// Build a signed Stellar Payment transaction: native XLM, or `asset`, with
 /// `memo` for the recipient.
 #[allow(clippy::too_many_arguments)]
@@ -39,6 +58,7 @@ pub(crate) fn build_signed_payment_xdr(
     stroops: i64,
     base_fee: u64,
     sequence: u64,
+    max_time: u64,
     network_passphrase: &[u8],
     private_key: &[u8; 64],
     public_key: &[u8; 32],
@@ -59,6 +79,7 @@ pub(crate) fn build_signed_payment_xdr(
         memo,
         base_fee,
         sequence,
+        max_time,
         network_passphrase,
         private_key,
         public_key,
@@ -73,6 +94,7 @@ pub(crate) fn build_signed_change_trust_xdr(
     limit: i64,
     base_fee: u64,
     sequence: u64,
+    max_time: u64,
     network_passphrase: &[u8],
     private_key: &[u8; 64],
     public_key: &[u8; 32],
@@ -87,6 +109,7 @@ pub(crate) fn build_signed_change_trust_xdr(
         None,
         base_fee,
         sequence,
+        max_time,
         network_passphrase,
         private_key,
         public_key,
@@ -103,6 +126,7 @@ pub(crate) fn build_signed_account_merge_xdr(
     memo: Option<StellarMemo<'_>>,
     base_fee: u64,
     sequence: u64,
+    max_time: u64,
     network_passphrase: &[u8],
     private_key: &[u8; 64],
     public_key: &[u8; 32],
@@ -119,6 +143,7 @@ pub(crate) fn build_signed_account_merge_xdr(
         memo,
         base_fee,
         sequence,
+        max_time,
         network_passphrase,
         private_key,
         public_key,
@@ -130,6 +155,7 @@ fn build_signed(
     memo: Option<StellarMemo<'_>>,
     base_fee: u64,
     sequence: u64,
+    max_time: u64,
     network_passphrase: &[u8],
     private_key: &[u8; 64],
     public_key: &[u8; 32],
@@ -141,7 +167,7 @@ fn build_signed(
     let network_hash: [u8; 32] = Sha256::digest(network_passphrase).into();
 
     // TransactionV0/Transaction XDR encoding (manual).
-    let tx_xdr = encode_tx(&operation, memo, base_fee, sequence, public_key)?;
+    let tx_xdr = encode_tx(&operation, memo, base_fee, sequence, max_time, public_key)?;
 
     // Signing payload: sha256(network_hash || ENVELOPE_TYPE_TX(2) || tx_xdr)
     let mut payload = Vec::new();
@@ -193,17 +219,30 @@ fn encode_tx(
     memo: Option<StellarMemo<'_>>,
     base_fee: u64,
     sequence: u64,
+    max_time: u64,
     public_key: &[u8; 32],
 ) -> Result<Vec<u8>, SendError> {
     let mut tx = Vec::new();
     // sourceAccount: PUBLIC_KEY_TYPE_ED25519(0) + key
     tx.extend_from_slice(&0u32.to_be_bytes());
     tx.extend_from_slice(public_key);
-    tx.extend_from_slice(&(base_fee as u32).to_be_bytes());
+    // `fee` is a uint32: a larger number is refused, not cut to its low
+    // bits, which would sign another fee than the one reviewed.
+    let fee = u32::try_from(base_fee)
+        .map_err(|_| SendError::invalid("The Stellar fee is out of range"))?;
+    tx.extend_from_slice(&fee.to_be_bytes());
     // seqNum (SequenceNumber = Int64)
     tx.extend_from_slice(&(sequence as i64).to_be_bytes());
-    // timeBounds: optional=0 (none)
-    tx.extend_from_slice(&0u32.to_be_bytes());
+    // cond: PRECOND_TIME(1), a `TimeBounds` of no earliest time and
+    // `max_time` as the last ledger close time the transaction is valid at.
+    // A transaction with no bounds stays valid for as long as its sequence
+    // is unused.
+    if max_time == 0 {
+        return Err(SendError::invalid("A Stellar transaction needs an expiry"));
+    }
+    tx.extend_from_slice(&1u32.to_be_bytes());
+    tx.extend_from_slice(&0u64.to_be_bytes());
+    tx.extend_from_slice(&max_time.to_be_bytes());
     match memo {
         // MEMO_NONE
         None => tx.extend_from_slice(&0u32.to_be_bytes()),
@@ -288,25 +327,31 @@ mod tests {
             12_345_678,
             100,
             42,
+            1_800_000_000,
             network,
             &key.to_keypair_bytes(),
             &public,
         )
         .unwrap();
-        // One native Payment and one decorated Ed25519 signature.
-        assert_eq!(envelope.len(), 200);
+        // Time bounds, one native Payment and one decorated Ed25519
+        // signature.
+        assert_eq!(envelope.len(), 216);
         assert_eq!(&envelope[4..8], &0u32.to_be_bytes());
         assert_eq!(&envelope[8..40], &public);
         assert_eq!(&envelope[40..44], &100u32.to_be_bytes());
         assert_eq!(&envelope[44..52], &42u64.to_be_bytes());
-        assert_eq!(&envelope[68..72], &1u32.to_be_bytes());
-        assert_eq!(&envelope[76..108], &public);
-        assert_eq!(&envelope[108..112], &0u32.to_be_bytes());
-        assert_eq!(&envelope[112..120], &12_345_678i64.to_be_bytes());
-        assert_eq!(&envelope[124..128], &1u32.to_be_bytes());
+        assert_eq!(&envelope[52..56], &1u32.to_be_bytes());
+        assert_eq!(&envelope[56..64], &0u64.to_be_bytes());
+        assert_eq!(&envelope[64..72], &1_800_000_000u64.to_be_bytes());
+        assert_eq!(max_time(&envelope).unwrap(), 1_800_000_000);
+        assert_eq!(&envelope[84..88], &1u32.to_be_bytes());
+        assert_eq!(&envelope[92..124], &public);
+        assert_eq!(&envelope[124..128], &0u32.to_be_bytes());
+        assert_eq!(&envelope[128..136], &12_345_678i64.to_be_bytes());
+        assert_eq!(&envelope[140..144], &1u32.to_be_bytes());
         let mut payload = Sha256::digest(network).to_vec();
-        payload.extend_from_slice(&envelope[..124]);
-        let signature = Signature::from_slice(&envelope[136..]).unwrap();
+        payload.extend_from_slice(&envelope[..140]);
+        let signature = Signature::from_slice(&envelope[152..]).unwrap();
         key.verifying_key()
             .verify_strict(&Sha256::digest(payload), &signature)
             .unwrap();
@@ -333,6 +378,7 @@ mod tests {
             None,
             vector["fee"].as_str().unwrap().parse().unwrap(),
             vector["sequence"].as_str().unwrap().parse().unwrap(),
+            vector["max_time"].as_u64().unwrap(),
             vector["network_passphrase"].as_str().unwrap().as_bytes(),
             &key.to_keypair_bytes(),
             &public,
@@ -349,6 +395,7 @@ mod tests {
                 None,
                 100,
                 1,
+                1_800_000_000,
                 b"Test SDF Network ; September 2015",
                 &key.to_keypair_bytes(),
                 &public,
@@ -395,6 +442,7 @@ mod tests {
                 crate::amount::decimal::to_units(&text(&vector["amount"]), 7).unwrap() as i64,
                 100,
                 text(&vector["sequence"]).parse().unwrap(),
+                vectors["max_time"].as_u64().unwrap(),
                 passphrase.as_bytes(),
                 &key.to_keypair_bytes(),
                 &public,
@@ -414,6 +462,7 @@ mod tests {
             PaymentMemo::stellar(Some(&memo)).unwrap(),
             100,
             text(&vector["sequence"]).parse().unwrap(),
+            vectors["max_time"].as_u64().unwrap(),
             passphrase.as_bytes(),
             &key.to_keypair_bytes(),
             &public,
@@ -452,6 +501,7 @@ mod tests {
                 stroops(&vector["amount"]),
                 100,
                 text(&vector["sequence"]).parse().unwrap(),
+                vectors["max_time"].as_u64().unwrap(),
                 passphrase.as_bytes(),
                 &key.to_keypair_bytes(),
                 &public,
@@ -467,6 +517,7 @@ mod tests {
                 stroops(&vector["limit"]),
                 100,
                 text(&vector["sequence"]).parse().unwrap(),
+                vectors["max_time"].as_u64().unwrap(),
                 passphrase.as_bytes(),
                 &key.to_keypair_bytes(),
                 &public,
@@ -487,6 +538,7 @@ mod tests {
                 1,
                 100,
                 1,
+                1_800_000_000,
                 passphrase.as_bytes(),
                 &key.to_keypair_bytes(),
                 &public,

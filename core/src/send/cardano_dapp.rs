@@ -689,17 +689,39 @@ impl DappTransaction {
             }
         }
         let mut collateral: Option<u64> = None;
+        let mut collateral_assets: BTreeMap<CardanoAssetId, u64> = BTreeMap::new();
         for reference in &self.collateral {
             let input = resolve(reference)?;
             need(payment_credential(&input.address));
             if wallet.holds(&input.address).is_some() {
                 collateral = Some(collateral.unwrap_or(0).saturating_add(input.lovelace));
+                for (asset, quantity) in &input.assets {
+                    let held = collateral_assets.entry(asset.clone()).or_default();
+                    *held = held.saturating_add(*quantity);
+                }
             }
         }
-        if let (Some(at_risk), Some(back)) = (&mut collateral, &self.collateral_return)
-            && wallet.holds(&back.address).is_some()
-        {
+        let own_return = self
+            .collateral_return
+            .as_ref()
+            .filter(|back| wallet.holds(&back.address).is_some());
+        if let (Some(at_risk), Some(back)) = (&mut collateral, own_return) {
             *at_risk = at_risk.saturating_sub(back.lovelace);
+        }
+        // A failed script takes the collateral inputs whole and pays out the
+        // collateral return alone. The review states the ADA at risk; tokens
+        // on a collateral input of the wallet's that do not come back to it
+        // would go with it unseen.
+        if collateral_assets.iter().any(|(asset, quantity)| {
+            own_return
+                .and_then(|back| back.assets.get(asset))
+                .copied()
+                .unwrap_or(0)
+                < *quantity
+        }) {
+            return Err(invalid(
+                "The transaction's collateral would take tokens from this wallet; Spectra does not sign it.",
+            ));
         }
         for signer in &self.required_signers {
             need(Some(Credential::Key(*signer)));

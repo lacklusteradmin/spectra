@@ -154,6 +154,13 @@ pub(in crate::service) enum FeePolicy {
     },
 }
 
+/// The highest rate a spend pays, in the network's smallest unit per virtual
+/// byte: the 0.10 BTC per 1,000 vB above which Bitcoin Core refuses to send
+/// a transaction (`-maxfeerate`). An indexer's estimate is one server's
+/// answer, and a mistyped rate is a number like any other; neither is
+/// signed above it.
+pub(in crate::service) const MAX_FEE_RATE: u64 = 10_000;
+
 /// A spend's shape for sizing: its inputs' scripts and its outputs' script
 /// lengths.
 struct Shape<'a> {
@@ -180,10 +187,14 @@ impl FeePolicy {
             // Prefix and witness halves of each input; a script version on
             // each output.
             Self::Decred(_) => (16, 166, 36),
-            // Outpoint, signature script, sequence and sig-op count; value,
-            // script version and script; version, counts, locktime,
-            // subnetwork, gas and payload.
-            Self::Kaspa(_) => (62, 119, 52),
+            // rusty-kaspa's `transaction_estimated_serialized_size`, which
+            // its mass is counted over and which is not the wire encoding:
+            // version (2), both counts, lock time, gas and the payload's
+            // length (8 each), subnetwork (20) and payload hash (32); an
+            // outpoint (36), a script length (8), a 66-byte Schnorr
+            // signature script and a sequence (8); a value (8), a script
+            // version (2), a script length (8) and a 34-byte script.
+            Self::Kaspa(_) => (94, 118, 52),
         };
         count(shape.inputs.len())?
             .checked_mul(per_input)
@@ -471,7 +482,8 @@ impl WalletService {
 
     /// The fee rule a spend on `chain` follows: on the Bitcoin-format
     /// networks the reviewed rate or the network's current one, never below
-    /// the network's minimum; else the network's own.
+    /// the network's minimum nor above [`MAX_FEE_RATE`]; else the network's
+    /// own.
     pub(in crate::service) async fn account_fee_policy(
         &self,
         chain: Chain,
@@ -487,12 +499,13 @@ impl WalletService {
                             rate != "0"
                                 && !rate.starts_with('-')
                                 && crate::amount::decimal::to_f64(rate) >= floor as f64
+                                && crate::amount::decimal::to_f64(rate) <= MAX_FEE_RATE as f64
                         })
                         .ok_or_else(|| SpectraBridgeError::invalid("Invalid fee rate"))?,
                     None if !chain.reads_indexer_fee_rate() => floor.to_string(),
                     None => {
                         let rate = self.bitcoin_fee_rate(chain).await?.sats_per_vbyte;
-                        if !rate.is_finite() || rate <= 0.0 {
+                        if !rate.is_finite() || rate <= 0.0 || rate > MAX_FEE_RATE as f64 {
                             return Err(SpectraBridgeError::failure("Invalid fee rate"));
                         }
                         // Whole sat/vB, rounded up: the rate the review states.

@@ -18,7 +18,7 @@ const {
 } = require('@taquito/utils');
 
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-const PROTOCOL = ProtocolsHash.PsUshuai9;
+const PROTOCOL = ProtocolsHash.PtUSHuaiA;
 const forger = new LocalForger(PROTOCOL);
 const WATERMARK = new Uint8Array([3]);
 
@@ -85,14 +85,17 @@ const transaction = (source, fields) => ({
   kind: 'transaction', source: source.address, fee: '0', counter: '0', gas_limit: '0', storage_limit: '0', amount: '0', ...fields,
 });
 
-// Operations included on mainnet (protocol PsUshuai…, 2026-11-24) and on
-// Shadownet (the same protocol, 2026-11-30), as a node's RPC answers them:
-// forged again with the signature they carry, each must hash to its own
+// Operations included on mainnet and on Shadownet, as a node's RPC answers
+// them, each with the protocol that applied it: PsUshuai… (2026-11-24 and
+// 2026-11-30) and its successor PtUSHuai… (2026-12-12). Forged again for
+// that protocol with the signature it carries, each must hash to its own
 // operation hash.
+const USHUAIA = ProtocolsHash.PsUshuai9;
 const ONCHAIN = [
   {
     chain_id: 'NetXdQprcVkpaWU',
     hash: 'ootbVsgxdptx4MrpHNkRjLSkRTR5PbDeAH9XVVR9xc8N69UHFsm',
+    protocol: USHUAIA,
     level: 15953142,
     branch: 'BLXuuBECtE1bYReydLQTSD1FgYwmgg6VbEBSRf6nHwxrhdNvff5',
     contents: [
@@ -105,6 +108,7 @@ const ONCHAIN = [
   {
     chain_id: 'NetXdQprcVkpaWU',
     hash: 'ooUdbpEtBjmifpzxPxkT8BSotG9Wsej3n7JeqMbSNJ8cRfXfAJq',
+    protocol: USHUAIA,
     level: 15953458,
     branch: 'BKzRoytPVjax2ZFUJesNnMcfvJHq879X4QugapKxXV7szoRAAQx',
     contents: [
@@ -115,6 +119,7 @@ const ONCHAIN = [
   {
     chain_id: 'NetXdQprcVkpaWU',
     hash: 'oo4tJTxKbT4qJ9apJbCWLKX7EGTtKy7UJhPqmsvw3Sp1zWjfMXn',
+    protocol: USHUAIA,
     level: 15953458,
     branch: 'BLghfuRzu1zRtwNvfMrcbSBQeXEbYrc55K9FTdW4htq8Cbsy39i',
     contents: [
@@ -125,6 +130,7 @@ const ONCHAIN = [
   {
     chain_id: 'NetXsqzbfFenSTS',
     hash: 'ookfPrFrLtkQvwoFcnJiF77V9XDdKAtbiXWeo8JYkpuqEqi38wR',
+    protocol: USHUAIA,
     level: 6142677,
     branch: 'BLhudCmsoLZS3xwFZQGJgk5VDtr2UZMcfARVJgfHBNqn1NnNySE',
     contents: [
@@ -137,6 +143,7 @@ const ONCHAIN = [
   {
     chain_id: 'NetXsqzbfFenSTS',
     hash: 'ooGPaVWEFvfyqPxxdJw8xR1NNKGWsdFYvfE2KGymtSAd9FAgAw6',
+    protocol: USHUAIA,
     level: 6142653,
     branch: 'BLam76mPR3LBAYJSv3tv9TzzHBzFWnKTo2QV6nBgNNgpxKdyQk8',
     contents: [
@@ -144,10 +151,33 @@ const ONCHAIN = [
     ],
     signature: 'sigYAB1KSq5icDCp91r4vJ1Q2mJnnKueVCqXZNLNeZL8ZDDaZrRTGRtdi5VoYQCP6UXjyAUNcaCFKipTKouKCST1MinD8AS7',
   },
+  {
+    chain_id: 'NetXdQprcVkpaWU',
+    hash: 'opG3GYhVJeEAv61GbbQjFSop8cqJepN534FEvmfYstjg8xaDKok',
+    level: 16203184,
+    branch: 'BLpqgxu69Zy79dLjFCpcrEmTSy7Rn2XJPpgp6TEH6NUGYmpE51Q',
+    contents: [
+      { kind: 'reveal', source: 'tz1WdgE9ErH2Fm3QeWtsXbyA39Nkippk3mEK', fee: '2000', counter: '92793286', gas_limit: '300', storage_limit: '0', public_key: 'edpkuYnTPC8zVp8JfKdwq8WtcAacXvKWiPnq6BYs1T3VVziK76k8na' },
+      { kind: 'transaction', source: 'tz1WdgE9ErH2Fm3QeWtsXbyA39Nkippk3mEK', fee: '2000', counter: '92793287', gas_limit: '2500', storage_limit: '0', amount: '1569529047', destination: 'tz1P1hAYbqqUxJrVkyrdKsv4cJnFEniWLXnu' },
+    ],
+    signature: 'sigPrHQm8yKng3YrTga253CkASbupdBHQ3NY1ZT2KYSYZBKkoruHLaHRTQwb4ozkBpH5kPtzM3poSzJDDbGnj6S2q59MrsVA',
+    public_key: 'edpkuYnTPC8zVp8JfKdwq8WtcAacXvKWiPnq6BYs1T3VVziK76k8na',
+  },
+  {
+    chain_id: 'NetXdQprcVkpaWU',
+    hash: 'onr4o6tgcdjSJFRgj4pxVzJagkFQxTcAsAo6SsEWtjZcMWYCbqn',
+    level: 16200001,
+    branch: 'BLKWJGByGeDzQ8mhuoyN4nCcNo7ZF1C4FdSHhZdagh6CvcoBaNR',
+    contents: [
+      { kind: 'transaction', source: 'tz1VdD41pHLLcyiCeQWPLmaoidm7d8G2cE3P', fee: '592', counter: '224192911', gas_limit: '2169', storage_limit: '0', amount: '230000', destination: 'tz1VYSNowYNPMGfyJpXHZz4xxq5c2Ru1mEeC' },
+    ],
+    signature: 'siggvg1SoSZHNgxHaAzFzoTthHae5abAfNuB5Gnox2bFfvQ5KxsqTgtRefzHXPVdn91G1WQbpnNoL46B8mqWipsSmHXwVsq7',
+  },
 ];
 
 async function onchain(record) {
-  const forged = await forger.forge({ branch: record.branch, contents: record.contents });
+  const protocol = record.protocol ?? PROTOCOL;
+  const forged = await new LocalForger(protocol).forge({ branch: record.branch, contents: record.contents });
   const [signature] = b58DecodeAndCheckPrefix(record.signature, [PrefixV2.GenericSignature]);
   const signed = forged + buf2hex(signature);
   if (encodeOpHash(signed) !== record.hash) throw new Error(`on-chain ${record.hash}`);
@@ -155,7 +185,7 @@ async function onchain(record) {
     const edsig = b58Encode(signature, PrefixV2.Ed25519Signature);
     if (!verifySignature(forged, record.public_key, edsig, WATERMARK)) throw new Error(`on-chain signature ${record.hash}`);
   }
-  return { ...record, protocol: PROTOCOL, forged, signature_hex: buf2hex(signature), signed };
+  return { ...record, protocol, forged, signature_hex: buf2hex(signature), signed };
 }
 
 (async () => {
@@ -187,7 +217,7 @@ async function onchain(record) {
   const onchainOperations = [];
   for (const record of ONCHAIN) onchainOperations.push(await onchain(record));
   const fixture = {
-    provenance: '@taquito/local-forging 25.1.1, @taquito/signer 25.1.1, @taquito/utils 25.1.1, ed25519-hd-key 2.0.0, bip39 3.1.0',
+    provenance: '@taquito/local-forging 25.2.0, @taquito/signer 25.2.0, @taquito/utils 25.2.0, ed25519-hd-key 2.0.0, bip39 3.1.0',
     protocol: PROTOCOL,
     chain_id: 'NetXdQprcVkpaWU',
     mnemonic: MNEMONIC,

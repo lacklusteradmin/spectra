@@ -14,6 +14,7 @@ behind it. A check is read-only: nothing is signed, funded or broadcast.
 | [explorers/](explorers/README.md) | Built-in explorer: its address page |
 | [faucets/](faucets/README.md) | Test network: its faucet |
 | [staking/](staking/README.md) | Staking network: the protocol evidence behind its flow |
+| [security/](security/README.md) | Area of core read for fund safety: what its code was read against, what was found correct, each finding and where it stands |
 
 File names carry no dates; each row and each entry says when it was checked.
 A new check updates the row and adds its findings to the folder's files,

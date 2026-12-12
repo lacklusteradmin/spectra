@@ -220,3 +220,44 @@ async fn a_session_is_refused_once_the_key_rotated_or_the_sequence_moved_on() {
     let stored = service.multisig_session(created.id).await.unwrap();
     assert_eq!(stored.submitted_txid, None);
 }
+
+/// A session read from elsewhere is refused when its transaction names
+/// another Aptos network: the chain id is in the signed bytes and in no
+/// line of the review, and the account and its sequence number are the same
+/// on every network, so a member would sign a mainnet payment while
+/// reviewing a testnet one.
+#[tokio::test]
+async fn a_session_for_another_network_is_refused() {
+    let (server, _live) = node().await;
+    let (service, _database) = wallets(server.uri()).await;
+    let created = service
+        .create_multisig("vault".into(), spend())
+        .await
+        .unwrap();
+    let session: Value = serde_json::from_str(&created.data).unwrap();
+    let raw = hex::decode(
+        session["transaction"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("0x"),
+    )
+    .unwrap();
+    let mut transfer = crate::send::aptos_multikey::decode(&raw).unwrap();
+    assert_eq!(transfer.chain_id, CHAIN.aptos_chain_id().unwrap());
+    transfer.chain_id = Chain::Aptos.aptos_chain_id().unwrap();
+    let elsewhere = serde_json::json!({
+        "transaction": format!("0x{}", hex::encode(transfer.raw().unwrap())),
+        "signatures": [],
+    });
+    let refusal = service
+        .import_multisig("vault".into(), elsewhere.to_string())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("another network"), "{refusal}");
+    // Its own network's is read.
+    service
+        .import_multisig("vault".into(), created.data.clone())
+        .await
+        .unwrap();
+}

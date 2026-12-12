@@ -26,6 +26,24 @@ async fn account_sequence_refuses_overflow_instead_of_wrapping() {
     }
 }
 
+/// A fee above the ceiling is refused where it is read. The fee is burned
+/// whatever the transaction does and a single node's answer sets it, so an
+/// answer of thousands of XRP would otherwise be signed as given.
+#[test]
+fn an_open_ledger_fee_above_the_ceiling_is_refused() {
+    let fee =
+        |drops: u64| open_ledger_fee(&json!({"drops": {"open_ledger_fee": drops.to_string()}}));
+    assert_eq!(fee(10).unwrap(), 10);
+    assert_eq!(fee(MAX_FEE_DROPS).unwrap(), MAX_FEE_DROPS);
+    for drops in [MAX_FEE_DROPS + 1, 5_000_000_000, u64::MAX] {
+        assert!(matches!(fee(drops), Err(ApiError::Rejected(_))), "{drops}");
+    }
+    assert!(matches!(
+        open_ledger_fee(&json!({"drops": {}})),
+        Err(ApiError::Decode(_))
+    ));
+}
+
 /// A signer weight outside the ledger's UInt16 is refused, so no list's
 /// total overflows when its quorum is checked.
 #[test]

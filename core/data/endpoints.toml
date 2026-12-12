@@ -1063,7 +1063,7 @@ capabilities = ["balance", "history", "fee", "broadcast", "token-balance", "toke
 id = "monero.daemon.cake"
 api = "monero-daemon-rpc"
 chain_id = "monero"
-endpoint = "http://xmr-node.cakewallet.com:18081"
+endpoint = "https://xmr-node.cakewallet.com:18081"
 capabilities = ["fee", "broadcast", "verification"]
 
 [[endpoints]]
@@ -1085,13 +1085,6 @@ id = "monero.stagenet.monerodevs2"
 api = "monero-daemon-rpc"
 chain_id = "monero-stagenet"
 endpoint = "http://node2.monerodevs.org:38089"
-capabilities = ["fee", "broadcast", "verification"]
-
-[[endpoints]]
-id = "monero.stagenet.boldsuck"
-api = "monero-daemon-rpc"
-chain_id = "monero-stagenet"
-endpoint = "http://xmr-lux.boldsuck.org:38081"
 capabilities = ["fee", "broadcast", "verification"]
 
 [[endpoints]]

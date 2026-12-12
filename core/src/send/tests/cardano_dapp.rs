@@ -191,6 +191,54 @@ fn the_plan_is_what_the_transaction_does_to_the_wallet() {
     );
 }
 
+/// Tokens on a collateral input of the wallet's must come back to it in the
+/// collateral return. A failed script takes the collateral inputs whole, and
+/// the review names only the ADA at risk, so tokens riding on one would be
+/// lost to a transaction approved as risking a little ADA.
+#[test]
+fn collateral_that_would_take_the_wallets_tokens_is_refused() {
+    let vectors = vectors();
+    let wallet = wallet(&vectors);
+    let mut resolved = resolved(&vectors);
+    let transaction = DappTransaction::parse(text(&vectors["dapp"]["transaction"])).unwrap();
+    let token = asset(
+        text(&vectors["token"]["policy"]),
+        text(&vectors["token"]["name"]),
+    );
+    let reference = transaction.collateral[0];
+    let own = resolved[&reference].address.clone();
+    assert!(wallet.holds(&own).is_some());
+    resolved
+        .get_mut(&reference)
+        .unwrap()
+        .assets
+        .insert(token.clone(), 7);
+    let lost = |transaction: &DappTransaction| {
+        transaction
+            .plan(&wallet, &resolved)
+            .map(|plan| plan.collateral)
+            .map_err(|refusal| refusal.to_string())
+    };
+    // No return, or the fixture's, which carries no token.
+    let refusal = lost(&transaction).unwrap_err();
+    assert!(refusal.contains("take tokens"), "{refusal}");
+    // A return to another address, or of fewer tokens than the input holds.
+    let returning = |address: Vec<u8>, quantity: u64| {
+        let mut transaction = transaction.clone();
+        transaction.collateral_return = Some(DappOutput {
+            address,
+            lovelace: 1_000_000,
+            assets: BTreeMap::from([(token.clone(), quantity)]),
+        });
+        transaction
+    };
+    assert!(lost(&returning(address(text(&vectors["script"])), 7)).is_err());
+    assert!(lost(&returning(own.clone(), 6)).is_err());
+    // All of them back to the wallet: signed, with the ADA difference at risk.
+    let at_risk = lost(&returning(own, 7)).unwrap().unwrap();
+    assert_eq!(at_risk, resolved[&reference].lovelace - 1_000_000);
+}
+
 /// The witnesses of the wallet's keys are the SDK's, key for key.
 #[test]
 fn the_wallets_witnesses_are_the_sdks() {

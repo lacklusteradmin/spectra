@@ -108,7 +108,7 @@ impl WalletService {
     ) -> Result<PreparedPayload, SpectraBridgeError> {
         let StagedAmount { eps, amount, .. } = staged;
         let to = request.to_address.as_str();
-        Ok(match chain.mainnet_counterpart() {
+        let payload = match chain.mainnet_counterpart() {
             Chain::Stellar if request.contract_address.is_some() => {
                 self.validate_stellar_master_key(
                     chain,
@@ -170,7 +170,19 @@ impl WalletService {
             _ => {
                 return Err(SpectraBridgeError::failure("Not a Stellar network"));
             }
-        })
+        };
+        // The fee read here is the one the payment carries, so it is the
+        // one the review states.
+        let fee_stroops = match &payload {
+            PreparedPayload::Stellar { fee_stroops, .. } => *fee_stroops,
+            PreparedPayload::StellarAssetPayment(payment) => payment.fee_stroops,
+            _ => return Err(SpectraBridgeError::failure("Not a Stellar payment")),
+        };
+        request.fee_amount = Some(crate::amount::decimal::from_units(
+            u128::from(fee_stroops),
+            u32::from(chain.native_decimals()),
+        ));
+        Ok(payload)
     }
 
     pub(super) async fn sign_staged_stellar(
@@ -218,6 +230,8 @@ impl WalletService {
         let (key, public) = stellar_signing_key(&signer.private_key_hex)?;
         let passphrase = chain.stellar_network_passphrase()?.as_bytes();
         let memo = || PaymentMemo::stellar(stored.request.memo.as_ref());
+        let max_time =
+            crate::store::now_unix() as u64 + crate::send::stellar::TRANSACTION_LIFETIME_SECS;
         let raw = match &stored.prepared {
             PreparedPayload::Stellar {
                 fee_stroops,
@@ -231,6 +245,7 @@ impl WalletService {
                 *amount_stroops,
                 *fee_stroops,
                 sequence,
+                max_time,
                 passphrase,
                 &key,
                 &public,
@@ -244,6 +259,7 @@ impl WalletService {
                     prepared.amount_stroops,
                     prepared.fee_stroops,
                     sequence,
+                    max_time,
                     passphrase,
                     &key,
                     &public,
@@ -256,6 +272,7 @@ impl WalletService {
                     prepared.limit_stroops,
                     prepared.fee_stroops,
                     sequence,
+                    max_time,
                     passphrase,
                     &key,
                     &public,
@@ -268,6 +285,7 @@ impl WalletService {
                     memo()?,
                     *fee_stroops,
                     sequence,
+                    max_time,
                     passphrase,
                     &key,
                     &public,
@@ -276,5 +294,23 @@ impl WalletService {
             _ => unreachable!("the sequence match above refused every other payload"),
         };
         Ok((SignedPayload::Base64(STANDARD.encode(raw)), None))
+    }
+
+    /// Whether a signed Stellar transaction's time bounds have passed.
+    pub(super) fn stellar_signature_expired(
+        &self,
+        stored: &StoredSend,
+    ) -> Result<bool, SpectraBridgeError> {
+        let Some(crate::send::payload::PreparedSubmission {
+            payload: SignedPayload::Base64(envelope),
+            ..
+        }) = &stored.submission
+        else {
+            return Ok(false);
+        };
+        let envelope = STANDARD
+            .decode(envelope)
+            .map_err(|_| SpectraBridgeError::failure("Malformed signed transaction"))?;
+        Ok(crate::store::now_unix() > crate::send::stellar::max_time(&envelope)? as f64)
     }
 }

@@ -356,6 +356,8 @@ impl WalletService {
             stored.submission = Some(submission);
             stored.signed_digest = stored.submission_digest()?;
             stored.view.revision += 1;
+            this.release_expired_reservations(&stored, &reservations)
+                .await?;
             this.save_send_artifact(&stored, &reservations).await?;
             Ok(stored.view)
         })
@@ -428,6 +430,51 @@ impl WalletService {
         })?;
         self.save_send_artifact(&stored, &[]).await?;
         Ok(stored.view)
+    }
+
+    /// Free what an expired signed transaction still reserves of what
+    /// `stored` is about to: its sequence, nonce or inputs. A transaction
+    /// the network can no longer include consumes nothing, and one that was
+    /// included moved the counter on, so `stored`, built on what the network
+    /// holds now, does not ask for the same resource. A holder that has not
+    /// expired, or whose expiry cannot be read, keeps its reservation, and
+    /// storing `stored` is then refused.
+    async fn release_expired_reservations(
+        &self,
+        stored: &StoredSend,
+        reservations: &[crate::send::reservation::Reservation],
+    ) -> Result<(), SpectraBridgeError> {
+        if reservations.is_empty() {
+            return Ok(());
+        }
+        let chain = stored.view.chain_id;
+        let resources: Vec<String> = reservations.iter().map(|r| r.key(chain)).collect();
+        let db = self.bound_database().await?;
+        let id = stored.view.id.clone();
+        let holders = {
+            let db = db.clone();
+            tokio::task::spawn_blocking(move || {
+                crate::wallet_db::send_reservation_holders(&db, &resources, &id)
+            })
+            .await??
+        };
+        for holder in holders {
+            if holder.submission.is_none()
+                || !self
+                    .signed_send_expired(holder.view.chain_id, &holder)
+                    .await
+                    .unwrap_or(false)
+            {
+                continue;
+            }
+            let _writer = self.state_writer.lock().await;
+            let db = db.clone();
+            tokio::task::spawn_blocking(move || {
+                crate::wallet_db::send_release_reservations(&db, &holder.view.id)
+            })
+            .await??;
+        }
+        Ok(())
     }
 
     pub(super) async fn save_send_artifact(
@@ -945,10 +992,45 @@ impl WalletService {
             .address_on(chain)
             .ok_or_else(|| SpectraBridgeError::failure("Wallet has no address on this network"))?
             .to_string();
-        if !crate::send::flow::is_valid_send_address(chain, request.to_address.clone()) {
+        // Every recipient passes the network's address rule, the further
+        // ones too: a stage's script parser reads forms the rule refuses,
+        // as a P2SH address on a network that no longer pays one.
+        if std::iter::once(&request.to_address)
+            .chain(request.additional_payments.iter().map(|p| &p.address))
+            .any(|address| !crate::send::flow::is_valid_send_address(chain, address.clone()))
+        {
             return Err(SpectraBridgeError::failure(
                 "Invalid destination for selected network",
             ));
+        }
+        if chain.is_evm() {
+            // Two recipients nothing comes back from: the zero address,
+            // which no key signs for, and a token's own contract, which has
+            // no way to pay the token out again.
+            // In the form the network signs: an XDC address is also
+            // written with an `xdc` prefix.
+            let normal = |address: &str| crate::send::flow::normalize_address(chain, address);
+            let to = normal(&request.to_address);
+            if to
+                .trim_start_matches("0x")
+                .bytes()
+                .all(|digit| digit == b'0')
+            {
+                return Err(SpectraBridgeError::refused(
+                    "The zero address belongs to no one: what is sent to it is destroyed.",
+                    [] as [&str; 0],
+                ));
+            }
+            if request
+                .contract_address
+                .as_deref()
+                .is_some_and(|contract| normal(contract) == to)
+            {
+                return Err(SpectraBridgeError::refused(
+                    "The recipient is the token's own contract, which cannot send the token back.",
+                    [] as [&str; 0],
+                ));
+            }
         }
         let prepared = if chain.is_evm() {
             let endpoints = self
@@ -1044,6 +1126,21 @@ impl WalletService {
             None => self.staged_send_review(&request).await?,
         };
         review.adopt_transfer_terms(prepared.transfer_terms(request.token_decimals));
+        // A stage that prices its own payload writes that fee back into the
+        // request, and it is the one the review states: the quote's figure
+        // was read earlier, from another answer, and the digest a signature
+        // approves has to bind what the transaction pays.
+        if let (Some(shown), Some(priced)) = (&mut review.network_fee, &request.fee_amount)
+            && shown.amount != *priced
+        {
+            shown.amount = priced.clone();
+            shown.value = None;
+            review.total = super::owned_send::send_total(
+                chain.pays_own_fee(request.contract_address.as_deref()),
+                &request.amount_str,
+                Some(priced),
+            );
+        }
         if let PreparedPayload::AccountTransfer(transfer) = &prepared {
             // An account transfer's fee is the prepared one, and what leaves
             // the wallet every payment and that fee. A rune's send pays its

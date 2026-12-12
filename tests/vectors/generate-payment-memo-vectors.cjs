@@ -10,6 +10,8 @@ const stellar = require('@stellar/stellar-base');
 
 const ISSUER = 'rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq';
 const DESTINATION = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+// The last ledger close time the Stellar transactions are valid at.
+const MAX_TIME = 1800000000;
 
 function xrpl() {
   const publicKey = '0279BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798';
@@ -21,7 +23,8 @@ function xrpl() {
     return { transaction, signed_hex: codec.encode(transaction) };
   };
   const base = (type, sequence) => ({
-    TransactionType: type, Flags: 0, Sequence: sequence, Fee: '12', SigningPubKey: publicKey, Account: account,
+    TransactionType: type, Flags: 0, Sequence: sequence, LastLedgerSequence: sequence + 95_000_000, Fee: '12',
+    SigningPubKey: publicKey, Account: account,
   });
   return {
     key: privateKey.slice(2),
@@ -43,22 +46,13 @@ function stellarVectors() {
   const destination = stellar.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
   const issuer = stellar.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 11)).publicKey();
   const passphrase = stellar.Networks.TESTNET;
-  const { xdr } = stellar;
-  // Built from XDR types: Spectra's transactions carry no time bounds, which
-  // the SDK's builder always adds.
+  // The builder signs for the account's sequence plus one, valid until
+  // `MAX_TIME`.
   const envelope = (sequence, memo, operation) => {
-    const body = new xdr.Transaction({
-      sourceAccount: stellar.decodeAddressToMuxedAccount(source.publicKey()),
-      fee: 100,
-      seqNum: xdr.SequenceNumber.fromString(sequence),
-      cond: xdr.Preconditions.precondNone(),
-      memo: memo.toXDRObject(),
-      operations: [operation],
-      ext: new xdr.TransactionExt(0),
-    });
-    const transaction = new stellar.Transaction(
-      xdr.TransactionEnvelope.envelopeTypeTx(new xdr.TransactionV1Envelope({ tx: body, signatures: [] })),
-      passphrase);
+    const transaction = new stellar.TransactionBuilder(
+      new stellar.Account(source.publicKey(), (BigInt(sequence) - 1n).toString()),
+      { fee: '100', networkPassphrase: passphrase, memo, timebounds: { minTime: 0, maxTime: MAX_TIME } },
+    ).addOperation(operation).build();
     transaction.sign(source);
     return transaction.toEnvelope().toXDR('base64');
   };
@@ -79,6 +73,7 @@ function stellarVectors() {
     source: source.publicKey(),
     destination,
     network_passphrase: passphrase,
+    max_time: MAX_TIME,
     payments: cases.map(c => ({
       ...c,
       envelope_b64: envelope(c.sequence, memoOf(c.kind, c.memo),

@@ -13,7 +13,9 @@ fn text<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
 
 /// Every path derives polkadot.js's key: its public key, and when every
 /// junction is hard the whole secret key, which the derived seed expands
-/// to; after a soft junction the scalar half, and no seed.
+/// to; after a soft junction the scalar half, and no seed. A passphrase
+/// with an accented letter, composed or not, is polkadot.js's account too:
+/// it salts with the composed spelling's bytes, not BIP-39's NFKD.
 #[test]
 fn paths_derive_polkadot_js_keys() {
     let fixtures = fixtures();
@@ -49,6 +51,36 @@ fn paths_derive_polkadot_js_keys() {
             assert!(derived_seed.is_none(), "{path:?}");
         }
     }
+}
+
+/// An address at any SS58 prefix is polkadot.js's, on both sides of 64,
+/// where the prefix becomes two bytes, and reads back as its prefix and key.
+/// The two-byte form was written and read by another rule: an address of a
+/// network with such a prefix did not read as that network's.
+#[test]
+fn an_address_at_any_prefix_is_polkadot_jss() {
+    use crate::derivation::primitives::{decode_ss58, encode_ss58};
+    let fixtures = fixtures();
+    let key: [u8; 32] = hex::decode(text(&fixtures["vectors"][0], "publicKey"))
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let prefixes = fixtures["prefixes"].as_array().unwrap();
+    assert!(prefixes.iter().any(|v| v["prefix"].as_u64().unwrap() >= 64));
+    for vector in prefixes {
+        let prefix = vector["prefix"].as_u64().unwrap() as u16;
+        let address = text(vector, "address");
+        assert_eq!(encode_ss58(&key, prefix), address, "{prefix}");
+        assert_eq!(decode_ss58(address, None).unwrap(), (prefix, key));
+        assert!(decode_ss58(address, Some(prefix)).is_ok(), "{prefix}");
+        assert!(decode_ss58(address, Some(prefix ^ 1)).is_err(), "{prefix}");
+    }
+    // A first byte of 128 or more is reserved.
+    let mut reserved = bs58::decode(text(&prefixes[0], "address"))
+        .into_vec()
+        .unwrap();
+    reserved[0] = 0x80;
+    assert!(decode_ss58(&bs58::encode(reserved).into_string(), None).is_err());
 }
 
 /// The signing key the derivation hands out signs as the account: a seed

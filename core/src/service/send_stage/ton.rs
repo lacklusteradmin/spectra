@@ -131,15 +131,14 @@ impl WalletService {
                 PreparedPayload::Ton {
                     seqno,
                     amount,
-                    // Deployment messages sign the all-ones expiry value.
-                    valid_until: if seqno == 0 {
-                        u32::MAX
-                    } else {
-                        u32::try_from(
-                            crate::store::now_unix() as u64 + chain.ton_message_lifetime_secs()?,
-                        )
-                        .map_err(|_| SpectraBridgeError::failure("TON expiry overflow"))?
-                    },
+                    // A wallet's first message expires like any other. One
+                    // signed with the all-ones expiry stays valid for as
+                    // long as the wallet has sent nothing: whoever kept it
+                    // could deliver it whenever the address is next funded.
+                    valid_until: u32::try_from(
+                        crate::store::now_unix() as u64 + chain.ton_message_lifetime_secs()?,
+                    )
+                    .map_err(|_| SpectraBridgeError::failure("TON expiry overflow"))?,
                     jetton,
                 }
             }

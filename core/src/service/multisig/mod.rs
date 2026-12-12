@@ -410,11 +410,11 @@ impl WalletService {
         let (scheme, review) = match &stored.body {
             SessionBody::Psbt { psbt } => (
                 MultisigScheme::SortedMulti,
-                self::psbt::review(wallet, psbt)?,
+                self::psbt::review(wallet, psbt, self.tracked_places(wallet).await?)?,
             ),
             SessionBody::P2sh(spend) => (
                 MultisigScheme::SortedMulti,
-                self::psbt::review_p2sh(wallet, spend)?,
+                self::psbt::review_p2sh(wallet, spend, self.tracked_places(wallet).await?)?,
             ),
             SessionBody::Safe(session) => {
                 (MultisigScheme::Safe, self::safe::review(wallet, session)?)

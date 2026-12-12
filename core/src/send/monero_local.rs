@@ -403,6 +403,31 @@ async fn scan_pool(
     Ok(())
 }
 
+/// Which of two outputs to one one-time key the wallet counts.
+#[derive(Debug, PartialEq, Eq)]
+enum Twin {
+    /// The one it holds; the one found adds nothing.
+    Held,
+    /// The one found, in the held one's place, adding `credit`.
+    Found { credit: u64 },
+}
+
+/// Of two outputs to one one-time key, only one can be spent, so the wallet
+/// counts one: the larger, as wallet2 does, or the held one once it is
+/// spent, which leaves the other unspendable. Counting both would show
+/// funds that cannot move; refusing the block would stop the wallet's scan
+/// at it for good, and anyone who has been paid by the wallet can make such
+/// an output.
+fn spendable_twin(held_spent: bool, held_amount: u64, found_amount: u64) -> Twin {
+    if held_spent || found_amount <= held_amount {
+        Twin::Held
+    } else {
+        Twin::Found {
+            credit: found_amount - held_amount,
+        }
+    }
+}
+
 /// Scan the blocks from the wallet's next height up to `end`.
 async fn scan_blocks(
     wallet: &mut LocalWallet,
@@ -497,25 +522,62 @@ async fn scan_blocks(
                     .cloned(),
             };
             let encoded = hex::encode(output.serialize());
-            if wallet.outputs.iter().any(|o| match (&o.key_image, &image) {
-                (Some(held), Some(image)) => held == image,
-                _ => o.encoded == encoded,
-            }) {
-                return Err(SendError::Invalid("Duplicate Monero output".into()));
+            let amount = output.commitment().amount;
+            // An output to a one-time key the wallet already holds an output
+            // to: the two share a key image, so the network lets one of
+            // them be spent, ever.
+            let mut twin = None;
+            for (index, held) in wallet.outputs.iter().enumerate() {
+                let same_key = match (&held.key_image, &image) {
+                    (Some(held), Some(image)) => held == image,
+                    _ => {
+                        WalletOutput::read(&mut hex::decode(&held.encoded)?.as_slice())
+                            .map_err(SendError::invalid)?
+                            .key()
+                            == output.key()
+                    }
+                };
+                if same_key {
+                    twin = Some(index);
+                    break;
+                }
             }
-            let entry = transfers
-                .entry(hex::encode(output.transaction()))
-                .or_default();
-            entry.0 = entry
-                .0
-                .checked_add(output.commitment().amount)
-                .ok_or_else(|| SendError::Invalid("Monero credit overflow".into()))?;
-            wallet.outputs.push(LocalOutput {
-                encoded,
-                key_image: image,
-                received_height: height,
-                spent: false,
-            });
+            let credit = match twin {
+                None => {
+                    wallet.outputs.push(LocalOutput {
+                        encoded,
+                        key_image: image,
+                        received_height: height,
+                        spent: false,
+                    });
+                    amount
+                }
+                Some(index) => {
+                    let held = &mut wallet.outputs[index];
+                    let held_amount =
+                        WalletOutput::read(&mut hex::decode(&held.encoded)?.as_slice())
+                            .map_err(SendError::invalid)?
+                            .commitment()
+                            .amount;
+                    match spendable_twin(held.spent, held_amount, amount) {
+                        Twin::Held => 0,
+                        Twin::Found { credit } => {
+                            held.encoded = encoded;
+                            held.received_height = height;
+                            credit
+                        }
+                    }
+                }
+            };
+            if credit > 0 {
+                let entry = transfers
+                    .entry(hex::encode(output.transaction()))
+                    .or_default();
+                entry.0 = entry
+                    .0
+                    .checked_add(credit)
+                    .ok_or_else(|| SendError::Invalid("Monero credit overflow".into()))?;
+            }
         }
         for output in &mut wallet.outputs {
             if output
@@ -726,14 +788,43 @@ fn bound_if_fits(
     }
 }
 
-/// The daemon's fee rate for `priority`.
+/// The most a daemon's fee rate may be, in piconero per unit of weight: the
+/// one node the wallet asks sets the fee, so its answer is bounded. A
+/// transaction of 2,000 weight pays at most 0.48 XMR under it.
+const MAX_FEE_PER_WEIGHT: u64 = 240_000_000;
+
+/// The multiple a fee is rounded up to: 10^4 piconero, the network's own
+/// (`PER_KB_FEE_QUANTIZATION_DECIMALS` of 8 against 12 decimals). A larger
+/// one rounds every fee up to itself.
+const FEE_QUANTIZATION_MASK: u64 = 10_000;
+
+/// The daemon's fee rate for `priority`, refused above
+/// [`MAX_FEE_PER_WEIGHT`] or with a rounding coarser than the network's.
 pub(crate) async fn fee_rate(
     rpc: &Daemon,
     priority: crate::send::FeePriority,
 ) -> Result<FeeRate, SendError> {
-    rpc.fee_rate(daemon_priority(priority), 1_000_000_000)
+    let rate = rpc
+        .fee_rate(daemon_priority(priority), MAX_FEE_PER_WEIGHT)
         .await
-        .map_err(SendError::invalid)
+        .map_err(SendError::invalid)?;
+    network_rounding(rate)
+}
+
+/// `rate`, refused when it rounds a fee coarser than the network does.
+fn network_rounding(rate: FeeRate) -> Result<FeeRate, SendError> {
+    // `FeeRate` keeps its mask private; its serialization is the rate, then
+    // the mask, each eight little-endian bytes.
+    let mask = rate.serialize()[8..]
+        .try_into()
+        .map(u64::from_le_bytes)
+        .map_err(|_| SendError::invalid("Monero fee rate is unreadable"))?;
+    if mask > FEE_QUANTIZATION_MASK {
+        return Err(SendError::invalid(
+            "The Monero node rounds fees coarser than the network does",
+        ));
+    }
+    Ok(rate)
 }
 
 /// Build the transaction that makes `payments`, from one account: the one
@@ -992,6 +1083,44 @@ impl PreparedMoneroTransaction {
             hex::encode(transaction.serialize()),
             hex::encode(transaction.hash()),
         ))
+    }
+}
+
+#[cfg(test)]
+mod twin_output_tests {
+    use super::*;
+
+    /// A second output to a key the wallet holds one to is counted once:
+    /// the larger of the two while neither is spent, never both, and
+    /// nothing once the held one is spent.
+    #[test]
+    fn of_two_outputs_to_one_key_the_larger_unspent_one_counts() {
+        assert_eq!(spendable_twin(false, 5, 5), Twin::Held);
+        assert_eq!(spendable_twin(false, 5, 3), Twin::Held);
+        assert_eq!(spendable_twin(false, 5, 9), Twin::Found { credit: 4 });
+        assert_eq!(spendable_twin(true, 5, 9), Twin::Held);
+        assert_eq!(spendable_twin(true, 5, 1), Twin::Held);
+    }
+}
+
+#[cfg(test)]
+mod fee_rate_tests {
+    use super::*;
+
+    /// A daemon's rounding mask above the network's is refused: every fee
+    /// is rounded up to a multiple of it, so a mask of one XMR makes each
+    /// transaction pay at least one XMR whatever the rate says.
+    #[test]
+    fn a_mask_coarser_than_the_networks_is_refused() {
+        let rate = |mask| FeeRate::new(20_000, mask).unwrap();
+        assert_eq!(
+            network_rounding(rate(FEE_QUANTIZATION_MASK)).unwrap(),
+            rate(FEE_QUANTIZATION_MASK)
+        );
+        assert!(network_rounding(rate(1)).is_ok());
+        for mask in [FEE_QUANTIZATION_MASK + 1, 1_000_000_000_000, u64::MAX] {
+            assert!(network_rounding(rate(mask)).is_err(), "{mask}");
+        }
     }
 }
 

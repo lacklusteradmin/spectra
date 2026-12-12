@@ -21,6 +21,9 @@ struct Node {
     mint_extensions: Vec<Value>,
     source: Option<Value>,
     destination: Option<Value>,
+    /// The program that owns the account at the recipient's address, when
+    /// one is there.
+    recipient: Option<&'static str>,
     /// The validation account's owner and data, base64.
     validation: Option<(String, String)>,
     epoch: (u64, u64, u64),
@@ -39,6 +42,7 @@ impl Node {
                 "initialized",
             )),
             destination: None,
+            recipient: None,
             validation: None,
             epoch: (700, 1_000, 432_000),
             simulation_error: None,
@@ -102,6 +106,13 @@ async fn serve(fixture: &Value, node: Node) -> (MockServer, Arc<Mutex<Vec<Value>
                         node.source.clone().unwrap_or(Value::Null)
                     } else if address == text(&fixture["destination"]) && !base64 {
                         node.destination.clone().unwrap_or(Value::Null)
+                    } else if address == text(&fixture["recipient"]) && base64 {
+                        // The owner alone is asked for.
+                        assert_eq!(params[1]["dataSlice"]["length"], 0);
+                        match node.recipient {
+                            Some(owner) => json!({"owner": owner, "data": ["", "base64"]}),
+                            None => Value::Null,
+                        }
                     } else if address == text(&fixture["validation_account"]) && base64 {
                         match &node.validation {
                             Some((owner, data)) => json!({"owner": owner, "data": [data, "base64"]}),
@@ -130,11 +141,19 @@ async fn prepare(
     fixture: &Value,
     node: Node,
 ) -> Result<crate::send::solana::PreparedSolanaTransaction, SendError> {
+    prepare_to(fixture, node, &text(&fixture["recipient"])).await
+}
+
+async fn prepare_to(
+    fixture: &Value,
+    node: Node,
+    recipient: &str,
+) -> Result<crate::send::solana::PreparedSolanaTransaction, SendError> {
     let (server, _) = serve(fixture, node).await;
     crate::send::solana::prepare_transfer(
         &SolanaClient::new(Arc::new(vec![server.uri()])),
         &text(&fixture["owner"]),
-        &text(&fixture["recipient"]),
+        recipient,
         fixture["amount"].as_str().unwrap().parse().unwrap(),
         Some((&text(&fixture["mint"]), 6)),
     )
@@ -473,6 +492,81 @@ async fn accounts_the_network_would_refuse_are_refused_first() {
         ..base()
     };
     assert!(prepare(&fixture, thawed).await.is_ok());
+}
+
+/// Whether a key can exist for an address is @solana/web3.js's
+/// `PublicKey.isOnCurve`: a wallet's is on the curve, a derived account's
+/// off it.
+#[test]
+fn an_address_is_on_the_curve_where_web3_says_so() {
+    let fixture = fixture();
+    let addresses = fixture["on_curve"].as_object().unwrap();
+    assert!(addresses.values().any(|on| on == true) && addresses.values().any(|on| on == false));
+    for (address, on_curve) in addresses {
+        let key = decode_b58_32(address).unwrap();
+        assert_eq!(
+            !is_off_curve(&key),
+            on_curve.as_bool().unwrap(),
+            "{address}"
+        );
+    }
+}
+
+/// A transfer credits the account derived from the recipient's address,
+/// which only that address signs for. A token account or a mint never signs,
+/// so tokens sent to the account derived from one are lost; that is what a
+/// pasted token account address would do.
+#[tokio::test]
+async fn a_recipient_that_is_not_a_wallet_is_refused() {
+    let fixture = fixture();
+    let owned_by = |program: &'static str| Node {
+        recipient: Some(program),
+        ..Node::new(&fixture)
+    };
+    // A wallet: funded, or a key's address with nothing at it yet.
+    assert!(
+        prepare(&fixture, owned_by("11111111111111111111111111111111"))
+            .await
+            .is_ok()
+    );
+    assert!(prepare(&fixture, Node::new(&fixture)).await.is_ok());
+    for (program, words) in [
+        (
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "a token account or a mint",
+        ),
+        (
+            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "a token account or a mint",
+        ),
+        (
+            "Stake11111111111111111111111111111111111111",
+            "an account a program owns",
+        ),
+    ] {
+        let error = prepare(&fixture, owned_by(program))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(words), "{program}: {error}");
+    }
+    // The sender's own token account, pasted as the recipient.
+    let error = prepare_to(&fixture, Node::new(&fixture), &text(&fixture["source"]))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("a token account or a mint"), "{error}");
+    // An address off the curve with nothing at it: no key signs for it. The
+    // recipient's token account, not yet created, is one.
+    let error = prepare_to(
+        &fixture,
+        Node::new(&fixture),
+        &text(&fixture["destination"]),
+    )
+    .await
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("no key and no account"), "{error}");
 }
 
 /// A hook that would sign, has no validation account, keeps it under another

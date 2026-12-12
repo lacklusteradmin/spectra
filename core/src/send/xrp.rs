@@ -65,6 +65,37 @@ enum XrpTransaction<'a> {
 /// payments pass through its trust lines.
 const TF_SET_NO_RIPPLE: u32 = 0x0002_0000;
 
+/// How many ledgers past the current one a transaction may still be
+/// included in: xrpl.js's `LEDGER_OFFSET`, about a minute. A transaction
+/// without a `LastLedgerSequence` stays valid for as long as its sequence
+/// is unused, so one the network did not take could be delivered later by
+/// whoever kept it.
+pub(crate) const LAST_LEDGER_OFFSET: u32 = 20;
+
+/// The `LastLedgerSequence` of a transaction this module signed, from its
+/// blob: the fields before it are the ones `encode_fields` writes.
+pub(crate) fn last_ledger_sequence(signed_hex: &str) -> Result<u32, SendError> {
+    let malformed = || SendError::invalid("XRP: the signed transaction is not one Spectra wrote");
+    let blob = hex::decode(signed_hex).map_err(|_| malformed())?;
+    // TransactionType, Flags and Sequence, then an optional DestinationTag.
+    let mut at = 0;
+    for (tag, width) in [(0x12u8, 2usize), (0x22, 4), (0x24, 4)] {
+        if blob.get(at) != Some(&tag) {
+            return Err(malformed());
+        }
+        at += 1 + width;
+    }
+    if blob.get(at) == Some(&0x2e) {
+        at += 5;
+    }
+    match blob.get(at..at + 6) {
+        Some([0x20, 0x1b, ledger @ ..]) => Ok(u32::from_be_bytes(
+            ledger.try_into().map_err(|_| malformed())?,
+        )),
+        _ => Err(malformed()),
+    }
+}
+
 /// Build and sign an XRP Payment transaction.
 /// Returns the signed tx blob as an uppercase hex string.
 #[allow(clippy::too_many_arguments)]
@@ -76,6 +107,7 @@ pub(crate) fn build_signed_payment(
     send_max: Option<&IssuedAmount>,
     fee_drops: u64,
     sequence: u32,
+    last_ledger_sequence: u32,
     private_key_bytes: &[u8],
     public_key_hex: &str,
 ) -> Result<String, SendError> {
@@ -92,6 +124,7 @@ pub(crate) fn build_signed_payment(
         Some((to, destination_tag)),
         fee_drops,
         sequence,
+        last_ledger_sequence,
         private_key_bytes,
         public_key_hex,
     )
@@ -104,6 +137,7 @@ pub(crate) fn build_signed_trust_set(
     limit: &IssuedAmount,
     fee_drops: u64,
     sequence: u32,
+    last_ledger_sequence: u32,
     private_key_bytes: &[u8],
     public_key_hex: &str,
 ) -> Result<String, SendError> {
@@ -118,6 +152,7 @@ pub(crate) fn build_signed_trust_set(
         None,
         fee_drops,
         sequence,
+        last_ledger_sequence,
         private_key_bytes,
         public_key_hex,
     )
@@ -133,6 +168,7 @@ pub fn build_signed_account_delete(
     destination_tag: Option<u32>,
     fee_drops: u64,
     sequence: u32,
+    last_ledger_sequence: u32,
     private_key_bytes: &[u8],
     public_key_hex: &str,
 ) -> Result<String, SendError> {
@@ -147,6 +183,7 @@ pub fn build_signed_account_delete(
         Some((to, destination_tag)),
         fee_drops,
         sequence,
+        last_ledger_sequence,
         private_key_bytes,
         public_key_hex,
     )
@@ -159,6 +196,7 @@ fn build_signed(
     to: Option<(&str, Option<u32>)>,
     fee_drops: u64,
     sequence: u32,
+    last_ledger_sequence: u32,
     private_key_bytes: &[u8],
     public_key_hex: &str,
 ) -> Result<String, SendError> {
@@ -171,6 +209,7 @@ fn build_signed(
             to,
             fee_drops,
             sequence,
+            last_ledger_sequence,
             public_key_hex,
             signature,
         )
@@ -198,6 +237,7 @@ fn encode_fields(
     to: Option<(&str, Option<u32>)>,
     fee_drops: u64,
     sequence: u32,
+    last_ledger_sequence: u32,
     public_key_hex: &str,
     signature: Option<&[u8]>,
 ) -> Result<Vec<u8>, SendError> {
@@ -223,6 +263,10 @@ fn encode_fields(
         out.push(0x2e);
         out.extend_from_slice(&tag.to_be_bytes());
     }
+    // LastLedgerSequence, field 27, type 2: a field code past 15 takes a
+    // byte of its own.
+    out.extend_from_slice(&[0x20, 0x1b]);
+    out.extend_from_slice(&last_ledger_sequence.to_be_bytes());
     match &transaction {
         XrpTransaction::Payment { amount, .. } => {
             // Amount, field 1, type 6 (Amount); XRP is 0x4000000000000000 | drops.

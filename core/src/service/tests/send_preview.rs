@@ -6,14 +6,17 @@ mod fee_estimates_are_typed {
 
     /// The static-fee chains quote the catalog's number, scaled by their own
     /// decimals. No network: `static_fee_units` is catalog data, so these arms
-    /// never build a client.
+    /// never build a client. Sui's is the gas budget its send then carries:
+    /// one under 2,000 times the reference gas price (1,000,000 MIST at a
+    /// price of 500) is refused by every node, so a quote of 1,000 MIST
+    /// built sends that could not be executed.
     #[tokio::test]
     async fn a_static_fee_chain_quotes_the_catalog_scaled_by_its_decimals() {
         let service = WalletService::new(Vec::new()).expect("service");
         for (chain, units) in [
             (Chain::Solana, 5000),
             (Chain::Cardano, 170000),
-            (Chain::Sui, 1000),
+            (Chain::Sui, 10_000_000),
             (Chain::Icp, 10000),
         ] {
             let fee = service.native_fee_estimate(chain).await.expect("fee");

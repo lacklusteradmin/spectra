@@ -1,0 +1,31 @@
+{
+  "provenance": "bip39 3.1.0, @scure/bip39 1.6.0, ethers 6.17.0 (tests/vectors/generate-bip39-passphrase-vectors.cjs)",
+  "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "vectors": [
+    {
+      "passphrase_utf8_hex": "636166c3a9",
+      "seed_hex": "af8bbd2566df7b69d926f2b09dfdbd75db6c994a3399b2cc65f928d63e3fd4e61218ee0d15f8c810be4d45e66d47b43c15a5cc753976b1666912377ff7ae9818",
+      "ethereum_address": "0xB4abD8d6C5Bd80A793e994CCa981F8493d135Ed8"
+    },
+    {
+      "passphrase_utf8_hex": "63616665cc81",
+      "seed_hex": "af8bbd2566df7b69d926f2b09dfdbd75db6c994a3399b2cc65f928d63e3fd4e61218ee0d15f8c810be4d45e66d47b43c15a5cc753976b1666912377ff7ae9818",
+      "ethereum_address": "0xB4abD8d6C5Bd80A793e994CCa981F8493d135Ed8"
+    },
+    {
+      "passphrase_utf8_hex": "efbd90efbd81efbd93efbd93",
+      "seed_hex": "7cc7cba21f43c43b9b7a205ca693540d241fac0eb99b379050f7f5a691b4f2044881aa2c52368d68698996f6130fd080555f8694efc5dcb44c6ec3d3f36448cd",
+      "ethereum_address": "0xDeA8886CAB85e17c265E0616F18A144D0d5935De"
+    },
+    {
+      "passphrase_utf8_hex": "70617373",
+      "seed_hex": "7cc7cba21f43c43b9b7a205ca693540d241fac0eb99b379050f7f5a691b4f2044881aa2c52368d68698996f6130fd080555f8694efc5dcb44c6ec3d3f36448cd",
+      "ethereum_address": "0xDeA8886CAB85e17c265E0616F18A144D0d5935De"
+    },
+    {
+      "passphrase_utf8_hex": "e38d8de382ace38390e383b4e382a1e381b1e381b0e38190e3829ee381a1e381a2e58d81e4babae58d81e889b2",
+      "seed_hex": "ba553eedefe76e67e2602dc20184c564010859faada929a090dd2c57aacb204ceefd15404ab50ef3e8dbeae5195aeae64b0def4d2eead1cdc728a33ced520ffd",
+      "ethereum_address": "0x72cA25Fe34281033Ac9B77708B6fae767fACB029"
+    }
+  ]
+}

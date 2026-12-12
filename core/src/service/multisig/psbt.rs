@@ -61,27 +61,44 @@ pub(super) fn account(wallet: &WalletState) -> Result<MultisigAccount, SpectraBr
     })
 }
 
-/// `encoded` reviewed against the wallet's descriptor.
+/// `encoded` reviewed against the wallet's descriptor. An output at one of
+/// the account's own scripts is change only below `tracked`, the first
+/// index on the receive and the change branch that the wallet's address
+/// discovery does not read: past it the wallet would not see the coins, so
+/// a signer is shown the output as a payment.
 pub(super) fn review(
     wallet: &WalletState,
     encoded: &str,
+    tracked: [u32; 2],
 ) -> Result<SessionReview, SpectraBridgeError> {
     let policy = policy(wallet)?;
     let decoded = psbt::decode(encoded)?;
-    let review = psbt::review(&policy, wallet.chain_id, &decoded)?;
+    let mut review = psbt::review(&policy, wallet.chain_id, &decoded)?;
+    change_within(&mut review, tracked);
     Ok(session_review(&policy, review, encoded.to_string()))
 }
 
-/// A P2SH spend reviewed against the wallet's descriptor; what travels is
-/// its network's form.
+/// A P2SH spend reviewed against the wallet's descriptor, its change
+/// counted as [`review`] counts it; what travels is its network's form.
 pub(super) fn review_p2sh(
     wallet: &WalletState,
     spend: &P2shSpend,
+    tracked: [u32; 2],
 ) -> Result<SessionReview, SpectraBridgeError> {
     let policy = policy(wallet)?;
-    let review = p2sh::review(&policy, wallet.chain_id, spend)?;
+    let mut review = p2sh::review(&policy, wallet.chain_id, spend)?;
+    change_within(&mut review, tracked);
     let data = p2sh::encode(&policy, wallet.chain_id, spend)?;
     Ok(session_review(&policy, review, data))
+}
+
+/// Keep an output as change only at an index below `tracked` on its branch.
+fn change_within(review: &mut psbt::Review, tracked: [u32; 2]) {
+    for output in &mut review.outputs {
+        output.change = output
+            .change
+            .filter(|(branch, index)| *index < tracked[*branch as usize]);
+    }
 }
 
 fn session_review(policy: &MultisigPolicy, review: psbt::Review, data: String) -> SessionReview {
@@ -137,7 +154,6 @@ pub(super) fn import(
             .ok()
             .filter(|held| held.unsigned_tx == imported.unsigned_tx)
             .map(|held| (stored.clone(), held)),
-        #[allow(unreachable_patterns)]
         _ => None,
     });
     Ok(match held {
@@ -315,6 +331,30 @@ impl WalletService {
         Ok(StoredSession::new(wallet, SessionBody::P2sh(imported)))
     }
 
+    /// The first index on the receive and the change branch past what the
+    /// wallet's address discovery reads: the gap limit past the last index
+    /// in use.
+    pub(super) async fn tracked_places(
+        &self,
+        wallet: &WalletState,
+    ) -> Result<[u32; 2], SpectraBridgeError> {
+        let state = self
+            .keypool_state(wallet.id.clone(), wallet.chain_id)
+            .await?;
+        let end = |floor: i64| {
+            u32::try_from(floor.max(0))
+                .ok()
+                .and_then(|floor| floor.checked_add(crate::service::address_discovery::GAP_LIMIT))
+                .ok_or_else(|| SpectraBridgeError::failure("address index is out of range"))
+        };
+        Ok([
+            end(state
+                .next_external_index
+                .max(state.reserved_receive_index.map_or(0, |index| index + 1)))?,
+            end(state.next_change_index)?,
+        ])
+    }
+
     /// The account's unspent outputs with their amounts and places, and
     /// the scripts of its known addresses and next change address: what a
     /// Dogecoin transaction does not carry.
@@ -431,7 +471,11 @@ impl WalletService {
             }
             (None, UtxoMultisigScript::Sh) => Some(1.0),
         }
-        .filter(|rate| rate.is_finite() && *rate > 0.0)
+        .filter(|rate| {
+            rate.is_finite()
+                && *rate > 0.0
+                && *rate <= crate::service::send_stage::utxo::MAX_FEE_RATE as f64
+        })
         .ok_or_else(|| SpectraBridgeError::invalid("Invalid fee rate"))?;
         let change_script = policy.script_pubkey((1, 0))?;
         let change_dust = dust(chain, change_script.as_bytes())?;

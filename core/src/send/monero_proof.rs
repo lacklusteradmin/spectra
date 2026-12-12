@@ -12,7 +12,7 @@ use curve25519_dalek::{
     constants::ED25519_BASEPOINT_TABLE,
     edwards::{CompressedEdwardsY, EdwardsPoint},
     scalar::Scalar,
-    traits::{Identity, IsIdentity},
+    traits::IsIdentity,
 };
 use monero_wallet::{
     address::MoneroAddress,
@@ -1164,12 +1164,6 @@ pub(crate) fn read_key_images(file: &[u8], view: &Scalar) -> Result<SignedKeyIma
 /// `export_key_images` signs each image as a ring of one over itself.
 pub(crate) fn key_image_signed(key: &[u8; 32], image: &[u8; 32], sig: &Signature) -> bool {
     valid_key_image(image) && ring_verify(image, image, &[*key], &[*sig])
-}
-
-/// The identity point's encoding, which no output key or key image is.
-#[allow(dead_code)]
-pub(crate) fn identity() -> [u8; 32] {
-    bytes(EdwardsPoint::identity())
 }
 
 #[cfg(test)]

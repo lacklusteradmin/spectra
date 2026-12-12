@@ -40,10 +40,11 @@ pub(crate) fn normalize_address(chain: Chain, address: &str) -> String {
     // an address book entry — accepted a mistyped mixed-case address, and a
     // send to it reaches an address nobody holds a key for. One that fails
     // stays as typed, which validation then refuses. XDC's `xdc` spelling
-    // folds to `0x` here too, and a Hedera account's HIP-15 checksum is
+    // folds to `0x` here too, a VeChainThor address carries the same
+    // checksum, and a Hedera account's HIP-15 checksum is
     // dropped the same way, once read. A Starknet address's checksum case,
     // like EIP-55's, is read before it folds to its padded lowercase.
-    if chain.is_evm() || chain.is_starknet() || chain.is_hedera() {
+    if chain.is_evm() || chain.is_vechain() || chain.is_starknet() || chain.is_hedera() {
         let validated = validate_address(chain, t);
         return match validated.normalized_value {
             Some(normalized) if validated.is_valid => normalized,
@@ -484,6 +485,26 @@ mod validating_and_normalising_cannot_disagree {
         .into_iter()
         .map(|warning| warning.code().to_string())
         .collect()
+    }
+
+    /// A VeChainThor address is read with its EIP-55 checksum before it
+    /// folds to lowercase, as an EVM one is. Folded first, one with a
+    /// letter's case changed, which is what a mistyped or corrupted address
+    /// looks like, passed as valid, and VET sent to it is lost.
+    #[test]
+    fn a_vechain_address_keeps_its_checksum_until_it_is_read() {
+        let valid = "0x742d35Cc6634C0532925a3b844Bc454e4438f44e";
+        let corrupted = "0x742d35cC6634C0532925a3b844Bc454e4438f44e";
+        for chain in [Chain::Vechain, Chain::Ethereum] {
+            assert!(is_valid_send_address(chain, valid.into()), "{chain}");
+            assert_eq!(normalize_address(chain, valid), valid.to_lowercase());
+            assert!(!is_valid_send_address(chain, corrupted.into()), "{chain}");
+            assert_eq!(normalize_address(chain, corrupted), corrupted);
+            assert!(
+                high_risk_codes(chain, corrupted).contains(&"invalid_format".to_string()),
+                "{chain}"
+            );
+        }
     }
 
     /// The third caller of the same question: the high-risk check validates

@@ -353,12 +353,40 @@ impl WalletService {
         chain: Chain,
         stored: &StoredSend,
     ) -> Result<(), SpectraBridgeError> {
+        if self.signed_send_expired(chain, stored).await? {
+            return Err(SpectraBridgeError::failure(
+                "Signed transaction expired; inspect its on-chain status before building a new transaction",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether the network can no longer include `stored`'s signed
+    /// transaction: its ledger, block reference or time window has passed.
+    /// False for a transaction that carries no expiry.
+    pub(in crate::service) async fn signed_send_expired(
+        &self,
+        chain: Chain,
+        stored: &StoredSend,
+    ) -> Result<bool, SpectraBridgeError> {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
             .await?;
         let expired = match &stored.prepared {
             PreparedPayload::Ton { .. } => self.ton_signature_expired(stored).await?,
             PreparedPayload::Tron(_) => self.tron_signature_expired(stored).await?,
+            PreparedPayload::Xrp { .. }
+            | PreparedPayload::XrpIssuedPayment(_)
+            | PreparedPayload::XrpTrustSet(_)
+            | PreparedPayload::XrpAccountDelete { .. } => {
+                self.xrp_signature_expired(chain, stored).await?
+            }
+            PreparedPayload::Stellar { .. }
+            | PreparedPayload::StellarAssetPayment(_)
+            | PreparedPayload::StellarChangeTrust(_)
+            | PreparedPayload::StellarAccountMerge { .. } => {
+                self.stellar_signature_expired(stored)?
+            }
             PreparedPayload::Aptos(_) => self.aptos_signature_expired(stored).await?,
             PreparedPayload::Cosmos(_) => self.cosmos_signature_expired(chain, stored).await?,
             PreparedPayload::Algorand(_) => self.algorand_signature_expired(chain, stored).await?,
@@ -426,12 +454,7 @@ impl WalletService {
             }
             _ => false,
         };
-        if expired {
-            return Err(SpectraBridgeError::failure(
-                "Signed transaction expired; inspect its on-chain status before building a new transaction",
-            ));
-        }
-        Ok(())
+        Ok(expired)
     }
 }
 

@@ -12,7 +12,7 @@ const destination = new ton.Address(0, Buffer.alloc(32, 0x22));
 const fixtures = { provenance: '@ton/ton 16.3.0, @ton/core 0.63.1, @ton/crypto 3.3.0', public_key: key.publicKey.toString('hex'), transfers: [] };
 for (const [name, seqno, comment, bounce] of [['active', 7, '', true], ['deploy', 0, '', false], ['comment', 7, 'Hello 世界', false], ['snake', 7, 'x'.repeat(300), true]]) {
   const address = destination.toString({ bounceable: bounce });
-  const body = wallet.createTransfer({seqno, secretKey: key.secretKey, timeout: seqno === 0 ? 0xffffffff : 1800000000, sendMode: 3, messages: [ton.internal({to: address, value: 123456789n, bounce, body: comment || undefined})]});
+  const body = wallet.createTransfer({seqno, secretKey: key.secretKey, timeout: 1800000000, sendMode: 3, messages: [ton.internal({to: address, value: 123456789n, bounce, body: comment || undefined})]});
   const external = ton.beginCell().store(ton.storeMessage(ton.external({to: wallet.address, init: seqno === 0 ? wallet.init : undefined, body}), {forceRef: true})).endCell();
   fixtures.transfers.push({name, seqno, comment, address, root_hash: external.hash().toString('hex'), boc: external.toBoc({idx:false, crc32:false}).toString('hex')});
 }

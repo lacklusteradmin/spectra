@@ -376,3 +376,51 @@ async fn a_preview_keeps_the_minimum_balance() {
     assert_eq!(reserve.amount, "0.1");
     assert_eq!(reserve.symbol, "ALGO");
 }
+
+/// The review a signature approves states the fee the payment was priced
+/// at, not the quote's. The quote is an earlier answer: where the two
+/// differ, a review left at the quote's figure had the person approve one
+/// fee and sign another.
+#[tokio::test]
+async fn the_review_states_the_fee_the_payment_was_priced_at() {
+    use crate::send::stages::{FeeBound, NetworkFee, SendArtifactReview};
+    let (phrase, address) = mnemonic(2);
+    let (_, recipient) = mnemonic(3);
+    let server = node(Ledger::new(&address)).await;
+    let wallet = Wallet::import(Chain::Algorand, &server.uri(), Secret::Phrase(&phrase)).await;
+    let quoted = SendArtifactReview {
+        network_fee: Some(NetworkFee {
+            amount: "0.0004".into(),
+            bound: FeeBound::Estimate,
+            value: Some(1.0),
+        }),
+        total: Some("1.5004".into()),
+        ..Default::default()
+    };
+    let mut request = wallet.request(&recipient, "1.5");
+    request.fee_amount = Some("0.0004".into());
+    let built = wallet
+        .service
+        .build_send_with_review(request, Some(quoted))
+        .await
+        .unwrap();
+    let PreparedPayload::Algorand(prepared) = &wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not an Algorand payment");
+    };
+    assert_eq!(prepared.fee, 1_000);
+    assert_eq!(
+        built.review.network_fee,
+        Some(NetworkFee {
+            amount: "0.001".into(),
+            bound: FeeBound::Estimate,
+            value: None,
+        })
+    );
+    assert_eq!(built.review.total.as_deref(), Some("1.501"));
+}

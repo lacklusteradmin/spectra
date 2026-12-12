@@ -177,8 +177,6 @@ pub(crate) fn build_transfer_with_body(
         message.uint(0, 1)?;
     }
 
-    // A deployment signs the all-ones expiry.
-    let valid_until = if seqno == 0 { u32::MAX } else { valid_until };
     let mut signing = Cell::default();
     let mut body = Cell::default();
     match signer.version {

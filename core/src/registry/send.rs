@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// The gas budget a SUI or coin transfer carries, in MIST, and the fee a
+/// review of one states: the most it pays. The network refuses a budget
+/// under 2,000 times its reference gas price, which has been 500 to 1,000
+/// MIST, and charges only what the transfer uses.
+pub(crate) const SUI_TRANSFER_GAS_BUDGET: u64 = 10_000_000;
+
 impl Chain {
     /// The chain's send preview comes from the shared path: its coin's fee
     /// and balance, through one entry point.
@@ -317,7 +323,7 @@ impl Chain {
             Chain::Solana => Some(5_000),
             Chain::Tron => Some(1_000_000),
             Chain::Cardano => Some(170_000),
-            Chain::Sui => Some(1_000),
+            Chain::Sui => Some(u128::from(SUI_TRANSFER_GAS_BUDGET)),
             Chain::Ton => Some(7_000_000),
             Chain::Icp => Some(10_000),
             Chain::Zcash => Some(10_000),

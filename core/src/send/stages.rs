@@ -284,7 +284,8 @@ impl NetworkFee {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum FeeBound {
-    /// What the quote the transaction was built from estimated.
+    /// What the quote the transaction was built from estimated, or the
+    /// fee the built transaction was priced at where its stage prices it.
     Estimate,
     /// What the signed transaction pays.
     Exact,

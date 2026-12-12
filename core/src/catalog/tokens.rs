@@ -562,15 +562,16 @@ pub fn validate_protocol_identifier(
             );
         }
         // A contract, mint or account: an address on the token's own network.
-        S::Erc20
-        | S::Bep20
-        | S::Arc20
-        | S::Spl
-        | S::Trc20
-        | S::Tep74
-        | S::Nep141
-        | S::Aip21
-        | S::Vip180 => crate::validation::address::validate_address(chain, &identifier),
+        S::Erc20 | S::Bep20 | S::Arc20 | S::Spl | S::Trc20 | S::Tep74 | S::Nep141 | S::Vip180 => {
+            crate::validation::address::validate_address(chain, &identifier)
+        }
+        // A fungible asset's metadata object, by its address alone. Unlike a
+        // recipient it may be written without its leading zeros: the node
+        // reads either spelling as the same object.
+        S::Aip21 if identifier.contains("::") => {
+            return Err(E::invalid("invalid token identifier for protocol"));
+        }
+        S::Aip21 => crate::validation::address::validate_aptos_token_type(&identifier),
         S::Trc10 => {
             let id = identifier
                 .parse::<i64>()
@@ -926,7 +927,7 @@ mod tokens_and_deployments {
         let friendly = |tag| {
             let mut bytes = vec![tag, 0];
             bytes.extend([0x22; 32]);
-            let checksum = crate::derivation::ton::crc16_xmodem(&bytes).to_be_bytes();
+            let checksum = crate::derivation::primitives::crc16_xmodem(&bytes).to_be_bytes();
             bytes.extend(checksum);
             base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
         };

@@ -1,5 +1,250 @@
 # Changelog
 
+## Beta Commit 291
+
+- **A Safe transaction that pays a gas refund is refused** (`send/safe.rs`)
+  - A `SafeTx` read from another owner with any of `safeTxGas`, `baseGas`,
+    `gasPrice`, `gasToken` or `refundReceiver` set is refused (before: signed,
+    with a review of `to`, `value` and `data` that did not show the payment to
+    `refundReceiver`).
+- **A recipient is read by its network's whole address rule**
+  (`send/flow.rs`, `validation/address.rs`, `catalog/tokens.rs`,
+  `service/send_stage/mod.rs`)
+  - A VeChainThor address is read with its EIP-55 checksum before it folds to
+    lower case (before: folded first, so an address with one letter's case
+    changed passed).
+  - A Sui or Aptos recipient is the whole 64-digit address (before: a shorter
+    one was padded with zeros, so an address with digits missing named another
+    account). A coin type's or an AIP-21 asset's address may still be short.
+  - Every further recipient of a send passes the address rule, as the first
+    does.
+- **An Aptos multisig session names its network**
+  (`service/multisig/aptos.rs`): one whose transaction carries another Aptos
+  network's chain id is refused (before: reviewed and signed as the wallet's
+  network's).
+- **A built send's review states the fee it was priced at**
+  (`service/send_stage/mod.rs`, `send_stage/xrp.rs`, `send_stage/stellar.rs`,
+  `send_stage/cardano.rs`): where a stage prices its own transaction, the
+  artifact's fee and total are that price (before: the earlier quote's,
+  which a Cosmos SDK or Algorand send could exceed); the XRP Ledger's,
+  Stellar's and Cardano's stages now state theirs as the others do.
+- **A fee a server states is refused above a ceiling**
+  (`api/xrpl_json_rpc.rs`, `api/horizon.rs`, `send/stellar.rs`,
+  `send/monero_local.rs`, `service/send_stage/utxo.rs`)
+  - XRP Ledger: an open ledger fee above 2 XRP.
+  - Stellar: a base fee above 1 XLM, and a fee read that states none (before:
+    100 stroops in its place); a fee past 32 bits is refused, not truncated.
+  - Monero: a daemon's rate above 240,000,000 piconero per unit of weight, or
+    a rounding mask above 10,000 piconero.
+  - The UTXO networks: a rate above 10,000 per virtual byte, reviewed or read
+    from an indexer; a Litecoin fee that comes to more
+    (`service/send_stage/litecoin.rs`, `service/send_preview.rs`); a
+    multisig session's rate (`service/multisig/psbt.rs`).
+- **Monero's mainnet daemon is read over HTTPS** (`core/data/endpoints.toml`;
+  before: plain HTTP)
+  ([audits/endpoints](../audits/endpoints/notes.md#moneros-mainnet-daemon-over-https-2026-12-12)).
+- **Two Monero outputs to one key are counted as one**
+  (`send/monero_local.rs`): the wallet keeps the larger while the one it holds
+  is unspent, as wallet2 does (before: the scan failed with "Duplicate Monero
+  output", so a second payment to a one-time key of the wallet's stopped its
+  scan).
+- **Kaspa's fee is counted over rusty-kaspa's serialized size**
+  (`service/send_stage/utxo.rs`): 94 bytes, 118 an input and 52 an output
+  (before: 62, 119 and 52, which priced a spend under its mass).
+- **A Sui transfer's gas budget is 0.01 SUI** (`registry/send.rs`,
+  `service/send_stage/sui.rs`, `service/multisig/sui.rs`): one constant for
+  the preview's fee, a send's default budget and a multisig transfer's
+  (before: the preview stated 0.000001 SUI, below the network's minimum
+  budget, while a multisig transfer budgeted 0.01).
+- **A Substrate passphrase is salted as polkadot.js salts it**
+  (`derivation/primitives.rs`): composed, NFC (before: NFKD, which gave
+  another account for a passphrase with an accented or compatibility
+  character). Stored wallets with such a passphrase derive another address.
+- **An SS58 address is encoded as sp-core encodes it at every prefix**
+  (`derivation/primitives.rs`): the two-byte form follows sp-core's bit
+  layout, and a first byte of 128 or more is refused on reading. The five
+  networks' own prefixes are one byte and unchanged.
+- **A TON wallet's first message expires** (`send/ton.rs`,
+  `service/send_stage/ton.rs`): a minute after it is built, as every later
+  one does (before: never, so a deployment the network had not taken stayed
+  valid).
+- **A CIP-30 transaction whose collateral would take the wallet's tokens is
+  refused** (`send/cardano_dapp.rs`): tokens on a collateral input of the
+  wallet's must all come back in a collateral return it owns (before: signed,
+  with a review that counted the collateral's ADA alone).
+- **Only an address the wallet paid counts as one it has sent to**
+  (`service/send_preflight.rs`): a stored send of a non-zero amount (before:
+  any history row, so a zero-amount or received transfer from a look-alike
+  address silenced the new-address warning for it).
+- **A scanned code's amount is read in the unit its scheme states**
+  (`send/scanned_payment.rs`)
+  - An ARC-26 `algorand://` code's `amount` is microAlgos (before: read as
+    ALGO, a million times what was asked); one naming an `asset` is refused.
+  - A `ton://transfer` code naming a `jetton` fills in no amount (before: the
+    jetton's units scaled as nanotons).
+- **Tezos transfers are forged for protocol 026** (`registry/tezos.rs`):
+  the registry lists Ushuaia2 (`PtUSHuai…`), which mainnet and Shadownet run
+  and whose transfer and reveal encoding, gas and fee rule are 025's, in
+  place of 025 (before: every Tezos send was refused as an unknown protocol)
+  ([audits/networks](../audits/networks/notes.md#tezos-mainnets-protocol-2026-12-12)).
+- **A Solana token transfer pays a wallet's address alone**
+  (`send/solana_token.rs`, `SolanaClient::fetch_account_owner`): the
+  recipient is read before building and again before signing, and a token
+  account or a mint, an account another program owns and an address off the
+  curve with nothing at it are refused (before: the associated account was
+  derived from whatever address was given, so tokens sent to a pasted token
+  account address went to an account nobody could sign for).
+- **An XRP Ledger or Stellar transaction expires** (`send/xrp.rs`,
+  `send/stellar.rs`, `service/send_stage/xrp.rs`,
+  `service/send_stage/stellar.rs`, `service/send_stage/protocols.rs`,
+  `XrplClient::fetch_signing_position`, `fetch_validated_ledger_index`)
+  - XRP Ledger: a payment, trust line change or account deletion carries a
+    `LastLedgerSequence` twenty ledgers past the open ledger its sequence is
+    read in (before: none, so a signed transaction the network had not taken
+    stayed valid while its sequence was unused).
+  - Stellar: a payment, trustline change or merge carries time bounds that
+    close 180 seconds after signing (before: none).
+  - A signed transaction past its last ledger or its time bounds is not
+    submitted again.
+- **An expired signed send gives back what it reserved**
+  (`service/send_stage/mod.rs`, `service/send_stage/protocols.rs`,
+  `wallet_db/sends.rs`): when a send being signed needs a sequence, nonce or
+  input that a signed transaction past its expiry still holds, the holder's
+  reservations are deleted (before: held until the wallet was removed, so
+  one signed send that expired unsent blocked every later send from an
+  account on a network that counts sequences).
+- **A Cosmos SDK fee is refused above a ceiling**
+  (`service/send_stage/cosmos.rs`): a gas price more than 100 times the
+  network's own, a simulated transfer of more than 500,000 gas, and a
+  reviewed fee above that gas at that price (before: whatever a node's fee
+  market and simulation stated was paid). A Babylon registration's price is
+  bounded with it.
+- **A multisig PSBT's change is counted only where the wallet looks**
+  (`service/multisig/psbt.rs`, `service/address_discovery.rs`): a session's
+  review marks an output at the account's own script as change below the gap
+  limit past its branch's next index, and as a payment past it (before:
+  change at any index of the descriptor), in a P2WSH PSBT and a P2SH
+  session alike.
+- **An inscription is not sent on postage the network would not relay**
+  (`service/send_stage/inscription.rs`): refused when the inscription's
+  output holds less than Bitcoin Core's dust threshold for the recipient's
+  script.
+- **An EVM send to the zero address or to the token's own contract is
+  refused** (`service/send_stage/mod.rs`; before: built and signed).
+- **A scanned code's memo is read or refused** (`send/scanned_payment.rs`)
+  - A Cosmos SDK or Hedera code's `memo` comes with its address (before:
+    dropped).
+  - A Solana Pay code asking for a `reference` or `memo`, and an ARC-26 code
+    with an `xnote`, are refused (before: paid without them).
+- **An Aptos type keeps the case of its names** (`validation/address.rs`):
+  `validate_aptos_token_type` lowercases the address alone (before: the
+  module's and struct's names too, in a value no send used).
+- **Monero Stagenet has three daemons** (`core/data/endpoints.toml`):
+  `xmr-lux.boldsuck.org`, which answers core over neither HTTP nor HTTPS, is
+  removed
+  ([audits/endpoints](../audits/endpoints/notes.md#monero-stagenets-daemons-over-https-2026-12-12)).
+- **One CRC-16/XMODEM and the crates' own decoders** (`derivation/primitives.rs`,
+  `derivation/stellar.rs`, `derivation/ton.rs`, `secrets/seed_envelope.rs`,
+  `send/monero_proof.rs`, `service/multisig/psbt.rs`): Stellar's and TON's
+  checksums share `crc16_xmodem`; Stellar's hand-written Base32 decoder is
+  `data_encoding`'s; the seed envelope no longer calls deprecated AES-GCM
+  constructors; a dead helper and a stale `allow` are gone.
+- **The fund-safety read of core is recorded with every finding's state**
+  (`audits/security/`, new; `audits/README.md`; `AGENTS.md`)
+  - Fifteen areas, each with what its code was read against, what was found
+    correct and what was not covered; 266 findings, of which 29 are fixed,
+    37 fixed in part, 194 open under a named `OPEN-ITEMS.md` item and 6 not
+    a defect ([audits/security](../audits/security/README.md)).
+  - `AGENTS.md` requires a security review's findings to be recorded there
+    in the same task, and a finding's row to change when its fix lands or
+    its item is deleted.
+- Measured:
+  - 2026-12-12, read-only: Monero's mainnet daemon answered over HTTPS as
+    mainnet and synchronized, and core's probe reached it there
+    ([audits/endpoints](../audits/endpoints/notes.md#moneros-mainnet-daemon-over-https-2026-12-12)).
+  - 2026-12-12, read-only: Tezos mainnet and Shadownet run protocol 026;
+    its constants, a simulated transfer's gas (2,168.788) and two included
+    operations' gas (reveal 171, transfer 2,101) are 025's, and Taquito
+    25.2.0 reproduces both operations' hashes
+    ([audits/networks](../audits/networks/notes.md#tezos-mainnets-protocol-2026-12-12)).
+  - 2026-12-12, read-only: of Monero Stagenet's four daemons, none offers a
+    certificate core's roots verify, three answer over HTTP and one over
+    neither
+    ([audits/endpoints](../audits/endpoints/notes.md#monero-stagenets-daemons-over-https-2026-12-12)).
+- Tests: 27 new
+  - Fee ceilings 7: an XRP Ledger or Stellar fee above the ceiling, or a
+    default in place of a read that states none; a Cosmos SDK fee market
+    price, simulated gas or reviewed fee above the ceiling; a Litecoin fee
+    or a multisig session's rate above the UTXO ceiling; a Monero daemon's
+    rate or rounding above what the network uses.
+  - Review fees 3: a review that states another fee than the one the
+    payment carries, on a stage that prices itself and on the XRP Ledger,
+    Stellar and Cardano.
+  - XRP Ledger and Stellar expiry 2: a stage that signs other bytes than
+    ripple-binary-codec's for a payment with its last ledger, or submits one
+    past it; a Stellar payment signed without a three-minute window, or
+    submitted past it.
+  - Reservations 1: an expired signed payment that keeps its sequence, or an
+    unexpired one that loses it.
+  - Multisig PSBTs 2: an output past the indexes the wallet reads marked as
+    change, in a P2WSH PSBT or a P2SH session.
+  - Aptos multisig 1: a session for another network signed.
+  - Solana token transfers 2: a token account, a mint, a program's account
+    or an address no key signs for taken as the recipient's wallet; an
+    address judged on or off the curve otherwise than @solana/web3.js judges
+    it (`core/tests/fixtures/solana-token-2022.json`).
+  - Scanned payments 2: an Algorand code's microAlgos read as ALGO; a Cosmos
+    SDK or Hedera memo dropped, or a Solana Pay reference or memo or an
+    ARC-26 required note paid without.
+  - Recipients 3: a VeChainThor address with a corrupted checksum taken as
+    valid; an EVM send to the zero address or to the token's contract built;
+    a received or zero-amount transfer counted as a payment to its address.
+  - Inscriptions 1: postage below the recipient script's dust threshold
+    signed.
+  - Monero 1: a twin output counted twice or a spent one preferred.
+  - Cardano dApps 1: collateral that takes the wallet's tokens.
+  - BIP-39 passphrases 1: a passphrase that is not ASCII salted in another
+    normalization than BIP-39's NFKD
+    (`core/tests/fixtures/bip39-passphrases.json`).
+  - Substrate 1: an address at any prefix that differs from polkadot.js's
+    (`core/tests/fixtures/substrate-paths.json`).
+  - XRP Ledger and Stellar signing (existing tests, new data): transactions
+    with their expiry encoded otherwise than ripple-binary-codec and the
+    Stellar SDK's `TransactionBuilder` encode them (`xrp-payment.json`,
+    `xrp-mnemonic-payment.json`, `payment-memos.json`, `issued-assets.json`,
+    `account-closing.json`).
+  - Tezos (existing tests, new data): two operations mainnet included under
+    protocol 026 forged to another hash than their own
+    (`core/tests/fixtures/tezos-vectors.json`, Taquito 25.2.0).
+- Docs: `docs/CHAIN-SUPPORT.md` (Memos and destination tags; Send review,
+  new; UTXO networks: fees, Multisig; Bitcoin: Inscriptions as NFTs; Kaspa;
+  Monero: Daemons, Balances; EVM networks: Addresses; Safe multisig; XRP
+  Ledger and Stellar: Fees, Expiry, both new; Cardano dApps; Solana:
+  Payment codes, new, and Tokens; Sui and Aptos: Addresses, new; Aptos:
+  Multisig; TON: Transfers, Comments; Substrate networks: Keys; Cosmos SDK
+  networks: Transfers, Memos; Algorand: Transfers; Tezos: Transfers; Hedera:
+  Memos); `docs/OPEN-ITEMS.md` (Fund safety before release, new, in twelve
+  parts; Code to consolidate, new; Asset and privacy protocols: two items;
+  Staking: one item reworded); `tests/README.md` (the Substrate path, TON
+  v4R2, Tezos, Token-2022, BIP-39 passphrase, XRP payment, payment memo,
+  issued asset and account closing generators); `audits/endpoints/`
+  (README, `notes.md`); `audits/networks/` (README, `notes.md`);
+  `audits/security/` (new: README, `notes.md`, `findings.json`);
+  `audits/README.md` (the folder table); `AGENTS.md` (Docs).
+- Total: 65 .rs files changed (0 new), +2430 −317 lines; data files:
+  `core/data/endpoints.toml`, the three string tables and the fixtures
+  `substrate-paths.json`, `ton-v4r2.json`, `ton-w5.json`,
+  `tezos-vectors.json`, `solana-token-2022.json`, `xrp-payment.json`,
+  `xrp-mnemonic-payment.json`, `payment-memos.json`, `issued-assets.json`,
+  `account-closing.json` and `bip39-passphrases.json` (new), and
+  `audits/security/findings.json` (new); scripts: the
+  ten generators that write them (`generate-bip39-passphrase-vectors.cjs`
+  new) and the acceptance suites `issued_assets.py` and
+  `wallet_operations.py`; dependencies unchanged in `Cargo.toml`, and the
+  vector generators' `@taquito/local-forging`, `@taquito/signer` and
+  `@taquito/utils` 25.1.1 → 25.2.0 (`tests/vectors/package.json`);
+  `cargo test` 1900 → 1927 passing.
+
 ## Beta Commit 290
 
 - **A transparent Zcash send spends the coins chosen and pays further

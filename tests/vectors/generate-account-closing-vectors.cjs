@@ -13,6 +13,7 @@ function xrpAccountDelete() {
     TransactionType: 'AccountDelete',
     Flags: 0,
     Sequence: 93_000_000,
+    LastLedgerSequence: 93_000_276,
     Fee: '200000',
     SigningPubKey: publicKey,
     Account: keypairs.deriveAddress(publicKey),
@@ -33,29 +34,21 @@ function stellarAccountMerge() {
   const source = stellar.Keypair.fromRawEd25519Seed(seed);
   const destination = stellar.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
   const passphrase = stellar.Networks.TESTNET;
-  const { xdr } = stellar;
-  // Built from XDR types: Spectra's transactions carry no time bounds, which
-  // the SDK's builder always adds.
+  // The builder signs for the account's sequence plus one, valid until
+  // `maxTime`.
   const sequence = '123456789013';
-  const body = new xdr.Transaction({
-    sourceAccount: stellar.decodeAddressToMuxedAccount(source.publicKey()),
-    fee: 100,
-    seqNum: xdr.SequenceNumber.fromString(sequence),
-    cond: xdr.Preconditions.precondNone(),
-    memo: stellar.Memo.none().toXDRObject(),
-    operations: [stellar.Operation.accountMerge({ destination })],
-    ext: new xdr.TransactionExt(0),
-  });
-  const envelope = xdr.TransactionEnvelope.envelopeTypeTx(
-    new xdr.TransactionV1Envelope({ tx: body, signatures: [] }),
-  );
-  const transaction = new stellar.Transaction(envelope, passphrase);
+  const maxTime = 1800000000;
+  const transaction = new stellar.TransactionBuilder(
+    new stellar.Account(source.publicKey(), (BigInt(sequence) - 1n).toString()),
+    { fee: '100', networkPassphrase: passphrase, timebounds: { minTime: 0, maxTime } },
+  ).addOperation(stellar.Operation.accountMerge({ destination })).build();
   transaction.sign(source);
   return {
     seed: seed.toString('hex'),
     source: source.publicKey(),
     destination,
     sequence,
+    max_time: maxTime,
     fee: transaction.fee,
     network_passphrase: passphrase,
     envelope_b64: transaction.toEnvelope().toXDR('base64'),

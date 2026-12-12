@@ -43,7 +43,7 @@ impl WalletService {
                     .as_deref()
                     .map(|v| crate::send::payload::fee_units(v, 9))
                     .transpose()?
-                    .unwrap_or(10_000_000);
+                    .unwrap_or(crate::registry::SUI_TRANSFER_GAS_BUDGET);
                 let client = SuiClient::new(
                     self.endpoints_for(
                         chain,

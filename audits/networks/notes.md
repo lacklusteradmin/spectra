@@ -2,6 +2,50 @@
 
 What each network check found and the registry encodes, newest first. The per-network table is in [README.md](README.md); the data is in the JSON files beside it.
 
+## Tezos mainnet's protocol, 2026-12-12
+
+Checked: 2026-12-12, read-only: `rpc.tzbeta.net`, a built-in Tezos mainnet
+node, Shadownet's `rpc.shadownet.teztnets.com`, TzKT, the Octez
+documentation and the protocols' source on octez master.
+
+Mainnet and Shadownet run protocol 026, Ushuaia2
+(`PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy`), which replaced 025
+(`PsUshuai9…`) at mainnet level 16,046,689 through a user-activated upgrade.
+The registry listed 025 alone, so every send was refused; it lists 026 now.
+
+| Asked | Answer |
+|---|---|
+| `/chains/main/blocks/head/protocols`, both networks | `protocol` and `next_protocol` both `PtUSHuai…` |
+| TzKT `/v1/protocols` | code 26 from level 16,046,689; code 25 from 13,857,889 to 16,046,688 |
+| `/chains/main/blocks/head/context/constants` | `max_operations_time_to_live` 600, `cost_per_byte` 250, `origination_size` 257, `hard_gas_limit_per_operation` 1,040,000, `hard_storage_limit_per_operation` 60,000, `hard_gas_limit_per_block` 1,040,000: each the value the registry held for 025 |
+| `simulate_operation`, 1 mutez between two funded tz1 accounts | applied; `consumed_milligas` 2,168,788, as under 025 |
+| `simulate_operation`, more than the balance | `failed`, `proto.026-PtUSHuai.contract.balance_too_low` |
+
+**Source.** Of the 518 files of `src/proto_026_PtUSHuai/lib_protocol`, 67
+differ from `src/proto_025_PsUshuai`'s. Identical: `operation_repr.ml` and
+its interface (the manager-operation encoding), `destination_repr.ml`,
+`manager_repr.ml`, `tez_repr.ml`, and the gas tables a transfer and a
+reveal are charged from (`operation_costs`, `michelson_v1_gas_costs`,
+`storage_costs`, `gas_limit_repr`). `michelson_v1_gas.ml` changes the cost
+of `AND` on an int and a nat and of decoding an ML-DSA-44 key, neither of
+which a transfer or a reveal runs. `lib_plugin/mempool.ml` changes its
+refutation and double-baking filters, not the minimal fees. The one rule
+that changes for a fee payer: an operation is refused when its fees would
+empty the payer, unless it delegates to itself or holds stake
+(`contract_storage.ml`, `validate.ml`); a transfer's fees never empty its
+account, since its amount is more than zero. The Octez changelog for 026
+lists no change to the transaction or reveal operations.
+
+**Included operations.** A tz1 reveal used 170.967 gas and the transfer
+behind it 2,100.040 (`opG3GYhV…`, level 16,203,184), and a lone tz1 transfer
+2,168.788 (`onr4o6tg…`, level 16,200,001): the registry's 171 and 2,101.
+Taquito 25.2.0's `@taquito/local-forging` forges for `PtUSHuai…`; forging
+both operations with it and appending the signature each carries
+reproduces each hash, and the first's Ed25519 signature verifies. Its
+forger for 026 writes the bytes its forger for 025 wrote for every
+synthetic operation in `core/tests/fixtures/tezos-vectors.json`, which
+holds all of them.
+
 ## Scroll and Mantle rollup fees, and BSV P2SH outputs, 2026-12-03
 
 Checked: 2026-12-03, read-only: `eth_call`,

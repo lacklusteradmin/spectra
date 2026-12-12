@@ -2,6 +2,41 @@
 
 What each endpoint check found, newest first. The per-endpoint table is in [README.md](README.md).
 
+## Monero Stagenet's daemons over HTTPS, 2026-12-12
+
+Checked: 2026-12-12, read-only and without credentials: the four built-in
+Monero Stagenet daemons, each asked `GET /get_info` over HTTPS and over
+plain HTTP on the port the catalog names.
+
+| Daemon | Over HTTPS | Over HTTP |
+|---|---|---|
+| `stagenet.xmr-tw.org:38081` | no TLS on the port | HTTP 200; `nettype` stagenet, `synchronized` true |
+| `node.monerodevs.org:38089` | a self-signed certificate with no issuer, as monerod generates one | HTTP 200; `nettype` stagenet, `synchronized` true |
+| `node2.monerodevs.org:38089` | the same | HTTP 200; `nettype` stagenet, `synchronized` true |
+| `xmr-lux.boldsuck.org:38081` | a certificate issued by CAcert, which core's webpki roots do not hold; with verification off it answers as a synchronized Stagenet daemon | an empty reply, on each of three tries |
+
+No Stagenet daemon offers a certificate core can verify, so the first three
+rows stay `http://`. `xmr-lux.boldsuck.org` answers core over neither, and
+its row is removed. Nine other public Stagenet hosts asked over HTTPS did
+not answer.
+
+## Monero's mainnet daemon over HTTPS, 2026-12-12
+
+Checked: 2026-12-12, read-only and without credentials:
+`xmr-node.cakewallet.com:18081`, the built-in Monero mainnet daemon, which
+the catalog reached over plain HTTP. A daemon's answers set a send's fee
+rate and decoys and carry its broadcast, and plain HTTP lets anyone on the
+path change them or see which transaction a wallet submits.
+
+| Asked | Answer |
+|---|---|
+| `GET /get_height` over HTTPS | HTTP 200; the certificate chains through Let's Encrypt to ISRG Root X1 |
+| `get_info` over HTTPS | `nettype` mainnet, `synchronized` true, `status` OK |
+| Core's own probe (`spectra endpoints probe --chain monero`), with the catalog row changed to `https://` | reachable |
+
+The catalog row is `https://` now. The Stagenet daemons are in
+[their own check](#monero-stagenets-daemons-over-https-2026-12-12).
+
 ## lightwalletd transaction lookups, 2026-12-12
 
 Checked: 2026-12-12, read-only and without credentials: the

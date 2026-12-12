@@ -15,7 +15,7 @@ const SENDER_KEY: &str = "edpku4US3ZykcZifjzSGFCmFr3zRgCKndE82estE4irj4d5oqDNDvf
 const RECIPIENT: &str = "tz1gvekQVEwFFdxT2KrcY6kZgFK1qMN3mmWF";
 const EMPTY: &str = "tz1gud9W8wmESYFsjbyqUcD8ZPC3GHQy3zhD";
 const CONTRACT: &str = "KT1H5b7LxEExkFd2Tng77TfuWbM5aPvHstPr";
-const PROTOCOL: &str = "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY";
+const PROTOCOL: &str = "PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy";
 const BRANCH: &str = "BLXuuBECtE1bYReydLQTSD1FgYwmgg6VbEBSRf6nHwxrhdNvff5";
 const HEAD: &str = "BMURKx3R8bQUpHZAruDcUgEMKCKxmXGKRiwGSJtkt2Lc3C3r2Vm";
 
@@ -61,7 +61,7 @@ impl Node {
                 let mut answered = content.clone();
                 let result = if self.fails.load(Ordering::SeqCst) {
                     json!({"status": "failed", "errors": [
-                        {"kind": "temporary", "id": "proto.025-PsUshuai.contract.balance_too_low"},
+                        {"kind": "temporary", "id": "proto.026-PtUSHuai.contract.balance_too_low"},
                     ]})
                 } else if content["kind"] == "reveal" {
                     self.revealed_keys

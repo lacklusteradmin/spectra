@@ -41,9 +41,12 @@ pub(crate) struct TezosProtocol {
     pub implicit_transfer_gas: u64,
 }
 
-/// Protocol 025, Ushuaia, active on mainnet since level 13,857,889.
-const USHUAIA: TezosProtocol = TezosProtocol {
-    hash: "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY",
+/// Protocol 026, Ushuaia2, active on mainnet since level 16,046,689: the
+/// emergency successor of 025 (`PsUshuai…`), whose manager-operation
+/// encoding, gas costs and mempool filter it keeps. 025 applies no block
+/// again, so it is not listed.
+const USHUAIA2: TezosProtocol = TezosProtocol {
+    hash: "PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy",
     max_operations_ttl: 600,
     cost_per_byte: 250,
     origination_size: 257,
@@ -85,7 +88,7 @@ pub(crate) struct TezosNetwork {
 
 const MAINNET: TezosNetwork = TezosNetwork {
     chain_id: "NetXdQprcVkpaWU",
-    protocols: &[USHUAIA],
+    protocols: &[USHUAIA2],
     minimal_fee_mutez: 100,
     nanotez_per_gas: 100,
     nanotez_per_byte: 1_000,

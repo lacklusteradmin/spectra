@@ -97,14 +97,14 @@ async fn ton_prepared_expiry_matches_the_signed_deployment_and_active_wallet_mes
             .unwrap();
         let details = service.prepared_json(&artifact).await;
         let declared = details["Ton"]["valid_until"].as_u64().unwrap() as u32;
-        if seqno == 0 {
-            assert_eq!(declared, u32::MAX);
-        } else {
-            assert!(
-                (crate::store::now_unix() as u32 + 30..=crate::store::now_unix() as u32 + 60)
-                    .contains(&declared)
-            );
-        }
+        // A wallet's first message expires like any other: one with the
+        // all-ones expiry could be delivered for as long as the wallet had
+        // sent nothing.
+        assert!(
+            (crate::store::now_unix() as u32 + 30..=crate::store::now_unix() as u32 + 60)
+                .contains(&declared),
+            "seqno {seqno}: {declared}"
+        );
         let signed = service
             .sign_send(artifact.id, artifact.review_digest, None, None)
             .await

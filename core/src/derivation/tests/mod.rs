@@ -2,8 +2,8 @@ use crate::derivation::bip32;
 use crate::derivation::cardano::derive_cardano_icarus_xprv_root;
 use crate::derivation::dispatch::derive_for_chain;
 use crate::derivation::monero::monero_base58_encode;
+use crate::derivation::primitives::crc16_xmodem;
 use crate::derivation::primitives::derive_bip39_seed;
-use crate::derivation::ton::crc16_xmodem;
 use crate::derivation::types::{BitcoinScriptType, Wants};
 use crate::registry::Chain;
 use ed25519_dalek::SigningKey;
@@ -680,6 +680,50 @@ fn cardano_icarus_reads_a_phrase_in_its_own_wordlist() {
     // A named wordlist stays strict.
     assert!(derive_cardano_icarus_xprv_root(CHINESE, "", Some("english"), 0).is_err());
     assert!(derive_cardano_icarus_xprv_root(CHINESE, "", Some("klingon"), 0).is_err());
+}
+
+/// A passphrase salts the seed in its NFKD form, as BIP-39 states and
+/// bitcoinjs's `bip39` and `@scure/bip39` do: a composed and a decomposed
+/// accent are one wallet, full-width letters the wallet of their ASCII
+/// spelling. Another normalization is a wallet no other software restores.
+#[test]
+fn a_passphrase_that_is_not_ascii_salts_the_seed_as_bip39_normalizes_it() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/bip39-passphrases.json"
+    ))
+    .unwrap();
+    let phrase = fixture["phrase"].as_str().unwrap();
+    let vectors = fixture["vectors"].as_array().unwrap();
+    assert_eq!(vectors.len(), 5);
+    for vector in vectors {
+        let passphrase = String::from_utf8(
+            hex::decode(vector["passphrase_utf8_hex"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let seed = derive_bip39_seed(phrase, &passphrase, 0, None, None).unwrap();
+        assert_eq!(
+            hex::encode(*seed),
+            vector["seed_hex"].as_str().unwrap(),
+            "{passphrase:?}"
+        );
+        let derived = derive_for_chain(
+            Chain::Ethereum,
+            phrase,
+            "m/44'/60'/0'/0/0",
+            Some(&passphrase),
+            None,
+            None,
+            Wants::ADDRESS,
+        )
+        .unwrap();
+        assert!(
+            derived
+                .address
+                .unwrap()
+                .eq_ignore_ascii_case(vector["ethereum_address"].as_str().unwrap()),
+            "{passphrase:?}"
+        );
+    }
 }
 
 #[test]

@@ -92,6 +92,37 @@ async fn a_cardano_transaction_lives_7200_slots_past_the_tip() {
     assert_eq!(prepared["Cardano"]["ttl"], 8_200);
 }
 
+/// The review states the fee the transaction body carries, whatever the
+/// quote it came with said.
+#[tokio::test]
+async fn a_cardano_review_states_the_fee_the_transaction_carries() {
+    use crate::send::stages::{FeeBound, NetworkFee, SendArtifactReview};
+    let (wallet, _server, _) = wallet(1_000).await;
+    let mut request = wallet.request(&recipient(), "1");
+    request.fee_amount = Some("0.000001".into());
+    let quoted = SendArtifactReview {
+        network_fee: Some(NetworkFee {
+            amount: "0.000001".into(),
+            bound: FeeBound::Estimate,
+            value: None,
+        }),
+        total: Some("1.000001".into()),
+        ..Default::default()
+    };
+    let built = wallet
+        .service
+        .build_send_with_review(request, Some(quoted))
+        .await
+        .unwrap();
+    let prepared = wallet.service.prepared_json(&built).await;
+    let fee = prepared["Cardano"]["fee"].as_u64().unwrap();
+    assert!(fee > 150_000, "{fee}");
+    assert_eq!(
+        built.review.network_fee.map(|shown| shown.amount),
+        Some(crate::amount::decimal::from_units(u128::from(fee), 6))
+    );
+}
+
 /// A memo is sent as the transaction's CIP-20 message, the review showing
 /// it as typed; one past 256 bytes is refused before anything is built.
 #[tokio::test]

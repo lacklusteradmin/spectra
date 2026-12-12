@@ -160,11 +160,10 @@ The lightwalletd servers' transaction lookups were checked on 2026-12-12.
 | Stellar | `horizon.stellar.org` | horizon | all claims pass; network verified (2026-11-26) | 2026-12-10 |
 | Stellar | `horizon.stellar.lobstr.co` | horizon | failed: verification (HTTP 404 for a transaction older than the ledgers it keeps); history and token-history, 404 for an account with no payment in those ledgers, are no longer claimed: it keeps about a month (553,661 ledgers, against Stellar's own Horizon's 6.3 million); every other claim passes; network verified (2026-11-26) | 2026-12-10 |
 | Stellar Testnet | `horizon-testnet.stellar.org` | horizon | all claims pass; network verified (2026-11-26) | 2026-12-10 |
-| Monero | `xmr-node.cakewallet.com:18081` | monero-daemon-rpc | all claims pass; network verified (2026-11-26) | 2026-12-10 |
-| Monero Stagenet | `stagenet.xmr-tw.org:38081` | monero-daemon-rpc | all claims pass; network verified (2026-11-26) | 2026-12-10 |
-| Monero Stagenet | `node.monerodevs.org:38089` | monero-daemon-rpc | all claims pass; network verified (2026-11-26) | 2026-12-10 |
-| Monero Stagenet | `node2.monerodevs.org:38089` | monero-daemon-rpc | all claims pass; network verified (2026-11-26) | 2026-12-10 |
-| Monero Stagenet | `xmr-lux.boldsuck.org:38081` | monero-daemon-rpc | all claims pass; network verified (2026-11-26) | 2026-12-10 |
+| Monero | `xmr-node.cakewallet.com:18081` | monero-daemon-rpc | all claims pass; network verified (2026-11-26); read over HTTPS since 2026-12-12, when core's probe reached it there and it answered as mainnet, synchronized | 2026-12-12 |
+| Monero Stagenet | `stagenet.xmr-tw.org:38081` | monero-daemon-rpc | all claims pass; network verified (2026-11-26); plain HTTP only (2026-12-12) | 2026-12-12 |
+| Monero Stagenet | `node.monerodevs.org:38089` | monero-daemon-rpc | all claims pass; network verified (2026-11-26); plain HTTP only (2026-12-12) | 2026-12-12 |
+| Monero Stagenet | `node2.monerodevs.org:38089` | monero-daemon-rpc | all claims pass; network verified (2026-11-26); plain HTTP only (2026-12-12) | 2026-12-12 |
 | Internet Computer | `icp-api.io` | icp-replica | all claims pass; network answered; its API cannot name its network (2026-11-26) | 2026-12-10 |
 | Internet Computer | `rosetta-api.internetcomputer.org` | icp-rosetta | all claims pass; network verified (2026-11-26) | 2026-12-10 |
 | Ethereum | `ethereum-rpc.publicnode.com` | evm-json-rpc | all claims pass; network verified (2026-11-26) | 2026-12-10 |

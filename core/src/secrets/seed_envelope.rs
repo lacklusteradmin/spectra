@@ -4,10 +4,8 @@
 //! wallet password seals under a key derived from it; the device seal, under
 //! [`device_key`](super::device_key).
 
-#![allow(deprecated)] // from_slice is correct for aes-gcm 0.10; warning comes from generic-array version conflict with curve25519-dalek
-
 use aes_gcm::aead::{Aead, KeyInit};
-use aes_gcm::{Aes256Gcm, Key, Nonce};
+use aes_gcm::{Aes256Gcm, Nonce};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -63,16 +61,15 @@ pub fn encrypt(plaintext: &[u8], master_key: &[u8]) -> Result<Vec<u8>, EnvelopeE
     if master_key.len() != MASTER_KEY_LEN {
         return Err(EnvelopeError::KeyLength);
     }
-    let key = Key::<Aes256Gcm>::from_slice(master_key);
-    let cipher = Aes256Gcm::new(key);
+    let cipher = Aes256Gcm::new_from_slice(master_key).map_err(|_| EnvelopeError::KeyLength)?;
 
     let mut nonce_bytes = [0u8; 12];
     rand::thread_rng().fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
 
     // aes-gcm encrypt() returns ciphertext‖tag, same layout as CryptoKit.
     let ciphertext = cipher
-        .encrypt(nonce, plaintext)
+        .encrypt(&nonce, plaintext)
         .map_err(|e| EnvelopeError::Encrypt(e.to_string()))?;
 
     let envelope = Envelope {
@@ -98,21 +95,21 @@ pub fn decrypt(data: &[u8], master_key: &[u8]) -> Result<String, EnvelopeError> 
             envelope.version
         )));
     }
-    if envelope.nonce.len() != 12 {
-        return Err(malformed("invalid nonce length".into()));
-    }
+    let nonce: [u8; 12] = envelope
+        .nonce
+        .as_slice()
+        .try_into()
+        .map_err(|_| malformed("invalid nonce length".into()))?;
     if envelope.ciphertext.len() < 16 {
         return Err(malformed(
             "ciphertext too short (must include 16-byte tag)".into(),
         ));
     }
 
-    let key = Key::<Aes256Gcm>::from_slice(master_key);
-    let cipher = Aes256Gcm::new(key);
-    let nonce = Nonce::from_slice(&envelope.nonce);
+    let cipher = Aes256Gcm::new_from_slice(master_key).map_err(|_| EnvelopeError::KeyLength)?;
 
     let plaintext = cipher
-        .decrypt(nonce, envelope.ciphertext.as_ref())
+        .decrypt(&Nonce::from(nonce), envelope.ciphertext.as_ref())
         .map_err(|_| EnvelopeError::Decrypt)?;
 
     // Consume `plaintext` directly (no clone). On the error path the raw bytes

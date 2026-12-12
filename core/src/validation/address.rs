@@ -159,7 +159,7 @@ fn is_base58(value: &str) -> bool {
     value.bytes().all(|b| (b < 128) && BASE58_LUT[b as usize])
 }
 
-fn is_lower_hex(value: &str) -> bool {
+fn is_hex(value: &str) -> bool {
     value.chars().all(|character| character.is_ascii_hexdigit())
 }
 
@@ -268,7 +268,7 @@ fn validate_evm_address(value: &str) -> AddressValidationResult {
     if normalized.len() != 42 || !normalized.starts_with("0x") {
         return invalid_result();
     }
-    if !is_lower_hex(&normalized[2..]) {
+    if !is_hex(&normalized[2..]) {
         return invalid_result();
     }
     // An address whose letters are not all one case carries an EIP-55
@@ -340,25 +340,38 @@ fn validate_xrp_address(value: &str) -> AddressValidationResult {
     invalid_result()
 }
 
+/// A Sui account address: `0x` and all 64 hex digits of its 32 bytes, as
+/// `@mysten/sui`'s `isValidSuiAddress` reads one. The address has no
+/// checksum, so its length is all that tells a whole address from one that
+/// lost a character on the way; a shorter one is not padded into another
+/// account's.
 fn validate_sui_address(value: &str) -> AddressValidationResult {
     let normalized = value.to_lowercase();
-    if !normalized.starts_with("0x") {
-        return invalid_result();
+    match normalized.strip_prefix("0x") {
+        Some(body) if body.len() == 64 && is_hex(body) => make_result(normalized),
+        _ => invalid_result(),
     }
-    let body = &normalized[2..];
-    if body.is_empty() || body.len() > 64 || !is_lower_hex(body) {
-        return invalid_result();
-    }
-    make_result(normalized)
 }
 
+/// An Aptos account address: all 64 hex digits, with or without `0x`. AIP-40
+/// writes only the special addresses `0x0` to `0xf` short, and none of
+/// those is an account a payment goes to.
 fn validate_aptos_address(value: &str) -> AddressValidationResult {
     let lowered = value.to_lowercase();
     let body = lowered.strip_prefix("0x").unwrap_or(&lowered);
-    if body.is_empty() || body.len() > 64 || !is_lower_hex(body) {
+    if body.len() != 64 || !is_hex(body) {
         return invalid_result();
     }
     make_result(format!("0x{body}"))
+}
+
+/// The package or account address in front of a Move type: `0x` and 1 to 64
+/// hex digits, since the framework's own are written short (`0x2::sui::SUI`,
+/// `0x1::aptos_coin::AptosCoin`).
+fn is_move_type_address(value: &str) -> bool {
+    value
+        .strip_prefix("0x")
+        .is_some_and(|body| !body.is_empty() && body.len() <= 64 && is_hex(body))
 }
 
 fn validate_ton_address(value: &str, testnet: bool) -> AddressValidationResult {
@@ -382,7 +395,7 @@ fn validate_icp_address(value: &str) -> AddressValidationResult {
 fn validate_near_address(value: &str) -> AddressValidationResult {
     let normalized = value.to_lowercase();
 
-    if normalized.len() == 64 && is_lower_hex(&normalized) {
+    if normalized.len() == 64 && is_hex(&normalized) {
         return make_result(normalized);
     }
 
@@ -488,15 +501,14 @@ pub fn validate_sui_coin_type(value: &str) -> AddressValidationResult {
         return invalid_result();
     }
 
-    let address_result = validate_sui_address(&normalized);
-    if address_result.is_valid {
-        return make_result(address_result.normalized_value.unwrap_or(normalized));
+    if is_move_type_address(&normalized) {
+        return make_result(normalized);
     }
 
     let Some((address_component, rest)) = normalized.split_once("::") else {
         return invalid_result();
     };
-    if !validate_sui_address(address_component).is_valid {
+    if !is_move_type_address(address_component) {
         return invalid_result();
     }
     // `module::NAME`: both halves have to be there, and neither may be empty.
@@ -509,36 +521,21 @@ pub fn validate_sui_coin_type(value: &str) -> AddressValidationResult {
 }
 
 pub fn validate_aptos_token_type(value: &str) -> AddressValidationResult {
-    let value = value.trim();
-    let normalized = value.trim().to_lowercase();
-    if normalized.is_empty() {
-        return AddressValidationResult {
-            is_valid: false,
-            normalized_value: None,
-        };
+    let trimmed = value.trim();
+    // The address in front, or the whole of a fungible asset's metadata
+    // address, which Aptos also writes without `0x` and short (`0xa`). A
+    // Move module's and struct's names keep their case: `AptosCoin` and
+    // `aptoscoin` are two types.
+    let (address, names) = trimmed.split_at(trimmed.find("::").unwrap_or(trimmed.len()));
+    let address = address.to_lowercase();
+    let prefixed = match address.strip_prefix("0x") {
+        Some(_) => address,
+        None => format!("0x{address}"),
+    };
+    if !is_move_type_address(&prefixed) {
+        return invalid_result();
     }
-
-    let addr_result = validate_aptos_address(&normalized);
-    if addr_result.is_valid {
-        return make_result(addr_result.normalized_value.unwrap_or(normalized));
-    }
-
-    if !normalized.contains("::") {
-        return AddressValidationResult {
-            is_valid: false,
-            normalized_value: None,
-        };
-    }
-
-    let address_component = normalized.split("::").next().unwrap_or_default();
-    if !validate_aptos_address(address_component).is_valid {
-        return AddressValidationResult {
-            is_valid: false,
-            normalized_value: None,
-        };
-    }
-
-    make_result(normalized)
+    make_result(format!("{prefixed}{names}"))
 }
 
 #[cfg(test)]
@@ -650,12 +647,28 @@ mod tests {
         );
     }
 
+    /// A Sui or Aptos recipient is all 32 bytes of the address. Neither
+    /// format has a checksum, so one that lost characters in a paste is
+    /// still hex, and padding it with zeros names another account: the send
+    /// would go where nobody holds a key.
     #[test]
-    fn normalizes_aptos_addresses() {
-        let result = validate_address(crate::registry::Chain::Aptos, "ABCD");
-
-        assert!(result.is_valid);
-        assert_eq!(result.normalized_value.as_deref(), Some("0xabcd"));
+    fn a_sui_or_aptos_recipient_is_the_whole_address() {
+        use crate::registry::Chain;
+        let whole = format!("0x{}", "ab".repeat(32));
+        for chain in [Chain::Sui, Chain::Aptos] {
+            let result = validate_address(chain, &whole.to_uppercase().replacen("0X", "0x", 1));
+            assert_eq!(result.normalized_value.as_deref(), Some(whole.as_str()));
+            for short in ["0xabcd", &whole[..whole.len() - 1], "0x", "0x2", "0xa"] {
+                assert!(
+                    !validate_address(chain, short).is_valid,
+                    "{chain:?} {short}"
+                );
+            }
+            assert!(!validate_address(chain, &format!("{whole}0")).is_valid);
+        }
+        // Aptos writes an address without `0x` too; Sui does not.
+        assert!(validate_address(Chain::Aptos, &whole[2..]).is_valid);
+        assert!(!validate_address(Chain::Sui, &whole[2..]).is_valid);
     }
 
     /// A mixed-case EVM address is checked against its EIP-55 checksum.
@@ -769,8 +782,25 @@ mod tests {
         assert!(result.is_valid);
         assert_eq!(
             result.normalized_value.as_deref(),
-            Some("0x1::aptos_coin::aptoscoin")
+            Some("0x1::aptos_coin::AptosCoin")
         );
+        // The address is read in any case and without its prefix; the
+        // names stay as written.
+        assert_eq!(
+            validate_aptos_token_type("1A::Coin::T")
+                .normalized_value
+                .as_deref(),
+            Some("0x1a::Coin::T")
+        );
+        // A fungible asset is named by its metadata address alone, and
+        // APT's own is the short `0xa`.
+        for (written, read) in [("0xa", "0xa"), ("A", "0xa")] {
+            let result = validate_aptos_token_type(written);
+            assert_eq!(result.normalized_value.as_deref(), Some(read));
+        }
+        for bad in ["", "0x", "0xzz::coin::T", "::coin::T", &"a".repeat(65)] {
+            assert!(!validate_aptos_token_type(bad).is_valid, "{bad:?}");
+        }
     }
 
     #[test]
@@ -1043,7 +1073,7 @@ mod ton_validation_tests {
         use base64::Engine;
         let mut bytes = [0u8; 36];
         bytes[0] = 0x12; // Wrong tag with an otherwise correct checksum.
-        let crc = crate::derivation::ton::crc16_xmodem(&bytes[..34]);
+        let crc = crate::derivation::primitives::crc16_xmodem(&bytes[..34]);
         bytes[34..].copy_from_slice(&crc.to_be_bytes());
         assert!(!check(
             &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes),

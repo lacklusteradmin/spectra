@@ -78,6 +78,11 @@ impl WalletService {
                 None => super::utxo::fee_or_static(chain, None)?.max(vsize),
             },
         };
+        // The ceiling every UTXO network's rate is held to, whichever of
+        // the reviewed rate and the reviewed fee set this one.
+        if fee > super::utxo::MAX_FEE_RATE.saturating_mul(vsize) {
+            return Err(SpectraBridgeError::invalid("Invalid fee rate"));
+        }
         let paid = amount
             .checked_add(mweb_fee)
             .ok_or_else(|| SpectraBridgeError::invalid("Amount overflow"))?;

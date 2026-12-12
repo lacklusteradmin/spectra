@@ -424,6 +424,90 @@ async fn a_psbt_spends_the_largest_free_coins_and_pays_change_to_the_next_change
     assert_eq!(second.fee, "567");
 }
 
+/// A Bitcoin Cash PSBT names each output's place as a Bitcoin one does, and
+/// its change is counted by the same rule.
+#[tokio::test]
+async fn p2sh_change_past_the_addresses_the_wallet_reads_is_shown_as_a_payment() {
+    use bitcoin::hashes::Hash as _;
+    use std::str::FromStr as _;
+    let chain = Chain::BitcoinCash;
+    let account = Account::p2sh(chain);
+    let funds = Funds::default();
+    funds
+        .lock()
+        .unwrap()
+        .insert(account.at(0, 0), vec![("aa".repeat(32), 0, 100_000)]);
+    let server = indexer(chain, funds, Posted::default()).await;
+    let (service, _database) = service(chain, &server).await;
+    let vault = account.watch(&service).await;
+    service
+        .discover_utxo_addresses(vault.clone(), chain)
+        .await
+        .unwrap();
+    let policy =
+        crate::derivation::multisig::MultisigPolicy::parse(chain, &account.descriptor).unwrap();
+    let recipient = bitcoin::ScriptBuf::new_p2pkh(&bitcoin::PubkeyHash::all_zeros());
+    let outpoint = bitcoin::OutPoint::from_str(&format!("{}:0", "aa".repeat(32))).unwrap();
+    for (place, is_change) in [((1, 0), true), ((1, 19), true), ((1, 20), false)] {
+        let spend = crate::send::p2sh_multisig::build(
+            &policy,
+            chain,
+            &[(outpoint, 100_000, (0, 0))],
+            &[(recipient.clone(), 30_000)],
+            Some((place, 69_000)),
+        )
+        .unwrap();
+        let session = service
+            .import_multisig(
+                vault.clone(),
+                crate::send::p2sh_multisig::encode(&policy, chain, &spend).unwrap(),
+            )
+            .await
+            .unwrap();
+        let change = session.outputs.last().unwrap();
+        assert_eq!(
+            (change.address.clone(), change.is_change),
+            (policy.address(chain, place).unwrap(), is_change),
+            "{place:?}"
+        );
+        service.discard_multisig(session.id).await.unwrap();
+    }
+}
+
+/// A session's fee rate is held to the ceiling an ordinary send's is.
+#[tokio::test]
+async fn a_session_is_not_priced_above_the_rate_ceiling() {
+    let account = Account::psbt(Chain::Bitcoin);
+    let funds = Funds::default();
+    funds
+        .lock()
+        .unwrap()
+        .insert(account.at(0, 0), vec![("aa".repeat(32), 0, 10_000_000)]);
+    let server = indexer(Chain::Bitcoin, funds, Posted::default()).await;
+    let (service, _database) = service(Chain::Bitcoin, &server).await;
+    let vault = account.watch(&service).await;
+    let refused = service
+        .create_multisig(
+            vault.clone(),
+            spend(&account.recipient, "0.0005", Some("10001")),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("Invalid fee rate"), "{refused}");
+    assert!(
+        service
+            .multisig_sessions(vault.clone())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    service
+        .create_multisig(vault, spend(&account.recipient, "0.0005", Some("10000")))
+        .await
+        .unwrap();
+}
+
 /// A signature is given only by a wallet holding a cosigner's key, and only
 /// for the session as reviewed: the watching coordinator, which holds no
 /// key, is refused, and so is a cosigner naming another review digest;
@@ -649,4 +733,55 @@ async fn dogecoin_cosigners_in_fresh_data_directories_find_the_coins_and_finish_
             .submitted_txid,
         None
     );
+}
+
+/// An imported PSBT's output at the account's own script is change only
+/// where the wallet's address discovery reads: at the next change index and
+/// the nineteen after it. One further along is the account's, and a signer
+/// is still shown it as a payment, since the wallet would not see the coins
+/// arrive.
+#[tokio::test]
+async fn change_past_the_addresses_the_wallet_reads_is_shown_as_a_payment() {
+    use std::str::FromStr as _;
+    let account = Account::psbt(Chain::Bitcoin);
+    let funds = Funds::default();
+    funds
+        .lock()
+        .unwrap()
+        .insert(account.at(0, 0), vec![("aa".repeat(32), 0, 100_000)]);
+    let server = indexer(Chain::Bitcoin, funds, Posted::default()).await;
+    let (service, _database) = service(Chain::Bitcoin, &server).await;
+    let vault = account.watch(&service).await;
+    service
+        .discover_utxo_addresses(vault.clone(), Chain::Bitcoin)
+        .await
+        .unwrap();
+    let policy =
+        crate::derivation::multisig::MultisigPolicy::parse(Chain::Bitcoin, &account.descriptor)
+            .unwrap();
+    let recipient = bitcoin::Address::from_str(&account.recipient)
+        .unwrap()
+        .assume_checked()
+        .script_pubkey();
+    let outpoint = bitcoin::OutPoint::from_str(&format!("{}:0", "aa".repeat(32))).unwrap();
+    for (place, is_change) in [((1, 0), true), ((1, 19), true), ((1, 20), false)] {
+        let psbt = crate::send::psbt::build(
+            &policy,
+            &[(outpoint, 100_000, (0, 0))],
+            &[(recipient.clone(), 30_000)],
+            Some((place, 69_000)),
+        )
+        .unwrap();
+        let session = service
+            .import_multisig(vault.clone(), crate::send::psbt::encode(&psbt))
+            .await
+            .unwrap();
+        let change = session.outputs.last().unwrap();
+        assert_eq!(
+            (change.address.clone(), change.is_change),
+            (policy.address(Chain::Bitcoin, place).unwrap(), is_change),
+            "{place:?}"
+        );
+        service.discard_multisig(session.id).await.unwrap();
+    }
 }

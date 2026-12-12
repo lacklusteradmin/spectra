@@ -18,6 +18,33 @@ use crate::send::stages::{
     UtxoPreparedInput, WalletOperation,
 };
 
+/// The smallest value the network relays an output of `script` at. On a
+/// network with Bitcoin Core's dust rule it is Core's `GetDustThreshold` at
+/// the 3 sat/vB dust relay rate: the output's own size and the input that
+/// spends it, 67 bytes for a witness program and 148 otherwise, so 294 for
+/// P2WPKH, 330 for P2WSH and P2TR, 540 for P2SH and 546 for P2PKH.
+pub(super) fn postage_dust(chain: Chain, script: &[u8]) -> Result<u64, SpectraBridgeError> {
+    /// The threshold of a P2PKH output at Core's rate, which the registry
+    /// states for every script of such a network.
+    const CORE_P2PKH_DUST: u64 = 546;
+    const DUST_RELAY_SATS_PER_VBYTE: u64 = 3;
+    let threshold = chain.relay_dust_threshold()?;
+    if threshold != CORE_P2PKH_DUST {
+        return Ok(threshold);
+    }
+    let witness_program = matches!(
+        script,
+        [version, length, program @ ..]
+            if (*version == 0 || (0x51..=0x60).contains(version))
+                && (2..=40).contains(&program.len())
+                && usize::from(*length) == program.len()
+    );
+    // Value, the script's length byte and the script.
+    let output = 8 + 1 + script.len() as u64;
+    let spend = if witness_program { 67 } else { 148 };
+    Ok((output + spend) * DUST_RELAY_SATS_PER_VBYTE)
+}
+
 impl WalletService {
     /// The inscriptions held by the outputs of the wallet's addresses on
     /// `chain`, as NFTs: each its id as the contract and its number as the
@@ -119,6 +146,28 @@ impl WalletService {
             .into_iter()
             .collect();
         let postage = input.utxo.value;
+        // The recipient's output is the inscription's whole output and
+        // nothing more, so one below the dust threshold of the recipient's
+        // kind of address would not be relayed.
+        let dust = postage_dust(chain, &script)?;
+        if postage < dust {
+            let symbol = chain.coin_symbol();
+            let coins = |sats: u64| {
+                crate::amount::decimal::from_units(
+                    u128::from(sats),
+                    u32::from(chain.native_decimals()),
+                )
+            };
+            return Err(SpectraBridgeError::refused(
+                "The inscription's output holds %@ %@, below the %@ %@ the network relays to this kind of address.",
+                [
+                    coins(postage).as_str(),
+                    symbol,
+                    coins(dust).as_str(),
+                    symbol,
+                ],
+            ));
+        }
         let change_script = crate::send::account_utxo::source_script(chain, owner)?;
         let selection = select(
             vec![input],

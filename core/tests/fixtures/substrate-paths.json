@@ -166,6 +166,86 @@
       "substrate": "5DXLxiUkhn3nhfAMQN7BmRXvxaycNzk1S5LYyADFk5w45P8o",
       "kusama": "E2xd2pdL94iTJyoB4vEfNtw7BFrBfZBtTBJMpVDDt9YpPWy",
       "astar": "XPwQ1SqV1gtvVCBtfZJo5hD3dgjMDSkTGqhCsR7cSw1fS5b"
+    },
+    {
+      "path": "//polkadot",
+      "passphrase": "café 密码",
+      "hardOnly": true,
+      "publicKey": "767e752e4785babb060a53e89217fdf7e3fd8a2e03da2af568816677e02afd5c",
+      "secretKey": "68f6aae9023a0ec7d20d1c4d0eef7bf733f22907e74e8b136b5c569347dcd259a2f4fa9e386d8856ef0188022a449aff05fd2c418b14292eb58e7215afd9da99",
+      "polkadot": "13gNDYGE7gaJyvD1nokv5cw5L5qZJwsMPDGKqpawDnS9RBjW",
+      "substrate": "5Ek55D1AFuJqYPCVqAhuwU6vUTquceKDJiXqgXbafhQdEt8P",
+      "kusama": "FFgjXM2tGKmJ31wbsWxqRTvd489RK8Pm6Nb5BsY9Vd7yuti",
+      "astar": "YcfWVyF38wwmDELKUA2y8GCZWZ2as1xKv2yvEoSY4QapzJK"
+    },
+    {
+      "path": "//polkadot",
+      "passphrase": "café 密码",
+      "hardOnly": true,
+      "publicKey": "767e752e4785babb060a53e89217fdf7e3fd8a2e03da2af568816677e02afd5c",
+      "secretKey": "68f6aae9023a0ec7d20d1c4d0eef7bf733f22907e74e8b136b5c569347dcd259a2f4fa9e386d8856ef0188022a449aff05fd2c418b14292eb58e7215afd9da99",
+      "polkadot": "13gNDYGE7gaJyvD1nokv5cw5L5qZJwsMPDGKqpawDnS9RBjW",
+      "substrate": "5Ek55D1AFuJqYPCVqAhuwU6vUTquceKDJiXqgXbafhQdEt8P",
+      "kusama": "FFgjXM2tGKmJ31wbsWxqRTvd489RK8Pm6Nb5BsY9Vd7yuti",
+      "astar": "YcfWVyF38wwmDELKUA2y8GCZWZ2as1xKv2yvEoSY4QapzJK"
+    }
+  ],
+  "prefixes": [
+    {
+      "prefix": 0,
+      "address": "13KVd4f2a4S5pLp4gTTFezyXdPWx27vQ9vS6xBXJ9yWVd7xo"
+    },
+    {
+      "prefix": 42,
+      "address": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+    },
+    {
+      "prefix": 63,
+      "address": "7Kv3uZmRnPXsf3JHjzskSmjJLxXUUfbC3BLNiF3GKqyDMdfB"
+    },
+    {
+      "prefix": 64,
+      "address": "cEXthP9E7aYFaUVza4C7h2HaDnnB63VS7K874vJfYn1CmN9qc"
+    },
+    {
+      "prefix": 65,
+      "address": "cLvGuvdsvBAE6UFtG2GRDBxbR9qKuZDjRPKZUJ3ppQjFyNu8h"
+    },
+    {
+      "prefix": 127,
+      "address": "jAr2KbGHjBceADB8yxs9TXfsZfCkhLSEjsZnTYBjXfggp72W5"
+    },
+    {
+      "prefix": 128,
+      "address": "jHEQY8kwXnEcgCw2fvwSyhLtm2FuWrAY3wmEruvtoJQk27e2D"
+    },
+    {
+      "prefix": 137,
+      "address": "kGhrV2Com9pPLAk3sdcAfCQ5XHkGtTjDrbYLVHdLDzwEtDd86"
+    },
+    {
+      "prefix": 255,
+      "address": "yGF416ViZb1NMg3DBiMp2snWe8ADYwnSd8r43XSC2iVmKbZKc"
+    },
+    {
+      "prefix": 256,
+      "address": "VBwAWtX46m8mCu8Mw5yfRj8X7CnaxHzxgsRXQYN5biTFzu7fm"
+    },
+    {
+      "prefix": 1284,
+      "address": "Vdsr26TpvgnABWPYYaQPbuRfbEwmQZeg1uyZYW5Ht6mrn52i6"
+    },
+    {
+      "prefix": 2032,
+      "address": "wd9pNm2jLKjsgq6g6YySQ214gCjwKe8NbNU6vD4J6Tc6dPeCZ"
+    },
+    {
+      "prefix": 7391,
+      "address": "ungqYxU29FJgABU288tn47VJGc1Ma5aXE6rzpkm5qREeM7A4R"
+    },
+    {
+      "prefix": 16383,
+      "address": "yNXeZNzpxoLU9WjhQmuEXfZGQqjE5QL7R26xKHVhztNE3L1Rh"
     }
   ]
 }

@@ -46,10 +46,10 @@ async fn xrpl(ledger: Arc<Mutex<Ledger>>) -> wiremock::MockServer {
             "server_state" => json!({"state": {"validated_ledger":
                 {"seq": 1_000, "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
             "fee" => json!({"drops": {"open_ledger_fee": "12"}}),
-            "account_info" => ledger
-                .roots
-                .get(account)
-                .map_or(missing, |root| json!({"account_data": root})),
+            "account_info" => ledger.roots.get(account).map_or(
+                missing,
+                |root| json!({"account_data": root, "ledger_current_index": 1_001}),
+            ),
             "account_lines" if ledger.roots.contains_key(account) => {
                 let peer = params["peer"].as_str();
                 let lines: Vec<_> = ledger

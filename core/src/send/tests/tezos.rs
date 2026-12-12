@@ -33,7 +33,7 @@ fn prepared(operation: &serde_json::Value) -> (PreparedTezosTransfer, Option<[u8
     });
     let transfer = PreparedTezosTransfer {
         chain_id: "NetXdQprcVkpaWU".into(),
-        protocol: "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY".into(),
+        protocol: "PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy".into(),
         branch: operation["branch"].as_str().unwrap().into(),
         expires_at_level: 1,
         source: transaction["source"].as_str().unwrap().into(),
@@ -83,7 +83,8 @@ fn operations_forge_sign_and_hash_as_taquito_does() {
     }
 }
 
-/// Operations mainnet and Shadownet included: forged again with the
+/// Operations mainnet and Shadownet included, under protocol 025 and under
+/// 026, which keeps its encoding: forged again with the
 /// signature they carry, each hashes to its own operation hash, and the
 /// Ed25519 ones verify over the watermarked digest this module signs.
 #[test]
@@ -129,7 +130,7 @@ fn terms<'a>(source: &'a str, destination: &'a str, reveal: bool) -> TezosTransf
         source,
         destination,
         amount: 1_500_000,
-        protocol: "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY",
+        protocol: "PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy",
         branch: "BLXuuBECtE1bYReydLQTSD1FgYwmgg6VbEBSRf6nHwxrhdNvff5",
         branch_level: 15_953_140,
         counter: 41,
@@ -197,8 +198,12 @@ fn a_transfer_the_network_would_refuse_is_not_built() {
     // Only a tz1 account signs here; a contract signs nothing.
     assert!(refused(base(), |t| t.source = tz2));
     assert!(refused(base(), |t| t.source = kt1));
+    // Another protocol, the one this one replaced included.
     assert!(refused(base(), |t| {
         t.protocol = "PtTALLiNtPec7mE7yY4m3k26J8Qukef3E3ehzhfXgFZKGtDdAXu"
+    }));
+    assert!(refused(base(), |t| {
+        t.protocol = "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY"
     }));
     assert!(refused(base(), |t| {
         t.branch = "BLXuuBECtE1bYReydLQTSD1FgYwmgg6VbEBSRf6nHwxrhdNvff6"

@@ -170,7 +170,8 @@ async fn xrp_wallet(
                 "server_state" => json!({"state": {"validated_ledger": {
                     "seq": 2_000, "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
                 "account_info" if params["account"] == source.as_str() => json!({"account_data": {
-                    "Balance": "25000000", "Sequence": 1_000, "OwnerCount": 2, "Flags": 0}}),
+                    "Balance": "25000000", "Sequence": 1_000, "OwnerCount": 2, "Flags": 0},
+                    "ledger_current_index": 2_001}),
                 "account_info" if params["account"] == DESTINATION => json!({"account_data": {
                     "Balance": "50000000", "Sequence": 5, "OwnerCount": 0, "Flags": 0}}),
                 "account_objects" => {

@@ -53,7 +53,7 @@ async function main() {
     const address = destination.toString({ bounceable: bounce });
     // A deployment signs the all-ones expiry, as Spectra's v4R2 deployments do.
     const body = wallet.createTransfer({
-      seqno, secretKey: key.secretKey, timeout: seqno === 0 ? 0xffffffff : 1800000000, sendMode: 3,
+      seqno, secretKey: key.secretKey, timeout: 1800000000, sendMode: 3,
       messages: [ton.internal({ to: address, value: 123456789n, bounce, body: comment || undefined })],
     });
     const message = external(wallet, body, seqno === 0 ? wallet.init : undefined);

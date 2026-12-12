@@ -84,7 +84,7 @@ impl WalletService {
     ) -> Result<PreparedPayload, SpectraBridgeError> {
         let StagedAmount { eps, amount, .. } = staged;
         let to = request.to_address.as_str();
-        Ok(match chain.mainnet_counterpart() {
+        let payload = match chain.mainnet_counterpart() {
             Chain::Xrp => {
                 self.validate_xrp_master_key(chain, sender).await?;
                 let client = XrplClient::new(eps);
@@ -126,7 +126,19 @@ impl WalletService {
             _ => {
                 return Err(SpectraBridgeError::failure("Not a XRP Ledger network"));
             }
-        })
+        };
+        // The fee read here is the one the payment carries, so it is the
+        // one the review states.
+        let fee_drops = match &payload {
+            PreparedPayload::Xrp { fee_drops, .. } => *fee_drops,
+            PreparedPayload::XrpIssuedPayment(payment) => payment.fee_drops,
+            _ => return Err(SpectraBridgeError::failure("Not an XRP Ledger payment")),
+        };
+        request.fee_amount = Some(crate::amount::decimal::from_units(
+            u128::from(fee_drops),
+            u32::from(chain.native_decimals()),
+        ));
+        Ok(payload)
     }
 
     pub(super) async fn sign_staged_xrp(
@@ -158,15 +170,20 @@ impl WalletService {
                 .await?;
             matches!(fresh, PreparedPayload::XrpAccountDelete { sequence: s, .. } if s == sequence)
         } else {
-            XrplClient::new(
-                self.endpoints_for(chain, &[EndpointCapability::Verification])
-                    .await?,
-            )
-            .fetch_sequence(&stored.view.sender)
-            .await?
-                == sequence
+            true
         };
-        if !unchanged {
+        // The open ledger the account's sequence is read in is the one the
+        // transaction's last ledger is counted from.
+        let (current_sequence, current_ledger) = XrplClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_signing_position(&stored.view.sender)
+        .await?;
+        let last_ledger_sequence = current_ledger
+            .checked_add(crate::send::xrp::LAST_LEDGER_OFFSET)
+            .ok_or_else(|| SpectraBridgeError::failure("XRP ledger index out of range"))?;
+        if !unchanged || current_sequence != sequence {
             return Err(SpectraBridgeError::failure(
                 "XRP sequence changed; build and review again",
             ));
@@ -190,6 +207,7 @@ impl WalletService {
                 None,
                 *fee_drops,
                 sequence,
+                last_ledger_sequence,
                 &key,
                 public,
             )?,
@@ -203,6 +221,7 @@ impl WalletService {
                     send_max.as_ref(),
                     prepared.fee_drops,
                     sequence,
+                    last_ledger_sequence,
                     &key,
                     public,
                 )?
@@ -212,6 +231,7 @@ impl WalletService {
                 &prepared.limit()?,
                 prepared.fee_drops,
                 sequence,
+                last_ledger_sequence,
                 &key,
                 public,
             )?,
@@ -222,6 +242,7 @@ impl WalletService {
                     tag()?,
                     *fee_drops,
                     sequence,
+                    last_ledger_sequence,
                     &key,
                     public,
                 )?
@@ -229,5 +250,25 @@ impl WalletService {
             _ => unreachable!("the sequence match above refused every other payload"),
         };
         Ok((SignedPayload::Hex(blob), None))
+    }
+
+    /// Whether a signed XRP Ledger transaction can no longer be included:
+    /// the network has validated its last ledger.
+    pub(super) async fn xrp_signature_expired(
+        &self,
+        chain: Chain,
+        stored: &StoredSend,
+    ) -> Result<bool, SpectraBridgeError> {
+        let Some(submission) = &stored.submission else {
+            return Ok(false);
+        };
+        let last = crate::send::xrp::last_ledger_sequence(submission.payload.raw_hex()?)?;
+        Ok(XrplClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_validated_ledger_index()
+        .await?
+            >= last)
     }
 }

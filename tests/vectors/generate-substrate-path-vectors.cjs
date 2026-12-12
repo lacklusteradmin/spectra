@@ -8,6 +8,13 @@
 // and on Westend and Bittensor (42). A hard junction derives a deterministic secret key;
 // a soft one a key whose nonce half is random, so only its scalar half is
 // recorded.
+//
+// Two passphrases are not ASCII, one precomposed and one decomposed:
+// substrate-bip39 salts with the passphrase's bytes as given, where BIP-39
+// would normalize both to one NFKD spelling, so they are two accounts.
+//
+// `prefixes` is the root key's address at SS58 prefixes on both sides of 64,
+// where the prefix becomes two bytes.
 const fs = require('node:fs');
 const { cryptoWaitReady, keyExtractSuri, keyFromPath, mnemonicToMiniSecret, sr25519PairFromSeed, encodeAddress } = require('@polkadot/util-crypto');
 const { u8aToHex } = require('@polkadot/util');
@@ -29,7 +36,10 @@ const CASES = [
   { path: '//0xabc', passphrase: '' },
   { path: '//a junction name longer than thirty-two bytes', passphrase: '' },
   { path: '//polkadot', passphrase: 'secret' },
+  { path: '//polkadot', passphrase: 'caf\u00e9 \u5bc6\u7801' },
+  { path: '//polkadot', passphrase: 'cafe\u0301 \u5bc6\u7801' },
 ];
+const PREFIXES = [0, 42, 63, 64, 65, 127, 128, 137, 255, 256, 1284, 2032, 7391, 16383];
 
 (async () => {
   await cryptoWaitReady();
@@ -57,5 +67,9 @@ const CASES = [
     provenance: '@polkadot/util-crypto 14.0.3, @polkadot/keyring 14.0.3, @polkadot/wasm-crypto 7.5.4 (tests/vectors/generate-substrate-path-vectors.cjs)',
     phrase: PHRASE,
     vectors,
+    prefixes: PREFIXES.map((prefix) => ({
+      prefix,
+      address: encodeAddress(sr25519PairFromSeed(mnemonicToMiniSecret(PHRASE, '')).publicKey, prefix),
+    })),
   }, null, 2) + '\n');
 })();

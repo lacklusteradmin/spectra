@@ -101,6 +101,9 @@ async function main() {
     amount: amount.toString(),
     decimals,
     fee: fee.toString(),
+    // Whether a key can exist for each address: a wallet's, or a program's.
+    on_curve: Object.fromEntries([owner.publicKey, recipient, mint, source, destination, validation, web3.SystemProgram.programId]
+      .map(address => [address.toBase58(), web3.PublicKey.isOnCurve(address.toBytes())])),
     cases: Object.fromEntries(Object.entries(cases).map(([name, instructions]) => [name, instructions.map(json)])),
   }, null, 2) + '\n');
 }

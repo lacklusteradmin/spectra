@@ -168,11 +168,18 @@ fn fees_follow_each_networks_rule() {
         FeePolicy::Decred(1_000_000).fee(&shape(1)).unwrap(),
         1_000_000
     );
+    // rusty-kaspa's estimated serialized size, field by field, then its
+    // compute mass over it. Sized under it, a spend's fee is below the
+    // gram-per-byte minimum and no node relays it.
     let kaspa = FeePolicy::Kaspa(1_000);
+    let overhead = 2 + 8 + 8 + 8 + 20 + 8 + 32 + 8;
+    let input = (32 + 4) + 8 + 66 + 8;
+    let output = 8 + 2 + 8 + 34;
     assert_eq!(
         fee(&kaspa, 2),
-        62 + 2 * 119 + 2 * 52 + 10 * 2 * 27 + 2 * 1_000
+        overhead + 2 * input + 2 * output + 10 * 2 * 27 + 2 * 1_000
     );
+    assert_eq!(fee(&kaspa, 2), 94 + 236 + 104 + 540 + 2_000);
 }
 
 /// A Kaspa spend is relayed only within KIP-9's storage mass limit, which
@@ -1251,6 +1258,33 @@ async fn a_bitcoin_send_pays_each_recipient_its_memo_from_the_coins_chosen() {
         refused.to_string().contains("not this wallet's"),
         "{refused}"
     );
+
+    // A rate above Bitcoin Core's own ceiling is refused, typed or not: at
+    // 10,001 sat/vB this send would pay more in fee than it sends.
+    for (rate, taken) in [("10000", true), ("10001", false), ("1000000", false)] {
+        let policy = account.service.account_fee_policy(chain, Some(rate)).await;
+        assert_eq!(policy.is_ok(), taken, "{rate}");
+    }
+    let mut dear = request();
+    dear.fee_rate_svb = Some("10001".into());
+    let refused = account.service.build_send(dear).await.unwrap_err();
+    assert!(
+        refused.to_string().contains("Invalid fee rate"),
+        "{refused}"
+    );
+
+    // A further recipient passes the same address rule as the first:
+    // another network's address, or none at all, is refused before anything
+    // is built.
+    for foreign in ["1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", "not an address"] {
+        let mut request = request();
+        request.additional_payments[0].address = foreign.into();
+        let refused = account.service.build_send(request).await.unwrap_err();
+        assert!(
+            refused.to_string().contains("Invalid destination"),
+            "{foreign}: {refused}"
+        );
+    }
 
     let dogecoin = Account::new(Chain::Dogecoin).await;
     dogecoin.fund(&dogecoin.root, 1, 1_000_000_000);
@@ -2802,4 +2836,79 @@ async fn a_bitcoin_dapp_has_the_wallet_sign_only_its_own_plain_coins() {
         refusal(dapp_call(&account, "signMessage", json!([payee, "x", null])).await)
             .contains("not this wallet's")
     );
+}
+
+/// An inscription's output goes whole to the recipient, so one that holds
+/// less than the network relays to the recipient's kind of address is
+/// refused before anything is built: 330 satoshis reach a Taproot address
+/// and not a P2PKH one, whose threshold is Bitcoin Core's 546.
+#[tokio::test]
+async fn an_inscription_is_not_sent_where_its_postage_is_dust() {
+    use crate::service::send_stage::inscription::postage_dust;
+    let chain = Chain::BitcoinTestnet;
+    let scripts: [(&[u8], u64); 5] = [
+        (
+            &[&[0x76, 0xa9, 0x14][..], &[7; 20], &[0x88, 0xac]].concat(),
+            546,
+        ),
+        (&[&[0xa9, 0x14][..], &[7; 20], &[0x87]].concat(), 540),
+        (&[&[0x00, 0x14][..], &[7; 20]].concat(), 294),
+        (&[&[0x00, 0x20][..], &[7; 32]].concat(), 330),
+        (&[&[0x51, 0x20][..], &[7; 32]].concat(), 330),
+    ];
+    for (script, dust) in scripts {
+        assert_eq!(postage_dust(chain, script).unwrap(), dust, "{script:02x?}");
+    }
+    // A network with its own dust limit keeps it for every script.
+    assert_eq!(
+        postage_dust(Chain::Dogecoin, scripts[4].0).unwrap(),
+        1_000_000
+    );
+
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 100_000);
+    let inscribed = (format!("{:064x}", 2), 0u32);
+    let id = format!("{}i0", inscribed.0);
+    {
+        let mut ledger = account.ledger.lock().unwrap();
+        ledger.outputs.insert(
+            account.receive.0.clone(),
+            vec![(inscribed.0.clone(), 0, 330)],
+        );
+        ledger
+            .inscriptions
+            .push((id.clone(), 77, inscribed.clone()));
+    }
+    let address = |script: &[u8]| {
+        bitcoin::Address::from_script(
+            bitcoin::Script::from_bytes(script),
+            bitcoin::Network::Testnet,
+        )
+        .unwrap()
+        .to_string()
+    };
+    // secp256k1's generator, a key Taproot can commit to.
+    let taproot = [
+        &[0x51, 0x20][..],
+        &hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap(),
+    ]
+    .concat();
+    let build = |recipient: String| {
+        account.service.build_nft_transfer(
+            "w".into(),
+            id.clone(),
+            "77".into(),
+            "1".into(),
+            recipient,
+        )
+    };
+    let refused = build(address(scripts[0].0)).await.unwrap_err().to_string();
+    assert!(
+        refused.contains("0.0000033 tBTC, below the 0.00000546 tBTC"),
+        "{refused}"
+    );
+    assert!(account.service.list_sends().await.unwrap().is_empty());
+    let built = build(address(&taproot)).await.unwrap();
+    let terms = built.review.transfer_terms.unwrap();
+    assert_eq!(terms.carried_native.as_deref(), Some("0.0000033"));
 }

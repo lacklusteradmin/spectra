@@ -436,6 +436,48 @@ impl XrplClient {
             .or_decode("account_info: missing or invalid Sequence")
     }
 
+    /// An account's next sequence and the index of the open ledger it was
+    /// read in: what a transaction signed now carries and is counted from.
+    pub(crate) async fn fetch_signing_position(
+        &self,
+        address: &str,
+    ) -> Result<(u32, u32), ApiError> {
+        let result = self
+            .call(
+                "account_info",
+                json!({"account": address, "ledger_index": "current"}),
+            )
+            .await?;
+        let field = |pointer: &str, what: &'static str| {
+            result
+                .pointer(pointer)
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .or_decode(what)
+        };
+        Ok((
+            field(
+                "/account_data/Sequence",
+                "account_info: missing or invalid Sequence",
+            )?,
+            field(
+                "/ledger_current_index",
+                "account_info: missing ledger_current_index",
+            )
+            .or_else(|_| field("/ledger_index", "account_info: missing ledger index"))?,
+        ))
+    }
+
+    /// The index of the last ledger the network validated.
+    pub(crate) async fn fetch_validated_ledger_index(&self) -> Result<u32, ApiError> {
+        let result = self.call("server_state", json!({})).await?;
+        result
+            .pointer("/state/validated_ledger/seq")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .or_decode("server_state: missing validated ledger index")
+    }
+
     /// The validated ledger's base reserve, in drops: what an account must
     /// hold for the ledger to create it.
     pub(crate) async fn fetch_base_reserve(&self) -> Result<u64, ApiError> {
@@ -783,13 +825,12 @@ impl XrplClient {
         .await
     }
 
+    /// The fee a transaction pays to enter the open ledger now, refused
+    /// above [`MAX_FEE_DROPS`]: the fee is destroyed in full whatever the
+    /// transaction does, and one node's answer is all that sets it.
     pub async fn fetch_fee(&self) -> Result<u64, ApiError> {
         let result = self.call("fee", json!({})).await?;
-        result
-            .pointer("/drops/open_ledger_fee")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse().ok())
-            .or_decode("fee: missing open_ledger_fee")
+        open_ledger_fee(&result)
     }
 
     pub async fn fetch_history_page(
@@ -1097,6 +1138,25 @@ fn owner_count_of(root: &Value) -> Result<u64, ApiError> {
     root.get("OwnerCount")
         .and_then(Value::as_u64)
         .or_decode("account_info: missing OwnerCount")
+}
+
+/// The most a transaction's fee may be: 2 XRP, the ceiling xrpl.js signs
+/// under by default (`maxFeeXRP`). The open ledger fee is 10 to a few
+/// thousand drops outside a flood of transactions.
+pub(crate) const MAX_FEE_DROPS: u64 = 2_000_000;
+
+fn open_ledger_fee(result: &Value) -> Result<u64, ApiError> {
+    let drops: u64 = result
+        .pointer("/drops/open_ledger_fee")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse().ok())
+        .or_decode("fee: missing open_ledger_fee")?;
+    if drops > MAX_FEE_DROPS {
+        return Err(ApiError::Rejected(format!(
+            "The XRP Ledger asks a fee of {drops} drops, above the {MAX_FEE_DROPS} Spectra pays at most"
+        )));
+    }
+    Ok(drops)
 }
 
 #[cfg(test)]

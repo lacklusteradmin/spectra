@@ -496,13 +496,38 @@ impl PaymentCode {
                 evm_chain_id: None,
                 amount: self.whole_units(&["amount"])?,
             }),
-            // TON's `amount` is in nanotons.
-            Some("ton") => Ok(PaymentRequest {
-                recipients: self.candidates(),
-                token: self.param(&["jetton"]).map(str::to_string),
-                evm_chain_id: None,
-                amount: self.base_units(&["amount"], chain)?,
-            }),
+            // TON's `amount` is in nanotons. With a `jetton` it is in that
+            // jetton's own smallest units, whose places the code does not
+            // say, so it is not read: scaled as nanotons, a 6-place
+            // jetton's amount would be a thousandth of what was asked.
+            Some("ton") => {
+                let token = self.param(&["jetton"]).map(str::to_string);
+                Ok(PaymentRequest {
+                    recipients: self.candidates(),
+                    amount: match token {
+                        Some(_) => None,
+                        None => self.base_units(&["amount"], chain)?,
+                    },
+                    token,
+                    evm_chain_id: None,
+                })
+            }
+            // ARC-26: `amount` is in microAlgos. A code naming an `asset`
+            // asks for an Algorand Standard Asset, which Spectra does not
+            // send.
+            Some("algorand") => {
+                if self.param(&["asset"]).is_some() {
+                    return Err(SpectraBridgeError::invalid(
+                        "The scanned code asks to be paid in another asset than the one selected.",
+                    ));
+                }
+                Ok(PaymentRequest {
+                    recipients: self.candidates(),
+                    token: None,
+                    evm_chain_id: None,
+                    amount: self.base_units(&["amount"], chain)?,
+                })
+            }
             _ => Ok(PaymentRequest {
                 recipients: self.candidates(),
                 // Solana Pay names an SPL token by its mint.
@@ -665,7 +690,8 @@ fn percent_decoded(text: &str) -> Option<String> {
 }
 
 /// The tag or memo the code asks for, on a network whose payments carry one:
-/// XRP's `dt`, SEP-7's `memo` with its `memo_type`, a TON transfer's `text`.
+/// XRP's `dt`, SEP-7's `memo` with its `memo_type`, a TON transfer's `text`,
+/// a Cosmos SDK or Hedera code's `memo`.
 /// A memo of a kind Spectra cannot send is refused rather than dropped, since
 /// a deposit without it is lost to the account that shares the address; so
 /// is a TON transfer's `bin` message body or `init` state.
@@ -705,11 +731,44 @@ fn memo(chain: Chain, code: &PaymentCode) -> Result<Option<PaymentMemo>, Spectra
                 })
             }
         },
+        // Solana Pay: a `reference` goes into the transfer as an account
+        // key and a `memo` as a Memo instruction, and the payee finds the
+        // payment by them. A Spectra transfer carries neither.
+        Chain::Solana => {
+            if code.param(&["reference", "memo"]).is_some() {
+                return Err(SpectraBridgeError::invalid(
+                    "The scanned code asks for a reference or memo on the payment, which Spectra cannot attach.",
+                ));
+            }
+            None
+        }
+        // ARC-26's `xnote` is a note the payer sends as written; its
+        // `note` is the payer's to change or drop.
+        Chain::Algorand => {
+            if code.param(&["xnote"]).is_some() {
+                return Err(SpectraBridgeError::invalid(
+                    "The scanned code asks for a note on the payment, which Spectra cannot attach.",
+                ));
+            }
+            None
+        }
+        // A Cosmos SDK or Hedera transaction's memo, which an exchange
+        // reads to credit a deposit.
+        Chain::Hedera => text_memo(code),
+        cosmos if cosmos.is_cosmos() => text_memo(code),
         _ => None,
     };
     memo.map(|memo| memo.validated(chain))
         .transpose()
         .map_err(Into::into)
+}
+
+/// A code's `memo` parameter as a text memo.
+fn text_memo(code: &PaymentCode) -> Option<PaymentMemo> {
+    code.param(&["memo"]).map(|value| PaymentMemo {
+        kind: PaymentMemoKind::MemoText,
+        value: value.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -747,6 +806,29 @@ mod tests {
                 Some(normalize_address(chain, expected)),
                 "{chain} did not read {payload}"
             );
+        }
+    }
+
+    /// An ARC-26 code's `amount` is in microAlgos, not ALGO: read as whole
+    /// units, a code asking for one ALGO filled in a million. One naming an
+    /// `asset` asks for an Algorand Standard Asset and is refused.
+    #[test]
+    fn an_algorand_code_asks_in_microalgos() {
+        let address = "HNVCPPGOW2SC2YVDVDICU3YNONSTEFLXDXREHJR2YBEKDC2Z3IUZSC6YGI";
+        let asked = read(
+            Chain::Algorand,
+            &format!("algorand://{address}?amount=1500000"),
+        )
+        .unwrap();
+        assert_eq!(asked.address, address);
+        assert_eq!(asked.amount.as_deref(), Some("1.5"));
+        let bare = read(Chain::Algorand, &format!("algorand://{address}")).unwrap();
+        assert_eq!(bare.amount, None);
+        for refused in [
+            format!("algorand://{address}?amount=1.5"),
+            format!("algorand://{address}?amount=150&asset=31566704"),
+        ] {
+            assert!(read(Chain::Algorand, &refused).is_err(), "{refused}");
         }
     }
 
@@ -907,6 +989,62 @@ mod tests {
         assert_eq!(paid.amount, None);
     }
 
+    /// A Cosmos SDK or Hedera code's memo comes with the address, as an
+    /// exchange's deposit code gives it. What a payee finds a payment by
+    /// and Spectra cannot attach is refused, not dropped: Solana Pay's
+    /// reference and memo, ARC-26's required note.
+    #[test]
+    fn a_memo_is_read_or_refused_never_dropped() {
+        let cosmos = "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4";
+        let paid = read(Chain::CosmosHub, &format!("cosmos:{cosmos}?memo=104857600")).unwrap();
+        assert_eq!(paid.address, cosmos);
+        assert_eq!(
+            paid.memo,
+            Some(PaymentMemo {
+                kind: PaymentMemoKind::MemoText,
+                value: "104857600".into()
+            })
+        );
+        assert_eq!(read(Chain::CosmosHub, cosmos).unwrap().memo, None);
+        let hedera = read(Chain::Hedera, "0.0.1234?memo=deposit%207").unwrap();
+        assert_eq!(hedera.memo.map(|memo| memo.value), Some("deposit 7".into()));
+
+        let solana = "7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV";
+        let reference = "5t6gQ7Mnr3mmsFYquFGwgEKokq9wrrUgCpwWab93LmLL";
+        assert_eq!(
+            read(
+                Chain::Solana,
+                &format!("solana:{solana}?amount=1&label=Shop")
+            )
+            .unwrap()
+            .amount
+            .as_deref(),
+            Some("1")
+        );
+        for asked in [format!("reference={reference}"), "memo=order%2042".into()] {
+            let error = read(Chain::Solana, &format!("solana:{solana}?amount=1&{asked}"))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("reference or memo"), "{error}");
+        }
+
+        let algorand = "GD64YIY3TWGDMCNPP553DZPPR6LDUSFQOIJVFDPPXWEG3FVOJCCDBBHU5A";
+        assert!(
+            read(
+                Chain::Algorand,
+                &format!("algorand://{algorand}?note=thanks")
+            )
+            .is_ok()
+        );
+        let error = read(
+            Chain::Algorand,
+            &format!("algorand://{algorand}?xnote=order42"),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("note on the payment"), "{error}");
+    }
+
     #[test]
     fn a_destination_tag_or_memo_comes_with_the_address() {
         let xrp = read(Chain::Xrp, &format!("ripple:{XRP}?amount=25&dt=123456")).unwrap();
@@ -962,6 +1100,16 @@ mod tests {
                 value: "deposit 104729".into()
             })
         );
+        // A jetton code's amount is in the jetton's units, not nanotons,
+        // and is not read as either.
+        let jetton = "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe";
+        let asked = read_scanned_payment(
+            Chain::Ton,
+            Some(jetton.into()),
+            format!("ton://transfer/{ton}?jetton={jetton}&amount=1000000"),
+        )
+        .unwrap();
+        assert_eq!(asked.amount, None);
         for refused in [
             format!("ton://transfer/{ton}?bin=te6cckEBAQEAAgAAAEysuc0%3D"),
             format!("ton://transfer/{ton}?init=te6cckEBAQEAAgAAAEysuc0%3D&text=x"),

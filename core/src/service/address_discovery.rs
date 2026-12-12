@@ -8,6 +8,10 @@ pub struct WalletAddressDiscovery {
     pub error: Option<String>,
 }
 
+/// How many unused addresses in a row end a branch's discovery: BIP-44's
+/// gap limit.
+pub(crate) const GAP_LIMIT: u32 = 20;
+
 #[uniffi::export(async_runtime = "tokio")]
 impl WalletService {
     /// Select and optionally reserve a receive address from stored wallet identity.
@@ -139,7 +143,6 @@ impl WalletService {
         let this = self.clone();
         crate::service::worker::run(async move {
             let this = &this;
-            const GAP_LIMIT: u32 = 20;
             const MAX_INDEX: u32 = 999;
             if !chain.uses_account_utxo() {
                 return Ok(Vec::new());

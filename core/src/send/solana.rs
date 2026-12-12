@@ -87,7 +87,7 @@ pub(crate) fn find_program_address(
 /// An ed25519 point is "off-curve" if CompressedEdwardsY::decompress returns None.
 /// PDAs are valid only when the resulting point is off-curve (so they cannot
 /// coincide with a real pubkey).
-fn is_off_curve(bytes: &[u8; 32]) -> bool {
+pub(crate) fn is_off_curve(bytes: &[u8; 32]) -> bool {
     use curve25519_dalek::edwards::CompressedEdwardsY;
     CompressedEdwardsY::from_slice(bytes)
         .ok()

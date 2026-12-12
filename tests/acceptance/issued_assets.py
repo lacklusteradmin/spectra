@@ -53,7 +53,8 @@ class Node(Handler):
             result = {'drops': {'open_ledger_fee': '12'}}
         elif method == 'account_info':
             root = state['roots'].get(params['account'])
-            result = {'account_data': root} if root else {'error': 'actNotFound', 'status': 'error'}
+            result = ({'account_data': root, 'ledger_current_index': 1001} if root
+                      else {'error': 'actNotFound', 'status': 'error'})
         elif method == 'account_lines':
             account, peer = params['account'], params.get('peer')
             if account not in state['roots']:

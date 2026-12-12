@@ -529,13 +529,6 @@ fn cell_from_rows(cells: &[ParsedCell], i: usize) -> Result<Cell, DerivationErro
     expand(cells, i, &mut budget)
 }
 
-/// CRC-16/XMODEM (poly=0x1021, init=0x0000, no reflection, no xor-out),
-/// as required by TON user-friendly address checksums.
-pub(crate) fn crc16_xmodem(bytes: &[u8]) -> u16 {
-    const CRC: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
-    CRC.checksum(bytes)
-}
-
 /// The ed25519 key pair a TON mnemonic (and its password) holds.
 pub(crate) fn ton_key_pair(
     seed_phrase: &str,
@@ -569,7 +562,7 @@ pub(crate) fn derive_from_seed_phrase(
     })
 }
 
-use crate::derivation::primitives::hmac_sha512;
+use crate::derivation::primitives::{crc16_xmodem, hmac_sha512};
 use crate::derivation::types::{DerivationResult, Wants};
 
 /// A BOC's single root cell, as read from a node: level-0 cells, each

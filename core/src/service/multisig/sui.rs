@@ -17,7 +17,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 /// The gas budget a session's transfer carries, in MIST: what an ordinary
 /// SUI send carries.
-const GAS_BUDGET: u64 = 10_000_000;
+const GAS_BUDGET: u64 = crate::registry::SUI_TRANSFER_GAS_BUDGET;
 
 /// A session's content: the transaction and the members' signatures, both
 /// base64, as Sui writes them.

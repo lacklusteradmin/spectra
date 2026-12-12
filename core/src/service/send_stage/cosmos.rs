@@ -19,6 +19,26 @@ const GAS_HEADROOM_PERCENT: u64 = 40;
 /// and the placeholder limit a simulated transaction carries.
 const UNSIMULATED_TRANSFER_GAS: u64 = crate::registry::COSMOS_TRANSFER_GAS_ESTIMATE;
 
+/// How far above the network's floor the price a transaction pays may be:
+/// a Cosmos SDK chain charges the whole fee, used or not, so a fee market
+/// that asks more is refused instead of paid.
+const MAX_MARKET_PRICE_MULTIPLE: u128 = 100;
+
+/// The most gas a simulation may say a transfer of the network's coin uses:
+/// five times what one is assumed to use.
+const MAX_TRANSFER_GAS: u64 = 5 * UNSIMULATED_TRANSFER_GAS;
+
+/// The most a transaction of `gas` may pay on `chain`: the gas at
+/// [`MAX_MARKET_PRICE_MULTIPLE`] times the network's floor price.
+fn fee_ceiling(chain: Chain, gas: u64) -> Result<u128, SpectraBridgeError> {
+    chain
+        .cosmos_network()?
+        .gas_price
+        .fee_for(gas)
+        .and_then(|fee| fee.checked_mul(MAX_MARKET_PRICE_MULTIPLE))
+        .ok_or_else(|| SpectraBridgeError::failure("Fee overflow"))
+}
+
 /// The gas limit a simulation's `gas_used` calls for.
 pub(in crate::service) fn gas_limit(gas_used: u64) -> Option<u64> {
     gas_used
@@ -41,13 +61,20 @@ pub(in crate::service) async fn gas_price(
                 denominator: market.denominator.saturating_mul(5),
             };
             // Both fractions are small; comparing cross products is exact.
-            if raised.numerator.saturating_mul(floor.denominator)
-                > floor.numerator.saturating_mul(raised.denominator)
-            {
-                raised
-            } else {
-                floor
+            let above = |multiple: u128| {
+                raised.numerator.saturating_mul(floor.denominator)
+                    > floor
+                        .numerator
+                        .saturating_mul(multiple)
+                        .saturating_mul(raised.denominator)
+            };
+            if above(MAX_MARKET_PRICE_MULTIPLE) {
+                return Err(SpectraBridgeError::failure(format!(
+                    "{}'s fee market asks more than {MAX_MARKET_PRICE_MULTIPLE} times its usual gas price, above what Spectra pays",
+                    chain.chain_display_name()
+                )));
             }
+            if above(1) { raised } else { floor }
         }
         None => floor,
     })
@@ -75,6 +102,11 @@ async fn price_transfer(
     unpriced: &PreparedCosmosTransfer,
 ) -> Result<(u64, u128), SpectraBridgeError> {
     let used = client.simulate(&unpriced.simulation_bytes()).await?;
+    if used > MAX_TRANSFER_GAS {
+        return Err(SpectraBridgeError::failure(format!(
+            "The node says a transfer uses {used} gas, above the {MAX_TRANSFER_GAS} Spectra pays for at most"
+        )));
+    }
     let limit = gas_limit(used).ok_or_else(|| SpectraBridgeError::failure("Gas overflow"))?;
     let fee = gas_price(client, chain)
         .await?
@@ -132,6 +164,13 @@ impl WalletService {
             let reviewed =
                 crate::send::payload::fee_units(reviewed, u32::from(chain.native_decimals()))?;
             fee = fee.max(u128::from(reviewed));
+        }
+        // The reviewed fee is the caller's number, and the whole of it is
+        // charged.
+        if fee > fee_ceiling(chain, gas_limit)? {
+            return Err(SpectraBridgeError::failure(
+                "The fee is above the most Spectra pays for this transfer",
+            ));
         }
         let spendable = client.fetch_spendable(chain, sender).await?;
         let required = staged

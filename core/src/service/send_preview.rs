@@ -604,6 +604,9 @@ impl WalletService {
                 .map(|rate| rate.sats_per_vbyte.ceil().max(1.0) as u64)
                 .unwrap_or(1)
         };
+        if rate > super::send_stage::utxo::MAX_FEE_RATE {
+            return Err(SpectraBridgeError::invalid("Invalid fee rate"));
+        }
         Ok(crate::send::litecoin_quote::quote_inputs(
             chain,
             &inputs,

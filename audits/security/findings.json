@@ -1,0 +1,3480 @@
+{
+ "method": "Each area's code was read against the sources its entry in notes.md names. Read-only: nothing was signed, funded or broadcast.",
+ "states": {
+  "fixed": "the code no longer has the problem",
+  "fixed-in-part": "part is fixed and open_item names what covers the rest",
+  "open": "open_item names the docs/OPEN-ITEMS.md item that covers it",
+  "not-a-defect": "the code or docs/CHAIN-SUPPORT.md shows the behaviour is right or intended"
+ },
+ "findings": [
+  {
+   "id": "CORE-1",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A signed artifact's reservations were deleted only with its wallet, so a signed send that never landed blocked the account's later sends or locked its coins; an expired holder's are now freed when the next send asks for the same resource, and a signed send with no expiry that is never broadcast still holds what it reserved, with no operation to discard it.",
+   "where": [
+    "core/src/wallet_db/sends.rs",
+    "core/src/wallet_db/state.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/service/monero_wallet.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed-in-part",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-2",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A Solana token transfer paid the associated account derived from whatever 32-byte address was given, so tokens sent to a pasted token-account address went to an account nobody could sign for.",
+   "where": [
+    "core/src/send/solana_token.rs",
+    "core/src/api/solana_json_rpc.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-3",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A Sui or Aptos recipient of 1 to 64 hex digits was padded with zeros and paid, so a 40-digit Ethereum address or one with digits missing named an account nobody holds; both now take the whole 64 digits, and Starknet still pads a short recipient.",
+   "where": [
+    "core/src/validation/address.rs",
+    "core/src/send/bcs.rs",
+    "core/src/derivation/starknet.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Require a whole Starknet address",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-4",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`Cargo.lock` holds `webpki-roots` 1.0.7, `rustls-webpki` 0.103.11 and `rustls` 0.23.38, versions with published advisories (RUSTSEC-2026-0381 accepts paths through distrusted intermediates), so a network attacker holding such a key could answer for any endpoint; no audit gate is among the checks.",
+   "where": [
+    "Cargo.lock",
+    "core/Cargo.toml"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-5",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`discard_state` deletes the seeds of every wallet a store names, refusing only the bound store's path and never checking that the store cannot be read, and core exports no list of an unreadable store's wallets, so a phrase cannot be revealed before it is deleted.",
+   "where": [
+    "core/src/service/state.rs",
+    "core/src/wallet_db/connection.rs",
+    "cli/src/error.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "A store that cannot be read",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-6",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`next_send_nonce` counts past every signed EVM artifact whatever its attempts or age, so one that never lands leaves a nonce gap and every later send waits behind it.",
+   "where": [
+    "core/src/service/send_records.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-7",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee (\"Refuse a built fee above the reviewed one outside EVM\").",
+   "where": [
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/api/xrpl_json_rpc.rs",
+    "core/src/send/xrp.rs",
+    "core/src/send/stellar.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/api/evm_json_rpc.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Bound the fees that have no ceiling",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-8",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "One endpoint's answer is final for a send's status, so a false failure leads to a second payment, and ten read APIs (Whatsonchain, BCH REST, Insight, Kaspa REST, Blockscout, TronGrid, Nearblocks, FastNEAR, Filfox, the ICP replica) are never asked which network they serve.",
+   "where": [
+    "core/src/api/http.rs",
+    "core/src/service/pending_status.rs",
+    "core/src/api/network.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not close a send's status on one endpoint's word",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-9",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "An XRP Ledger, Stellar, Decred or Kaspa send is tracked under whatever id the broadcasting node names, so a node can point the record at another transaction; the single-key XRP Ledger and Stellar transactions also carried no expiry, which they now do.",
+   "where": [
+    "core/src/service/send_stage/mod.rs",
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/send_stage/stellar.rs",
+    "core/src/send/account_utxo.rs",
+    "core/src/send/stellar.rs"
+   ],
+   "severity": "information",
+   "state": "fixed-in-part",
+   "open_item": "Compute a transaction's id locally on every network",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-10",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Monero's built-in mainnet daemon was a plain `http://` row, open to anyone on the path to read and rewrite fee estimates, decoys and the broadcast result; it is `https://` now, while Stagenet's rows are still `http://` (\"Read Monero Stagenet over HTTPS\") and nothing refuses plain HTTP to a remote host.",
+   "where": [
+    "core/data/endpoints.toml",
+    "core/src/api/http.rs",
+    "core/src/api/grpc.rs",
+    "core/src/service/endpoint_directory.rs"
+   ],
+   "severity": "privacy",
+   "state": "fixed-in-part",
+   "open_item": "Refuse plain HTTP to a remote host",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-11",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "An ARC-26 code's `amount`, which is microAlgos, was read as whole ALGO, a million times what was asked, and a code naming an `asset` was filled in as an ALGO payment.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-12",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A `ton://transfer` code naming a `jetton` had its `amount` scaled by TON's nine places, so a request for 25 of a six-place jetton was filled in as 0.025.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "information",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-13",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A scanned memo, tag or reference was dropped outside the XRP Ledger, Stellar and TON, so a deposit that needs one was not credited; a Cosmos SDK or Hedera memo is now read and a Solana Pay reference or ARC-26 `xnote` refused, while a parameter that does not decode and a Cardano `memo` are still dropped.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a scanned code with a parameter that does not decode",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-14",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The new-address warning was cleared by any history row, an incoming transfer an attacker planted included; it now counts sends of a non-zero amount, which a token contract's forged `Transfer` from the wallet's address still supplies.",
+   "where": [
+    "core/src/service/send_preflight.rs",
+    "core/src/service/history_decode.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Count only the wallet's own sends as paid addresses",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-15",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A VeChainThor address was folded to lower case before validation, so a mixed-case one with a wrong EIP-55 checksum passed and a mistyped character paid an address nobody holds.",
+   "where": [
+    "core/src/send/flow.rs",
+    "core/src/registry/address.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-16",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A NEAR token transfer does not read whether the recipient account exists, so a mistyped named account is registered and paid, and whoever later owns that name owns the tokens.",
+   "where": [
+    "core/src/service/send_stage/near.rs",
+    "core/src/validation/address.rs",
+    "core/src/send/near.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Read a NEP-141 recipient",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-17",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The wallet password's key is PBKDF2-HMAC-SHA256 at 210,000 iterations, below OWASP's 600,000, a password of four characters is accepted, and the envelope records no KDF parameters, so the cost cannot be raised; in the CLI the device key lies beside the ciphertext and the password is the only protection of a copied data directory.",
+   "where": [
+    "core/src/secrets/wallet.rs",
+    "core/src/validation/mod.rs",
+    "core/src/secrets/backends.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Wallet password strength",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-18",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Hedera's signed bytes carry a valid start taken from a mirror node's time at signing, outside the review digest and unchecked against the local clock, so a mirror stating a future time has a transaction signed that is refused now and can be submitted later, after the person has sent again.",
+   "where": [
+    "core/src/service/send_stage/hedera.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Hold a validity window to the local clock",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-19",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A request made before the store opens ignores the stored Tor setting (the flag starts as off), so a funds scan started then sends a seed's candidate addresses over a direct connection.",
+   "where": [
+    "core/src/api/tor.rs",
+    "core/src/service/funds_scan.rs",
+    "core/src/service/network_balance.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Hold requests to the stored Tor setting before the store opens",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-20",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`cuprate-cryptonight-mirror` runs over the Monero view key and is required by a caret range, so a later 0.1.x release would enter a build at the next `cargo update`; the lock file holds its checksum until then.",
+   "where": [
+    "core/Cargo.toml",
+    "Cargo.lock",
+    "core/src/send/monero_proof.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Pin the CryptoNight crate",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-21",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`serde_json` 1.0.149 overflows the stack on deeply nested input parsed as a `Value` (RUSTSEC-2026-0650), which any endpoint's answer reaches, so one endpoint can crash the app on every refresh.",
+   "where": [
+    "Cargo.lock",
+    "core/src/api/http.rs",
+    "core/src/api/json_rpc.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-22",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A Zcash unified full viewing key sits in plain SQLite beside encrypted Monero and MWEB scan caches, and the CLI's data directory is created with default permissions, so another local user or a backup reads every address, balance and shielded history.",
+   "where": [
+    "core/src/wallet_db/zcash.rs",
+    "cli/src/ctx.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Protect what the wallet database tells",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-23",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "An endpoint's response has no size limit, with gzip on, and an error body passes as written into the error the person sees, so an endpoint can exhaust memory or have its own text shown as the wallet's.",
+   "where": [
+    "core/src/api/http.rs",
+    "core/src/api/error.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Close the HTTP client's gaps",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-24",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The seed envelope is encrypted without associated data, so blobs sealed under one device key can be swapped between wallets; signing refuses the swapped key and `reveal_seed_phrase` shows the swapped phrase.",
+   "where": [
+    "core/src/secrets/seed_envelope.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Bind a sealed seed to its wallet",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-25",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Minting the device key is locked inside one process alone, so two processes at first use can each mint one, and a seed sealed under the losing key cannot be read.",
+   "where": [
+    "core/src/secrets/device_key.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Mint the device key once across processes",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-26",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Secret-bearing values are not wiped: `bip39` is built without `zeroize`, the import, funds-finder, copy and send request records derive `Debug` and `Clone` over a plain `String` phrase, key or password, and a decrypted seed is returned as a plain `String`.",
+   "where": [
+    "core/Cargo.toml",
+    "core/src/derivation/import.rs",
+    "core/src/derivation/funds_finder.rs",
+    "core/src/service/wallet_copy.rs",
+    "core/src/service/wallet_keys.rs",
+    "core/src/service/send_identity.rs",
+    "core/src/send/mod.rs",
+    "core/src/secrets/seed_envelope.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Clear secrets from memory",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-27",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The diagnostics sanitizer redacts extended private keys, runs of exactly 64 hex digits and twelve or more English BIP-39 words, and misses WIF, 128-digit keys, other languages' and Monero's words, Stellar seeds and Solana keypairs; no secret was found reaching diagnostics.",
+   "where": [
+    "core/src/diagnostics/sanitizer.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Redact more key forms in diagnostics",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-28",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The module comment says every SOCKS5 connection gets its own Tor circuit, while connections are made on one shared client with no isolation set, so balance reads for different wallets can share a circuit.",
+   "where": [
+    "core/src/api/tor.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Hold requests to the stored Tor setting before the store opens",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-29",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Transport gaps: a blocked HTTP client that fails to build falls back to a direct one under a comment that says it fails closed, no redirect policy is set, and an EVM batch response's ids are not matched to the requests; a user's endpoint may be `http://` on any host (\"Refuse plain HTTP to a remote host\"), an ENS answer is one endpoint's (\"Read what decides a send from more than one endpoint\"), and CoinGecko is sent the list of coins held (\"Say what leaves the device for prices\").",
+   "where": [
+    "core/src/api/http.rs",
+    "core/src/api/evm_json_rpc.rs",
+    "core/src/service/endpoint_directory.rs",
+    "core/src/api/grpc.rs",
+    "core/src/api/price.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Close the HTTP client's gaps",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-30",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The wallet database runs in WAL mode with `synchronous = NORMAL`, so a committed record of a signed send about to be broadcast can roll back after a power loss when its bytes have already left.",
+   "where": [
+    "core/src/wallet_db/connection.rs",
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Make the signed stage durable before broadcast",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-31",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Scanned codes are read more loosely than their standards: BIP-21's `req-` parameters are not recognized, an address is taken from any scheme's or URL's path, `web+stellar:` reads `destination` whatever the operation, a repeated parameter's first value wins, and TON's `exp` and SEP-7's `network_passphrase` are ignored, so a code can fill in a payment its author did not ask for.",
+   "where": [
+    "core/src/send/scanned_payment.rs",
+    "docs/CHAIN-SUPPORT.md"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read scanned codes as their standards state",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-32",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`Cargo.lock` holds further versions with advisories (`h2`, `tokio`, `url`, `libsqlite3-sys`, `anyhow`, `event-listener`, `memmap2`, `rustix`, `crypto-bigint`) and three yanked ones (`spin` 0.9.8, `sha2` 0.11.2, `pin-project-lite` 0.2.17); whether core reaches the affected code was not analysed.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-33",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Send pipeline: a replaced Bitcoin send is marked failed when a node accepts the replacement; the review digest is unkeyed and a plain transfer's view is not derived from its prepared payload (\"Bind a stored send's review to its payload\"); the comments on `prepared_fields` and `fee_amount` state what the code does not do (\"Comments the code does not keep\").",
+   "where": [
+    "core/src/service/send_stage/fee_bump.rs",
+    "core/src/send/stages.rs",
+    "core/src/send/mod.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not mark a replaced send failed on a node's acceptance",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-34",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Two models of a valid address: the Bitcoin parser used for validation accepts `bcrt` and any witness version, which the build refuses later; an address is folded in case before it is validated, with Unicode-aware lowercasing; and no burn address or token contract was refused as a recipient, which an EVM send now refuses and other networks do not.",
+   "where": [
+    "core/src/derivation/bitcoin.rs",
+    "core/src/derivation/utxo_address.rs",
+    "core/src/send/flow.rs",
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-35",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A wallet without a password reveals its phrase and exports its key on the app's word alone, the secret crosses the FFI as a plain `String`, and `read_scanned_payment` and `payment_request_uri` take from the app facts core owns.",
+   "where": [
+    "core/src/service/wallet_import.rs",
+    "core/src/service/wallet_keys.rs",
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Decide what core checks at the FFI for secrets",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD1",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Whether a wallet is password protected is known from two sources: a flag in the wallet row and the salt's presence in the secret store.",
+   "where": [
+    "core/src/store/wallet_domain.rs",
+    "core/src/secrets/wallet.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD2",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Two validators read a Bitcoin address.",
+   "where": [
+    "core/src/derivation/bitcoin.rs",
+    "core/src/derivation/utxo_address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD3",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "An address has two canonical forms: `validate_address`'s normalized value and `normalize_address`'s.",
+   "where": [
+    "core/src/validation/address.rs",
+    "core/src/send/flow.rs",
+    "core/src/registry/address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD4",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Two guards hold one EVM nonce: `reserve_nonce` on the history record and the reservations table.",
+   "where": [
+    "core/src/wallet_db/history.rs",
+    "core/src/wallet_db/sends.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD5",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`SubmissionOutcome::Rejected` is defined and read and never produced.",
+   "where": [
+    "core/src/send/stages.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD6",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Send artifacts accumulate without bound: nothing prunes them.",
+   "where": [
+    "core/src/wallet_db/sends.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD7",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The XRP Ledger's and Stellar's single-key builders lacked the expiry and local hash their multisig builders have; the expiry is set now, and the two builders of each network are still kept apart.",
+   "where": [
+    "core/src/send/xrp.rs",
+    "core/src/send/xrp_multisig.rs",
+    "core/src/send/stellar.rs",
+    "core/src/send/stellar_multisig.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed-in-part",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD8",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Scanned-code schemes are handled in one long match with a permissive default arm.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD9",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Each memo rule is stated twice.",
+   "where": [
+    "core/src/send/payment_memo.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD10",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "Every send preflight loads the whole history to find the addresses already paid.",
+   "where": [
+    "core/src/service/send_preflight.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD11",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The lock file holds several generations of `rand`, `getrandom`, `secp256k1` and `sha2`.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-TD12",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "`is_lower_hex` accepted upper-case digits under a name that told its callers otherwise.",
+   "where": [
+    "core/src/validation/address.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-1",
+   "area": "Staged send pipeline",
+   "finding": "A signed artifact's reservations were deleted only with its wallet, so one signed send that could not land blocked every later send from the account on a network that counts sequences, and its coins on a UTXO network or Monero; an expired holder's are now freed when the next send asks for the same resource, and a signed send with no expiry that is never broadcast still holds what it reserved, with no operation to discard it.",
+   "where": [
+    "core/src/wallet_db/sends.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/service/monero_wallet.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed-in-part",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-2",
+   "area": "Staged send pipeline",
+   "finding": "The automatic EVM nonce counts past every signed artifact, one never broadcast included, so the next send is signed with a nonce gap and cannot be mined, and broadcasting the first to recover pays the recipient twice; the replacement draft reads the old transaction from a node and fails when the node does not hold it.",
+   "where": [
+    "core/src/service/send_records.rs",
+    "core/src/service/send_stage/evm.rs",
+    "core/src/service/send_execution.rs",
+    "core/src/service/owned_send.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-3",
+   "area": "Staged send pipeline",
+   "finding": "The XRP Ledger's fee was a fresh read at build bounded only by the supply and destroyed in full, Stellar's was cast to 32 bits by truncation, and the artifact's fee and total stayed the earlier quote's; both fees now have a ceiling, the cast is checked and each stage states the fee it built, while nothing refuses a built fee above the quoted one outside EVM.",
+   "where": [
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/send_stage/stellar.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/api/xrpl_json_rpc.rs",
+    "core/src/api/horizon.rs",
+    "core/src/send/stellar.rs",
+    "core/src/send/stages.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-4",
+   "area": "Staged send pipeline",
+   "finding": "One endpoint's answer makes a send finally failed or confirmed, and a failed record is no longer polled, so a false failure leads to a second payment.",
+   "where": [
+    "core/src/service/pending_status.rs",
+    "core/src/api/http.rs",
+    "core/src/api/evm_json_rpc.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not close a send's status on one endpoint's word",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-5",
+   "area": "Staged send pipeline",
+   "finding": "A single-key XRP Ledger or Stellar send carried no expiry and no locally computed hash; it now expires, and the stage still returns no hash, so whatever id the broadcasting node names marks the attempt accepted and becomes the record's, and a submission whose answer is lost leaves a record with nothing to poll.",
+   "where": [
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/send_stage/stellar.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/send/xrp.rs",
+    "core/src/send/stellar.rs"
+   ],
+   "severity": "information",
+   "state": "fixed-in-part",
+   "open_item": "Compute a transaction's id locally on every network",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-6",
+   "area": "Staged send pipeline",
+   "finding": "A replaced Bitcoin send is marked failed when a node accepts the replacement, not when the replacement confirms, so an original that is mined instead reads as failed and the replacement stays pending.",
+   "where": [
+    "core/src/service/send_stage/fee_bump.rs",
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not mark a replaced send failed on a node's acceptance",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-7",
+   "area": "Staged send pipeline",
+   "finding": "The wallet database runs in WAL mode with `synchronous = NORMAL`, so a power loss just after a broadcast can roll back the signed stage, its reservation and the pending record, and the wallet forgets a transaction the network holds.",
+   "where": [
+    "core/src/wallet_db/connection.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Make the signed stage durable before broadcast",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-8",
+   "area": "Staged send pipeline",
+   "finding": "The review digest is an unkeyed SHA-256 and a plain transfer's view is not compared with its prepared payload, so whatever can write the database between build and sign can swap the payload and recompute the digest while the review shows the request's recipient.",
+   "where": [
+    "core/src/send/stages.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Bind a stored send's review to its payload",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-TD1",
+   "area": "Staged send pipeline",
+   "finding": "`SubmissionOutcome::Rejected` is read by two callers and never produced.",
+   "where": [
+    "core/src/send/stages.rs",
+    "core/src/service/litecoin_mweb.rs",
+    "cli/src/cmd/send/mod.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-TD2",
+   "area": "Staged send pipeline",
+   "finding": "Prepared and dead signed artifacts are never pruned, and `send_list` skips a row that fails validation while its reservations still hold.",
+   "where": [
+    "core/src/wallet_db/sends.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-TD3",
+   "area": "Staged send pipeline",
+   "finding": "Two guards hold one EVM nonce: `reserve_nonce` on the history record and the reservations table.",
+   "where": [
+    "core/src/wallet_db/history.rs",
+    "core/src/wallet_db/sends.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-TD4",
+   "area": "Staged send pipeline",
+   "finding": "The history kind is mapped from `WalletOperation` in one long match at broadcast, where a method on the operation would state it once.",
+   "where": [
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-TD5",
+   "area": "Staged send pipeline",
+   "finding": "The XRP Ledger's and Stellar's single-key builders lacked the expiry and hash their multisig builders have; the expiry is set now, and the two builders of each network are still kept apart.",
+   "where": [
+    "core/src/send/xrp.rs",
+    "core/src/send/xrp_multisig.rs",
+    "core/src/send/stellar.rs",
+    "core/src/send/stellar_multisig.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed-in-part",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SEND-TD6",
+   "area": "Staged send pipeline",
+   "finding": "`docs/OPEN-ITEMS.md` said later sends leave a failed Bitcoin stake's reserved coins out, where coin selection picks them and signing refuses.",
+   "where": [
+    "docs/OPEN-ITEMS.md",
+    "core/src/service/send_stage/utxo.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-1",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A Solana recipient was any 32 bytes and was never read from the network, so tokens sent to a pasted token account went to a nested account no key signs for (`PreparedSolanaTokenTransfer::plan` in `core/src/send/solana_token.rs`), and SOL sent to a mint or a program's address is lost (`prepare_transfer` in `core/src/send/solana.rs`); the token path now reads the recipient, the SOL path does not.",
+   "where": [
+    "core/src/send/solana_token.rs",
+    "core/src/send/solana.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Read a native SOL recipient",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-2",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A Sui or Aptos recipient of 1 to 64 hex digits was padded with zeros, so a 40-digit Ethereum address or an address one digit short paid an account nobody holds (`validate_sui_address`, `validate_aptos_address` in `core/src/validation/address.rs`); Starknet still pads a short address (`decode_address` in `core/src/derivation/starknet.rs`).",
+   "where": [
+    "core/src/validation/address.rs",
+    "core/src/send/bcs.rs",
+    "core/src/derivation/starknet.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Require a whole Starknet address",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "URI-1",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "An ARC-26 `algorand://` code's `amount`, which is microAlgos, was read as whole ALGO and prefilled a million times what was asked, with `asset` and `xnote` ignored (`PaymentCode::request` in `core/src/send/scanned_payment.rs`); the default arm still reads `amount` on networks where `docs/CHAIN-SUPPORT.md` says a code is the address alone.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Read scanned codes as their standards state",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "URI-2",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A `ton://transfer` code naming a `jetton` had its `amount` scaled by TON's nine decimals instead of the jetton's, prefilling a thousandth of a 6-decimal jetton's amount (`PaymentCode::request` in `core/src/send/scanned_payment.rs`).",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-3",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "The new-address warning was silenced by any history row, received and zero-amount transfers from a look-alike address included; `paid_addresses` in `core/src/service/send_preflight.rs` now counts non-zero sends, but a token contract's forged `Transfer` from the wallet's address is stored as one (`core/src/service/history_decode.rs`) and still clears the warning.",
+   "where": [
+    "core/src/service/send_preflight.rs",
+    "core/src/service/history_decode.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Count only the wallet's own sends as paid addresses",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-4",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A VeChainThor address in mixed case with a wrong EIP-55 checksum was accepted, because it was folded to lower case before it was validated (`normalize_address` in `core/src/send/flow.rs`).",
+   "where": [
+    "core/src/send/flow.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-5",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A NEAR token transfer registers and pays any well-formed account name without reading whether the account exists, so a mistyped name receives tokens nobody holds (`core/src/service/send_stage/near.rs`, `nep141_transfer_calls` in `core/src/send/near.rs`, `validate_near_address` in `core/src/validation/address.rs`).",
+   "where": [
+    "core/src/service/send_stage/near.rs",
+    "core/src/send/near.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Read a NEP-141 recipient",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "URI-3",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A scanned code's memo or reference was dropped outside the XRP Ledger, Stellar and TON, so a deposit could arrive without the reference that credits it (`memo` in `core/src/send/scanned_payment.rs`); Cosmos SDK and Hedera memos are now read and Solana Pay's `reference` and `memo` refused, while a Cardano `memo` and any parameter whose percent-encoding is invalid are still dropped (`PaymentCode::parse`).",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a scanned code with a parameter that does not decode",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "URI-4",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A BIP-21 code with a `req-` parameter the wallet does not implement is read as a plain payment, where BIP-21 and BIP-321 state the whole code is invalid (`PaymentCode::request` in `core/src/send/scanned_payment.rs`).",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read scanned codes as their standards state",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "URI-5",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "Any path segment of any URL or scheme that passes the address rule is taken as the recipient, so an explorer link yields a token contract, `https://example.com/pay?amount=5` on NEAR pays `example.com`, and `ethereum:…?value=1e18` on VeChainThor reads as 1 VET (`PaymentCode::candidates` and the scheme check in `PaymentCode::request`, `core/src/send/scanned_payment.rs`).",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Read scanned codes as their standards state",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "URI-6",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "Parameter handling departs from the standards: a repeated parameter's first value is taken, keys are case-sensitive, SEP-7's `network_passphrase` and a TON code's `exp` are ignored, a SEP-7 `memo` without `memo_type` is taken as text, and an `asset_code` without an issuer reads as XLM (`PaymentCode::param`, `memo` in `core/src/send/scanned_payment.rs`).",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read scanned codes as their standards state",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-6",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "A fungible send refused no burn address and no token's own contract, and an EVM address in one case is accepted with no note that it carries no checksum; the EVM stage now refuses the zero address and the token's contract (`core/src/service/send_stage/mod.rs`), the other networks refuse neither.",
+   "where": [
+    "core/src/service/send_stage/mod.rs",
+    "core/src/send/flow.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-7",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "An ENS name's address is the answer of whichever single endpoint replies first, with no second endpoint or proof (`EvmClient::resolve_ens` in `core/src/api/evm_json_rpc.rs`); the resolved address is shown and resolved again at review.",
+   "where": [
+    "core/src/api/evm_json_rpc.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Read what decides a send from more than one endpoint",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "FFI-1",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "For a wallet without a password, `reveal_seed_phrase` (`core/src/service/wallet_import.rs`) and `export_wallet_key` (`core/src/service/wallet_keys.rs`) are gated by the app alone, and the secret crosses the boundary as a plain `String` that cannot be cleared afterwards.",
+   "where": [
+    "core/src/service/wallet_import.rs",
+    "core/src/service/wallet_keys.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Decide what core checks at the FFI for secrets",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "FFI-2",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "Two exports take from the app a fact core owns: `payment_request_uri` encodes whatever address it is passed, so a wrong receive code is possible, and `read_scanned_payment` takes the selected token (`core/src/send/scanned_payment.rs`); the open item names the first, and the second is DEST-TD4.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Decide what core checks at the FFI for secrets",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-TD1",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "Two Bitcoin address parsers: `parse_bitcoin_address` (`core/src/derivation/bitcoin.rs`) validates and accepts any witness version and `bcrt`, while `parse_utxo_address` (`core/src/derivation/utxo_address.rs`) serves the send and refuses them.",
+   "where": [
+    "core/src/derivation/bitcoin.rs",
+    "core/src/derivation/utxo_address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-TD2",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "Two canonical forms of an address: `validate_address`'s normalized value and `normalize_address` (`core/src/send/flow.rs`, with the list in `core/src/registry/address.rs`) differ for TON, Kaspa, Bitcoin Cash and Cardano; the split was the root of DEST-4.",
+   "where": [
+    "core/src/send/flow.rs",
+    "core/src/registry/address.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-TD3",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "`core/src/send/scanned_payment.rs` mixes a loose candidate list with per-scheme arms, and its scheme check knows two families only, where one table of scheme, networks, grammar, amount unit and memo keys would do.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-TD4",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "`read_scanned_payment(chain, token_contract, payload)` takes the network and the selected token from the app instead of a wallet id and holding key as the send exports do (`core/src/send/scanned_payment.rs`), so core cannot scale a token amount by the holding's decimals; no open item names this export (`payment_request_uri`'s address is in \"Decide what core checks at the FFI for secrets\").",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Fill a scanned token amount",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-TD5",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "The new-address check loads the whole history table on every quote to answer whether the wallet has paid one address (`paid_addresses` in `core/src/service/send_preflight.rs`).",
+   "where": [
+    "core/src/service/send_preflight.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEST-TD6",
+   "area": "Destination validation, payment codes and the FFI surface",
+   "finding": "`core/src/send/payment_memo.rs` states each memo rule twice, in `validated` and again in the per-network accessors.",
+   "where": [
+    "core/src/send/payment_memo.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "The send pipeline",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-A1",
+   "area": "Network trust and dependencies",
+   "finding": "The Tor policy is loaded when the store opens (`TOR_WANTED` in `core/src/api/tor.rs`), and `begin_funds_scan` (`core/src/service/funds_scan.rs`) and `fetch_native_balance_summary` (`core/src/service/network_balance.rs`) need no open store, so a scan started before the store opens, or after it fails to open, sends a seed's candidate addresses directly although the stored setting says Tor; whether an app screen reaches a scan that early was not traced.",
+   "where": [
+    "core/src/api/tor.rs",
+    "core/src/service/funds_scan.rs",
+    "core/src/service/network_balance.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Hold requests to the stored Tor setting before the store opens",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-A2",
+   "area": "Network trust and dependencies",
+   "finding": "The HTTP client leaves reqwest's system and environment proxy handling on (`build_reqwest_client` in `core/src/api/http.rs`), so in direct mode a proxy the process inherits carries the wallet's requests.",
+   "where": [
+    "core/src/api/http.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Close the HTTP client's gaps",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-B1",
+   "area": "Network trust and dependencies",
+   "finding": "An endpoint whose API cannot name its network is admitted for reads unasked, a user's own included: Whatsonchain, BchRestV2, Insight, KaspaRest, Blockscout, TrongridV1, Nearblocks, Fastnear, Filfox and IcpReplica, and an Esplora, Blockbook, BlockCypher, Chronik or Unisat endpoint on a chain with no identity block (`asks_network`, `NetworkChecks::admit` in `core/src/api/network.rs`); another network's balances and statuses can then be shown as this one's.",
+   "where": [
+    "core/src/api/network.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not close a send's status on one endpoint's word",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-B2",
+   "area": "Network trust and dependencies",
+   "finding": "The endpoint health probe (`probe_chain_endpoints` in `core/src/service/network.rs`) and the EVM self-test (`core/src/service/diagnostic_state.rs`) send reads to endpoints the identity check has not admitted.",
+   "where": [
+    "core/src/service/network.rs",
+    "core/src/service/diagnostic_state.rs"
+   ],
+   "severity": "information",
+   "state": "not-a-defect",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-C1",
+   "area": "Network trust and dependencies",
+   "finding": "Witness inputs on Bitcoin and Litecoin, and every input on Bitcoin Cash, BSV, Bitcoin Gold, eCash and Zcash's transparent pool, take the indexer's listed amount without reading the transaction, as do the fee bump, inscription, Babylon and coin-list readers (`core/src/service/send_stage/utxo.rs`).",
+   "where": [
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/registry/utxo.rs"
+   ],
+   "severity": "funds",
+   "state": "not-a-defect",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-C2",
+   "area": "Network trust and dependencies",
+   "finding": "That an output is unspent, its confirmed flag and its block height are one indexer's word, and the same endpoint answers the list and the transactions that verify it (`core/src/api/utxo.rs`), so an indexer can show coins that are spent or hide ones that are not.",
+   "where": [
+    "core/src/api/utxo.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read what decides a send from more than one endpoint",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-D",
+   "area": "Network trust and dependencies",
+   "finding": "An XRP Ledger, Stellar, Decred or Kaspa signer returns no local transaction id (`core/src/service/send_stage/xrp.rs`, `send_stage/stellar.rs`, `core/src/send/account_utxo.rs`), so the comparison in `core/src/service/send_stage/mod.rs` is skipped and the wallet tracks whatever id the broadcasting node names, another transaction's included.",
+   "where": [
+    "core/src/service/send_stage/mod.rs",
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/send_stage/stellar.rs",
+    "core/src/send/account_utxo.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Compute a transaction's id locally on every network",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-2",
+   "area": "Network trust and dependencies",
+   "finding": "The network identity check is a question a dishonest endpoint answers truthfully: it catches a misconfigured endpoint, not a lying one, and a verdict stands for the whole process (`NetworkChecks` in `core/src/api/network.rs`).",
+   "where": [
+    "core/src/api/network.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read what decides a send from more than one endpoint",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-3",
+   "area": "Network trust and dependencies",
+   "finding": "A UTXO fee rate is the one amount carried as a float: an indexer's estimate (`core/src/api/esplora.rs`) reached the fee through `account_fee_policy` (`core/src/service/send_stage/utxo.rs`) with no upper bound; a rate that is not finite, not positive or above 10,000 per virtual byte is now refused.",
+   "where": [
+    "core/src/api/esplora.rs",
+    "core/src/service/send_stage/utxo.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-5",
+   "area": "Network trust and dependencies",
+   "finding": "`core/src/api/tor.rs` states that every SOCKS connection gets its own circuit, and the stream is opened with no isolation setting, so balance reads for different wallets may share a circuit.",
+   "where": [
+    "core/src/api/tor.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Hold requests to the stored Tor setting before the store opens",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-8",
+   "area": "Network trust and dependencies",
+   "finding": "Two fallbacks build a direct client: `build_reqwest_client` when the builder fails with no proxy asked for, and `build_blocked_client` when the dead-proxy client fails to build, so the blocked client fails open where its comment says closed (`core/src/api/http.rs`).",
+   "where": [
+    "core/src/api/http.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Close the HTTP client's gaps",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-9",
+   "area": "Network trust and dependencies",
+   "finding": "A JSON-RPC response's `id` is never compared with the request's (`core/src/api/json_rpc.rs`), and an EVM batch's answers are sorted by id without checking that the ids are the ones asked (`core/src/api/evm_json_rpc.rs`), so a node can pair an answer with another call of the batch.",
+   "where": [
+    "core/src/api/json_rpc.rs",
+    "core/src/api/evm_json_rpc.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Close the HTTP client's gaps",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-I1",
+   "area": "Network trust and dependencies",
+   "finding": "HTTPS is not enforced by the client, and the built-in catalog held `http://` Monero daemons (`core/data/endpoints.toml`), whose answers anyone on the path can read and alter; mainnet's daemon is now read over HTTPS, Stagenet's three are still `http://`. Litecoin's `tcp://` peers are the peer protocol's own transport.",
+   "where": [
+    "core/data/endpoints.toml",
+    "core/src/api/http.rs"
+   ],
+   "severity": "information",
+   "state": "fixed-in-part",
+   "open_item": "Read Monero Stagenet over HTTPS",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-I2",
+   "area": "Network trust and dependencies",
+   "finding": "A user's endpoint may be `http://` on any host (`CustomEndpoint::validated` in `core/src/service/endpoint_directory.rs`), and gRPC goes in the clear to any `http://` host, not a loopback fixture alone (`target` in `core/src/api/grpc.rs`).",
+   "where": [
+    "core/src/service/endpoint_directory.rs",
+    "core/src/api/grpc.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Refuse plain HTTP to a remote host",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-I3",
+   "area": "Network trust and dependencies",
+   "finding": "A Hedera consensus node's host and its certificate pin both come from the mirror node's address book (`core/src/api/hedera_hapi.rs`), so the pin is worth the mirror's own TLS: a mirror can direct a submission to its own host and answer that it was accepted.",
+   "where": [
+    "core/src/api/hedera_hapi.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Confirm a Hedera account with more than one mirror",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-S6",
+   "area": "Network trust and dependencies",
+   "finding": "`Cargo.lock` holds versions with RustSec advisories that a later version patches: `rustls-webpki` 0.103.11, `serde_json` 1.0.149, `h2` 0.4.13, `tokio` 1.51.1, `url` 2.5.8, `libsqlite3-sys` 0.35.0, `anyhow` 1.0.102, `event-listener` 5.4.1, `memmap2` 0.9.10 and `rustix` 1.1.4, and `pin-project-lite` 0.2.17 is yanked; `rustls`, `rsa`, `paste`, `humantime` and `quinn-proto` were not confirmed in this check. Each crate is a row of the dependency advisories record of 2026-12-11.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-TD1",
+   "area": "Network trust and dependencies",
+   "finding": "Comments state what the code does not keep: `core/src/api/http.rs` (a catalog that is HTTPS-only, a blocked client that fails closed, one choke point for every request), `core/src/api/grpc.rs` (plaintext for a loopback fixture), `core/src/api/tor.rs` (stream isolation), `core/src/api/network.rs` (every endpoint asked before any request), `core/src/service/send_stage/protocols.rs` (a network checked when the endpoint joined the catalog), `core/src/service/send_broadcast.rs` (a node that names no id), `core/src/service/funds_scan.rs` (endpoints named before the first batch) and `core/src/store/settings.rs` (9150 as Orbot's port).",
+   "where": [
+    "core/src/api/http.rs",
+    "core/src/api/grpc.rs",
+    "core/src/api/tor.rs",
+    "core/src/api/network.rs",
+    "core/src/service/send_stage/protocols.rs",
+    "core/src/service/send_broadcast.rs",
+    "core/src/service/funds_scan.rs",
+    "core/src/store/settings.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Comments the code does not keep",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "NET-TD2",
+   "area": "Network trust and dependencies",
+   "finding": "The Kaspa REST health probe reads `/info/network` and requires only that `networkName` is present, without comparing it with the network (`core/src/api/health.rs`), so the one answer that could identify a Kaspa endpoint is not used.",
+   "where": [
+    "core/src/api/health.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not close a send's status on one endpoint's word",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-1",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "No ceiling held a fee rate on the UTXO path, whether one indexer's first answer or a typed rate, so an inflated estimate became the fee of a send, a multisig spend or a Babylon stake or withdrawal; a rate is now refused above 10,000 per virtual byte, and nothing yet weighs the fee against the amount.",
+   "where": [
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/service/send_stage/litecoin.rs",
+    "core/src/service/send_preview.rs",
+    "core/src/service/multisig/psbt.rs",
+    "core/src/service/staking_babylon.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Warn of a fee out of proportion to the amount",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-2",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "Babylon's covenant keys, quorum, slashing script and rate, the finality provider's status and the delegation's status are the first REST node's answer, and any status but pending starts the Bitcoin broadcast, so a dishonest node can have a stake locked under its own committee and take the slashed share.",
+   "where": [
+    "core/src/api/cosmos_rest/mod.rs",
+    "core/src/api/cosmos_rest/babylon.rs",
+    "core/src/service/staking_babylon.rs",
+    "core/src/staking/babylon/tx.rs",
+    "core/data/endpoints.toml"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Pin Babylon's staking parameters and statuses",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-3",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "A multisig PSBT's output at the account's own script was reviewed as change at any derivation index, so a cosigner could send change to an index the wallet never reads; change is now counted only below the indexes address discovery reads, for P2WSH and P2SH.",
+   "where": [
+    "core/src/service/multisig/psbt.rs",
+    "core/src/service/multisig/mod.rs",
+    "core/src/derivation/multisig.rs",
+    "core/src/send/psbt.rs",
+    "core/src/send/p2sh_multisig.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-4",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "A replacement's minimum fee is computed from the replaced transaction alone, without its unconfirmed children's fees (BIP-125 rule 3), so nodes reject a speed-up of a send that has a child; no funds move.",
+   "where": [
+    "core/src/service/send_stage/fee_bump.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Count a replaced transaction's descendants in a fee bump",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-5",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "An inscription send carried its postage with no dust check, so one below the recipient script's threshold was signed and then rejected at broadcast; it is now refused at build.",
+   "where": [
+    "core/src/service/send_stage/inscription.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-6",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "docs/CHAIN-SUPPORT.md gave Bitcoin a 1 sat/vB fee fallback the code does not have, and now states the rule the code follows; the comment on fetch_fee_rate still says 10 sat/vB is used when the estimate is unavailable, where an unavailable endpoint is an error.",
+   "where": [
+    "docs/CHAIN-SUPPORT.md",
+    "core/src/api/esplora.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed-in-part",
+   "open_item": "Comments the code does not keep",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-TD1, BTC-TD2, BTC-TD3, BTC-TD4, BTC-TD5",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "One fact in several places: a multisig spend priced in f64 beside the exact fee_for_vsize and its coin selection beside select; three script builders; two Bitcoin address parsers; the Taproot tweak by hand and by rust-bitcoin.",
+   "where": [
+    "core/src/service/multisig/psbt.rs",
+    "core/src/service/send_stage/litecoin.rs",
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/send/bitcoin_wire.rs",
+    "core/src/send/bitcoin.rs",
+    "core/src/derivation/utxo_address.rs",
+    "core/src/derivation/bitcoin.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-TD6",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "estimate_vsize and estimate_size assume one-byte pushes for the key count and threshold, one or two bytes short above 16 keys.",
+   "where": [
+    "core/src/send/psbt.rs",
+    "core/src/send/p2sh_multisig.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-TD7",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "The registry states a flat 546 dust for every Bitcoin script beside the per-script rule Litecoin and an inscription's postage use.",
+   "where": [
+    "core/src/registry/utxo.rs",
+    "core/src/service/send_stage/inscription.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-TD8",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "An Esplora answer that lists no usable target yields 10 sat/vB beside Litecoin's 1 sat/vB and Bitcoin's error on a failed read; docs/CHAIN-SUPPORT.md states this as the fee rule.",
+   "where": [
+    "core/src/api/esplora.rs",
+    "docs/CHAIN-SUPPORT.md"
+   ],
+   "severity": "debt",
+   "state": "not-a-defect",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-TD9",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "Signet is identified by its genesis block, which every custom signet shares.",
+   "where": [
+    "core/src/registry/utxo.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-TD10",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "Network::Bitcoin is written into Babylon's code in place of the chain's network.",
+   "where": [
+    "core/src/staking/babylon/mod.rs",
+    "core/src/service/staking_babylon.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-1",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Kaspa's fee was counted over a size of 62 bytes of overhead and 119 per input where rusty-kaspa's transaction_estimated_serialized_size gives 94 and 118, so a spend with fewer than 32 inputs paid less than the node's minimum and was refused on submission; the sizes are now rusty-kaspa's, and its test still asserts numbers entered by hand, not an SDK's mass.",
+   "where": [
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/service/tests/send_stage_utxo.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed-in-part",
+   "open_item": "Prove Kaspa's mass against an SDK",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-2",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "No ceiling held an indexer's fee rate on Litecoin, DigiByte and Fractal Bitcoin, so an inflated estimate became the fee; a rate is now refused above 10,000 per virtual byte, and nothing yet weighs the fee against the amount.",
+   "where": [
+    "core/src/service/send_stage/utxo.rs",
+    "core/src/service/send_stage/litecoin.rs",
+    "core/src/service/send_preview.rs",
+    "core/src/api/blockbook.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Warn of a fee out of proportion to the amount",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-3",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "A Decred witness writes 0xFFFFFFFF for block_height under a comment that calls it the sentinel, where dcrd's null height is 0; the field is outside the id and the signature digest and the network accepts either.",
+   "where": [
+    "core/src/send/decred.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Write a Decred witness's null block height as zero",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD1",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Fee tests for Kaspa, Decred and the static-fee networks assert core's own size constants, none taken from an SDK.",
+   "where": [
+    "core/src/service/tests/send_stage_utxo.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD2, UTXO-TD3",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Vector generators enter by hand what they should prove: version bytes and prefixes in the derivation-profile generator, and the fork-id hash type, Bitcoin Gold's 79 included, in the account-UTXO generator.",
+   "where": [
+    "tests/vectors/generate-derivation-profile-vectors.cjs",
+    "tests/vectors/generate-account-utxo-vectors.cjs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD4",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "eCash's balance counts the XEC on token-carrying outputs, which no send spends, so the balance shown exceeds what can be sent by 546 satoshis per token output.",
+   "where": [
+    "core/src/api/chronik.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Leave eCash token outputs out of the balance",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD5",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "BlockCypher's unspent read asks for no limit and reads one page, so a wallet with more outputs than the default page sees part of its coins; the page size is from memory.",
+   "where": [
+    "core/src/api/blockcypher.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read every page of a wallet's outputs",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD6",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Bitcoin Cash's and Dash's static fees are twice the minimum relay fee, and rounding up to a started kilobyte overpays slightly on every legacy network.",
+   "where": [
+    "core/src/registry/send.rs",
+    "core/src/service/send_stage/utxo.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD7",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Bitcoin Cash, BSV and eCash sign with one fork id, so a coin from before their splits held under one key can be replayed across them, and nothing in the wallet guards it.",
+   "where": [
+    "core/src/registry/utxo.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Replay between Bitcoin Cash, BSV and eCash",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD8",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Peercoin's 0.01 PPC minimum output is enforced for version 3, where consensus applies it only below version 3.",
+   "where": [
+    "core/src/send/peercoin.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "UTXO-TD9",
+   "area": "UTXO networks other than Bitcoin",
+   "finding": "Taproot recipients are refused on Qtum and Bitcoin Gold on the word of a comment about activation, not checked against the networks.",
+   "where": [
+    "core/src/registry/utxo.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Bitcoin scripts, addresses and fees",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-1",
+   "area": "Monero and Zcash shielded",
+   "finding": "A second output to a one-time key the wallet already held stopped the scan at that block for good, so anyone knowing an address could freeze a wallet for two fees, and a view-only wallet without key images counted both outputs; the wallet now keeps the larger while the held one is unspent, compared by output key, and scans on.",
+   "where": [
+    "core/src/send/monero_local.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-2",
+   "area": "Monero and Zcash shielded",
+   "finding": "Monero's one built-in mainnet daemon was an http:// row, giving any party on the path the daemon's powers over fees, decoys and the payments shown; the mainnet row is now https://, Stagenet's rows are still http://, and the single mainnet daemon and a user-added http:// host are recorded as \"More than one Monero mainnet daemon\" and \"Refuse plain HTTP to a remote host\".",
+   "where": [
+    "core/data/endpoints.toml",
+    "core/src/api/monero_daemon_rpc.rs",
+    "core/src/service/endpoint_directory.rs"
+   ],
+   "severity": "privacy",
+   "state": "fixed-in-part",
+   "open_item": "Read Monero Stagenet over HTTPS",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-3",
+   "area": "Monero and Zcash shielded",
+   "finding": "A daemon's fee rate was accepted up to 1,000,000,000 piconero per unit of weight with any rounding mask, so a daemon could round a fee up to whatever the account could pay; a rate above 240,000,000 or a mask above 10,000 is now refused, wallet2's bounds.",
+   "where": [
+    "core/src/send/monero_local.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-4",
+   "area": "Monero and Zcash shielded",
+   "finding": "Every output whose key image is in a stored signed Monero send counts as spent, and nothing releases one that was refused, abandoned or dropped from the pool, so those funds cannot be sent short of removing the wallet and importing it again.",
+   "where": [
+    "core/src/service/monero_wallet.rs",
+    "core/src/wallet_db/sends.rs",
+    "core/src/send/stages.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-5",
+   "area": "Monero and Zcash shielded",
+   "finding": "Only the first recipient passed the network's address rule, so a featured address, which docs/CHAIN-SUPPORT.md says is refused, was accepted as a further recipient; every recipient now passes the rule before a stage builds.",
+   "where": [
+    "core/src/service/send_stage/mod.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-6",
+   "area": "Monero and Zcash shielded",
+   "finding": "A transaction lightwalletd returns is stored without checking that it hashes to the id asked for, at the height the server states, so a dishonest server can have a fabricated transaction stored as mined; the module comment in lightwalletd.rs also says a connection checks the server's network, which runs only when an endpoint is admitted.",
+   "where": [
+    "core/src/service/zcash_shielded.rs",
+    "core/src/api/lightwalletd.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Bind a lightwalletd transaction to the id asked for",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-7",
+   "area": "Monero and Zcash shielded",
+   "finding": "A monero: code's tx_payment_id is dropped without a word, so a deposit to a service that still attributes by payment id arrives unattributed.",
+   "where": [
+    "core/src/send/scanned_payment.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse a scanned code with a parameter that does not decode",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-8",
+   "area": "Monero and Zcash shielded",
+   "finding": "A created Zcash wallet's birthday is extrapolated from a reference block, and one past the chain's tip is refused, not clamped, so with a clock more than a week ahead or a slow chain the shielded account cannot be created until the chain passes that height.",
+   "where": [
+    "core/src/catalog/restore_heights.rs",
+    "core/src/service/zcash_shielded.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Clamp a new Zcash wallet's birthday to the tip",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-TD1, PRIV-TD3, PRIV-TD4, PRIV-TD7",
+   "area": "Monero and Zcash shielded",
+   "finding": "Monero code that repeats or hand-parses: largest-first selection in two places; transaction_keys parsing SignableTransaction bytes by hand; PrivatePlan repeating prepared fields to compare them; base58 tables written twice and is_mainnet: bool in the derivation.",
+   "where": [
+    "core/src/service/monero_wallet.rs",
+    "core/src/send/monero_local.rs",
+    "core/src/derivation/monero.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Monero and Zcash",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-TD2",
+   "area": "Monero and Zcash shielded",
+   "finding": "Two models of an input in use: the scan cache's pool_spent and the key images of stored signed sends, the root of PRIV-4.",
+   "where": [
+    "core/src/send/monero_local.rs",
+    "core/src/service/monero_wallet.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-TD5, PRIV-TD6",
+   "area": "Monero and Zcash shielded",
+   "finding": "The Zcash database is opened again, with its migration check, in each of about ten closures per sync batch, and history is read with raw SQL over zcash_client_sqlite's views with a hard-coded EPHEMERAL_KEY_SCOPE.",
+   "where": [
+    "core/src/service/zcash_shielded.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Monero and Zcash",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-TD8",
+   "area": "Monero and Zcash shielded",
+   "finding": "identity in monero_proof.rs was kept under #[allow(dead_code)]; it is removed.",
+   "where": [
+    "core/src/send/monero_proof.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-TD9",
+   "area": "Monero and Zcash shielded",
+   "finding": "Two models at rest for one kind of data: Monero's scan cache is encrypted under a key derived from the view key, and the Zcash wallet database, which holds the full viewing key and the history, is plain SQLite.",
+   "where": [
+    "core/src/service/zcash_shielded.rs",
+    "core/src/service/monero_wallet.rs"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Protect what the wallet database tells",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "PRIV-TD10",
+   "area": "Monero and Zcash shielded",
+   "finding": "Address validation of further recipients was left to each network's builder; the shared stage now validates every recipient.",
+   "where": [
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-1",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "A Safe transaction read from another owner with `safeTxGas`, `baseGas`, `gasPrice`, `gasToken` or `refundReceiver` set was signed under a review of one output and a fee of zero, so one owner could have the Safe pay its tokens to a refund receiver on execution.",
+   "where": [
+    "core/src/send/safe.rs",
+    "core/src/service/multisig/safe.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-2",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "The new-address warning was cleared by any history row on the network, a received or zero-amount transfer from a look-alike address included; it now counts sends of a non-zero amount, which a token contract's forged `Transfer` from the wallet's address still supplies.",
+   "where": [
+    "core/src/service/send_preflight.rs",
+    "core/src/service/history_decode.rs",
+    "core/src/send/flow.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Count only the wallet's own sends as paid addresses",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-3",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "Executing a Safe transaction signs and broadcasts the executing owner's own transaction in one call, at a node-stated fee that no review shows and only the owner's balance bounds; its priority fee is the newest block's 25th-percentile reward from the first endpoint to answer, which \"Bound the fees that have no ceiling\" records for every EVM send.",
+   "where": [
+    "core/src/service/multisig/safe.rs",
+    "core/src/api/evm_json_rpc.rs",
+    "core/src/api/http.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Review and bound the fee of a Safe execution",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-4",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "A coin or ERC-20 send to the zero address, or a token transfer to the token's own contract, was built and signed, destroying what was sent.",
+   "where": [
+    "core/src/service/send_stage/mod.rs",
+    "core/src/send/flow.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-5",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "An approval whose live `allowance()` read failed is dropped while the list calls itself complete, so an unlimited approval can go unseen and unrevoked.",
+   "where": [
+    "core/src/service/wallet_approvals.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not call an approvals list complete when a read failed",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-6",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "`personal_sign` signs any text, a 32-byte one equal to a Safe transaction hash included, and that signature is a Safe owner's once its `v` is raised by four; it takes an owner pasting the text by hand.",
+   "where": [
+    "core/src/send/message/mod.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse a message that is a Safe transaction hash",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD1",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "A broadcast EVM send the network dropped holds its nonce for good through its pending history row, which only a receipt resolves, and `replacement_draft` reads the old transaction's nonce and fees from a node, so speed-up and cancel fail exactly when no node knows it any more; later sends are signed past the gap and wait until the stored bytes are broadcast again.",
+   "where": [
+    "core/src/service/send_records.rs",
+    "core/src/service/pending_status.rs",
+    "core/src/service/owned_send.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Release what a signed send that will not be sent reserves",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD2",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "No SDK vector covers a transaction with a non-empty EIP-2930 access list, which core encodes.",
+   "where": [
+    "core/src/send/evm.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD3",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "`usd-coin` on Scroll, Mantle and BNB Smart Chain is a bridged or Binance-pegged token (18 places on BNB Smart Chain) under a description that says Circle-issued.",
+   "where": [
+    "core/data/tokens.toml"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Describe a bridged token as what it is",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD4",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "A Safe transaction's call data is reviewed as hex alone, calls to the Safe itself (owner, module, guard and threshold changes) included, and the fallback handler is neither read nor shown.",
+   "where": [
+    "core/src/send/safe.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Decode what a Safe transaction calls",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD5",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "`eth_feeHistory` is asked for four blocks and two percentiles and one sample is used, the newest block's 25th percentile, with no upper bound.",
+   "where": [
+    "core/src/api/evm_json_rpc.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Bound the fees that have no ceiling",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD6",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "An explorer history row's fee is gas price times gas used, without the rollup's L1 fee, and internal transactions are not listed.",
+   "where": [
+    "core/src/api/blockscout.rs"
+   ],
+   "severity": "information",
+   "state": "not-a-defect",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD7",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "EVM accounts derive at `m/44'/60'/{account}'/0/0` alone, so an account numbered at the last index, as MetaMask numbers them, or under a network's own coin type does not appear and reads as missing funds.",
+   "where": [
+    "core/data/chains.toml"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Find a second EVM account",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD8",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "A Safe execution is not stored as a pending send of the executing wallet, so it takes no part in local nonce tracking or status polling.",
+   "where": [
+    "core/src/service/multisig/safe.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Review and bound the fee of a Safe execution",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD9",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "The approvals list covers ERC-20 `approve` alone: Permit2 allowances and `setApprovalForAll` grants are absent from it.",
+   "where": [
+    "core/src/service/wallet_approvals.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not call an approvals list complete when a read failed",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "EVM-TD10",
+   "area": "EVM networks, Safe multisig and ENS",
+   "finding": "What decides a send (an ENS name's address, a token's places, balances, the nonce, a Safe's state) is the first endpoint's answer, with no cross-check between endpoints.",
+   "where": [
+    "core/src/api/http.rs",
+    "core/src/api/evm_json_rpc.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Read what decides a send from more than one endpoint",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-1",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A Solana token send derived the associated account from any 32-byte recipient, so tokens sent to a token account, a mint or a program's address went to an account nobody can sign for; a native SOL send reads no recipient either.",
+   "where": [
+    "core/src/send/solana_token.rs",
+    "core/src/send/solana.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Read a native SOL recipient",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-2",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "Every Sui send on the owned-send path carried a gas budget of 1,000 MIST, below the network's minimum, so the review showed a fee of 0.000001 SUI and the network refused the signed transaction.",
+   "where": [
+    "core/src/registry/send.rs",
+    "core/src/service/send_stage/sui.rs",
+    "core/src/service/send_preview.rs",
+    "core/src/service/owned_send.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-3",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A Sui or Aptos recipient shorter than 64 hex digits was accepted and padded with zeros, so an address with a digit lost paid an account nobody holds.",
+   "where": [
+    "core/src/validation/address.rs",
+    "core/src/send/bcs.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-4",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "An imported Aptos MultiKey session's chain id was not checked, so a member could be led to sign a transfer for another Aptos network than the wallet's.",
+   "where": [
+    "core/src/service/multisig/aptos.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-5",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A Solana token send to a recipient with no token account charges the sender that account's rent, about 0.002 SOL, while the review shows 0.000005 SOL, and a sender short of it fails at broadcast.",
+   "where": [
+    "core/src/send/solana_token.rs",
+    "core/src/registry/send.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "State what a first Solana token payment costs",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-6",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "The Solana token balance sums every token account of a mint while a send spends the associated one alone, so tokens in another or a frozen account look spendable and the send is refused.",
+   "where": [
+    "core/src/api/solana_json_rpc.rs",
+    "core/src/send/solana_token.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Show a Solana token balance that can be sent",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-7",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A native SOL send runs no rent or balance check and no simulation, so a transfer the node rejects fails only after it is signed.",
+   "where": [
+    "core/src/send/solana.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Read a native SOL recipient",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-8",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "An Aptos partial unlock or withdrawal is refused unless the simulated event's amount equals the reviewed one, which share rounding usually prevents, and the message names no amount that works.",
+   "where": [
+    "core/src/api/aptos_rest.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Say which Aptos amount can be unlocked",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-9",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A NEAR access-key deletion's build-time checks are not repeated before signing.",
+   "where": [
+    "core/src/service/send_stage/near.rs",
+    "core/src/service/wallet_near_keys.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-10",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "The Solana stake and CloseAccount vectors build their instructions by hand under an SDK's name, so they prove message compilation and signing and not the instruction layouts.",
+   "where": [
+    "tests/vectors/generate-account-staking-vectors.cjs",
+    "tests/vectors/generate-solana-close-accounts-vector.cjs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD1",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A Sui transfer's gas budget was written separately for the preview, a send's default and a multisig transfer, at two values; the staking budget and a coin merge's simulated budget, which price other transactions, remain their own.",
+   "where": [
+    "core/src/registry/send.rs",
+    "core/src/service/send_stage/sui.rs",
+    "core/src/service/multisig/sui.rs",
+    "core/src/service/staking_protocols.rs",
+    "core/src/service/wallet_sui_coins.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD2",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "Chain::static_fee_units serves as the fee estimate where the figure is a budget or depends on live state: Sui's budget, and Solana's fee without a new token account's rent.",
+   "where": [
+    "core/src/registry/send.rs",
+    "core/src/service/send_preview.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "State what a first Solana token payment costs",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD3, ACCT-TD4, ACCT-TD6",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "Sui and Aptos addresses are parsed in three places with different leniency; validate_near_state ends in a catch-all arm; the Aptos MultiKey decoder finds fields by an offset summed by hand.",
+   "where": [
+    "core/src/validation/address.rs",
+    "core/src/send/bcs.rs",
+    "core/src/catalog/tokens.rs",
+    "core/src/service/send_stage/near.rs",
+    "core/src/send/aptos_multikey.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD5",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A NEAR transfer stores no signing payload and builds its bytes at signing, while a NEAR function call and key deletion store their message, so one network's payloads have two shapes.",
+   "where": [
+    "core/src/send/stages.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/send/near.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD7",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "Aptos delegation events are matched by the suffix of their type and not by the whole 0x1::delegation_pool name.",
+   "where": [
+    "core/src/api/aptos_rest.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Say which Aptos amount can be unlocked",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD8",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "The recipient preflight has no branch for these four networks, so the read of what a Solana recipient is sits in the token builder and not in a step every send shares.",
+   "where": [
+    "core/src/service/send_destination.rs",
+    "core/src/send/solana_token.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ACCT-TD9",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "Two vector generators build instructions by hand under an SDK's name.",
+   "where": [
+    "tests/vectors/generate-account-staking-vectors.cjs",
+    "tests/vectors/generate-solana-close-accounts-vector.cjs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-1",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A VeChainThor recipient was folded to lower case before validation on the owned-send path, so its EIP-55 checksum was never read and an address with one wrong character was paid.",
+   "where": [
+    "core/src/send/flow.rs",
+    "core/src/registry/address.rs",
+    "core/src/service/send_destination.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-2",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "Algorand's signed fee is whatever one node states as min-fee and fee, with no ceiling, and the review showed the earlier quote; the review now states the built fee.",
+   "where": [
+    "core/src/api/algod.rs",
+    "core/src/service/send_stage/algorand.rs",
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Bound the fees that have no ceiling",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-3",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "An XRP Ledger Fee, which the ledger destroys exactly, was the node's open ledger fee read at build with no ceiling and no comparison with the reviewed fee; it is now refused above 2 XRP and stated in the review, and nothing refuses one above the quote.",
+   "where": [
+    "core/src/api/xrpl_json_rpc.rs",
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/wallet_trust_lines.rs",
+    "core/src/service/multisig/xrp.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-5",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "Outside EVM and Substrate a built fee is not bounded by the reviewed one, and the review stated the quote's fee; Stellar's base fee was read with no ceiling, defaulted when absent and cut to 32 bits. Stellar's fee now has a ceiling and each review states the built fee.",
+   "where": [
+    "core/src/service/send_stage/mod.rs",
+    "core/src/api/horizon.rs",
+    "core/src/send/stellar.rs",
+    "core/src/service/send_stage/stellar.rs"
+   ],
+   "severity": "information",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-7",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "An ordinary XRP Ledger or Stellar send never expired, its hash is the node's own, and a provisional XRP Ledger result is read as final, so a send reported failed can land later and be paid twice; both now expire; the provisional result is also the open item \"Do not show a provisional submission as final\".",
+   "where": [
+    "core/src/send/xrp.rs",
+    "core/src/send/stellar.rs",
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/send_stage/stellar.rs",
+    "core/src/service/send_stage/mod.rs",
+    "core/src/api/xrpl_json_rpc.rs",
+    "core/src/api/horizon.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Compute a transaction's id locally on every network",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-8",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "Native XLM to an account that does not exist, and XRP below the base reserve to a new account, are built and signed; the transaction is included, fails and pays its fee, and a new Stellar account cannot be funded at all.",
+   "where": [
+    "core/src/service/send_stage/stellar.rs",
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/send/stellar.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse a payment the ledger will reject for its recipient",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-9",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "The XRP Ledger's and Stellar's maximum and affordability check ignore the account's reserve, so the spendable figure is overstated and a maximum send is rejected by the ledger with its fee kept.",
+   "where": [
+    "core/src/service/send_preview.rs",
+    "core/src/api/xrpl_json_rpc.rs",
+    "core/src/api/horizon.rs",
+    "core/src/send/mod.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Quote a maximum that can be sent",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-10",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A Tron multisig session read from another signer may carry any fee_limit on a contract call while the review shows the multi-signature fee alone, so signers can approve a burn of thousands of TRX shown as about one.",
+   "where": [
+    "core/src/send/tron_multisig.rs",
+    "core/src/service/multisig/tron.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Bound a Tron multisig session's fee limit",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-12",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "TRX and TRC-20 sends run no funds or energy check and quote static fees, so the maximum to an unactivated address is rejected and a TRC-20 transfer short of energy fails on chain with its TRX burned.",
+   "where": [
+    "core/src/service/send_stage/tron.rs",
+    "core/src/service/send_preview.rs",
+    "core/src/registry/send.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Check funds and energy before a Tron send",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-17",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "fetch_trc20_balance_of does not read result.result, so a reverted call's answer goes to the balance parser, which accepts one 32-byte word alone.",
+   "where": [
+    "core/src/api/tron_http.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-TD1",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "Two lists decide address normalization.",
+   "where": [
+    "core/src/send/flow.rs",
+    "core/src/registry/address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-TD2",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "The check that a built fee has not passed the reviewed one is written per family, for EVM and Substrate alone.",
+   "where": [
+    "core/src/service/send_stage/mod.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-TD3",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "The XRP Ledger and Stellar each have two models of a payment, the ordinary one and the multisig one.",
+   "where": [
+    "core/src/send/xrp.rs",
+    "core/src/send/xrp_multisig.rs",
+    "core/src/send/stellar.rs",
+    "core/src/send/stellar_multisig.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-TD4",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A Tron preview prices static figures and not the transaction the build signs.",
+   "where": [
+    "core/src/service/send_preview.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Check funds and energy before a Tron send",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-TD6",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "Horizon's adapter turned a malformed answer into a value: a fee of 100 stroops, now refused, and an empty transaction hash, which it still stores.",
+   "where": [
+    "core/src/api/horizon.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed-in-part",
+   "open_item": "Compute a transaction's id locally on every network",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-TD10",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "Reserve and destination state are read for wallet pages and multisig sessions and not for an ordinary XRP Ledger or Stellar send.",
+   "where": [
+    "core/src/service/send_stage/xrp.rs",
+    "core/src/service/send_stage/stellar.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Quote a maximum that can be sent",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-1",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A CIP-30 review counted a collateral input's ADA alone, so a page could name a wallet output that holds tokens as collateral, return them to its own address and take them by submitting the transaction as failed; this is refused now for the addresses the wallet lists, and not for another address of the same payment key.",
+   "where": [
+    "core/src/send/cardano_dapp.rs",
+    "core/src/service/dapp.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Debit every input a CIP-30 signature covers",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-2",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A CIP-30 review's ADA change leaves out reward withdrawals and deposit refunds, so a page can pay the wallet's whole reward balance to another party while the change shown is zero or positive.",
+   "where": [
+    "core/src/send/cardano_dapp.rs",
+    "core/src/service/dapp.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Count a CIP-30 transaction's withdrawals and refunds in what the wallet loses",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-3",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "Cardano's fee and minimum-ADA parameters are Koios's answer with no bounds, and change that cannot stand joins the fee at the first input set that balances, so a wrong answer turns change into fee and an honest one can cost up to about one minimum output; the change rule is also the open item \"Keep Cardano change out of the fee\".",
+   "where": [
+    "core/src/api/koios.rs",
+    "core/src/send/cardano.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Bound the fees that have no ceiling",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-4",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A TON wallet's first message was signed with an expiry of 0xFFFFFFFF, so a deployment the network had not taken stayed valid for whoever held it, and the vectors forced the same value where the SDK does not.",
+   "where": [
+    "core/src/send/ton.rs",
+    "core/src/service/send_stage/ton.rs",
+    "tests/vectors/generate-ton-v4r2-vectors.cjs",
+    "tests/vectors/generate-ton-w5-vectors.cjs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-5",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A jetton send takes the sender's jetton wallet from the TON Center v3 indexer alone, without the master's get_wallet_address, so a wrong row sends the transfer and its 0.1 TON to another contract or moves another token.",
+   "where": [
+    "core/src/api/toncenter_v3.rs",
+    "core/src/service/send_stage/ton.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Check a TON jetton wallet against its master",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-6",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "Koios's /address_utxos and /account_addresses are read as one page, so past 1,000 rows token balances and the spendable set are cut short without notice.",
+   "where": [
+    "core/src/api/koios.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Read every page of a wallet's outputs",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-7",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A Cardano native script's time bounds are merged across any and atLeast branches, so a spend the script allows is refused and an account is called locked for good when it is not.",
+   "where": [
+    "core/src/derivation/cardano_script.rs",
+    "core/src/service/multisig/cardano.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Read a Cardano script's time bounds per branch",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-8",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A CIP-30 signature covers any input the wallet's payment key controls while the review debits only inputs at the addresses the wallet lists, so an input at an enterprise address or under another stake key is spent with no debit shown.",
+   "where": [
+    "core/src/send/cardano_dapp.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Debit every input a CIP-30 signature covers",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-9a",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "The ICP ledger transfer's signed envelope is pinned by core's own output, with no vector from an independent implementation.",
+   "where": [
+    "core/src/send/icp_stages.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-9b",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "The ICP staking generator writes the governance Candid types and the account id formula by hand, and the Starknet generator re-implements Ready's seed step, so a wrong layout would agree with itself.",
+   "where": [
+    "tests/vectors/generate-icp-staking-vectors.cjs",
+    "tests/vectors/generate-starknet-vectors.cjs",
+    "tests/vectors/generate-derivation-profile-vectors.cjs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Vectors that pin a layout independently",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-9c",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A Cardano multisig import co-signs a transaction that pays native assets, where the documentation says a session spends ADA alone.",
+   "where": [
+    "core/src/send/cardano_multisig.rs",
+    "core/src/service/multisig/cardano.rs",
+    "docs/CHAIN-SUPPORT.md"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Refuse or review native assets in a Cardano multisig import",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-TD1, CTIS-TD4, CTIS-TD6",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "derive_ton_seed validates the normalized phrase and derives from the raw one; TON's relaxed internal message is built twice; ICP's ingress expiry is computed twice.",
+   "where": [
+    "core/src/derivation/ton.rs",
+    "core/src/send/ton.rs",
+    "core/src/send/ton_multisig.rs",
+    "core/src/send/icp_staking.rs",
+    "core/src/send/icp_stages.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-TD2, CTIS-TD3, CTIS-TD5, CTIS-TD7, CTIS-TD8, CTIS-TD9",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "Cardano's 7,200-slot lifetime is three constants; /epoch_params is fetched twice; there are three CBOR writers; address-shape rules sit in four places; total_collateral is parsed and unused; Koios's number-or-string fields are parsed per call site.",
+   "where": [
+    "core/src/service/send_stage/cardano.rs",
+    "core/src/service/staking_cardano.rs",
+    "core/src/service/multisig/cardano.rs",
+    "core/src/api/koios.rs",
+    "core/src/send/cardano.rs",
+    "core/src/derivation/cardano_script.rs",
+    "core/src/send/message/cardano.rs",
+    "core/src/validation/address.rs",
+    "core/src/registry/cip113.rs",
+    "core/src/send/cardano_dapp.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Cardano",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-TD10",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "satisfied decodes each key hash from hex on every evaluation of a native script.",
+   "where": [
+    "core/src/derivation/cardano_script.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Cardano",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-1",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A Cosmos SDK transfer's fee was simulated gas at a fee-market price, both a node's answers without a ceiling, a fee above the reviewed one was signed and the review kept the quote's figure, so a wrong node could have the spendable balance paid as fee; a gas price and a transfer's gas now have ceilings and the review states the built fee, a built fee above the quote is still not refused, and a Babylon registration's simulated gas is under \"Bound the fees that have no ceiling\" (`prepare_cosmos`, `price_transfer` in `core/src/service/send_stage/cosmos.rs`; `core/src/service/staking_babylon.rs`).",
+   "where": [
+    "core/src/service/send_stage/cosmos.rs",
+    "core/src/service/staking_babylon.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-2",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A Substrate passphrase was normalized to NFKD, which neither substrate-bip39 nor polkadot.js does, so a passphrase with an accented or compatibility character derived an account no other Substrate wallet derives (`derive_substrate_mini_secret` in `core/src/derivation/primitives.rs`).",
+   "where": [
+    "core/src/derivation/primitives.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-3",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "The two-byte SS58 prefix was encoded and decoded with another bit layout than sp-core's and a first byte of 128 or more was not refused, so an address of another network was read as this network's (`ss58_prefix_bytes`, `ss58_prefix_from_bytes` in `core/src/derivation/primitives.rs`).",
+   "where": [
+    "core/src/derivation/primitives.rs"
+   ],
+   "severity": "information",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-4",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "Every Substrate transaction is signed immortal, so one that never landed stays valid while its nonce is unused and can be replayed after a reaped account is funded again (`PreparedPolkadotTransaction::extensions` in `core/src/send/polkadot.rs`).",
+   "where": [
+    "core/src/send/polkadot.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Give a Substrate transaction a mortal era",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-5",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A partial nomination-pool unbond that leaves less than `MinJoinBond` is signed, fails on chain and spends its fee (`prepare_pool_call` in `core/src/service/staking_substrate.rs`).",
+   "where": [
+    "core/src/service/staking_substrate.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse a pool unbond that leaves less than the minimum",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-6",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A pallet-multisig approval is priced, signed and submitted with a review fee of zero and no deposit shown, and the inner call's `MultisigExecuted` result is never read, so a transfer that failed is marked submitted (`review`, `sign_substrate` in `core/src/service/multisig/substrate.rs`).",
+   "where": [
+    "core/src/service/multisig/substrate.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "State a Substrate multisig approval's cost and result",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-7",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A junction written `+5` is read as text, as polkadot.js reads it, where subkey reads the number 5 and derives another account, and it is not refused (`chain_code` in `core/src/derivation/substrate_path.rs`).",
+   "where": [
+    "core/src/derivation/substrate_path.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse a Substrate junction written `+5`",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-8",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "Call indices and layouts come from one node's metadata with `CheckMetadataHash` off, so a dishonest node could have an asset transfer signed as another call of the same shape, such as an approval to the same party (`core/src/send/polkadot.rs`, `core/src/api/substrate_json_rpc/metadata/`).",
+   "where": [
+    "core/src/send/polkadot.rs",
+    "core/src/api/substrate_json_rpc/metadata/"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Check a Substrate call against the metadata hash",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD1",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A fee that rises between review and build is refused on EVM and Substrate and taken as `fee.max(reviewed)` on Cosmos SDK networks (`prepare_cosmos` in `core/src/service/send_stage/cosmos.rs`).",
+   "where": [
+    "core/src/service/send_stage/cosmos.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD2",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "The Cosmos SDK maximum is the spendable balance less a fee priced on one unit with no memo, so a maximum send with a memo fails as insufficient (`preview_cosmos_send` in `core/src/service/send_stage/cosmos.rs`).",
+   "where": [
+    "core/src/service/send_stage/cosmos.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Quote a maximum that can be sent",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD3",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "Runtime metadata is fetched and decoded several times in one operation (`pinned_runtime` in `core/src/api/substrate_json_rpc/mod.rs`, `pool_call_metadata` in `substrate_json_rpc/pools.rs`, `multisig_snapshot` in `substrate_json_rpc/multisig.rs`, the asset reads).",
+   "where": [
+    "core/src/api/substrate_json_rpc/mod.rs",
+    "core/src/api/substrate_json_rpc/pools.rs",
+    "core/src/api/substrate_json_rpc/multisig.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Substrate",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD4, SUBCOS-TD8",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "Three SCALE type walkers (`skip` in `core/src/api/substrate_json_rpc/metadata/mod.rs`, `value` in `metadata/pools.rs`, `Builder` in `core/src/send/polkadot_pools.rs`), and `action_amount` writes 10 decimals in (`core/src/service/staking_substrate.rs`).",
+   "where": [
+    "core/src/api/substrate_json_rpc/metadata/mod.rs",
+    "core/src/api/substrate_json_rpc/metadata/pools.rs",
+    "core/src/send/polkadot_pools.rs",
+    "core/src/service/staking_substrate.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD5",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "`System.Account` is decoded at fixed offsets while other storage is decoded by the runtime's types (`decode_account_info` in `core/src/api/substrate_json_rpc/mod.rs`); a record of another length is refused.",
+   "where": [
+    "core/src/api/substrate_json_rpc/mod.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Substrate",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD6",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "`PolkadotRuntime`, `PreparedPolkadotTransaction` and `polkadot_context` carry Polkadot's name and serve every Substrate network (`core/src/send/polkadot.rs`, `core/src/api/substrate_json_rpc/mod.rs`).",
+   "where": [
+    "core/src/send/polkadot.rs",
+    "core/src/api/substrate_json_rpc/mod.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Substrate",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD7",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "The two-byte SS58 branch was unused for encoding and wrong (`core/src/derivation/primitives.rs`).",
+   "where": [
+    "core/src/derivation/primitives.rs"
+   ],
+   "severity": "debt",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD9",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A multisig approval does not go through the staged review, fee display and finality reading every other signing flow uses (`sign_substrate` in `core/src/service/multisig/substrate.rs`).",
+   "where": [
+    "core/src/service/multisig/substrate.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "State a Substrate multisig approval's cost and result",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-TD10",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "The comment \"Fees are paid in the chain's native asset\" stands above code that also encodes `ChargeAssetTxPayment` (`PreparedPolkadotTransaction::extensions` in `core/src/send/polkadot.rs`).",
+   "where": [
+    "core/src/send/polkadot.rs"
+   ],
+   "severity": "debt",
+   "state": "not-a-defect",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F1",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "A VeChainThor recipient on the owned send path was folded to lower case before its EIP-55 checksum was read, so an address with one letter corrupted was accepted and paid (`normalize_address` in `core/src/send/flow.rs`).",
+   "where": [
+    "core/src/send/flow.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F2",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "The fee a Tezos, VeChainThor or Filecoin transaction is built with was not compared with the reviewed fee and the review kept the quote's figure, so a node could raise a VeChainThor tip to the whole VTHO balance unseen; the review now states the built fee, a built fee above the quote is still not refused, and VeChainThor's tip is under \"Bound the fees that have no ceiling\" (`prepare_vechain`, `prepare_tezos`, `prepare_filecoin` in `core/src/service/send_stage/`).",
+   "where": [
+    "core/src/service/send_stage/vechain.rs",
+    "core/src/service/send_stage/tezos.rs",
+    "core/src/service/send_stage/filecoin.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F3",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "The registry knew protocol 025 alone while mainnet and Shadownet run 026, so every Tezos send and quote was refused (`core/src/registry/tezos.rs`; `current_protocol` in `core/src/service/send_stage/tezos.rs`).",
+   "where": [
+    "core/src/registry/tezos.rs",
+    "core/src/service/send_stage/tezos.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F4",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "The quoted maximum is priced on another transfer than the one built (Tezos on an amount of 1, Filecoin on a transfer to the sender itself, VeChainThor's VTHO on an amount of 1), so a build at the maximum fails as insufficient, on Tezos for any maximum of 128 mutez or more (`preview_tezos_send`, `preview_filecoin_send`, `preview_vechain_send`).",
+   "where": [
+    "core/src/service/send_stage/tezos.rs",
+    "core/src/service/send_stage/filecoin.rs",
+    "core/src/service/send_stage/vechain.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Quote a maximum that can be sent",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F5",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "A Filecoin `f0` recipient is accepted when an actor exists at the chain head, where a reorganization can reassign the id to another actor that the message then pays (`recipient_method` in `core/src/service/send_stage/filecoin.rs`).",
+   "where": [
+    "core/src/service/send_stage/filecoin.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Tighten Filecoin recipients",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F6",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "Whether a Filecoin `f0` or `f2` recipient is an EVM actor is one node's `DelegatedAddress` field, so a node that omits it makes a send to a contract a bare method-0 credit (`actor_from` in `core/src/api/lotus_json_rpc.rs`).",
+   "where": [
+    "core/src/api/lotus_json_rpc.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Tighten Filecoin recipients",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-F7",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "A Filecoin message binds no network, so a raw key used on both Calibration and mainnet signs messages that can be replayed on the other at the same nonce (`core/src/send/filecoin.rs`).",
+   "where": [
+    "core/src/send/filecoin.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Tighten Filecoin recipients",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-TD1",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "Two lists decide which address families carry a checksum that case holds (`normalize_address` in `core/src/send/flow.rs`, `address_normalization` in `core/src/registry/address.rs`), which is how TVF-F1 arose.",
+   "where": [
+    "core/src/send/flow.rs",
+    "core/src/registry/address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "One address model",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-TD2",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "Tezos's constants sit behind one protocol hash in the registry, so each protocol change disables every Tezos send until a release (`core/src/registry/tezos.rs`).",
+   "where": [
+    "core/src/registry/tezos.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Survive a Tezos protocol change",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-TD3",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "Each network's preview prices another message than the build does (`preview_tezos_send`, `preview_filecoin_send`, `core/src/service/send_preview.rs`).",
+   "where": [
+    "core/src/service/send_stage/tezos.rs",
+    "core/src/service/send_stage/filecoin.rs",
+    "core/src/service/send_preview.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Quote a maximum that can be sent",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "TVF-TD4, TVF-TD5",
+   "area": "Tezos, VeChainThor and Filecoin",
+   "finding": "`is_actor_not_found` matches a substring of a node's error message (`core/src/api/lotus_json_rpc.rs`), and one token `Transfer` amount past 128 bits fails a whole history page (`abi_word` in `core/src/api/thor_rest.rs`).",
+   "where": [
+    "core/src/api/lotus_json_rpc.rs",
+    "core/src/api/thor_rest.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F1",
+   "area": "Algorand and Hedera",
+   "finding": "An Algorand fee is the node's `min-fee` and `fee` with no ceiling, and a fee above the reviewed one was signed while the review kept the quote's figure, so one endpoint could have most of a balance paid as fee; the review now states the built fee, a built fee above the quote is still not refused, and the ceiling is under \"Bound the fees that have no ceiling\" (`params_from` in `core/src/api/algod.rs`, `prepare_algorand` in `core/src/service/send_stage/algorand.rs`).",
+   "where": [
+    "core/src/api/algod.rs",
+    "core/src/service/send_stage/algorand.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F2",
+   "area": "Algorand and Hedera",
+   "finding": "An imported Hedera key's account id is one mirror node's answer, and the key it is compared with comes from the same answer, so a lying mirror can name its own account as the wallet's receive address (`resolve_key_account` in `core/src/service/wallet_import.rs`, `accounts_holding_key` in `core/src/api/hedera_mirror.rs`).",
+   "where": [
+    "core/src/service/wallet_import.rs",
+    "core/src/api/hedera_mirror.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Confirm a Hedera account with more than one mirror",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F3",
+   "area": "Algorand and Hedera",
+   "finding": "Hedera's fee bound comes from the mirror's exchange rate with no ceiling and was raised above the reviewed bound while the review kept the quote's figure, which made the review and the maximum wrong; the review now states the built bound, and a bound above the quote is not refused (`fee_bound`, `prepare_hedera` in `core/src/service/send_stage/hedera.rs`, `tinybars_for_mills` in `core/src/api/hedera_mirror.rs`).",
+   "where": [
+    "core/src/service/send_stage/hedera.rs",
+    "core/src/api/hedera_mirror.rs"
+   ],
+   "severity": "information",
+   "state": "fixed-in-part",
+   "open_item": "Bound the fees that have no ceiling",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F4",
+   "area": "Algorand and Hedera",
+   "finding": "Hedera's valid start is the mirror's time and Algorand's first valid round the node's, neither checked against anything local, so a server stating a future time has a transaction signed that is refused now and can be submitted later, after the payment was sent again (`valid_start` in `core/src/service/send_stage/hedera.rs`, `prepare_algorand` in `send_stage/algorand.rs`).",
+   "where": [
+    "core/src/service/send_stage/hedera.rs",
+    "core/src/service/send_stage/algorand.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Hold a validity window to the local clock",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F5",
+   "area": "Algorand and Hedera",
+   "finding": "Hedera status takes the first row a mirror lists for a transaction id, so a failed row ahead of a successful one would show a payment that moved as failed (`fetch_transaction_status` in `core/src/api/hedera_mirror.rs`).",
+   "where": [
+    "core/src/api/hedera_mirror.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Do not close a send's status on one endpoint's word",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F6",
+   "area": "Algorand and Hedera",
+   "finding": "After a transport error a Hedera submission moves to the next node's body, and each duplicate that reaches consensus is charged a full fee, which the module comment leaves out (`submit` in `core/src/api/hedera_hapi.rs`, the header of `core/src/send/hedera.rs`).",
+   "where": [
+    "core/src/api/hedera_hapi.rs",
+    "core/src/send/hedera.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Comments the code does not keep",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-F7",
+   "area": "Algorand and Hedera",
+   "finding": "An Algorand payment carries no note on a comment's word that no exchange asks for one, so a deposit to a custodian that needs a note cannot be made (`core/src/send/algorand.rs`).",
+   "where": [
+    "core/src/send/algorand.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Send an Algorand note",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-TD1",
+   "area": "Algorand and Hedera",
+   "finding": "`pinned_channel` drops TLS and the certificate pin for a loopback host, a test affordance in the production path that an address-book entry naming a loopback address would reach (`core/src/api/grpc.rs`).",
+   "where": [
+    "core/src/api/grpc.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Refuse plain HTTP to a remote host",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-TD2",
+   "area": "Algorand and Hedera",
+   "finding": "`transaction_bytes` reads each address with `key_of(...).unwrap_or_default()`, so a stored address that does not decode is encoded as the zero address in `txid`, `bytes_to_sign` and the signing payload; `sign` refuses it and the others do not (`core/src/send/algorand.rs`).",
+   "where": [
+    "core/src/send/algorand.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-TD3",
+   "area": "Algorand and Hedera",
+   "finding": "An accepted Algorand or Hedera transfer that never commits stays pending, since expiry is read only on a rebroadcast (`core/src/service/pending_status.rs`).",
+   "where": [
+    "core/src/service/pending_status.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Close a send that expired without landing",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-TD4",
+   "area": "Algorand and Hedera",
+   "finding": "The Algorand recipient minimum is the node's `min-balance` alone, with no floor from `registry::ALGORAND_MIN_BALANCE` (`require_receiver_minimum` in `core/src/service/send_stage/algorand.rs`).",
+   "where": [
+    "core/src/service/send_stage/algorand.rs"
+   ],
+   "severity": "debt",
+   "state": "not-a-defect",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "ALH-TD5",
+   "area": "Algorand and Hedera",
+   "finding": "One Algorand history transaction without `genesis-hash` fails its whole page (`core/src/api/algorand_indexer.rs`), and `validate_algorand_address` does not trim as `decode_address` does (`core/src/validation/address.rs`).",
+   "where": [
+    "core/src/api/algorand_indexer.rs",
+    "core/src/validation/address.rs"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "DEP-rustls",
+   "area": "Dependency advisories",
+   "finding": "`rustls` 0.23.38: RUSTSEC-2026-0285, -0346, -0348, -0349 (TLS 1.3 handshake messages accepted across encryption levels, session secrets in `Debug` output, a 1 GiB allocation before authentication, a key-exchange downgrade). Compatible fix: 0.23.46. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-rustls-webpki",
+   "area": "Dependency advisories",
+   "finding": "`rustls-webpki` 0.103.11: RUSTSEC-2026-0098, -0099, -0104, -0382 (name constraints wrongly accepted, a panic in CRL parsing, distrusted intermediates accepted). Compatible fix: 0.103.16. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-webpki-roots",
+   "area": "Dependency advisories",
+   "finding": "`webpki-roots` 1.0.7: RUSTSEC-2026-0381 (bundled roots allow trust in distrusted intermediates). Compatible fix: 1.0.10. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-serde_json",
+   "area": "Dependency advisories",
+   "finding": "`serde_json` 1.0.149: RUSTSEC-2026-0649, -0650, -0659 (a `RawValue` from a map skips validation, a stack overflow parsing untrusted input, a non-UTF-8 error message). Compatible fix: 1.0.157. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-h2",
+   "area": "Dependency advisories",
+   "finding": "`h2` 0.4.13: RUSTSEC-2026-0258 (unbounded empty DATA frames, denial of service). Compatible fix: 0.4.16. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-tokio",
+   "area": "Dependency advisories",
+   "finding": "`tokio` 1.51.1: RUSTSEC-2026-0386 (unsound `AsyncFd` constructors). Compatible fix: 1.51.6. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-url",
+   "area": "Dependency advisories",
+   "finding": "`url` 2.5.8: RUSTSEC-2026-0592 (stack overflow in `Url::origin` on nested `blob:` URLs). Compatible fix: 2.5.9. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-libsqlite3-sys",
+   "area": "Dependency advisories",
+   "finding": "`libsqlite3-sys` 0.35.0: RUSTSEC-2026-0459 (a C SQLite flaw reached by opening a database an attacker can write; bundled builds, which `core/Cargo.toml` selects). No compatible fix: 0.39.0 comes with `rusqlite` 0.41. Compiled.",
+   "where": [
+    "Cargo.lock",
+    "core/Cargo.toml"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-curve25519-dalek",
+   "area": "Dependency advisories",
+   "finding": "`curve25519-dalek` 4.1.3: RUSTSEC-2026-0620 (wrong scalar multiplication in the AVX-512 backend, which 4.1.3 enables only on a nightly compiler for x86_64 processors with that extension). No compatible fix: patched in 5.1.0. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-crypto-bigint",
+   "area": "Dependency advisories",
+   "finding": "`crypto-bigint` 0.5.5: RUSTSEC-2026-0387 (timing variation in operations meant to be constant-time). No compatible fix: patched in 0.7.6, with 0.7.9 advised. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-rsa",
+   "area": "Dependency advisories",
+   "finding": "`rsa` 0.9.10: RUSTSEC-2023-0071 (Marvin attack, key recovery through timing). No compatible fix: patched in 0.10.0. Compiled, under Arti.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "privacy",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-rand",
+   "area": "Dependency advisories",
+   "finding": "`rand` 0.8.5: RUSTSEC-2026-0097 (unsound when a custom logger draws from the thread generator, with the `log` feature). Compatible fix: 0.8.6. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-anyhow",
+   "area": "Dependency advisories",
+   "finding": "`anyhow` 1.0.102: RUSTSEC-2026-0190 (unsound `Error::downcast_mut`). Compatible fix: 1.0.103. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-event-listener",
+   "area": "Dependency advisories",
+   "finding": "`event-listener` 5.4.1: RUSTSEC-2026-0221 (a `!Send` tag can cross threads). Compatible fix: 5.4.2. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-memmap2",
+   "area": "Dependency advisories",
+   "finding": "`memmap2` 0.9.10: RUSTSEC-2026-0186 (unchecked pointer offset in the range functions). Compatible fix: 0.9.11. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-rustix",
+   "area": "Dependency advisories",
+   "finding": "`rustix` 1.1.4: RUSTSEC-2026-0486 (the extended-attribute readers mark unwritten bytes initialized). Compatible fix: 1.1.6. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-quinn-proto",
+   "area": "Dependency advisories",
+   "finding": "`quinn-proto` 0.11.14: RUSTSEC-2026-0185, -0338, -0339, -0340, -0342, -0523, -0524 (remote memory exhaustion and panics in QUIC). Compatible fix: 0.11.19. In the lock file only, not compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-quinn-udp",
+   "area": "Dependency advisories",
+   "finding": "`quinn-udp` 0.5.14: RUSTSEC-2026-0538 (the receive loop can spin after a truncated datagram). Compatible fix: 0.5.16. In the lock file only, not compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-chrono",
+   "area": "Dependency advisories",
+   "finding": "`chrono` 0.4.44: RUSTSEC-2026-0543 (unmaintained). No patched version. In the lock file only, not compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-bincode",
+   "area": "Dependency advisories",
+   "finding": "`bincode` 2.0.1: RUSTSEC-2025-0141 (unmaintained). No patched version. In the lock file only, not compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-paste",
+   "area": "Dependency advisories",
+   "finding": "`paste` 1.0.15: RUSTSEC-2024-0436 (unmaintained). No patched version. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-humantime",
+   "area": "Dependency advisories",
+   "finding": "`humantime` 2.3.0: RUSTSEC-2026-0542 (unmaintained). No patched version. Compiled, under Arti.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-basic-toml",
+   "area": "Dependency advisories",
+   "finding": "`basic-toml` 0.1.10: RUSTSEC-2026-0374 (unmaintained). No patched version. Not in core's resolved tree: the lock file reaches it through `askama_derive` alone, under the binding generator (`tools/uniffi-bindgen`).",
+   "where": [
+    "Cargo.lock",
+    "tools/uniffi-bindgen/Cargo.toml"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-spin",
+   "area": "Dependency advisories",
+   "finding": "`spin` 0.9.8: yanked on crates.io; no advisory applies to it. No replacement was looked up. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-sha2",
+   "area": "Dependency advisories",
+   "finding": "`sha2` 0.11.2: yanked on crates.io; no advisory applies to it (`sha2` 0.10.9, also locked, is not yanked). No replacement was looked up. Compiled, under `bip32`.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  },
+  {
+   "id": "DEP-pin-project-lite",
+   "area": "Dependency advisories",
+   "finding": "`pin-project-lite` 0.2.17: yanked on crates.io, with no message; no advisory. No replacement was looked up. Compiled.",
+   "where": [
+    "Cargo.lock"
+   ],
+   "severity": "debt",
+   "state": "open",
+   "open_item": "Dependencies with advisories",
+   "checked": "2026-12-11"
+  }
+ ]
+}

@@ -16,7 +16,7 @@ fn transaction(destination: &str) -> TezosContent {
 }
 
 /// A mainnet node's simulation of a 1-mutez transfer to an empty account,
-/// read 2026-11-24 (protocol PsUshuai…).
+/// read 2026-11-24 under protocol 025; 026 answers the same shape.
 fn allocating_answer() -> Value {
     json!({"contents": [{
         "kind": "transaction", "source": SOURCE, "fee": "0", "counter": "28987846",
@@ -90,9 +90,9 @@ fn an_operation_the_network_would_not_apply_is_refused_with_its_errors() {
         "metadata": {"operation_result": {
             "status": "failed",
             "errors": [
-                {"kind": "temporary", "id": "proto.025-PsUshuai.contract.balance_too_low",
+                {"kind": "temporary", "id": "proto.026-PtUSHuai.contract.balance_too_low",
                  "contract": SOURCE, "balance": "4412227070176", "amount": "999999999999999"},
-                {"kind": "temporary", "id": "proto.025-PsUshuai.tez.subtraction_underflow",
+                {"kind": "temporary", "id": "proto.026-PtUSHuai.tez.subtraction_underflow",
                  "amounts": ["4412227070176", "999999999999999"]},
             ],
         }},
@@ -114,7 +114,7 @@ fn an_operation_the_network_would_not_apply_is_refused_with_its_errors() {
         {"kind": "reveal", "metadata": {"operation_result": {"status": "backtracked", "consumed_milligas": "171000"}}},
         {"kind": "transaction", "metadata": {"operation_result": {
             "status": "failed",
-            "errors": [{"kind": "permanent", "id": "proto.025-PsUshuai.michelson_v1.bad_contract_parameter"}],
+            "errors": [{"kind": "permanent", "id": "proto.026-PtUSHuai.michelson_v1.bad_contract_parameter"}],
         }}},
     ]});
     let refused = consumption_from(&batch, &[reveal, transaction(EMPTY)]).unwrap_err();
@@ -170,7 +170,7 @@ fn an_account_reads_its_balance_counter_and_key() {
 #[test]
 fn a_block_header_names_a_block_hash_and_level() {
     let header = json!({
-        "protocol": "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY",
+        "protocol": "PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy",
         "chain_id": "NetXdQprcVkpaWU",
         "hash": "BMURKx3R8bQUpHZAruDcUgEMKCKxmXGKRiwGSJtkt2Lc3C3r2Vm",
         "level": 15953511, "proto": 25,
@@ -210,7 +210,7 @@ async fn a_simulation_the_node_refuses_names_its_errors() {
     Mock::given(any())
         .respond_with(ResponseTemplate::new(500).set_body_json(json!([{
             "kind": "temporary",
-            "id": "proto.025-PsUshuai.contract.balance_too_low",
+            "id": "proto.026-PtUSHuai.contract.balance_too_low",
             "contract": SOURCE, "balance": "0", "amount": "1",
         }])))
         .expect(1)
@@ -229,7 +229,7 @@ async fn a_simulation_the_node_refuses_names_its_errors() {
     assert!(
         error
             .to_string()
-            .contains("proto.025-PsUshuai.contract.balance_too_low"),
+            .contains("proto.026-PtUSHuai.contract.balance_too_low"),
         "{error}"
     );
 }

@@ -149,9 +149,9 @@ fn a_reviewed_session_executes_as_protocol_kit_encodes_it() {
     );
 }
 
-/// Refused: another Safe, network or version, a delegate call, a signature
-/// by someone who is no owner, one named for another owner, an owner twice,
-/// and approved-hash or contract signatures.
+/// Refused: another Safe, network or version, a delegate call, a gas
+/// refund, a signature by someone who is no owner, one named for another
+/// owner, an owner twice, and approved-hash or contract signatures.
 #[test]
 fn foreign_and_unverifiable_sessions_are_refused() {
     let fixture = fixture();
@@ -177,6 +177,26 @@ fn foreign_and_unverifiable_sessions_are_refused() {
     delegate.transaction = self::tx(&fixture["transactions"][2]).data();
     delegate.signatures.clear();
     assert!(review(&policy, &safe, chain_id, &delegate).is_err());
+    // Each refund field on its own. With `gasPrice` set the Safe pays
+    // `(gasUsed + baseGas) * gasPrice` of `gasToken` to `refundReceiver` on
+    // top of the call the review shows, so an owner would approve a payment
+    // they never saw.
+    let one = Number::Text("1".into());
+    let receiver = address_text(&[0x22; 20]);
+    let refunds: [fn(&mut SafeTransactionData, Number, String); 5] = [
+        |tx, one, _| tx.safe_tx_gas = one,
+        |tx, one, _| tx.base_gas = one,
+        |tx, one, _| tx.gas_price = one,
+        |tx, _, address| tx.gas_token = address,
+        |tx, _, address| tx.refund_receiver = address,
+    ];
+    for set in refunds {
+        let mut refund = data.clone();
+        refund.signatures.clear();
+        set(&mut refund.transaction, one.clone(), receiver.clone());
+        let refusal = review(&policy, &safe, chain_id, &refund).unwrap_err();
+        assert!(refusal.to_string().contains("gas refund"), "{refusal}");
+    }
     let mut stranger = policy.clone();
     stranger.owners.remove(0);
     assert!(review(&stranger, &safe, chain_id, &data).is_err());

@@ -20,6 +20,10 @@ struct Chain_ {
     account: bool,
     /// The `timeout_height` the last simulated transaction carried.
     simulated_timeout: AtomicU64,
+    /// The fee market's price in millionths of a uatom, and the gas a
+    /// simulation says a transfer uses.
+    market_price_micro: AtomicU64,
+    gas_used: AtomicU64,
 }
 
 impl Chain_ {
@@ -31,6 +35,8 @@ impl Chain_ {
             spendable: AtomicU64::new(5_000_000),
             account: true,
             simulated_timeout: AtomicU64::new(0),
+            market_price_micro: AtomicU64::new(10_000),
+            gas_used: AtomicU64::new(70_000),
         })
     }
 }
@@ -46,7 +52,9 @@ async fn mock(state: Arc<Chain_>) -> wiremock::MockServer {
                 }}
             }),
             "/feemarket/v1/gas_price/uatom" => {
-                json!({"price": {"denom": "uatom", "amount": "0.010000000000000000"}})
+                let micro = state.market_price_micro.load(Ordering::SeqCst);
+                json!({"price": {"denom": "uatom",
+                    "amount": format!("{}.{:06}000000000000", micro / 1_000_000, micro % 1_000_000)}})
             }
             "/cosmos/tx/v1beta1/simulate" => {
                 use prost::Message as _;
@@ -59,7 +67,8 @@ async fn mock(state: Arc<Chain_>) -> wiremock::MockServer {
                 state
                     .simulated_timeout
                     .store(tx_body.timeout_height, Ordering::SeqCst);
-                json!({"gas_info": {"gas_wanted": "0", "gas_used": "70000"}})
+                json!({"gas_info": {"gas_wanted": "0",
+                    "gas_used": state.gas_used.load(Ordering::SeqCst).to_string()}})
             }
             "/cosmos/tx/v1beta1/txs" => {
                 let raw = base64::engine::general_purpose::STANDARD
@@ -216,4 +225,41 @@ async fn a_quote_simulates_within_the_sends_timeout() {
         .unwrap();
     assert_eq!(preview.estimated_network_fee, "0.001176");
     assert_eq!(state.simulated_timeout.load(Ordering::SeqCst), 1_000 + 107);
+}
+
+/// A Cosmos SDK chain charges the whole fee: a fee market price or a
+/// simulated gas far above the network's own, and a reviewed fee past what
+/// both allow, are refused and nothing is built.
+#[tokio::test]
+async fn a_fee_far_above_the_networks_own_is_refused() {
+    let state = Chain_::new();
+    let server = mock(state.clone()).await;
+    let wallet = Wallet::import(Chain::CosmosHub, &server.uri(), Secret::Phrase(PHRASE)).await;
+    let build = |fee: Option<&str>| {
+        let mut request = wallet.request(RECIPIENT, "1.5");
+        request.fee_amount = fee.map(str::to_string);
+        wallet.build(request)
+    };
+    // The market's price and a fifth more is paid up to a hundred times the
+    // 0.01 uatom floor, and no further.
+    state.market_price_micro.store(833_333, Ordering::SeqCst);
+    build(None).await.unwrap();
+    state.market_price_micro.store(833_334, Ordering::SeqCst);
+    let error = refusal(build(None).await);
+    assert!(error.contains("100 times its usual gas price"), "{error}");
+    state.market_price_micro.store(10_000, Ordering::SeqCst);
+
+    // Five times the 100,000 gas a transfer is assumed to use, and one more.
+    state.gas_used.store(500_000, Ordering::SeqCst);
+    build(None).await.unwrap();
+    state.gas_used.store(500_001, Ordering::SeqCst);
+    let error = refusal(build(None).await);
+    assert!(error.contains("500001 gas"), "{error}");
+    state.gas_used.store(70_000, Ordering::SeqCst);
+
+    // 98,000 gas at a hundred times the floor is 0.098 ATOM.
+    build(Some("0.098")).await.unwrap();
+    let error = refusal(build(Some("0.098001")).await);
+    assert!(error.contains("above the most Spectra pays"), "{error}");
+    assert_eq!(wallet.service.list_sends().await.unwrap().len(), 3);
 }

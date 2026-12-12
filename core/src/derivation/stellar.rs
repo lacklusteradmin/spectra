@@ -7,7 +7,7 @@
 
 use crate::derivation::error::DerivationError;
 
-use crate::derivation::primitives::{derive_bip39_seed, derive_slip10_ed25519_key};
+use crate::derivation::primitives::{crc16_xmodem, derive_bip39_seed, derive_slip10_ed25519_key};
 use crate::derivation::types::{DerivationResult, Wants};
 use ed25519_dalek::SigningKey;
 
@@ -20,9 +20,11 @@ pub(crate) fn decode_stellar_address(address: &str) -> Result<[u8; 32], Derivati
             "stellar address is not a canonical G-account StrKey".into(),
         ));
     }
-    let decoded = base32_decode_rfc4648(address.trim()).ok_or_else(|| {
-        DerivationError::Invalid(format!("stellar base32 decode failed: {address}").into())
-    })?;
+    let decoded = data_encoding::BASE32_NOPAD
+        .decode(address.as_bytes())
+        .map_err(|_| {
+            DerivationError::Invalid(format!("stellar base32 decode failed: {address}").into())
+        })?;
     if decoded.len() != 35 {
         return Err(DerivationError::Invalid(
             format!("stellar address wrong length: {}", decoded.len()).into(),
@@ -48,32 +50,6 @@ pub(crate) fn decode_stellar_address(address: &str) -> Result<[u8; 32], Derivati
     let mut key = [0u8; 32];
     key.copy_from_slice(&decoded[1..33]);
     Ok(key)
-}
-
-// Decode a no-padding RFC 4648 base32 string into bytes; returns None on invalid characters.
-fn base32_decode_rfc4648(s: &str) -> Option<Vec<u8>> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let mut bits: u32 = 0;
-    let mut bit_count: u8 = 0;
-    let mut out = Vec::new();
-    for c in s.bytes() {
-        let val = ALPHABET.iter().position(|&b| b == c)? as u32;
-        bits = (bits << 5) | val;
-        bit_count += 5;
-        if bit_count >= 8 {
-            bit_count -= 8;
-            out.push((bits >> bit_count) as u8);
-            bits &= (1 << bit_count) - 1;
-        }
-    }
-    Some(out)
-}
-
-// ── strkey (CRC-16/XMODEM + base32) ──────────────────────────────────────
-
-fn crc16_xmodem(bytes: &[u8]) -> u16 {
-    const CRC: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
-    CRC.checksum(bytes)
 }
 
 fn base32_no_pad(input: &[u8]) -> String {

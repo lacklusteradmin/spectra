@@ -36,6 +36,7 @@ pub(crate) use hedera::{
     TRANSACTION_VALID_SECS as HEDERA_TRANSACTION_VALID_SECS,
     TRANSFER_FEE_BOUND_MILLS as HEDERA_TRANSFER_FEE_BOUND_MILLS,
 };
+pub(crate) use send::SUI_TRANSFER_GAS_BUDGET;
 pub(crate) use staking::StakingModel;
 pub(crate) use starknet::FEE_HEADROOM_PERCENT as STARKNET_FEE_HEADROOM_PERCENT;
 pub(crate) use substrate::SubstrateFeePayment;

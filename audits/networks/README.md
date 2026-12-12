@@ -101,7 +101,7 @@ newest check; the column before it lists each check with its date.
 | DigiByte (`digibyte`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | VeChainThor (`vechain`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Filecoin (`filecoin`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
-| Tezos (`tezos`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; protocol, accounts, fees (notes.md) 2026-11-24 | 2026-11-26 |
+| Tezos (`tezos`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; protocol, accounts, fees (notes.md) 2026-11-24; protocol 026 (`PtUSHuai…`): its source against 025's, constants, simulations and included operations (notes.md) 2026-12-12 | 2026-12-12 |
 | Starknet (`starknet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26; protocol, accounts, fees (notes.md) 2026-11-24 | 2026-11-26 |
 | Hedera (`hedera`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
 | Bitcoin Testnet 3 (`bitcoin-testnet`) | every endpoint's network identity (../endpoints/identity.json) 2026-11-26 | 2026-11-26 |
@@ -148,7 +148,7 @@ newest check; the column before it lists each check with its date.
 | Osmosis Testnet (`osmosis-testnet`) | chain id, keys, fees, parameters (network-facts.json) 2026-11-30 | 2026-11-30 |
 | Injective Testnet (`injective-testnet`) | chain id, keys, fees, parameters (network-facts.json) 2026-11-30 | 2026-11-30 |
 | 0G Galileo (`0g-galileo`) | identity, protocol, fees (notes.md) 2026-11-30 | 2026-11-30 |
-| Tezos Shadownet (`tezos-shadownet`) | identity, protocol, fees (notes.md) 2026-11-30 | 2026-11-30 |
+| Tezos Shadownet (`tezos-shadownet`) | identity, protocol, fees (notes.md) 2026-11-30; protocol 026 read (notes.md) 2026-12-12 | 2026-12-12 |
 | Algorand TestNet (`algorand-testnet`) | identity and parameters (notes.md) 2026-11-30 | 2026-11-30 |
 | Hedera Testnet (`hedera-testnet`) | identity and parameters (notes.md) 2026-11-30 | 2026-11-30 |
 | Starknet Sepolia (`starknet-sepolia`) | identity and parameters (notes.md) 2026-11-30 | 2026-11-30 |

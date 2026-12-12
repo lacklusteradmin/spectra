@@ -128,7 +128,13 @@ pub(crate) fn derive_substrate_mini_secret(
 ) -> Result<Zeroizing<[u8; 32]>, DerivationError> {
     let entropy = mnemonic_entropy(&parse_mnemonic(mnemonic, wordlist)?);
     let prefix = salt_prefix.unwrap_or("mnemonic");
-    let normalized_passphrase = Zeroizing::new(passphrase.nfkd().collect::<String>());
+    // substrate-bip39 salts with the passphrase's bytes as they are, not
+    // BIP-39's NFKD of them, and polkadot.js composes a secret URI (NFC)
+    // before it reads the passphrase out of it. Composing gives polkadot.js's
+    // account for any spelling and subkey's for a composed one, which is how
+    // a keyboard writes; NFKD gave neither's for a passphrase with an
+    // accented letter.
+    let normalized_passphrase = Zeroizing::new(passphrase.nfc().collect::<String>());
     let normalized_prefix = Zeroizing::new(prefix.nfkd().collect::<String>());
     let salt = Zeroizing::new(format!(
         "{}{}",
@@ -184,31 +190,46 @@ pub(crate) fn derive_substrate_sr25519_material(
     Ok((key, public_key))
 }
 
+/// The one or two bytes an SS58 address starts with for `network_prefix`,
+/// as sp-core's `to_ss58check_with_version` writes them. Two bytes
+/// `01aaaaaa bbcccccc` are the 14-bit prefix `00cccccc aaaaaabb`.
 fn ss58_prefix_bytes(network_prefix: u16) -> Vec<u8> {
-    if network_prefix < 64 {
-        vec![network_prefix as u8]
+    let ident = network_prefix & 0b0011_1111_1111_1111;
+    if ident < 64 {
+        vec![ident as u8]
     } else {
-        let lower = (network_prefix & 0b0000_0000_1111_1111) as u8;
-        let upper = ((network_prefix & 0b0011_1111_0000_0000) >> 8) as u8;
-        let first = ((lower & 0b1111_1100) >> 2) | ((upper & 0b0000_0011) << 6);
-        let second = (lower & 0b0000_0011) | (upper & 0b1111_1100) | 0b0100_0000;
+        let first = ((ident & 0b0000_0000_1111_1100) as u8) >> 2;
+        let second = ((ident >> 8) as u8) | (((ident & 0b0000_0000_0000_0011) as u8) << 6);
         vec![first | 0b0100_0000, second]
     }
 }
 
+/// The prefix an SS58 payload starts with and how many bytes it takes. A
+/// first byte of 128 or more is reserved and names no network.
 fn ss58_prefix_from_bytes(decoded: &[u8]) -> Result<(u16, usize), DerivationError> {
     let Some(first) = decoded.first().copied() else {
         return Err(DerivationError::Invalid("ss58 empty payload".into()));
     };
-    if first < 64 {
-        return Ok((first as u16, 1));
+    match first {
+        0..=63 => Ok((u16::from(first), 1)),
+        64..=127 => {
+            let second = *decoded.get(1).ok_or_else(|| {
+                DerivationError::Invalid("ss58 missing second prefix byte".into())
+            })?;
+            let lower = (first << 2) | (second >> 6);
+            let upper = second & 0b0011_1111;
+            Ok((u16::from(lower) | (u16::from(upper) << 8), 2))
+        }
+        _ => Err(DerivationError::Invalid("ss58 reserved prefix".into())),
     }
-    let second = *decoded
-        .get(1)
-        .ok_or_else(|| DerivationError::Invalid("ss58 missing second prefix byte".into()))?;
-    let lower = ((first & 0b0011_1111) << 2) | (second & 0b0000_0011);
-    let upper = (second & 0b0011_1100) >> 2;
-    Ok((((upper as u16) << 8) | lower as u16, 2))
+}
+
+/// CRC-16/XMODEM (polynomial 0x1021, initial value 0, no reflection, no
+/// final xor): the checksum of a Stellar strkey and of a TON user-friendly
+/// address.
+pub(crate) fn crc16_xmodem(bytes: &[u8]) -> u16 {
+    const CRC: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
+    CRC.checksum(bytes)
 }
 
 fn ss58_checksum(payload_without_checksum: &[u8]) -> [u8; 2] {

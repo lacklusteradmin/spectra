@@ -271,6 +271,17 @@ impl SafeTx {
         }
     }
 
+    /// Whether any of the refund fields is set. With `gasPrice` zero the
+    /// Safe pays nothing, but `safeTxGas` and `baseGas` still change how a
+    /// failed inner call ends, and core builds every one of them zero.
+    fn pays_refund(&self) -> bool {
+        self.safe_tx_gas != BigUint::ZERO
+            || self.base_gas != BigUint::ZERO
+            || self.gas_price != BigUint::ZERO
+            || self.gas_token != [0; 20]
+            || self.refund_receiver != [0; 20]
+    }
+
     pub(crate) fn data(&self) -> SafeTransactionData {
         SafeTransactionData {
             to: address_text(&self.to),
@@ -435,8 +446,8 @@ impl SafeReview {
 }
 
 /// `data` as the Safe `safe` on `chain_id` under `policy`: refused for
-/// another Safe, network or version, a delegate call, a signature that is
-/// not a valid one by an owner, or an owner twice.
+/// another Safe, network or version, a delegate call, a gas refund, a
+/// signature that is not a valid one by an owner, or an owner twice.
 pub(crate) fn review(
     policy: &SafePolicy,
     safe: &EvmAddress,
@@ -457,6 +468,14 @@ pub(crate) fn review(
     if tx.operation != 0 {
         return Err(SendError::invalid(
             "A delegate call runs other code as the Safe itself; Spectra does not sign one.",
+        ));
+    }
+    // A gas refund is a second payment the Safe makes on execution:
+    // `(gasUsed + baseGas) * gasPrice` of `gasToken` to `refundReceiver`,
+    // which a review of `to`, `value` and `data` alone does not show.
+    if tx.pays_refund() {
+        return Err(SendError::invalid(
+            "This Safe transaction pays a gas refund out of the Safe; Spectra does not sign one.",
         ));
     }
     let hash = tx.hash(chain_id, safe);

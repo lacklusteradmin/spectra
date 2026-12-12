@@ -4,12 +4,12 @@
 //! transfer hook's validation account lists. Every account the transfer
 //! touches is checked before anything is signed.
 
-use crate::api::solana_json_rpc::{SolanaClient, TransferTokenAccount};
+use crate::api::solana_json_rpc::{SolanaClient, TOKEN_PROGRAMS, TransferTokenAccount};
 use crate::derivation::solana::decode_b58_32;
 use crate::send::error::SendError;
 use crate::send::solana::{
     ASSOCIATED_TOKEN_PROGRAM_ID, compile_message, derive_associated_token_account,
-    find_program_address, token_transfer_data,
+    find_program_address, is_off_curve, token_transfer_data,
 };
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +72,7 @@ impl PreparedSolanaTokenTransfer {
         }
         let mint_key = decode_b58_32(mint)?;
         let program = transfer_mint.program;
+        recipient_is_a_wallet(client, recipient).await?;
         let source = derive_associated_token_account(owner, &mint_key, &program)?;
         let destination = derive_associated_token_account(recipient, &mint_key, &program)?;
         let belongs = |account: &TransferTokenAccount, holder: &[u8; 32]| {
@@ -241,6 +242,33 @@ impl PreparedSolanaTokenTransfer {
     /// whatever epoch it was computed in.
     pub(crate) fn same_transfer(&self, other: &Self) -> bool {
         self == other
+    }
+}
+
+/// Refuse a recipient that is not a wallet. The transfer credits the
+/// associated account derived from the recipient's address, which only that
+/// address can sign for. A token account or a mint never signs: tokens sent
+/// to the account derived from one stay there. An account another program
+/// owns signs only if that program was written to, which nothing here can
+/// tell. An address with nothing at it is a wallet not yet funded when a
+/// key can exist for it, and no one's when it is off the curve.
+async fn recipient_is_a_wallet(
+    client: &SolanaClient,
+    recipient: &[u8; 32],
+) -> Result<(), SendError> {
+    const SYSTEM_PROGRAM: [u8; 32] = [0; 32];
+    match client.fetch_account_owner(&b58(recipient)).await? {
+        Some(SYSTEM_PROGRAM) => Ok(()),
+        None if !is_off_curve(recipient) => Ok(()),
+        Some(owner) if TOKEN_PROGRAMS.contains(&b58(&owner).as_str()) => Err(SendError::invalid(
+            "The recipient address is a token account or a mint, not a wallet; send to the wallet address that owns it",
+        )),
+        Some(_) => Err(SendError::invalid(
+            "The recipient address is an account a program owns, not a wallet; tokens sent to it may be out of anyone's reach",
+        )),
+        None => Err(SendError::invalid(
+            "The recipient address has no key and no account on the network; tokens sent to it may be out of anyone's reach",
+        )),
     }
 }
 

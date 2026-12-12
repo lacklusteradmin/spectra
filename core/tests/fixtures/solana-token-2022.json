@@ -14,6 +14,15 @@
   "amount": "1000000",
   "decimals": 6,
   "fee": "5000",
+  "on_curve": {
+    "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9": true,
+    "3JF3sEqM796hk5WFqA6EtmEwJQ9quALszsfJyvXNQKy3": true,
+    "5bV6jUfhDHCQVA1WfKBUnXUsboJgoKgkzkKcxr3joew5": false,
+    "44GdN34dcTp9ZrqwLXQgCB1kqmu5MjGAh5KVgQ1Mkf6j": false,
+    "HptoJzgmEjJPEZyYw8KJHWxDsqxrjv3p9AVDnL4Zt35L": false,
+    "6ZwsY8FVMeAmVfmJLb5CSmNDDGWmzcJpySt5wq1ZgBWD": false,
+    "11111111111111111111111111111111": true
+  },
   "cases": {
     "fee": [
       {

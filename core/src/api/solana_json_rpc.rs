@@ -1012,6 +1012,29 @@ impl SolanaClient {
         parse_transfer_token_account(account).map(Some)
     }
 
+    /// The program that owns the account at `address`, or `None` when
+    /// nothing is there. Its data is not read.
+    pub(crate) async fn fetch_account_owner(
+        &self,
+        address: &str,
+    ) -> Result<Option<[u8; 32]>, ApiError> {
+        let result = self
+            .call(
+                "getAccountInfo",
+                json!([address, {"encoding":"base64", "commitment":"confirmed",
+                                 "dataSlice": {"offset": 0, "length": 0}}]),
+            )
+            .await?;
+        let account = &result["value"];
+        if account.is_null() {
+            return Ok(None);
+        }
+        let owner = account["owner"]
+            .as_str()
+            .or_decode("getAccountInfo: missing owner")?;
+        Ok(Some(crate::derivation::solana::decode_b58_32(owner)?))
+    }
+
     /// An account's owner program and raw data, or `None` when it does not
     /// exist: what a transfer hook's extra accounts are resolved from.
     pub(crate) async fn fetch_account_data(

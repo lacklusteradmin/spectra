@@ -87,17 +87,7 @@ impl WalletService {
             .collect();
         drop(state);
 
-        // Addresses this wallet has already sent to on this chain. A first-time
-        // destination is one of the risk signals, so reading a caller's copy of
-        // the history meant the signal was only as complete as that copy.
-        let mut seen: std::collections::BTreeSet<String> = Default::default();
-        if let Ok(rows) = self.fetch_all_history_records().await {
-            for row in rows {
-                if row.chain_id == chain_id {
-                    seen.insert(row.address.clone());
-                }
-            }
-        }
+        let tx_addresses = self.paid_addresses().await.unwrap_or_default();
 
         crate::send::flow::evaluate_high_risk_send_reasons(crate::send::flow::HighRiskSendRequest {
             chain_id,
@@ -109,10 +99,7 @@ impl WalletService {
             used_ens_resolution,
             wallet_chain_id,
             address_book_entries,
-            tx_addresses: seen
-                .into_iter()
-                .map(|address| crate::send::flow::HighRiskChainAddress { chain_id, address })
-                .collect(),
+            tx_addresses,
         })
     }
 
@@ -240,15 +227,7 @@ impl WalletService {
                     address: e.address.clone(),
                 })
                 .collect(),
-            tx_addresses: self
-                .fetch_all_history_records()
-                .await?
-                .into_iter()
-                .map(|r| HighRiskChainAddress {
-                    chain_id: r.chain_id,
-                    address: r.address,
-                })
-                .collect(),
+            tx_addresses: self.paid_addresses().await?,
         });
         let recipient_warnings = if chain.is_evm() {
             let recipient_has_code = self
@@ -280,6 +259,82 @@ impl WalletService {
             recipient_warnings,
             own_address,
         ))
+    }
+}
+
+impl WalletService {
+    /// The addresses the user's wallets have paid: the counterparty of each
+    /// stored send of a non-zero amount.
+    ///
+    /// A send to none of them warns of a new address. A row the wallet did
+    /// not make is no evidence of one: anyone can pay the wallet from an
+    /// address that looks like one it pays, and a token contract will record
+    /// a zero transfer from the wallet to any address a stranger names, so
+    /// counting those let a poisoned history silence the warning it exists
+    /// for.
+    async fn paid_addresses(
+        &self,
+    ) -> Result<Vec<crate::send::flow::HighRiskChainAddress>, SpectraBridgeError> {
+        use crate::store::wallet_domain::TransactionKind;
+        Ok(self
+            .fetch_all_history_records()
+            .await?
+            .into_iter()
+            .filter(|row| {
+                row.kind == TransactionKind::Send && !crate::amount::decimal::is_zero(&row.amount)
+            })
+            .map(|row| crate::send::flow::HighRiskChainAddress {
+                chain_id: row.chain_id,
+                address: row.address,
+            })
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod paid_address_tests {
+    use crate::service::WalletService;
+    use crate::store::persistence_models::TransactionRecord;
+    use serde_json::json;
+
+    fn row(id: &str, kind: &str, amount: &str, address: &str) -> TransactionRecord {
+        serde_json::from_value(json!({
+            "id": id, "walletId": "W", "walletName": "W", "kind": kind, "status": "confirmed",
+            "chainId": "ethereum", "transactionHash": format!("hash-{id}"), "amount": amount,
+            "symbol": "ETH", "assetDisplayName": "Ether", "address": address,
+            "createdAtUnix": 1.0
+        }))
+        .unwrap()
+    }
+
+    /// Only an address the wallet paid counts as one it has sent to. A
+    /// payment received from a lookalike address, and a transfer of nothing
+    /// a token contract records from the wallet to one, are rows anyone can
+    /// put in a wallet's history: counted, they silenced the new-address
+    /// warning for exactly the address a poisoner wants paid.
+    #[tokio::test]
+    async fn only_an_address_the_wallet_paid_is_one_it_has_sent_to() {
+        let service = WalletService::new(vec![]).unwrap();
+        let database = crate::test_support::temp_path("paid-addresses.sqlite");
+        service.opened(database.string()).await.unwrap();
+        service
+            .upsert_history_records(vec![
+                row("paid", "send", "0.5", "0xpaid"),
+                row("dust-in", "receive", "0.000001", "0xlookalike"),
+                row("zero-out", "send", "0", "0xspoofed"),
+                row("zero-out-decimal", "send", "0.000", "0xspoofed2"),
+                row("staked", "stake", "3", "0xvalidator"),
+            ])
+            .await
+            .unwrap();
+        let paid: Vec<String> = service
+            .paid_addresses()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.address)
+            .collect();
+        assert_eq!(paid, ["0xpaid"]);
     }
 }
 

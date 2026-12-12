@@ -618,6 +618,46 @@ async fn litecoin_build_boundaries_default_fee_covers_many_inputs_and_respects_e
     }
 }
 
+/// A Litecoin fee is held to the ceiling every UTXO network's rate is:
+/// 10,000 per virtual byte, whether a rate or a whole fee states it.
+#[tokio::test]
+async fn a_litecoin_fee_above_the_rate_ceiling_is_refused() {
+    let server = MockServer::start().await;
+    let holder = address(Chain::Litecoin, "m/44'/2'/0'/0/0");
+    let funding = Funding::new(Chain::Litecoin, &[(holder.clone(), 500_000_000)]);
+    Mock::given(any())
+        .respond_with(move |r: &Request| {
+            ResponseTemplate::new(200).set_body_json(funding.answer(r.url.path()).unwrap())
+        })
+        .mount(&server)
+        .await;
+    let (wallet, _database, _) =
+        service(Chain::Litecoin, server.uri(), "m/44'/2'/0'/0/0", None).await;
+    let mut req = request(Chain::Litecoin, address(Chain::Litecoin, "m/44'/2'/0'/0/9"));
+    req.fee_rate_svb = Some("10000".into());
+    let built = wallet.build_send(req.clone()).await.unwrap();
+    let stored = wallet.load_send_artifact(built.id).await.unwrap();
+    let PreparedPayload::Litecoin(prepared) = &stored.prepared else {
+        panic!("not Litecoin")
+    };
+    let at_ceiling = prepared.fee;
+
+    req.fee_rate_svb = Some("10001".into());
+    let error = wallet
+        .build_send(req.clone())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Invalid fee rate"), "{error}");
+    req.fee_rate_svb = None;
+    req.fee_sat = Some(at_ceiling);
+    wallet.build_send(req.clone()).await.unwrap();
+    req.fee_sat = Some(at_ceiling + 1);
+    let error = wallet.build_send(req).await.unwrap_err().to_string();
+    assert!(error.contains("Invalid fee rate"), "{error}");
+    assert_eq!(wallet.list_sends().await.unwrap().len(), 2);
+}
+
 #[tokio::test]
 async fn litecoin_build_boundaries_recipient_dust_is_checked_before_provider_reads() {
     for (chain, coin) in [(Chain::Litecoin, 2), (Chain::LitecoinTestnet, 1)] {

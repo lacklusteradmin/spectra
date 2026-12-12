@@ -410,6 +410,38 @@ async fn an_erc20_send_is_signed_only_while_the_reviewed_nonce_and_funds_hold() 
     .await;
 }
 
+/// Nothing comes back from the zero address or from a token's own contract:
+/// an EVM send to either is refused before any node is read, and nothing is
+/// built.
+#[tokio::test]
+async fn an_evm_send_to_the_zero_address_or_the_tokens_contract_is_refused() {
+    let contract = format!("0x{}", "44".repeat(20));
+    let (wallet, server, _live) = token_wallet(Chain::EthereumClassic, &contract).await;
+    let before = server.received_requests().await.unwrap().len();
+    let zero = format!("0x{}", "00".repeat(20));
+    for request in [
+        wallet.request(&zero, "1"),
+        crate::send::SendExecutionRequest {
+            to_address: zero.clone(),
+            ..send(&wallet, &contract)
+        },
+    ] {
+        let error = refusal(wallet.build(request).await);
+        assert!(error.contains("zero address"), "{error}");
+    }
+    let error = refusal(
+        wallet
+            .build(crate::send::SendExecutionRequest {
+                to_address: contract.to_uppercase().replacen("0X", "0x", 1),
+                ..send(&wallet, &contract)
+            })
+            .await,
+    );
+    assert!(error.contains("token's own contract"), "{error}");
+    assert_eq!(server.received_requests().await.unwrap().len(), before);
+    assert!(wallet.built_nothing().await);
+}
+
 /// A Token-2022 mint's transfer fee is part of the reviewed transfer: raised
 /// before signing, what the recipient receives is no longer what was
 /// reviewed.
@@ -727,4 +759,259 @@ async fn a_tag_or_memo_changed_after_review_is_refused_as_altered() {
         let error = refusal(wallet.sign(&built).await);
         assert!(error.contains("altered"), "{error}");
     }
+}
+
+/// An XRP payment is signed for the twenty ledgers after the open one, as
+/// ripple-binary-codec encodes it, and is not sent once the network has
+/// validated the last of them.
+#[tokio::test]
+async fn an_xrp_payment_is_not_sent_past_its_last_ledger() {
+    let vectors = vectors();
+    let vector = &vectors["xrpl"]["payments"][0];
+    let tx = &vector["transaction"];
+    let last = tx["LastLedgerSequence"].as_u64().unwrap();
+    let validated = Arc::new(Mutex::new(last - 21));
+    let submitted = Arc::new(Mutex::new(Vec::new()));
+    let server = node({
+        let (validated, submitted) = (validated.clone(), submitted.clone());
+        move |_, body| {
+            let result = match body["method"].as_str().unwrap() {
+                "server_info" => json!({"info": {"network_id": 0}}),
+                "fee" => json!({"drops": {"open_ledger_fee": "12"}}),
+                "server_state" => json!({"state": {"validated_ledger": {
+                    "seq": *validated.lock().unwrap(),
+                    "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
+                "account_info" => json!({"account_data":
+                    {"Balance": "25000000", "Sequence": tx_sequence(), "OwnerCount": 0, "Flags": 0},
+                    "ledger_current_index": last - 20}),
+                "submit" => {
+                    submitted
+                        .lock()
+                        .unwrap()
+                        .push(body["params"][0]["tx_blob"].clone());
+                    json!({"engine_result": "tesSUCCESS", "accepted": true,
+                        "tx_json": {"hash": "AB".repeat(32)}})
+                }
+                other => panic!("unexpected XRPL request {other}"),
+            };
+            Some(json!({"result": result}))
+        }
+    })
+    .await;
+    let wallet = Wallet::import(
+        Chain::Xrp,
+        &server.uri(),
+        Secret::Key(vectors["xrpl"]["key"].as_str().unwrap()),
+    )
+    .await;
+    let built = wallet
+        .build(crate::send::SendExecutionRequest {
+            memo: memo(
+                PaymentMemoKind::DestinationTag,
+                &tx["DestinationTag"].to_string(),
+            ),
+            ..wallet.request(tx["Destination"].as_str().unwrap(), "1")
+        })
+        .await
+        .unwrap();
+    let signed = wallet.sign(&built).await.unwrap();
+    assert_eq!(
+        signed.signed_payload.as_deref(),
+        vector["signed_hex"].as_str()
+    );
+
+    *validated.lock().unwrap() = last;
+    let error = refusal(wallet.broadcast(&signed).await);
+    assert!(error.contains("expired"), "{error}");
+    assert!(submitted.lock().unwrap().is_empty());
+
+    *validated.lock().unwrap() = last - 1;
+    wallet.broadcast(&signed).await.unwrap();
+    assert_eq!(*submitted.lock().unwrap(), [vector["signed_hex"].clone()]);
+}
+
+/// A signed payment that was never included holds its sequence only until
+/// it expires: a second payment at that sequence is refused while the first
+/// can still be sent, and signed once the first's last ledger has passed.
+#[tokio::test]
+async fn an_expired_payment_gives_its_sequence_back() {
+    let vectors = vectors();
+    let tx = &vectors["xrpl"]["payments"][0]["transaction"];
+    let last = tx["LastLedgerSequence"].as_u64().unwrap();
+    let validated = Arc::new(Mutex::new(last - 21));
+    let server = node({
+        let validated = validated.clone();
+        move |_, body| {
+            let result = match body["method"].as_str().unwrap() {
+                "server_info" => json!({"info": {"network_id": 0}}),
+                "fee" => json!({"drops": {"open_ledger_fee": "12"}}),
+                "server_state" => json!({"state": {"validated_ledger": {
+                    "seq": *validated.lock().unwrap(),
+                    "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
+                "account_info" => json!({"account_data":
+                    {"Balance": "25000000", "Sequence": tx_sequence(), "OwnerCount": 0, "Flags": 0},
+                    "ledger_current_index": *validated.lock().unwrap() + 1}),
+                other => panic!("unexpected XRPL request {other}"),
+            };
+            Some(json!({"result": result}))
+        }
+    })
+    .await;
+    let wallet = Wallet::import(
+        Chain::Xrp,
+        &server.uri(),
+        Secret::Key(vectors["xrpl"]["key"].as_str().unwrap()),
+    )
+    .await;
+    let request = || crate::send::SendExecutionRequest {
+        memo: memo(
+            PaymentMemoKind::DestinationTag,
+            &tx["DestinationTag"].to_string(),
+        ),
+        ..wallet.request(tx["Destination"].as_str().unwrap(), "1")
+    };
+    let first = wallet.build(request()).await.unwrap();
+    wallet.sign(&first).await.unwrap();
+
+    let second = wallet.build(request()).await.unwrap();
+    let error = refusal(wallet.sign(&second).await);
+    assert!(error.contains("already reserved"), "{error}");
+
+    *validated.lock().unwrap() = last;
+    let third = wallet.build(request()).await.unwrap();
+    wallet.sign(&third).await.unwrap();
+    let error = refusal(wallet.broadcast(&first).await);
+    assert!(error.contains("expired"), "{error}");
+}
+
+/// An XRP or Stellar payment's review states the fee read when it was
+/// built, which is the fee signed, not the earlier quote's.
+#[tokio::test]
+async fn an_xrp_or_stellar_review_states_the_fee_the_payment_carries() {
+    use crate::send::stages::{FeeBound, NetworkFee, SendArtifactReview};
+    let quoted = |fee: &str, total: &str| SendArtifactReview {
+        network_fee: Some(NetworkFee {
+            amount: fee.into(),
+            bound: FeeBound::Estimate,
+            value: Some(1.0),
+        }),
+        total: Some(total.into()),
+        ..Default::default()
+    };
+    let stated = |fee: &str| {
+        Some(NetworkFee {
+            amount: fee.into(),
+            bound: FeeBound::Estimate,
+            value: None,
+        })
+    };
+
+    let vectors = vectors();
+    let tx = &vectors["xrpl"]["payments"][0]["transaction"];
+    let server = node(move |_, body| {
+        let result = match body["method"].as_str().unwrap() {
+            "server_info" => json!({"info": {"network_id": 0}}),
+            "fee" => json!({"drops": {"open_ledger_fee": "5000"}}),
+            "server_state" => json!({"state": {"validated_ledger": {
+                "seq": 1_000, "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
+            "account_info" => json!({"account_data":
+                {"Balance": "25000000", "Sequence": 7, "OwnerCount": 0, "Flags": 0},
+                "ledger_current_index": 1_001}),
+            other => panic!("unexpected XRPL request {other}"),
+        };
+        Some(json!({"result": result}))
+    })
+    .await;
+    let wallet = Wallet::import(
+        Chain::Xrp,
+        &server.uri(),
+        Secret::Key(vectors["xrpl"]["key"].as_str().unwrap()),
+    )
+    .await;
+    let mut request = crate::send::SendExecutionRequest {
+        memo: memo(
+            PaymentMemoKind::DestinationTag,
+            &tx["DestinationTag"].to_string(),
+        ),
+        ..wallet.request(tx["Destination"].as_str().unwrap(), "1")
+    };
+    request.fee_amount = Some("0.000012".into());
+    let built = wallet
+        .service
+        .build_send_with_review(request, Some(quoted("0.000012", "1.000012")))
+        .await
+        .unwrap();
+    assert_eq!(built.review.network_fee, stated("0.005"));
+    assert_eq!(built.review.total.as_deref(), Some("1.005"));
+
+    let (wallet, _server, _, destination) = stellar_wallet(false).await;
+    let mut request = wallet.request(&destination, "1");
+    request.fee_amount = Some("0.0000001".into());
+    let built = wallet
+        .service
+        .build_send_with_review(request, Some(quoted("0.0000001", "1.0000001")))
+        .await
+        .unwrap();
+    let PreparedPayload::Stellar { fee_stroops, .. } = wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not a Stellar payment");
+    };
+    assert!(fee_stroops > 1, "{fee_stroops}");
+    let fee = crate::amount::decimal::from_units(u128::from(fee_stroops), 7);
+    assert_eq!(built.review.network_fee, stated(&fee));
+}
+
+/// The sequence the memo vectors' first payment was signed at.
+fn tx_sequence() -> u64 {
+    vectors()["xrpl"]["payments"][0]["transaction"]["Sequence"]
+        .as_u64()
+        .unwrap()
+}
+
+/// A Stellar payment is valid for three minutes from signing, and one whose
+/// time bounds have passed is not sent.
+#[tokio::test]
+async fn a_stellar_payment_is_not_sent_past_its_time_bounds() {
+    use base64::Engine as _;
+    let (wallet, _server, _, destination) = stellar_wallet(false).await;
+    let built = wallet
+        .build(wallet.request(&destination, "1"))
+        .await
+        .unwrap();
+    let before = crate::store::now_unix() as u64;
+    let signed = wallet.sign(&built).await.unwrap();
+    let envelope = base64::engine::general_purpose::STANDARD
+        .decode(signed.signed_payload.as_deref().unwrap())
+        .unwrap();
+    let lifetime = crate::send::stellar::max_time(&envelope).unwrap() - before;
+    assert!((180..=182).contains(&lifetime), "{lifetime}");
+
+    let mut stored = wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap();
+    wallet
+        .service
+        .validate_signed_expiry(wallet.chain, &stored)
+        .await
+        .unwrap();
+    // The same envelope with bounds that closed long ago.
+    let mut past = envelope.clone();
+    past[64..72].copy_from_slice(&1_700_000_000u64.to_be_bytes());
+    stored.submission.as_mut().unwrap().payload = crate::send::payload::SignedPayload::Base64(
+        base64::engine::general_purpose::STANDARD.encode(past),
+    );
+    let error = refusal(
+        wallet
+            .service
+            .validate_signed_expiry(wallet.chain, &stored)
+            .await,
+    );
+    assert!(error.contains("expired"), "{error}");
 }

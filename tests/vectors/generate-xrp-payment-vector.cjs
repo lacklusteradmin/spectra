@@ -10,6 +10,7 @@ function paymentVector(publicKey, privateKey) {
     TransactionType: 'Payment',
     Flags: 0,
     Sequence: 7,
+    LastLedgerSequence: 95000020,
     Amount: '123456789',
     Fee: '12',
     SigningPubKey: publicKey,

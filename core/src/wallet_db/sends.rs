@@ -115,6 +115,51 @@ pub(crate) fn send_save(
     })
 }
 
+/// The signed artifacts other than `except` that hold any of `resources`.
+pub(crate) fn send_reservation_holders(
+    database: &WalletDatabase,
+    resources: &[String],
+    except: &str,
+) -> Result<Vec<StoredSend>, DbError> {
+    with_conn(database, |conn| {
+        let mut holders: Vec<StoredSend> = Vec::new();
+        for resource in resources {
+            let payload: Option<String> = conn
+                .query_row(
+                    "SELECT a.payload FROM send_reservations r JOIN send_artifacts a ON a.id=r.artifact_id WHERE r.resource=?1",
+                    [resource],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(DbError::from)?;
+            let Some(payload) = payload else { continue };
+            let holder = StoredSend::decode(&payload).map_err(DbError::from)?;
+            holder
+                .validate()
+                .map_err(|e| DbError::Corrupt(e.to_string()))?;
+            if holder.view.id != except && holders.iter().all(|h| h.view.id != holder.view.id) {
+                holders.push(holder);
+            }
+        }
+        Ok(holders)
+    })
+}
+
+/// Free everything `artifact_id` reserves. The artifact itself stays.
+pub(crate) fn send_release_reservations(
+    database: &WalletDatabase,
+    artifact_id: &str,
+) -> Result<(), DbError> {
+    with_conn(database, |conn| {
+        conn.execute(
+            "DELETE FROM send_reservations WHERE artifact_id=?1",
+            [artifact_id],
+        )
+        .map_err(DbError::from)?;
+        Ok(())
+    })
+}
+
 /// Execution proofs merge in their own atomic transaction without changing the
 /// immutable review revision. A later ordinary artifact save also merges them,
 /// so parallel endpoint responses cannot overwrite one another's checkpoints.

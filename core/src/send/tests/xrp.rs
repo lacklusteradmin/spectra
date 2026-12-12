@@ -15,6 +15,11 @@ fn signed_payment_matches_official_xrpl_codec_and_signature() {
         None,
         tx["Fee"].as_str().unwrap().parse().unwrap(),
         tx["Sequence"].as_u64().unwrap().try_into().unwrap(),
+        tx["LastLedgerSequence"]
+            .as_u64()
+            .unwrap()
+            .try_into()
+            .unwrap(),
         &key,
         tx["SigningPubKey"].as_str().unwrap(),
     )
@@ -44,6 +49,11 @@ fn signed_account_delete_matches_official_xrpl_codec_and_signature() {
         None,
         tx["Fee"].as_str().unwrap().parse().unwrap(),
         tx["Sequence"].as_u64().unwrap().try_into().unwrap(),
+        tx["LastLedgerSequence"]
+            .as_u64()
+            .unwrap()
+            .try_into()
+            .unwrap(),
         &key,
         tx["SigningPubKey"].as_str().unwrap(),
     )
@@ -57,6 +67,7 @@ fn signed_account_delete_matches_official_xrpl_codec_and_signature() {
             None,
             200_000,
             1,
+            300,
             &key,
             tx["SigningPubKey"].as_str().unwrap(),
         )
@@ -93,6 +104,11 @@ fn issued_currency_transactions_match_the_official_codec() {
             send_max.as_ref(),
             tx["Fee"].as_str().unwrap().parse().unwrap(),
             tx["Sequence"].as_u64().unwrap().try_into().unwrap(),
+            tx["LastLedgerSequence"]
+                .as_u64()
+                .unwrap()
+                .try_into()
+                .unwrap(),
             &key,
             tx["SigningPubKey"].as_str().unwrap(),
         )
@@ -106,6 +122,11 @@ fn issued_currency_transactions_match_the_official_codec() {
             &issued(&tx["LimitAmount"]),
             tx["Fee"].as_str().unwrap().parse().unwrap(),
             tx["Sequence"].as_u64().unwrap().try_into().unwrap(),
+            tx["LastLedgerSequence"]
+                .as_u64()
+                .unwrap()
+                .try_into()
+                .unwrap(),
             &key,
             tx["SigningPubKey"].as_str().unwrap(),
         )
@@ -126,6 +147,7 @@ fn issued_currency_transactions_match_the_official_codec() {
             Some(&short),
             12,
             7,
+            27,
             &key,
             tx["SigningPubKey"].as_str().unwrap(),
         )
@@ -140,6 +162,7 @@ fn issued_currency_transactions_match_the_official_codec() {
             &own,
             12,
             9,
+            29,
             &key,
             tx["SigningPubKey"].as_str().unwrap()
         )
@@ -182,6 +205,11 @@ fn destination_tags_match_the_official_codec() {
             send_max.as_ref(),
             tx["Fee"].as_str().unwrap().parse().unwrap(),
             tx["Sequence"].as_u64().unwrap().try_into().unwrap(),
+            tx["LastLedgerSequence"]
+                .as_u64()
+                .unwrap()
+                .try_into()
+                .unwrap(),
             &key,
             tx["SigningPubKey"].as_str().unwrap(),
         )
@@ -196,6 +224,11 @@ fn destination_tags_match_the_official_codec() {
         tag(tx),
         tx["Fee"].as_str().unwrap().parse().unwrap(),
         tx["Sequence"].as_u64().unwrap().try_into().unwrap(),
+        tx["LastLedgerSequence"]
+            .as_u64()
+            .unwrap()
+            .try_into()
+            .unwrap(),
         &key,
         tx["SigningPubKey"].as_str().unwrap(),
     )

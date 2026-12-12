@@ -76,6 +76,14 @@ fn read(
             "This transaction spends another account.",
         ));
     }
+    // The network is in the signed bytes and nowhere in the review: the
+    // same account and sequence number exist on every Aptos network, so a
+    // session built for another one would be approved here as this one's.
+    if transfer.chain_id != wallet.chain_id.aptos_chain_id()? {
+        return Err(SpectraBridgeError::invalid(
+            "This transaction is for another network.",
+        ));
+    }
     let signatures = session
         .signatures
         .iter()

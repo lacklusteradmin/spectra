@@ -162,7 +162,8 @@ class Node(Handler):
                 'seq': state['ledger'], 'reserve_base': 1_000_000, 'reserve_inc': 200_000}}}
         elif method == 'account_info':
             root = state['xrp_accounts'].get(params['account'])
-            result = {'account_data': root} if root else {'error': 'actNotFound', 'status': 'error'}
+            result = ({'account_data': root, 'ledger_current_index': state['ledger'] + 1} if root
+                      else {'error': 'actNotFound', 'status': 'error'})
         elif method == 'account_objects':
             assert params['deletion_blockers_only'] is True, params
             result = {'account_objects': state['blockers']}
