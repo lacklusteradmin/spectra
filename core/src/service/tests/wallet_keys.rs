@@ -73,6 +73,13 @@ async fn every_export_reads_back_as_the_same_wallet() {
                             xpub: export.value.clone(),
                         },
                     ),
+                    WalletKeyKind::ZcashViewingKey => watch(
+                        chain,
+                        WalletImportKind::WatchViewKey {
+                            address: None,
+                            view_key: export.value.clone(),
+                        },
+                    ),
                     // Monero's keys are checked against its own wallet below.
                     WalletKeyKind::MoneroSpendKey | WalletKeyKind::MoneroViewKey => continue,
                 };

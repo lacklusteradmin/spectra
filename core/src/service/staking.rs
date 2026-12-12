@@ -565,9 +565,7 @@ impl WalletService {
                 .collect()
         };
         if endpoints.is_empty() {
-            return Err(SpectraBridgeError::failure(
-                "No staking endpoints configured",
-            ));
+            return Err(crate::api::error::ApiError::NoEndpoint.into());
         }
         Ok(endpoints)
     }

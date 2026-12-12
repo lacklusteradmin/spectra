@@ -682,6 +682,7 @@ impl WalletService {
                 tx_hash: hash,
                 block_height: i64::try_from(height).ok(),
                 timestamp: time as f64,
+                memo: None,
             }
         };
         let mut items: Vec<_> = cache

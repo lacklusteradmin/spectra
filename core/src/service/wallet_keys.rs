@@ -26,6 +26,10 @@ pub enum WalletKeyKind {
     /// The account's extended public key, which watches every address of
     /// the account.
     AccountPublicKey,
+    /// A Zcash account's unified full viewing key (ZIP-316): a watched
+    /// wallet that sees what the account receives and spends, shielded and
+    /// transparent, and spends nothing.
+    ZcashViewingKey,
 }
 
 /// One exported key, and the encoding it is written in.
@@ -54,7 +58,13 @@ pub struct WalletKeyExport {
 /// profile names.
 pub(crate) fn exportable_keys(wallet: &WalletState) -> Vec<WalletKeyKind> {
     let chain = wallet.chain_id;
+    let shielded = super::zcash_shielded::shielded_account(wallet).ok();
     match wallet.signing {
+        WalletSigning::WatchOnly
+            if shielded == Some(super::zcash_shielded::ShieldedAccount::ViewingKey) =>
+        {
+            vec![WalletKeyKind::ZcashViewingKey]
+        }
         WalletSigning::WatchOnly => {
             if wallet.xpub.is_some() && chain.accepts_account_xpub() {
                 vec![WalletKeyKind::AccountPublicKey]
@@ -83,6 +93,7 @@ pub(crate) fn exportable_keys(wallet: &WalletState) -> Vec<WalletKeyKind> {
                 account_key_export(wallet).is_some(),
                 WalletKeyKind::AccountPublicKey,
             ),
+            (shielded.is_some(), WalletKeyKind::ZcashViewingKey),
         ]
         .into_iter()
         .filter_map(|(offered, kind)| offered.then_some(kind))
@@ -150,6 +161,11 @@ impl WalletService {
         let password = password.as_deref().map(String::as_str);
         let store = || self.secrets();
         let (format, value) = match (wallet.signing, kind) {
+            (WalletSigning::WatchOnly, WalletKeyKind::ZcashViewingKey) => (
+                WalletSecretFormat::ZcashViewingKey,
+                crate::secrets::wallet::load_scan_key(&*store()?, &wallet.id)?
+                    .ok_or_else(|| SpectraBridgeError::failure("The viewing key is missing"))?,
+            ),
             (WalletSigning::WatchOnly, _) => {
                 let key = wallet.xpub.clone().unwrap_or_default();
                 let format = if key.contains('(') {
@@ -185,6 +201,28 @@ impl WalletService {
                     crate::secrets::wallet::load_mnemonic(&*store()?, &wallet.id, password)?;
                 let overrides = &overrides.0;
                 match kind {
+                    WalletKeyKind::ZcashViewingKey => {
+                        let super::zcash_shielded::ShieldedAccount::Seed(account) =
+                            super::zcash_shielded::shielded_account(&wallet)?
+                        else {
+                            return Err(SpectraBridgeError::failure(
+                                "This wallet has no seeded shielded account",
+                            ));
+                        };
+                        let seed = crate::derivation::primitives::derive_bip39_seed(
+                            &phrase,
+                            overrides.passphrase.as_deref().unwrap_or_default(),
+                            0,
+                            None,
+                            None,
+                        )?;
+                        (
+                            WalletSecretFormat::ZcashViewingKey,
+                            zeroize::Zeroizing::new(crate::derivation::zcash::seed_viewing_key(
+                                chain, &*seed, account,
+                            )?),
+                        )
+                    }
                     WalletKeyKind::MoneroSpendKey | WalletKeyKind::MoneroViewKey => {
                         let keys = crate::derivation::monero::derive_from_seed_phrase(
                             chain,

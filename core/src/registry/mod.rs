@@ -564,6 +564,9 @@ impl Chain {
 pub enum PaymentUriFormat {
     /// BIP-21 and its descendants: `scheme:address?amount=<whole units>`.
     Bip21(&'static str),
+    /// ZIP-321: `zcash:address?amount=<whole units>&memo=<base64url>`, and
+    /// further payments as `address.1`, `amount.1`, `memo.1`.
+    Zip321,
     /// EIP-681: `ethereum:address@<chain id>?value=<wei>`.
     Eip681,
     /// Solana Pay: `solana:address?amount=<whole units>`.

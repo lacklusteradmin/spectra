@@ -5,11 +5,12 @@
 use clap::Args;
 use serde::Serialize;
 use spectra_core::registry::Chain;
+use spectra_core::send::SendPayment;
 use spectra_core::service::{LitecoinMwebStatus, ZcashShieldedStatus};
 
 use crate::cmd::send::ArtifactReport;
 use crate::ctx::{Ctx, PasswordArgs, WalletArg};
-use crate::error::CliResult;
+use crate::error::{CliError, CliResult};
 use crate::out::{self, Out, Report};
 
 /// A wallet whose private funds this device scans for.
@@ -37,6 +38,10 @@ pub struct SendShieldedArgs {
     /// A memo for a shielded recipient, at most 512 bytes.
     #[arg(long)]
     memo: Option<String>,
+    /// A further recipient, paid in the same transaction after `--to`, with
+    /// a memo for a shielded one; repeat for more.
+    #[arg(long = "pay", value_name = "ADDRESS=AMOUNT[=MEMO]")]
+    payments: Vec<String>,
 }
 
 #[derive(Args)]
@@ -133,12 +138,33 @@ pub fn shield(ctx: &Ctx, out: Out, args: WalletArg) -> CliResult<()> {
 
 pub fn send_shielded(ctx: &Ctx, out: Out, args: SendShieldedArgs) -> CliResult<()> {
     let wallet = args.wallet.find(ctx)?;
-    let artifact = ctx.rt.block_on(ctx.service()?.build_zcash_shielded_send(
-        wallet.id,
-        args.to,
-        args.amount,
-        args.memo,
-    ))?;
+    let first = SendPayment {
+        address: args.to,
+        amount: args.amount,
+        memo: args.memo,
+    };
+    let further = args
+        .payments
+        .iter()
+        .map(|payment| {
+            let mut parts = payment.splitn(3, '=');
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some(address), Some(amount), memo) => Ok(SendPayment {
+                    address: address.to_string(),
+                    amount: amount.to_string(),
+                    memo: memo.map(str::to_string),
+                }),
+                _ => Err(CliError::usage(format!(
+                    "--pay {payment}: expected ADDRESS=AMOUNT[=MEMO]"
+                ))),
+            }
+        })
+        .collect::<CliResult<Vec<_>>>()?;
+    let payments = std::iter::once(first).chain(further).collect();
+    let artifact = ctx.rt.block_on(
+        ctx.service()?
+            .build_zcash_shielded_send(wallet.id, payments),
+    )?;
     out.report(&ArtifactReport { artifact })
 }
 

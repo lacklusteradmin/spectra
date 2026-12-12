@@ -151,6 +151,7 @@ struct ScanReport {
     address: String,
     amount: Option<String>,
     memo: Option<PaymentMemo>,
+    further_payments: Vec<spectra_core::send::SendPayment>,
 }
 
 impl Report for ScanReport {
@@ -164,12 +165,23 @@ impl Report for ScanReport {
         if let Some(memo) = &self.memo {
             out::field("memo", &memo.value);
         }
+        for payment in &self.further_payments {
+            let memo = payment
+                .memo
+                .as_deref()
+                .map_or_else(String::new, |memo| format!(" ({memo})"));
+            out::field(
+                "and pays",
+                &format!("{} {}{memo}", payment.amount, payment.address),
+            );
+        }
     }
 }
 
-/// The recipient, and the amount and memo the code asks for. Exit 3 when the
-/// payload carries no address this chain accepts or asks for something else,
-/// so a script can assert the refusal.
+/// The recipient, the amount and memo the code asks for, and a ZIP-321
+/// code's further payments. Exit 3 when the payload carries no address this
+/// chain accepts or asks for something else, so a script can assert the
+/// refusal.
 pub fn scan(out: Out, args: ScanArgs) -> CliResult<()> {
     let chain = resolve_chain(&args.chain)?;
     let payment = spectra_core::send::scanned_payment::read_scanned_payment(
@@ -183,6 +195,7 @@ pub fn scan(out: Out, args: ScanArgs) -> CliResult<()> {
         address: payment.address,
         amount: payment.amount,
         memo: payment.memo,
+        further_payments: payment.further_payments,
     })
 }
 

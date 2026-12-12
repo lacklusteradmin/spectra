@@ -1,0 +1,507 @@
+{
+ "about": "Providers for the UTXO test networks with no built-in indexer, found by search, the networks' own documentation and their communities' explorer directories, and asked read-only and without credentials. Newest first. None is in core/data/endpoints.toml; notes.md says what each check decided.",
+ "checks": [
+  {
+   "checked": "2026-12-11",
+   "check": "Candidate providers for Bitcoin Cash Testnet 3, Dogecoin testnet, Zcash testnet, Decred Testnet 3, Dash testnet and Litecoin testnet: each asked its tip and its genesis block where it answered, through the routes of the API it speaks (`candidates` holds the last pass, 23:38 UTC).",
+   "networks": {
+    "litecoin-testnet": {
+     "core_reads": [
+      "blockbook",
+      "esplora",
+      "blockcypher"
+     ],
+     "genesis": "4966625a4b2851d9fdee139e56211a0d88575f59ed816ff5e6a63deb4e3e29a0"
+    },
+    "bitcoin-cash-testnet": {
+     "core_reads": [
+      "blockbook",
+      "bch-rest-v2"
+     ],
+     "genesis": "000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943",
+     "testnet4_genesis": "000000001dd410c49a788668ce26751718cc797474d3152a5fc073dd44fd9f7b",
+     "source": "Bitcoin Cash Node src/chainparams.cpp, CTestNetParams and CTestNet4Params"
+    },
+    "dogecoin-testnet": {
+     "core_reads": [
+      "blockcypher",
+      "blockbook"
+     ],
+     "genesis": "bb0a78264637406b6360aad926284d544d7049f45189db5664f3c4d07350559e",
+     "source": "Dogecoin Core src/chainparams.cpp, CTestNetParams"
+    },
+    "zcash-testnet": {
+     "core_reads": [
+      "blockbook"
+     ],
+     "note": "Zcash's transparent builder takes the consensus branch from Blockbook alone."
+    },
+    "decred-testnet": {
+     "core_reads": [
+      "insight"
+     ]
+    },
+    "dash-testnet": {
+     "core_reads": [
+      "blockbook",
+      "blockcypher"
+     ],
+     "genesis": "00000bafbc94add76cb75e2ec92894837288a481e5c005f6563d91623bf8bc2c",
+     "source": "Dash Core src/chainparams.cpp, CTestNetParams"
+    }
+   },
+   "candidates": [
+    {
+     "chain": "litecoin-testnet",
+     "operator": "TestnetScan",
+     "api": "esplora",
+     "base": "https://testnetscan.com/ltc-testnet/api",
+     "answers": [
+      {
+       "url": "https://testnetscan.com/ltc-testnet/api/health",
+       "status": 503,
+       "ms": 157,
+       "body": "{\"network\":\"ltc-testnet\",\"ok\":false,\"rpc\":{\"ok\":false,\"height\":null},\"electrum\":{\"ok\":true},\"mempool\":null,\"tip_hash\":null}"
+      },
+      {
+       "url": "https://testnetscan.com/ltc-testnet/api/blocks/tip/height",
+       "status": 503,
+       "ms": 112,
+       "body": "Backend temporarily unavailable."
+      },
+      {
+       "url": "https://testnetscan.com/ltc-testnet/api/block-height/0",
+       "status": 503,
+       "ms": 91,
+       "body": "Backend temporarily unavailable."
+      },
+      {
+       "url": "https://testnetscan.com/ltc-testnet/api/fee-estimates",
+       "status": 503,
+       "ms": 127,
+       "body": "Backend temporarily unavailable."
+      }
+     ]
+    },
+    {
+     "chain": "litecoin-testnet",
+     "operator": "litecoinspace",
+     "api": "esplora",
+     "base": "https://litecoinspace.org/testnet/api",
+     "answers": [
+      {
+       "url": "https://litecoinspace.org/testnet/api/blocks/tip/height",
+       "status": 502,
+       "ms": 244,
+       "body": "{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502/\",\"title\":\"Error 502: Bad gateway\",\"status\":502,\"detail\":\"The origin web server returned an invalid or incomplete response "
+      },
+      {
+       "url": "https://litecoinspace.org/testnet/api/block-height/0",
+       "status": 502,
+       "ms": 190,
+       "body": "{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502/\",\"title\":\"Error 502: Bad gateway\",\"status\":502,\"detail\":\"The origin web server returned an invalid or incomplete response "
+      }
+     ]
+    },
+    {
+     "chain": "litecoin-testnet",
+     "operator": "BlockCypher",
+     "api": "blockcypher",
+     "base": "https://api.blockcypher.com/v1/ltc",
+     "answers": [
+      {
+       "url": "https://api.blockcypher.com/v1/ltc/test",
+       "status": 404,
+       "ms": 68,
+       "body": "Endpoint not found. Please check your URL for typos and make sure you're using the correct  HTTP method (GET, POST, etc)."
+      },
+      {
+       "url": "https://api.blockcypher.com/v1/ltc/test3",
+       "status": 404,
+       "ms": 51,
+       "body": "Endpoint not found. Please check your URL for typos and make sure you're using the correct  HTTP method (GET, POST, etc)."
+      }
+     ]
+    },
+    {
+     "chain": "litecoin-testnet",
+     "operator": "BitPay Bitcore",
+     "api": "bitcore (no adapter)",
+     "base": "https://api.bitcore.io/api/LTC/testnet",
+     "answers": [
+      {
+       "url": "https://api.bitcore.io/api/LTC/testnet/block/tip",
+       "status": 200,
+       "ms": 101,
+       "body": "{\"_id\":\"6b1c8946321d63613d3b3347\",\"chain\":\"LTC\",\"hash\":\"116988ca9b4ec7e5ec52fe547be053380a4b780fe098d9ffb578de2cd8d44665\",\"network\":\"testnet4\",\"bits\":504365055,\"height\":5140759,\"merkleRoot\":\"fa346d82daee8513d6b13a332fca78a64cdd157685c83e7b7"
+      },
+      {
+       "url": "https://api.bitcore.io/api/LTC/testnet/block/0",
+       "status": 200,
+       "ms": 85,
+       "body": "{\"chain\":\"LTC\",\"network\":\"testnet4\",\"hash\":\"4966625a4b2851d9fdee139e56211a0d88575f59ed816ff5e6a63deb4e3e29a0\",\"height\":0,\"version\":1,\"size\":280,\"merkleRoot\":\"97ddfbbae6be97fd6cdf3e7ca13232a3afff2353e29badfab7f73011edd4ced9\",\"time\":\"2017-02-"
+      }
+     ]
+    },
+    {
+     "chain": "bitcoin-cash-testnet",
+     "operator": "BitPay Bitcore",
+     "api": "bitcore (no adapter)",
+     "base": "https://api.bitcore.io/api/BCH/testnet",
+     "answers": [
+      {
+       "url": "https://api.bitcore.io/api/BCH/testnet/block/0",
+       "status": 200,
+       "ms": 75,
+       "body": "{\"chain\":\"BCH\",\"network\":\"testnet4\",\"hash\":\"000000001dd410c49a788668ce26751718cc797474d3152a5fc073dd44fd9f7b\",\"height\":0,\"version\":1,\"size\":285,\"merkleRoot\":\"4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b\",\"time\":\"2020-08-"
+      }
+     ]
+    },
+    {
+     "chain": "bitcoin-cash-testnet",
+     "operator": "FullStack.cash",
+     "api": "bch-api v4",
+     "base": "https://testnet3.fullstack.cash/v4",
+     "answers": [
+      {
+       "url": "https://testnet3.fullstack.cash/v4/blockchain/getBlockCount",
+       "status": 200,
+       "ms": 279,
+       "body": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"/><link rel=\"icon\" href=\"/favicon.png\"/><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/><meta name=\"description\" content=\"FullStack.cash - BCH Blockchain As-A-Ser"
+      }
+     ]
+    },
+    {
+     "chain": "bitcoin-cash-testnet",
+     "operator": "Bitcoin.com REST",
+     "api": "bch-rest-v2",
+     "base": "https://trest.bitcoin.com/v2",
+     "answers": [
+      {
+       "url": "https://trest.bitcoin.com/v2/control/getNetworkInfo",
+       "status": 200,
+       "ms": 995,
+       "body": "<!DOCTYPE html><html lang=\"en\" dir=\"ltr\" class=\"E6h2fW_variable Q-4n2q_variable tdDV0G_variable s9-z2q_variable lo4T8a_variable\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=",
+       "redirected_to": "https://www.bitcoin.com:443/"
+      }
+     ]
+    },
+    {
+     "chain": "bitcoin-cash-testnet",
+     "operator": "BlockExplorer.cash",
+     "api": "none found",
+     "base": "https://blockexplorer.cash",
+     "answers": [
+      {
+       "url": "https://blockexplorer.cash/testnet3/api/v2",
+       "status": 404,
+       "ms": 357,
+       "body": "<!doctype html> <html lang=\"en\"> <head>   <meta charset=\"utf-8\">   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">   <title>Testnet3 Error 404 · BlockExplorer.cash</title>   <meta name=\"description\" content=\"Requested p"
+      },
+      {
+       "url": "https://blockexplorer.cash/api/v2",
+       "status": 404,
+       "ms": 342,
+       "body": "<!doctype html> <html lang=\"en\"> <head>   <meta charset=\"utf-8\">   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">   <title>Error 404 · BlockExplorer.cash</title>   <meta name=\"description\" content=\"Requested page or bl"
+      }
+     ]
+    },
+    {
+     "chain": "bitcoin-cash-testnet",
+     "operator": "loping.net",
+     "api": "btc-rpc-explorer",
+     "base": "https://tbch.loping.net",
+     "answers": [
+      {
+       "url": "https://tbch.loping.net/api/v2",
+       "status": 404,
+       "ms": 2063,
+       "body": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"csrf-token\" content=\"g5oYHmEF-a9ZzhpJ1jwVvsGbnWxIPGHOpg-g\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0, shrink-t"
+      }
+     ]
+    },
+    {
+     "chain": "dogecoin-testnet",
+     "operator": "BlockCypher",
+     "api": "blockcypher",
+     "base": "https://api.blockcypher.com/v1/doge",
+     "answers": [
+      {
+       "url": "https://api.blockcypher.com/v1/doge/test",
+       "status": 404,
+       "ms": 222,
+       "body": "Endpoint not found. Please check your URL for typos and make sure you're using the correct  HTTP method (GET, POST, etc)."
+      },
+      {
+       "url": "https://api.blockcypher.com/v1/doge/test3",
+       "status": 404,
+       "ms": 59,
+       "body": "Endpoint not found. Please check your URL for typos and make sure you're using the correct  HTTP method (GET, POST, etc)."
+      }
+     ]
+    },
+    {
+     "chain": "dogecoin-testnet",
+     "operator": "QED",
+     "api": "esplora (not a Dogecoin API)",
+     "base": "https://doge-electrs-testnet-demo.qed.me",
+     "answers": [
+      {
+       "url": "https://doge-electrs-testnet-demo.qed.me/blocks/tip/height",
+       "status": 522,
+       "ms": 19990,
+       "body": "{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-522/\",\"title\":\"Error 522: Connection timed out\",\"status\":522,\"detail\":\"Cloudflare could not establish a TCP connection to the o"
+      }
+     ]
+    },
+    {
+     "chain": "dogecoin-testnet",
+     "operator": "BitPay Bitcore",
+     "api": "bitcore (no adapter)",
+     "base": "https://api.bitcore.io/api/DOGE/testnet",
+     "answers": [
+      {
+       "url": "https://api.bitcore.io/api/DOGE/testnet/block/tip",
+       "status": 200,
+       "ms": 192,
+       "body": "{\"_id\":\"6b1c8975321d63613d3c651a\",\"chain\":\"DOGE\",\"hash\":\"98489ed1de28cd5fa396ad2a6f7bcc17d7b3647decb90959ae1149d0c7d8ed79\",\"network\":\"testnet3\",\"bits\":487064661,\"height\":68166026,\"merkleRoot\":\"29fa7eccab6fd7a8109471c2b1469f2b15168c1b63e51e0"
+      },
+      {
+       "url": "https://api.bitcore.io/api/DOGE/testnet/block/0",
+       "status": 200,
+       "ms": 107,
+       "body": "{\"chain\":\"DOGE\",\"network\":\"testnet3\",\"hash\":\"ea11f3fdb69e2006beb2c951ff6d7ce6e01a599df7f5d8a61c85a75cd4ac5161\",\"height\":0,\"version\":2,\"size\":301,\"merkleRoot\":\"6b591fe460c9cfb75d4406c3787c913022be1caa8641415932ee8c5228ff2e3b\",\"time\":\"2014-02"
+      }
+     ]
+    },
+    {
+     "chain": "zcash-testnet",
+     "operator": "zcashexplorer.app",
+     "api": "zcash-explorer",
+     "base": "https://testnet.zcashexplorer.app",
+     "answers": [
+      {
+       "url": "https://testnet.zcashexplorer.app/api/v2",
+       "status": 404,
+       "ms": 127,
+       "body": "\"Not Found\""
+      }
+     ]
+    },
+    {
+     "chain": "decred-testnet",
+     "operator": "dcrdata",
+     "api": "insight",
+     "base": "https://testnet.dcrdata.org",
+     "answers": [
+      {
+       "url": "https://testnet.dcrdata.org/insight/api/status",
+       "answer": "no answer: URLError: <urlopen error [SSL: TLSV1_ALERT_DECODE_ERROR] tlsv1 alert decode error (_ssl.c:1148)>",
+       "ms": 231
+      },
+      {
+       "url": "https://testnet.dcrdata.org/api/status",
+       "answer": "no answer: URLError: <urlopen error [SSL: TLSV1_ALERT_DECODE_ERROR] tlsv1 alert decode error (_ssl.c:1148)>",
+       "ms": 316
+      }
+     ]
+    },
+    {
+     "chain": "decred-testnet",
+     "operator": "dcrdata",
+     "api": "insight",
+     "base": "https://testnet.decred.org",
+     "answers": [
+      {
+       "url": "https://testnet.decred.org/insight/api/status",
+       "answer": "no answer: URLError: <urlopen error timed out>",
+       "ms": 30003
+      }
+     ]
+    },
+    {
+     "chain": "dash-testnet",
+     "operator": "Dash Core Group",
+     "api": "insight (Bitcore 4.0.8; core's adapter is Decred's)",
+     "base": "https://insight.testnet.networks.dash.org/insight-api",
+     "answers": [
+      {
+       "url": "https://insight.testnet.networks.dash.org/insight-api/status",
+       "status": 200,
+       "ms": 348,
+       "body": "{\"info\":{\"version\":240001,\"insightversion\":\"4.0.8\",\"protocolversion\":70242,\"blocks\":1608418,\"timeoffset\":0,\"connections\":10,\"difficulty\":0.006192155525857481,\"relayfee\":0.00001,\"errors\":\"\",\"network\":\"testnet\"}}"
+      },
+      {
+       "url": "https://insight.testnet.networks.dash.org/insight-api/block-index/0",
+       "status": 200,
+       "ms": 329,
+       "body": "{\"blockHash\":\"00000bafbc94add76cb75e2ec92894837288a481e5c005f6563d91623bf8bc2c\"}"
+      }
+     ]
+    },
+    {
+     "chain": "dash-testnet",
+     "operator": "BlockCypher",
+     "api": "blockcypher",
+     "base": "https://api.blockcypher.com/v1/dash",
+     "answers": [
+      {
+       "url": "https://api.blockcypher.com/v1/dash/test",
+       "status": 404,
+       "ms": 57,
+       "body": "Endpoint not found. Please check your URL for typos and make sure you're using the correct  HTTP method (GET, POST, etc)."
+      },
+      {
+       "url": "https://api.blockcypher.com/v1/dash/test3",
+       "status": 404,
+       "ms": 65,
+       "body": "Endpoint not found. Please check your URL for typos and make sure you're using the correct  HTTP method (GET, POST, etc)."
+      }
+     ]
+    },
+    {
+     "chain": "dash-testnet",
+     "operator": "chain49",
+     "api": "blockbook",
+     "base": "https://api.chain49.com/dash-testnet",
+     "answers": [
+      {
+       "url": "https://api.chain49.com/dash-testnet/api/v2",
+       "status": 404,
+       "ms": 411,
+       "body": "<html>\r <head><title>404 Not Found</title></head>\r <body>\r <center><h1>404 Not Found</h1></center>\r <hr><center>nginx/1.24.0 (Ubuntu)</center>\r </body>\r </html>"
+      }
+     ]
+    }
+   ],
+   "candidates_checked_at_utc": "2026-12-11T23:38:00+00:00",
+   "testnetscan_earlier": {
+    "checked_at_utc": "2026-12-11T23:34:41+00:00",
+    "answers": [
+     {
+      "url": "https://testnetscan.com/ltc-testnet/api/health",
+      "answer": "no answer: TimeoutError: The read operation timed out",
+      "ms": 30066
+     },
+     {
+      "url": "https://testnetscan.com/ltc-testnet/api/blocks/tip/height",
+      "status": 200,
+      "ms": 12051,
+      "body": "5066231"
+     },
+     {
+      "url": "https://testnetscan.com/ltc-testnet/api/block-height/0",
+      "status": 503,
+      "ms": 3066,
+      "body": "Backend temporarily unavailable."
+     },
+     {
+      "url": "https://testnetscan.com/ltc-testnet/api/fee-estimates",
+      "status": 503,
+      "ms": 4926,
+      "body": "Backend temporarily unavailable."
+     }
+    ]
+   },
+   "testnetscan_capability_probe": {
+    "checked_at_utc": "2026-12-11T23:23:52+00:00",
+    "how": "audits/endpoints/probe with the candidate as a catalog row claiming balance, history, utxo, fee, broadcast and verification",
+    "capabilities": {
+     "balance": {
+      "ok": null,
+      "detail": "no sample on this network: litecoin-testnet.esplora.testnetscan: HTTP 503: Backend temporarily unavailable."
+     },
+     "history": {
+      "ok": null,
+      "detail": "no sample on this network: litecoin-testnet.esplora.testnetscan: HTTP 503: Backend temporarily unavailable."
+     },
+     "utxo": {
+      "ok": null,
+      "detail": "no sample on this network: litecoin-testnet.esplora.testnetscan: HTTP 503: Backend temporarily unavailable."
+     },
+     "fee": {
+      "ok": false,
+      "detail": "/fee-estimates: HTTP 503: Backend temporarily unavailable.; /v1/fees/recommended: HTTP 503: Backend temporarily unavailable."
+     },
+     "broadcast": {
+      "ok": false,
+      "detail": "unrecognized answer: HTTP 400: broadcast failed: node unavailable"
+     },
+     "verification": {
+      "ok": null,
+      "detail": "no sample on this network: litecoin-testnet.esplora.testnetscan: HTTP 503: Backend temporarily unavailable."
+     }
+    },
+    "notes": [
+     "tip height 5066231"
+    ]
+   },
+   "testnetscan_core_probe": {
+    "checked_at_utc": "2026-12-11, about 23:30",
+    "how": "spectra endpoints probe --chain litecoin-testnet with the candidate as a catalog row",
+    "detail": "network: all 3 attempts failed: error sending request for url (https://testnetscan.com/ltc-testnet/api/block-height/0) | operation timed out | flags=[timeout,request]",
+    "peer_to_peer": "tcp://dnsseed-testnet.thrasher.io:19335: network verified"
+   },
+   "curl": [
+    {
+     "at_utc": "2026-12-11, about 23:20",
+     "url": "https://testnet.dcrdata.org/insight/api/status",
+     "status": 503,
+     "body": "503 Service Temporarily Unavailable (nginx)"
+    },
+    {
+     "at_utc": "2026-12-11, about 23:20",
+     "url": "https://testnet.dcrdata.org/api/block/best",
+     "status": 503,
+     "body": "503 Service Temporarily Unavailable (nginx)"
+    },
+    {
+     "at_utc": "2026-12-11, about 23:20",
+     "url": "https://testnet.decred.org/insight/api/status",
+     "status": 503,
+     "body": "503 Service Temporarily Unavailable (nginx)"
+    },
+    {
+     "at_utc": "2026-12-11, about 23:39",
+     "url": "https://testnet.dcrdata.org/api/status",
+     "answer": "no answer in 20 s"
+    },
+    {
+     "at_utc": "2026-12-11T23:28",
+     "url": "https://testnetscan.com/ltc-testnet/api/health",
+     "status": 503,
+     "body": "{\"network\":\"ltc-testnet\",\"ok\":false,\"rpc\":{\"ok\":false,\"height\":null},\"electrum\":{\"ok\":true},\"mempool\":null,\"tip_hash\":null}"
+    },
+    {
+     "at_utc": "2026-12-11T23:32",
+     "url": "https://testnetscan.com/ltc-testnet/api/health",
+     "answer": "no answer in 25 s"
+    },
+    {
+     "at_utc": "2026-12-11T23:42",
+     "url": "https://testnetscan.com/ltc-testnet/api/health",
+     "status": 503,
+     "body": "{\"network\":\"ltc-testnet\",\"ok\":false,\"rpc\":{\"ok\":false,\"height\":null},\"electrum\":{\"ok\":true},\"mempool\":null,\"tip_hash\":null}"
+    },
+    {
+     "at_utc": "2026-12-11T23:42",
+     "url": "https://doge-electrs-testnet-demo.qed.me/blocks/tip/height",
+     "status": 522,
+     "body": "Cloudflare 522: connection timed out"
+    },
+    {
+     "at_utc": "2026-12-11T23:42",
+     "url": "https://testnet.dcrdata.org/api/status",
+     "status": 503,
+     "body": "503 Service Temporarily Unavailable (nginx)"
+    }
+   ],
+   "no_candidate": {
+    "zcash-testnet": "Zcash's explorer directory (forum.zcashcommunity.com/t/block-explorer-directory/52158) lists Blockbooks for mainnet alone: blockbook.zec.rocks, blockbook.zec.zelcore.io, zecblockexplorer.com. zec.rocks' operator wrote on 2025-09-15 that a testnet Blockbook was planned. The testnet explorers it lists (testnet.zcashexplorer.app, explorer.testnet.zec.rocks, zexplorer.app/testnet, testnet.cipherscan.app) speak their own APIs. No host of the forms tzec*.trezor.io, blockbook.tzec.zelcore.io or *blockbook*.testnet.zec.rocks resolves.",
+    "dogecoin-testnet": "No Blockbook for it was found; tdoge*.trezor.io and blockbook.tdoge.zelcore.io do not resolve.",
+    "dash-testnet": "No Blockbook for it was found; tdash*.trezor.io and blockbook.tdash.zelcore.io do not resolve.",
+    "bitcoin-cash-testnet": "No Blockbook for testnet3 was found; tbch*.trezor.io and blockbook.tbch.zelcore.io do not resolve, and rest.bch.actorforth.org has no testnet host."
+   }
+  }
+ ]
+}

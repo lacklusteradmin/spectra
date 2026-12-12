@@ -23,9 +23,14 @@ pub enum WalletImportKind {
     /// One account public key, watched as one wallet, in one of its
     /// network's encodings (`Chain::account_key_versions`).
     WatchAccountXpub { xpub: String },
-    /// A Monero wallet's primary address and private view key (64 hex
-    /// digits): it scans what the wallet receives, and spends nothing.
-    WatchViewKey { address: String, view_key: String },
+    /// A wallet's viewing key, which scans what the wallet receives and
+    /// spends nothing: a Monero wallet's private view key (64 hex digits)
+    /// with its primary address, or a Zcash account's unified full viewing
+    /// key, which names its addresses and takes none.
+    WatchViewKey {
+        address: Option<String>,
+        view_key: String,
+    },
     /// A multisig account's policy in its network's form
     /// (`Chain::multisig_policy_format`, `derivation::multisig_policy`),
     /// watched as one wallet at the address it derives. On a UTXO network
@@ -293,12 +298,39 @@ impl WalletImportRequest {
                 super::account_key::parse(chain, xpub).map(drop)
             }
             WalletImportKind::WatchViewKey { address, view_key } => {
-                super::monero::view_keys(chain, address, view_key).map(drop)
+                watched_view_key(chain, address.as_deref(), view_key).map(drop)
             }
             WalletImportKind::WatchMultisig { policy } => {
                 super::multisig_policy::AccountPolicy::parse(chain, policy).map(drop)
             }
         }
+    }
+}
+
+/// What a wallet watched by its viewing key is on `chain`: a Monero
+/// wallet's address and view key, or a Zcash account's address, account key
+/// and viewing key.
+pub(crate) enum WatchedViewKey {
+    Monero(Box<super::monero::ViewKeys>),
+    Zcash(super::zcash::ViewingKey),
+}
+
+/// A view-key watch read on `chain`, refused where its parts do not belong:
+/// a Monero view key needs its address, and a Zcash viewing key takes none.
+pub(crate) fn watched_view_key(
+    chain: Chain,
+    address: Option<&str>,
+    view_key: &str,
+) -> Result<WatchedViewKey, DerivationError> {
+    match (chain.mainnet_counterpart(), address) {
+        (Chain::Zcash, None) => {
+            super::zcash::viewing_key(chain, view_key).map(WatchedViewKey::Zcash)
+        }
+        (Chain::Zcash, Some(_)) => Err(DerivationError::invalid(
+            "A Zcash viewing key names its own addresses.",
+        )),
+        (_, address) => super::monero::view_keys(chain, address.unwrap_or_default(), view_key)
+            .map(|keys| WatchedViewKey::Monero(Box::new(keys))),
     }
 }
 

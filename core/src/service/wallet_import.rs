@@ -168,6 +168,26 @@ impl WalletService {
                     }
                 }
                 let previous = snapshot.clone();
+                // A Zcash account watched by its viewing key and given its
+                // phrase scans again from the seed, from the height it was
+                // watched from unless the phrase names one: the view-only
+                // account it scanned cannot spend.
+                let mut upgrade = upgrade;
+                let rescan = upgrade.as_mut().and_then(|upgraded| {
+                    let watched = previous.wallets.iter().find(|old| {
+                        old.id == upgraded.id
+                            && old.chain_id.mainnet_counterpart() == Chain::Zcash
+                            && old.is_watch_only()
+                            && old.restore_height.is_some()
+                    })?;
+                    if commit.restore_height.is_none() {
+                        upgraded.restore_height = watched.restore_height;
+                    }
+                    Some(upgraded.id.clone())
+                });
+                if let (Some(upgraded), Some(_)) = (&upgrade, &rescan) {
+                    wallets = vec![upgraded.clone()];
+                }
                 let states = match &upgrade {
                     Some(upgraded) => vec![upgraded.clone()],
                     None => wallets.clone(),
@@ -182,7 +202,18 @@ impl WalletService {
                 } else {
                     Some(service.secrets()?)
                 };
+                // The viewing key it was watched by, kept should the upgrade
+                // fail.
+                let watched_scan_key = match (&secrets, &rescan) {
+                    (Some(store), Some(id)) => crate::secrets::wallet::load_scan_key(&**store, id)?,
+                    _ => None,
+                };
                 let result: Result<(), SpectraBridgeError> = async {
+                    if let Some(id) = &rescan {
+                        crate::wallet_db::delete_sqlite_files(
+                            &crate::wallet_db::zcash::zcash_db_path(&database, id)?,
+                        )?;
+                    }
                     if let (Some(store), Some(view)) = (&secrets, &scan_key) {
                         for wallet in &wallets {
                             crate::secrets::wallet::store_scan_key(&**store, &wallet.id, view)?;
@@ -222,9 +253,10 @@ impl WalletService {
                             if let Err(e) = crate::secrets::wallet::delete(&**store, &wallet.id) {
                                 cleanup_errors.push(format!("{}: {e}", wallet.id));
                             }
-                            // A watched Monero wallet the import would have
-                            // upgraded keeps its view key.
-                            if let (Some(_), Some(view)) = (&upgrade, &scan_key)
+                            // A watched Monero wallet, or Zcash account, the
+                            // import would have upgraded keeps its view key.
+                            if let (Some(_), Some(view)) =
+                                (&upgrade, scan_key.as_ref().or(watched_scan_key.as_ref()))
                                 && let Err(e) = crate::secrets::wallet::store_scan_key(
                                     &**store, &wallet.id, view,
                                 )
@@ -546,8 +578,17 @@ pub(super) fn plan_import(
             crate::derivation::account_key::parse(chain, xpub)?.canonical,
         )],
         WalletImportKind::WatchViewKey { address, view_key } => {
-            let keys = crate::derivation::monero::view_keys(chain, address, view_key)?;
-            vec![ImportedAddress::Address(keys.address.to_string())]
+            use crate::derivation::import::WatchedViewKey;
+            vec![ImportedAddress::Address(
+                match crate::derivation::import::watched_view_key(
+                    chain,
+                    address.as_deref(),
+                    view_key,
+                )? {
+                    WatchedViewKey::Monero(keys) => keys.address.to_string(),
+                    WatchedViewKey::Zcash(key) => key.address,
+                },
+            )]
         }
         WalletImportKind::WatchMultisig { policy } => {
             let policy = crate::derivation::multisig_policy::AccountPolicy::parse(chain, policy)?;
@@ -557,14 +598,35 @@ pub(super) fn plan_import(
             }]
         }
     };
+    // A watched Zcash account's viewing key: its shielded account is made
+    // from it at the first scan, and its transparent funds are read by the
+    // account key it names.
+    let zcash_viewing_key = match &commit.request.kind {
+        WalletImportKind::WatchViewKey { address, view_key }
+            if chain.mainnet_counterpart() == Chain::Zcash =>
+        {
+            match crate::derivation::import::watched_view_key(chain, address.as_deref(), view_key)?
+            {
+                crate::derivation::import::WatchedViewKey::Zcash(key) => Some(key),
+                crate::derivation::import::WatchedViewKey::Monero(_) => None,
+            }
+        }
+        _ => None,
+    };
     // A Monero wallet's private view key is stored beside it, outside the
     // password: its subaddresses are derived from it, and a view-only
-    // wallet scans with it alone.
+    // wallet scans with it alone. So is a watched Zcash account's viewing
+    // key, which scans with it alone.
     let scan_key = match &commit.request.kind {
         _ if chain.mainnet_counterpart() != Chain::Monero => None,
-        WalletImportKind::WatchViewKey { address, view_key } => {
-            Some(crate::derivation::monero::view_keys(chain, address, view_key)?.view)
-        }
+        WalletImportKind::WatchViewKey { address, view_key } => Some(
+            crate::derivation::monero::view_keys(
+                chain,
+                address.as_deref().unwrap_or_default(),
+                view_key,
+            )?
+            .view,
+        ),
         WalletImportKind::Phrase => {
             let derived = crate::derivation::dispatch::derive_for_chain(
                 chain,
@@ -590,14 +652,22 @@ pub(super) fn plan_import(
         }
         _ => None,
     }
-    .map(|view| Zeroizing::new(hex::encode(*view)));
+    .map(|view| Zeroizing::new(hex::encode(*view)))
+    .or_else(|| {
+        zcash_viewing_key
+            .as_ref()
+            .map(|key| Zeroizing::new(key.encoded.clone()))
+    });
     // A Monero wallet, and a Zcash wallet's shielded pools, scan from its
     // restore height: the one typed or given for a created wallet, else a
     // Polyseed's birthday, else the chain's default (Monero's start,
-    // Zcash's Sapling activation). A Zcash wallet without a phrase has no
-    // shielded keys and scans nothing. No other chain scans.
+    // Zcash's Sapling activation). A Zcash wallet without a phrase or a
+    // viewing key has no shielded keys and scans nothing. No other chain
+    // scans.
     let scans = crate::catalog::restore_heights::takes_restore_height(chain)
-        && (chain.mainnet_counterpart() == Chain::Monero || commit.seed_phrase.is_some());
+        && (chain.mainnet_counterpart() == Chain::Monero
+            || commit.seed_phrase.is_some()
+            || zcash_viewing_key.is_some());
     let restore_height = if scans {
         Some(match commit.restore_height {
             Some(height) => {
@@ -621,13 +691,18 @@ pub(super) fn plan_import(
         })
     } else if commit.restore_height.is_some() {
         return Err(SpectraBridgeError::invalid(
-            "Only Monero wallets and Zcash wallets restored from a phrase take a restore height.",
+            "Only Monero wallets, and Zcash wallets restored from a phrase or watched by a viewing key, take a restore height.",
         ));
     } else {
         None
     };
     let mut wallets =
         crate::derivation::import::wallets_for_import(&commit, imported, restore_height);
+    if let Some(key) = &zcash_viewing_key {
+        for wallet in &mut wallets {
+            wallet.xpub = Some(key.xpub.clone());
+        }
+    }
     // A named account signs with the key its secret derives, whatever other
     // keys the account holds; the import confirms it is a full-access one.
     if let Some((_, key_hex)) = &named_account_key {

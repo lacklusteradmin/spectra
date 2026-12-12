@@ -358,6 +358,7 @@ mod zcash_shielded_tests {
                 transparent_in_zat: 50_000_000,
                 shielded_in_zat: 0,
                 change_zat: 49_985_000,
+                ephemeral_zat: 0,
                 spends_sapling: false,
                 uses_sapling: false,
             }
@@ -373,6 +374,7 @@ mod zcash_shielded_tests {
                 transparent_in_zat: 0,
                 shielded_in_zat: 150_000_000,
                 change_zat: 119_990_000,
+                ephemeral_zat: 0,
                 spends_sapling: false,
                 uses_sapling: false,
             }
@@ -507,6 +509,53 @@ mod zcash_shielded_tests {
             })
         });
         refused(false, "unnamed", |s| s.view.operation = None);
+    }
+
+    /// A shielded payment to several recipients shows each further one, its
+    /// amount and memo, in the order the proposal pays them.
+    #[test]
+    fn a_shielded_payment_to_several_shows_each() {
+        let further = |memo: Option<&str>, amount: &str| crate::send::SendPayment {
+            address: OWN.into(),
+            amount: amount.into(),
+            memo: memo.map(str::to_string),
+        };
+        let reviewed = |payments: Vec<crate::send::SendPayment>| {
+            move |s: &mut StoredSend| {
+                s.view.additional_payments = payments.clone();
+                s.request.additional_payments = payments.clone();
+            }
+        };
+        let several = || {
+            let mut stored = stored(false);
+            prepared(&mut stored).payments.push(ZcashPayment {
+                address: OWN.into(),
+                zatoshis: 5_000_000,
+                memo: Some("second".into()),
+            });
+            reviewed(vec![further(Some("second"), "0.05")])(&mut stored);
+            reseal(&mut stored);
+            stored
+        };
+        several().validate().unwrap();
+        let refused = |what: &str, tamper: &dyn Fn(&mut StoredSend)| {
+            let mut stored = several();
+            tamper(&mut stored);
+            reseal(&mut stored);
+            let error = stored.validate().unwrap_err().to_string();
+            assert!(error.contains("operation was altered"), "{what}: {error}");
+        };
+        refused(
+            "another amount",
+            &reviewed(vec![further(Some("second"), "0.06")]),
+        );
+        refused(
+            "another memo",
+            &reviewed(vec![further(Some("third"), "0.05")]),
+        );
+        refused("its memo hidden", &reviewed(vec![further(None, "0.05")]));
+        refused("one hidden", &reviewed(Vec::new()));
+        refused("in another order", &|s| prepared(s).payments.reverse());
     }
 
     /// Shielding pays no one: every transparent input moves to the wallet's own
@@ -742,6 +791,7 @@ mod monero_tests {
         let further = vec![crate::send::SendPayment {
             address: SECOND.into(),
             amount: "0.05".into(),
+            memo: None,
         }];
         let mut stored = StoredSend {
             view: SendArtifact {

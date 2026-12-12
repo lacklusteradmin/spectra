@@ -706,10 +706,11 @@ impl WalletService {
                 contract_address: preflight.token_contract_address,
                 token_decimals: preflight.token_decimals,
                 fee_rate_svb,
-                // A Bitcoin send's fee follows its rate and its outputs:
-                // the build reviews it exactly.
+                // Where a send chooses its coins (Bitcoin, Zcash), its fee
+                // follows what it spends and pays: the build reviews it
+                // exactly rather than taking the preview's.
                 fee_sat: if shape.fee_field == SendFeeField::FeeSats
-                    && !chain.takes_utxo_send_options()
+                    && !chain.send_options_offered().coins
                 {
                     Some(crate::send::payload::fee_units(
                         &fee,

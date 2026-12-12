@@ -131,18 +131,20 @@ pub struct WatchArgs {
     chain: String,
     /// Address to track. Repeat it to watch several: an import creates one
     /// wallet per address, which is what the app's multi-line input does.
-    #[arg(long, required_unless_present_any = ["xpub", "multisig"], conflicts_with = "xpub")]
+    #[arg(long, required_unless_present_any = ["xpub", "multisig", "view_key"], conflicts_with = "xpub")]
     address: Vec<String>,
     /// Account public key, in an encoding the network's wallets write
     /// (`wallet methods --chain` lists them): xpub/ypub/zpub, Ltub, dgub, kpub….
     /// Where the network reads descriptors, a single-key `pkh`, `sh(wpkh)`,
     /// `wpkh` or `tr` descriptor whose key names its origin; a Taproot account
     /// is watched only so.
-    #[arg(long, required_unless_present_any = ["address", "multisig"], conflicts_with = "address")]
+    #[arg(long, required_unless_present_any = ["address", "multisig", "view_key"], conflicts_with = "address")]
     xpub: Option<String>,
-    /// A Monero wallet's private view key, with its primary address as
-    /// `--address`: the wallet scans what it receives and cannot spend.
-    #[arg(long, requires = "address", conflicts_with = "xpub")]
+    /// A viewing key, which scans what the wallet receives and spends
+    /// nothing: a Monero wallet's private view key, with its primary address
+    /// as `--address`, or a Zcash account's unified full viewing key
+    /// (`uview1…`), alone.
+    #[arg(long, conflicts_with = "xpub")]
     view_key: Option<String>,
     /// A multisig account's policy, in its network's form (`wallet methods
     /// --chain` names it): a UTXO network's sortedmulti descriptor, keys
@@ -150,7 +152,8 @@ pub struct WatchArgs {
     /// lets the wallet sign its share.
     #[arg(long, conflicts_with_all = ["address", "xpub", "view_key"])]
     multisig: Option<String>,
-    /// Block height a view-only Monero wallet's scan starts at.
+    /// Block height a view-only Monero wallet's, or a watched Zcash
+    /// account's, scan starts at.
     #[arg(long, requires = "view_key")]
     restore_height: Option<u64>,
     /// Wallet name (default: core assigns an available "Wallet N").
@@ -426,9 +429,13 @@ pub fn watch(ctx: &Ctx, out: Out, args: WatchArgs) -> CliResult<()> {
         },
         (Some(xpub), _) => WalletImportKind::WatchAccountXpub { xpub },
         (None, Some(view_key)) => {
-            let [address] = <[String; 1]>::try_from(args.address).map_err(|_| {
-                CliError::rejected("A view key watches one address: its wallet's primary address")
-            })?;
+            let mut addresses = args.address.into_iter();
+            let address = addresses.next();
+            if addresses.next().is_some() {
+                return Err(CliError::rejected(
+                    "A view key watches one address: its wallet's primary address",
+                ));
+            }
             WalletImportKind::WatchViewKey { address, view_key }
         }
         (None, None) => WalletImportKind::WatchAddresses {

@@ -97,7 +97,8 @@ pub enum SpectraBridgeError {
     #[error("{reason}")]
     Decode { reason: String },
     /// Bad caller input — empty seed phrase, invalid address, unsupported
-    /// chain ID, etc. UI surfaces these inline against the offending field.
+    /// chain ID, a network with no endpoint for the request, etc. UI
+    /// surfaces these inline against the offending field.
     #[error("{reason}")]
     InvalidInput { reason: LocalizableMessage },
     /// Core could not do what was asked: storage, signing, or a state that

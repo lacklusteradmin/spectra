@@ -7,7 +7,8 @@ use std::fmt;
 pub const EXIT_FAILURE: i32 = 1;
 pub const EXIT_USAGE: i32 = 2;
 /// Core considered the request and said no, a name that matches nothing
-/// included. Distinct from a failure: the command worked, the answer was no.
+/// and a network with no endpoint to ask included. Distinct from a failure:
+/// the command worked, the answer was no.
 pub const EXIT_REJECTED: i32 = 3;
 
 #[derive(Debug)]

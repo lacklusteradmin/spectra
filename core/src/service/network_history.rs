@@ -24,6 +24,8 @@ pub struct NormalizedHistoryItem {
     pub block_height: Option<i64>,
     /// Unix seconds.
     pub timestamp: f64,
+    /// The text memo it carries, where the source decrypts one.
+    pub memo: Option<String>,
 }
 
 /// An adapter's entry as `chain` stores it: its asset named by the contract
@@ -82,6 +84,7 @@ pub(crate) fn normalize_history_entry(
         tx_hash: entry.txid,
         block_height: entry.block_height,
         timestamp,
+        memo: None,
     })
 }
 

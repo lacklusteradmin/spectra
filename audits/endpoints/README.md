@@ -6,13 +6,15 @@ each capability every endpoint claims with the requests Spectra's adapter
 makes; a broadcast route was sent a payload that decodes to no transaction.
 Each endpoint's network was last asked through core on the date its row gives
 beside it: 2026-11-26 for the full check, later for endpoints added since.
+The lightwalletd servers' transaction lookups were checked on 2026-12-12.
 
 | File | What it holds |
 |---|---|
 | [capabilities.json](capabilities.json) | Per endpoint, each claimed capability exercised and its answer (2026-12-10). |
 | [identity.json](identity.json) | Per endpoint, the network it answered as, through core (2026-11-26). |
 | [baseline-probe.json](baseline-probe.json) | The health probe as it was before the 2026-11-26 corrections. |
-| [services.json](services.json) | Checks of particular services: Cosmos clients, EVM fee history, Litecoin MWEB, Cardano assets, issued assets, NFTs, Zcash shielded, Monero, NearBlocks, toncenter. |
+| [candidates.json](candidates.json) | Providers asked for networks with no built-in indexer, and their answers (2026-12-11); none is in the catalog. |
+| [services.json](services.json) | Checks of particular services: Cosmos clients, EVM fee history, Litecoin MWEB, Cardano assets, issued assets, NFTs, Zcash shielded, Zcash transaction lookups, Monero, NearBlocks, toncenter. |
 | [probe/](probe/) | The capability probe, which reads each network's facts from `core/src/registry/`. Run it again from the repository root with `python3 -B audits/endpoints/probe --out audits/endpoints/capabilities.json`. |
 | [notes.md](notes.md) | What each check found. |
 
@@ -91,10 +93,10 @@ beside it: 2026-11-26 for the full check, later for endpoints added since.
 | Dogecoin | `blockbook.doge.zelcore.io` | blockbook | all claims pass; network answered; its API cannot name its network (2026-11-26) | 2026-12-10 |
 | Dash | `api.blockcypher.com/v1/dash/main` | blockcypher | all claims pass; network https://api.blockcypher.com/v1/dash/main (2026-11-26) | 2026-12-10 |
 | Zcash | `blockbook.zec.zelcore.io` | blockbook | all claims pass; network verified (2026-11-26) | 2026-12-10 |
-| Zcash | `zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked (gRPC: core's probe only); network verified (2026-11-26) | 2026-12-10 |
-| Zcash | `na.zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked (gRPC: core's probe only); network verified (2026-11-26) | 2026-12-10 |
-| Zcash | `eu.zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked (gRPC: core's probe only); network verified (2026-11-26) | 2026-12-10 |
-| Zcash Testnet | `testnet.zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked (gRPC: core's probe only); network verified (2026-11-26) | 2026-12-10 |
+| Zcash | `zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked by the capability probe (gRPC: core's probe only); `GetTransaction` answers an unknown id `NotFound` and a mined one with its height (2026-12-12); network verified (2026-11-26) | 2026-12-12 |
+| Zcash | `na.zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked by the capability probe (gRPC: core's probe only); `GetTransaction` answers an unknown id `NotFound` and a mined one with its height (2026-12-12); network verified (2026-11-26) | 2026-12-12 |
+| Zcash | `eu.zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked by the capability probe (gRPC: core's probe only); `GetTransaction` answers an unknown id `NotFound` and a mined one with its height (2026-12-12); network verified (2026-11-26) | 2026-12-12 |
+| Zcash Testnet | `testnet.zec.rocks:443` | lightwalletd | history, broadcast, verification unchecked by the capability probe (gRPC: core's probe only); `GetTransaction` answers an unknown id `NotFound` and a mined one with its height (2026-12-12); network verified (2026-11-26) | 2026-12-12 |
 | Litecoin | `tcp://seed-a.litecoin.loshan.co.uk:9333` | litecoin-p2p | history unchecked (peer-to-peer: core's probe only); network verified (2026-11-26) | 2026-12-10 |
 | Litecoin | `tcp://dnsseed.thrasher.io:9333` | litecoin-p2p | history unchecked (peer-to-peer: core's probe only); network verified (2026-11-26) | 2026-12-10 |
 | Litecoin | `tcp://dnsseed.ltcpool.org:9333` | litecoin-p2p | history unchecked (peer-to-peer: core's probe only); network verified (2026-11-26) | 2026-12-10 |
@@ -344,3 +346,29 @@ beside it: 2026-11-26 for the full check, later for endpoints added since.
 | Filecoin Calibration | `calibration.filfox.info/api/v1` | filfox | failed: history (no sample: no secp256k1 FIL transfer in 35 tipsets); network check and reads with its network (../networks/notes.md, 2026-11-30) | 2026-12-10 |
 | VeChainThor Testnet | `testnet.vechain.org` | thor-rest | failed: balance, history, token-history, token-balance, fee, broadcast, verification (no sample: no recent VET sender with token transfers); network check and reads with its network (../networks/notes.md, 2026-11-30) | 2026-12-10 |
 | VeChainThor Testnet | `testnetc1.vechain.network` | thor-rest | failed: balance, history, token-history, token-balance, fee, broadcast, verification (no sample: no recent VET sender with token transfers); network check and reads with its network (../networks/notes.md, 2026-11-30) | 2026-12-10 |
+
+## Candidates left out
+
+Providers checked for a network with no built-in indexer, and not added: none
+serves its network through an API core reads for it
+([notes.md](notes.md#six-utxo-test-networks-without-an-indexer-2026-12-11)).
+
+| Network | Candidate | API | Source | Result | Checked |
+|---|---|---|---|---|---|
+| Litecoin Testnet | `testnetscan.com/ltc-testnet/api` | esplora | [testnetscan.com/docs](https://testnetscan.com/docs) | failed: its Litecoin node down by its own health route; every read HTTP 503 or no answer, broadcast "node unavailable"; core's network check timed out | 2026-12-11 |
+| Litecoin Testnet | `litecoinspace.org/testnet/api` | esplora | the catalog until 2026-12-10 | failed: HTTP 502 | 2026-12-11 |
+| Litecoin Testnet | `api.blockcypher.com/v1/ltc/test` | blockcypher | [BlockCypher's API](https://www.blockcypher.com/dev/) | no Litecoin test network: HTTP 404 | 2026-12-11 |
+| Litecoin Testnet | `api.bitcore.io/api/LTC/testnet` | Bitcore (no adapter) | [BitPay's Bitcore](https://github.com/bitpay/bitcore) | answers keyless as the network (genesis core's); not an API core reads | 2026-12-11 |
+| Bitcoin Cash Testnet 3 | `api.bitcore.io/api/BCH/testnet` | Bitcore (no adapter) | [BitPay's Bitcore](https://github.com/bitpay/bitcore) | another network: Bitcoin Cash testnet4 | 2026-12-11 |
+| Bitcoin Cash Testnet 3 | `testnet3.fullstack.cash/v4` | bch-api | web search | failed: every route answers its website's page | 2026-12-11 |
+| Bitcoin Cash Testnet 3 | `trest.bitcoin.com/v2` | bch-rest-v2 | web search | failed: redirects to bitcoin.com | 2026-12-11 |
+| Bitcoin Cash Testnet 3 | `blockexplorer.cash` | none | web search | no API: `/api/v2` and `/testnet3/api/v2` HTTP 404 | 2026-12-11 |
+| Bitcoin Cash Testnet 3 | `tbch.loping.net` | btc-rpc-explorer | web search | no Blockbook route: HTTP 404 | 2026-12-11 |
+| Dogecoin Testnet | `api.blockcypher.com/v1/doge/test` | blockcypher | [BlockCypher's API](https://www.blockcypher.com/dev/) | no Dogecoin test network: HTTP 404 | 2026-12-11 |
+| Dogecoin Testnet | `doge-electrs-testnet-demo.qed.me` | esplora (not Dogecoin's) | [dogecoin/dogecoin#3626](https://github.com/dogecoin/dogecoin/discussions/3626) | failed: HTTP 522 | 2026-12-11 |
+| Dogecoin Testnet | `api.bitcore.io/api/DOGE/testnet` | Bitcore (no adapter) | [BitPay's Bitcore](https://github.com/bitpay/bitcore) | answers keyless as the network, its heights one below the chain's; not an API core reads | 2026-12-11 |
+| Zcash Testnet | none | blockbook | [Zcash's explorer directory](https://forum.zcashcommunity.com/t/block-explorer-directory/52158) | no testnet Blockbook found | 2026-12-11 |
+| Decred Testnet 3 | `testnet.dcrdata.org/insight/api` | insight | [Decred's testnet docs](https://devdocs.decred.org/environments/testnet/) | failed: HTTP 503, then no answer | 2026-12-11 |
+| Dash Testnet | `insight.testnet.networks.dash.org/insight-api` | Bitcore Insight (core's Insight is Decred's) | [Dash's docs](https://docs.dash.org/en/stable/docs/user/developers/testnet.html) | answers keyless as the network (genesis Dash Core's); not an API core reads for Dash | 2026-12-11 |
+| Dash Testnet | `api.blockcypher.com/v1/dash/test` | blockcypher | [BlockCypher's API](https://www.blockcypher.com/dev/) | no Dash test network: HTTP 404 | 2026-12-11 |
+| Dash Testnet | `api.chain49.com/dash-testnet` | blockbook | web search | failed: HTTP 404 without a key | 2026-12-11 |

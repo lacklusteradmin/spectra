@@ -225,6 +225,7 @@ pub(crate) fn build_evm_transaction_records(
                 } else {
                     request.unknown_timestamp_sentinel_unix
                 },
+                memo: None,
             });
         }
     }

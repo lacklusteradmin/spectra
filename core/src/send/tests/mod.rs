@@ -866,7 +866,7 @@ fn send_execution_request_scrubs_secret_fields() {
 /// A send's options carry into its request where its network offers them,
 /// a Bitcoin fee rate written exactly: Bitcoin takes a fee rate, coins and
 /// recipients, Monero a priority and recipients, another network or a
-/// token none.
+/// token none, and none takes a memo to a further recipient.
 #[test]
 fn send_options_carry_where_the_network_offers_them() {
     let request = |chain| SendExecutionRequest {
@@ -898,6 +898,7 @@ fn send_options_carry_where_the_network_offers_them() {
         additional_payments: vec![SendPayment {
             address: "second".into(),
             amount: "0.1".into(),
+            memo: None,
         }],
     };
     let mut bitcoin = request(Chain::BitcoinSignet);
@@ -939,6 +940,15 @@ fn send_options_carry_where_the_network_offers_them() {
     );
     assert!(monero.apply(&mut request(Chain::Bitcoin)).is_err());
     assert!(monero.apply(&mut request(Chain::Ethereum)).is_err());
+    // A memo to a further recipient is a Zcash shielded payment's alone.
+    let mut zcash = SendOptions {
+        additional_payments: options.additional_payments.clone(),
+        ..Default::default()
+    };
+    zcash.apply(&mut request(Chain::Zcash)).unwrap();
+    zcash.additional_payments[0].memo = Some("for you".into());
+    assert!(zcash.apply(&mut request(Chain::Zcash)).is_err());
+    assert!(zcash.apply(&mut request(Chain::Bitcoin)).is_err());
 }
 
 mod the_generic_submit_chains_can_name_a_fee {

@@ -27,8 +27,12 @@ pub struct ScannedPayment {
     /// other than the one selected.
     pub amount: Option<String>,
     /// The destination tag or memo the code asks for, where the network
-    /// takes one.
+    /// takes one; a ZIP-321 code's text memo to a shielded recipient.
     pub memo: Option<PaymentMemo>,
+    /// The payments a ZIP-321 code asks for after the first, in the same
+    /// transaction and in its order, each with its amount and text memo.
+    /// Empty for every other code.
+    pub further_payments: Vec<crate::send::SendPayment>,
 }
 
 /// Read `payload` as a payment on `chain` of the asset `token_contract`
@@ -44,6 +48,9 @@ pub fn read_scanned_payment(
     payload: String,
 ) -> Result<ScannedPayment, SpectraBridgeError> {
     let code = PaymentCode::parse(&payload);
+    if let Some(scanned) = zip321(chain, &code)? {
+        return Ok(scanned);
+    }
     let request = code.request(chain)?;
     let address = recipient(chain, &request)?;
     let selected = crate::catalog::tokens::normalize_token_identifier(token_contract, chain);
@@ -68,6 +75,7 @@ pub fn read_scanned_payment(
         address,
         amount,
         memo: memo(chain, &code)?,
+        further_payments: Vec::new(),
     })
 }
 
@@ -77,7 +85,94 @@ pub fn read_scanned_payment(
 /// neither read nor refused; its network still must be `chain`.
 #[uniffi::export]
 pub fn read_scanned_address(chain: Chain, payload: String) -> Result<String, SpectraBridgeError> {
-    recipient(chain, &PaymentCode::parse(&payload).request(chain)?)
+    let code = PaymentCode::parse(&payload);
+    if let Some(scanned) = zip321(chain, &code)? {
+        return Ok(scanned.address);
+    }
+    recipient(chain, &code.request(chain)?)
+}
+
+/// A ZIP-321 code read as librustzcash reads it, every payment on `chain`'s
+/// network: `None` where `chain` does not speak ZIP-321 or the code is not in
+/// its scheme. A memo that is not text, and a further payment without an
+/// amount, are refused rather than dropped.
+fn zip321(chain: Chain, code: &PaymentCode) -> Result<Option<ScannedPayment>, SpectraBridgeError> {
+    if chain.payment_uri_format() != Some(PaymentUriFormat::Zip321)
+        || code.scheme.as_deref() != Some("zcash")
+    {
+        return Ok(None);
+    }
+    // The scheme is case-insensitive; the parser reads it in lower case.
+    let uri = format!("zcash:{}", &code.whole["zcash:".len()..]);
+    let request = zip321::TransactionRequest::from_uri(&uri).map_err(|_| {
+        SpectraBridgeError::invalid(
+            "The scanned code is not a ZIP-321 payment request Spectra can read.",
+        )
+    })?;
+    let mut payments = request.payments().values().map(|payment| {
+        let address = normalize_address(chain, &payment.recipient_address().encode());
+        if !is_valid(chain, &address) {
+            return Err(SpectraBridgeError::refused(
+                "The scanned code asks for a payment on another network than %@.",
+                [chain.chain_display_name()],
+            ));
+        }
+        let amount = payment
+            .amount()
+            .map(u64::from)
+            .filter(|zatoshis| *zatoshis > 0)
+            .map(|zatoshis| {
+                crate::amount::decimal::from_units(
+                    u128::from(zatoshis),
+                    chain.native_decimals().into(),
+                )
+            });
+        let memo = match payment
+            .memo()
+            .map(|bytes| zcash_protocol::memo::Memo::try_from(bytes.clone()))
+        {
+            None | Some(Ok(zcash_protocol::memo::Memo::Empty)) => None,
+            Some(Ok(zcash_protocol::memo::Memo::Text(text))) => {
+                Some(text.to_string()).filter(|text| !text.is_empty())
+            }
+            Some(_) => {
+                return Err(SpectraBridgeError::invalid(
+                    "The scanned code asks for a memo that is not text, which Spectra cannot send.",
+                ));
+            }
+        };
+        Ok((address, amount, memo))
+    });
+    let (address, amount, memo) = payments.next().transpose()?.ok_or_else(|| {
+        SpectraBridgeError::refused(
+            "The scanned code holds no %@ address.",
+            [chain.chain_display_name()],
+        )
+    })?;
+    let further_payments = payments
+        .map(|payment| {
+            let (address, amount, memo) = payment?;
+            let amount = amount.ok_or_else(|| {
+                SpectraBridgeError::invalid(
+                    "The scanned code asks for several payments, one of them without an amount.",
+                )
+            })?;
+            Ok(crate::send::SendPayment {
+                address,
+                amount,
+                memo,
+            })
+        })
+        .collect::<Result<Vec<_>, SpectraBridgeError>>()?;
+    Ok(Some(ScannedPayment {
+        address,
+        amount,
+        memo: memo.map(|value| PaymentMemo {
+            kind: PaymentMemoKind::MemoText,
+            value,
+        }),
+        further_payments,
+    }))
 }
 
 /// The first candidate `chain` accepts, in the form the store keeps, once the
@@ -159,6 +254,9 @@ pub fn payment_request_uri(
         ),
     };
     let whole = units.map(|units| crate::amount::decimal::from_units(units, decimals));
+    if format == PaymentUriFormat::Zip321 {
+        return zip321_request(chain, &address, units, memo);
+    }
     let memo = memo.map(|memo| memo.validated(chain)).transpose()?;
     let mut params: Vec<(&str, String)> = Vec::new();
     let head = match format {
@@ -197,6 +295,7 @@ pub fn payment_request_uri(
             params.extend(units.map(|units| ("amount", units.to_string())));
             format!("ton://transfer/{address}")
         }
+        PaymentUriFormat::Zip321 => unreachable!("written by zip321_request"),
     };
     match (&memo, format) {
         (None, _) => {}
@@ -229,6 +328,53 @@ pub fn payment_request_uri(
         .collect::<Vec<_>>()
         .join("&");
     Ok(format!("{head}?{query}"))
+}
+
+/// A ZIP-321 request for one payment, written by librustzcash: a text memo
+/// only to a shielded recipient, in base64url.
+fn zip321_request(
+    chain: Chain,
+    address: &str,
+    units: Option<u128>,
+    memo: Option<PaymentMemo>,
+) -> Result<String, SpectraBridgeError> {
+    let recipient = zcash_address::ZcashAddress::try_from_encoded(address).map_err(|_| {
+        SpectraBridgeError::refused("That is not a %@ address.", [chain.chain_display_name()])
+    })?;
+    let amount = units
+        .map(|units| {
+            u64::try_from(units)
+                .ok()
+                .and_then(|units| zcash_protocol::value::Zatoshis::from_u64(units).ok())
+                .ok_or_else(|| {
+                    SpectraBridgeError::refused(
+                        "Enter an amount of %@ above zero, to its precision.",
+                        [chain.coin_symbol()],
+                    )
+                })
+        })
+        .transpose()?;
+    let memo = match memo {
+        None => None,
+        Some(PaymentMemo {
+            kind: PaymentMemoKind::MemoText,
+            value,
+        }) if !value.is_empty() => Some(
+            zcash_protocol::memo::MemoBytes::from_bytes(value.as_bytes())
+                .map_err(|_| SpectraBridgeError::invalid("A memo is at most 512 bytes."))?,
+        ),
+        Some(_) => {
+            return Err(SpectraBridgeError::refused(
+                "A %@ payment request carries no memo.",
+                [chain.chain_display_name()],
+            ));
+        }
+    };
+    let payment = zip321::Payment::new(recipient, amount, memo, None, None, Vec::new())
+        .map_err(|_| SpectraBridgeError::invalid("A memo reaches only a shielded recipient."))?;
+    zip321::TransactionRequest::new(vec![payment])
+        .map(|request| request.to_uri())
+        .map_err(|error| SpectraBridgeError::failure(error.to_string()))
 }
 
 /// A query value with everything but the unreserved characters escaped.
@@ -323,7 +469,11 @@ impl PaymentCode {
         // coin, even where its address is spelled as this network's:
         // `bitcoin:` scanned for Fractal Bitcoin, `dogecoin:D…` for DigiByte.
         if let Some(scheme) = self.scheme.as_deref() {
-            let speaks = |network: Chain| matches!(network.payment_uri_format(), Some(PaymentUriFormat::Bip21(own)) if own == scheme);
+            let speaks = |network: Chain| match network.payment_uri_format() {
+                Some(PaymentUriFormat::Bip21(own)) => own == scheme,
+                Some(PaymentUriFormat::Zip321) => scheme == "zcash",
+                _ => false,
+            };
             if !speaks(chain) && Chain::all().any(speaks) {
                 return Err(SpectraBridgeError::refused(
                     "The scanned code asks for a payment on another network than %@.",
@@ -926,6 +1076,125 @@ mod tests {
         };
         assert!(
             payment_request_uri(Chain::Bitcoin, BTC.into(), Some("1".into()), Some(tag)).is_err()
+        );
+    }
+
+    /// ZIP-321's own examples read as the payments they ask for, and its
+    /// invalid ones are refused.
+    #[test]
+    fn zip321_codes_read_as_the_zip_gives_them() {
+        let vectors: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/zcash-zip321.json")).unwrap();
+        let payment = |value: &serde_json::Value| crate::send::SendPayment {
+            address: value["address"].as_str().unwrap().into(),
+            amount: value["amount"].as_str().unwrap().into(),
+            memo: value["memo"].as_str().map(str::to_string),
+        };
+        for case in vectors["valid"].as_array().unwrap() {
+            let uri = case["uri"].as_str().unwrap();
+            let scanned = read(Chain::ZcashTestnet, uri).unwrap();
+            let expected: Vec<_> = case["payments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(payment)
+                .collect();
+            let first = &expected[0];
+            assert_eq!(scanned.address, first.address, "{uri}");
+            assert_eq!(scanned.amount.as_ref(), Some(&first.amount), "{uri}");
+            assert_eq!(
+                scanned.memo.map(|memo| (memo.kind, memo.value)),
+                first
+                    .memo
+                    .clone()
+                    .map(|memo| (PaymentMemoKind::MemoText, memo)),
+                "{uri}"
+            );
+            assert_eq!(scanned.further_payments, expected[1..], "{uri}");
+            // The address field reads the first recipient alone.
+            assert_eq!(
+                read_scanned_address(Chain::ZcashTestnet, uri.into()).unwrap(),
+                first.address
+            );
+            // A testnet code is not a mainnet payment.
+            assert!(super::read_scanned_payment(Chain::Zcash, None, uri.into()).is_err());
+        }
+        for case in vectors["invalid"].as_array().unwrap() {
+            let uri = case["uri"].as_str().unwrap();
+            assert!(read(Chain::ZcashTestnet, uri).is_err(), "{}", case["why"]);
+        }
+    }
+
+    /// A Zcash request reads back as itself, its memo in base64url, and
+    /// refuses a memo to a transparent recipient; a further payment needs an
+    /// amount, and a memo that is not text is refused rather than dropped.
+    #[test]
+    fn a_zcash_request_is_written_as_zip321() {
+        const SAPLING: &str = "ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez";
+        const TRANSPARENT: &str = "tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU";
+        let memo = PaymentMemo {
+            kind: PaymentMemoKind::MemoText,
+            value: "order #42 / é".into(),
+        };
+        let uri = payment_request_uri(
+            Chain::ZcashTestnet,
+            SAPLING.into(),
+            Some("0.789".into()),
+            Some(memo.clone()),
+        )
+        .unwrap();
+        assert_eq!(
+            uri,
+            format!("zcash:{SAPLING}?amount=0.789&memo=b3JkZXIgIzQyIC8gw6k")
+        );
+        let scanned = read(Chain::ZcashTestnet, &uri).unwrap();
+        assert_eq!(
+            (
+                scanned.address.as_str(),
+                scanned.amount.as_deref(),
+                scanned.memo
+            ),
+            (SAPLING, Some("0.789"), Some(memo.clone()))
+        );
+        assert_eq!(
+            payment_request_uri(Chain::ZcashTestnet, TRANSPARENT.into(), None, None).unwrap(),
+            format!("zcash:{TRANSPARENT}")
+        );
+        assert!(
+            payment_request_uri(
+                Chain::ZcashTestnet,
+                TRANSPARENT.into(),
+                Some("1".into()),
+                Some(memo)
+            )
+            .is_err()
+        );
+        // The scheme is read in any case; Bitcoin does not read a Zcash code.
+        assert!(
+            read(
+                Chain::ZcashTestnet,
+                &format!("ZCASH:{TRANSPARENT}?amount=1")
+            )
+            .is_ok()
+        );
+        assert!(read(Chain::Bitcoin, &format!("zcash:{BTC}")).is_err());
+        assert!(
+            read(
+                Chain::ZcashTestnet,
+                &format!("zcash:?address={TRANSPARENT}&amount=1&address.1={SAPLING}")
+            )
+            .is_err()
+        );
+        // A memo whose first byte is 0xFF is not text.
+        let binary = zip321::memo_to_base64(
+            &zcash_protocol::memo::MemoBytes::from_bytes(&[0xff, 1, 2]).unwrap(),
+        );
+        assert!(
+            read(
+                Chain::ZcashTestnet,
+                &format!("zcash:{SAPLING}?memo={binary}")
+            )
+            .is_err()
         );
     }
 

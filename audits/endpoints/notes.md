@@ -2,6 +2,69 @@
 
 What each endpoint check found, newest first. The per-endpoint table is in [README.md](README.md).
 
+## lightwalletd transaction lookups, 2026-12-12
+
+Checked: 2026-12-12, read-only and without credentials: the
+four built-in lightwalletd servers (`zec.rocks`, `na.zec.rocks`,
+`eu.zec.rocks` and `testnet.zec.rocks`), asked `GetTransaction` through
+core's gRPC channel. Core reads the answer in two places: a wallet
+transaction's status during a sync, and whether a server already holds the
+first of a TEX payment's two transactions before that payment is sent again.
+It takes `NotFound` alone for a transaction the server does not know, and
+any other error as a failure. The answers are in
+[services.json](services.json) (`zcash_transaction_lookups`).
+
+| Asked | Answer, on all four |
+|---|---|
+| An id no chain holds (two of them) | gRPC `NotFound`, "getrawtransaction … failed: -5: Transaction not found in mempool or best chain" |
+| The last transaction of the block three below the tip | The transaction, with that block's height |
+| A transaction in the mempool | Not seen: `GetMempoolTx` returned none at the time |
+
+All four run lightwalletd v0.6.3: over Zakura 1.9.3 at `zec.rocks`, Zebra
+7.2.0 at `na` and `eu`, and Zebra 8.0.0-rc.1 on testnet. A server a user
+adds that answers an unknown id with another code fails a TEX payment before
+anything is sent, and a sync while a transaction of the wallet's is pending.
+
+## Six UTXO test networks without an indexer, 2026-12-11
+
+Checked: 2026-12-11, read-only and without credentials:
+candidate providers for the six UTXO test networks with no built-in indexer
+(Bitcoin Cash Testnet 3, Dogecoin, Zcash, Decred Testnet 3, Dash and Litecoin
+testnets), found by web search, the networks' own documentation and the Zcash
+community's explorer directory. Each was asked its tip and its genesis block
+through the routes of the API it speaks; TestnetScan's Litecoin testnet
+Esplora, the one candidate in an API core reads for its network that
+answered at all, was also put through the capability probe and core's
+network check as a catalog row. The answers are in
+[candidates.json](candidates.json). None passed, and the catalog is
+unchanged: each network still needs a configured endpoint before a read.
+
+| Network | Core reads | Candidate | Found |
+|---|---|---|---|
+| Litecoin testnet | Blockbook, Esplora, BlockCypher | TestnetScan's Esplora (`testnetscan.com/ltc-testnet/api`) | Its health route reported its Litecoin node down (`"rpc": {"ok": false}`), and answered nothing in 25 s. Every other route answered HTTP 503 "Backend temporarily unavailable", or nothing; the tip it gave once, 5,066,231, was 74,504 blocks below Bitcore's that minute (5,140,735). The probe found no sample, its fee routes answered 503, and its broadcast route refused the undecodable payload with HTTP 400 "broadcast failed: node unavailable"; core's check timed out on `block-height/0`. |
+| | | litecoinspace's testnet (`litecoinspace.org/testnet/api`) | HTTP 502 from Cloudflare; removed on 2026-12-10, when it timed out. |
+| | | BlockCypher (`api.blockcypher.com/v1/ltc/test`, `test3`) | HTTP 404: no Litecoin test network. |
+| | | BitPay's Bitcore (`api.bitcore.io/api/LTC/testnet`) | Answers keyless as Litecoin testnet: genesis `4966625a…3e29a0`, core's, and tip 5,140,759. Bitcore's API is not one core reads. |
+| Bitcoin Cash Testnet 3 | Blockbook, BCH REST v2 | BitPay's Bitcore (`api.bitcore.io/api/BCH/testnet`) | Its BCH testnet is testnet4: genesis `000000001dd410c4…44fd9f7b`, Bitcoin Cash Node's `CTestNet4Params`, not testnet3's `000000000933ea01…d77f4943`. |
+| | | FullStack.cash's testnet3 REST (`testnet3.fullstack.cash/v4`) | Every route answers its website's HTML page. |
+| | | Bitcoin.com's testnet REST (`trest.bitcoin.com/v2`) | Redirects to bitcoin.com's website. ActorForth's REST has no testnet host. |
+| | | BlockExplorer.cash | Shows testnet3 pages but serves no Blockbook route (`/api/v2`, `/testnet3/api/v2`: HTTP 404). |
+| | | loping.net (`tbch.loping.net`) | A btc-rpc-explorer; `/api/v2` is HTTP 404. |
+| Dogecoin testnet | BlockCypher, Blockbook | BlockCypher (`api.blockcypher.com/v1/doge/test`, `test3`) | HTTP 404: no Dogecoin test network. |
+| | | QED's Esplora (`doge-electrs-testnet-demo.qed.me`) | HTTP 522 from Cloudflare (its origin unreachable). Esplora is not an API core reads for Dogecoin. |
+| | | BitPay's Bitcore (`api.bitcore.io/api/DOGE/testnet`) | Answers keyless; the block it calls 0 is block 1, whose parent is Dogecoin Core's testnet genesis `bb0a7826…7350559e`. Not an API core reads. |
+| Zcash testnet | Blockbook | none | The Zcash community's explorer directory lists Blockbooks for mainnet alone (`blockbook.zec.rocks`, `blockbook.zec.zelcore.io`, `zecblockexplorer.com`); zec.rocks' testnet Blockbook was planned in September 2025 and no host for it resolves. The testnet explorers there (zcashexplorer.app, zexplorer.app, CipherScan) speak their own APIs. Core's transparent Zcash builder reads the consensus branch from Blockbook alone. |
+| Decred Testnet 3 | Insight | dcrdata's testnet (`testnet.dcrdata.org`, `testnet.decred.org`) | HTTP 503 from nginx, and TLS decode errors and timeouts between; it answered 503 on 2026-09-30 too. No other testnet dcrdata was found. |
+| Dash testnet | Blockbook, BlockCypher | Dash Core Group's Insight (`insight.testnet.networks.dash.org/insight-api`) | Answers keyless as Dash testnet: genesis `00000bafbc94…3bf8bc2c`, Dash Core's, 1,608,418 blocks, Insight 4.0.8. Core's Insight adapter reads Decred's dcrdata alone. |
+| | | BlockCypher (`api.blockcypher.com/v1/dash/test`, `test3`) | HTTP 404: no Dash test network. |
+| | | chain49 (`api.chain49.com/dash-testnet`) | HTTP 404 asked without a key. |
+
+What would give each a provider: an adapter for BitPay's Bitcore API
+(Litecoin and Dogecoin testnets, with Dogecoin's heights off by one); Dash's
+Bitcore Insight read by an Insight adapter that is not Decred's (Dash
+testnet); a testnet3 indexer for Bitcoin Cash, a Blockbook for Zcash testnet
+and a running testnet dcrdata, none of which was found.
+
 ## The failures checked again, 2026-12-10
 
 Checked: 2026-12-10, read-only and without credentials.

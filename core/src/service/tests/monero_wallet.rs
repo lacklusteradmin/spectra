@@ -87,7 +87,7 @@ async fn only_a_scanning_wallet_takes_a_restore_height() {
     let refused = service.import_wallets(bitcoin).await.unwrap_err();
     assert!(
         refused.to_string().contains(
-            "Only Monero wallets and Zcash wallets restored from a phrase take a restore height"
+            "Only Monero wallets, and Zcash wallets restored from a phrase or watched by a viewing key, take a restore height"
         ),
         "{refused}"
     );
@@ -190,7 +190,7 @@ async fn a_view_key_receives_without_a_password_and_its_phrase_upgrades_it_in_pl
     let mut view = commit(
         Chain::Monero,
         WalletImportKind::WatchViewKey {
-            address: primary.into(),
+            address: Some(primary.into()),
             view_key: mainnet["private_view_key"].as_str().unwrap().into(),
         },
         "View",

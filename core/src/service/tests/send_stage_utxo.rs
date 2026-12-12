@@ -1175,6 +1175,7 @@ async fn a_bitcoin_send_pays_each_recipient_its_memo_from_the_coins_chosen() {
         request.additional_payments = vec![SendPayment {
             address: second.clone(),
             amount: "0.0003".into(),
+            memo: None,
         }];
         request.memo = Some(memo.clone());
         request.fee_rate_svb = Some("3".into());
@@ -1257,6 +1258,7 @@ async fn a_bitcoin_send_pays_each_recipient_its_memo_from_the_coins_chosen() {
     request.additional_payments = vec![SendPayment {
         address: dogecoin.receive.0.clone(),
         amount: "1".into(),
+        memo: None,
     }];
     let refused = dogecoin.service.build_send(request).await.unwrap_err();
     assert!(
@@ -1387,6 +1389,184 @@ async fn a_zcash_transfer_is_signed_and_sent_only_on_its_branch_before_its_expir
             .attempts
             .len(),
         1
+    );
+}
+
+/// A transparent Zcash send spends exactly the coins chosen and pays each
+/// recipient in order, then its change, for ZIP-317's conventional fee of
+/// what it spends and pays: librustzcash's builder, given the same coins,
+/// outputs and expiry under the same upgrade, accepts that fee and makes the
+/// same bytes. A fee rate is not a Zcash send's option.
+#[tokio::test]
+async fn a_zcash_send_pays_each_recipient_from_the_coins_chosen_as_librustzcash_builds_it() {
+    use crate::send::stages::{FeeBound, NetworkFee};
+    use crate::send::{CoinOutpoint, SendPayment};
+    use zcash_primitives::transaction::builder::{BuildConfig, Builder, BundlePadding};
+    use zcash_primitives::transaction::fees::zip317::FeeRule;
+    use zcash_protocol::consensus::{BlockHeight, Network};
+    use zcash_protocol::value::Zatoshis;
+    let chain = Chain::Zcash;
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 1_000_000);
+    account.fund(&account.receive.0, 2, 600_000);
+    let (txid, vout, _) = account
+        .ledger
+        .lock()
+        .unwrap()
+        .held(chain, &account.receive.0)[0]
+        .clone();
+    let second = account.context.derive(10).unwrap().0;
+    let request = || {
+        let mut request = account.request(chain, 100_000);
+        request.coins = vec![CoinOutpoint {
+            txid: txid.clone(),
+            vout,
+        }];
+        request.additional_payments = vec![SendPayment {
+            address: second.clone(),
+            amount: "0.002".into(),
+            memo: None,
+        }];
+        request
+    };
+    let built = account.service.build_send(request()).await.unwrap();
+    let PreparedPayload::AccountTransfer(prepared) = account
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not an account transfer")
+    };
+    let spent: Vec<_> = prepared
+        .inputs
+        .iter()
+        .map(|input| (input.utxo.txid.to_string(), input.utxo.vout))
+        .collect();
+    assert_eq!(spent, [(txid.clone(), vout)]);
+    let script =
+        |address: &str| crate::send::account_utxo::recipient_script(chain, address).unwrap();
+    let to = account.request(chain, 1).to_address;
+    // One input and three outputs: three logical actions.
+    assert_eq!(prepared.fee, 15_000);
+    assert_eq!(
+        prepared.outputs,
+        [
+            (script(&to), 100_000),
+            (script(&second), 200_000),
+            (script(&account.root), 600_000 - 300_000 - 15_000),
+        ]
+    );
+    assert_eq!(
+        built.review.network_fee,
+        Some(NetworkFee {
+            amount: "0.00015".into(),
+            bound: FeeBound::Exact,
+            value: None,
+        })
+    );
+    assert_eq!(built.additional_payments, request().additional_payments);
+    let AccountProtocol::Zcash { expiry_height, .. } = prepared.protocol else {
+        panic!("not a Zcash transfer")
+    };
+    let signed = account
+        .service
+        .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
+        .await
+        .unwrap();
+
+    // librustzcash's builder: V5 under NU7 at the next block, the same
+    // expiry, and the coin's key from the same phrase and path.
+    let key = crate::derivation::dispatch::derive_for_chain(
+        chain,
+        SEED,
+        account.receive.1.as_deref().unwrap(),
+        None,
+        None,
+        None,
+        crate::derivation::types::Wants::PRIVATE_KEY,
+    )
+    .unwrap()
+    .private_key_hex
+    .unwrap();
+    let key = secp256k1_zcash::SecretKey::from_secret_bytes(
+        hex::decode(key).unwrap().try_into().unwrap(),
+    )
+    .unwrap();
+    let mut keys = zcash_transparent::builder::TransparentSigningSet::new();
+    let pubkey = keys.add_key(key);
+    let mut builder = Builder::new(
+        Network::MainNetwork,
+        BlockHeight::from_u32(3_620_001),
+        BuildConfig::Standard {
+            sapling_anchor: None,
+            orchard_anchor: None,
+            ironwood_anchor: None,
+            orchard_padding: BundlePadding::DEFAULT,
+            ironwood_padding: BundlePadding::DEFAULT,
+        },
+    )
+    .with_expiry_height(BlockHeight::from_u32(expiry_height));
+    builder
+        .propose_version::<std::convert::Infallible>(zcash_primitives::transaction::TxVersion::V5)
+        .unwrap();
+    for input in &prepared.inputs {
+        builder
+            .add_transparent_p2pkh_input(
+                pubkey,
+                zcash_transparent::bundle::OutPoint::new(
+                    input.utxo.txid.wire_bytes(),
+                    input.utxo.vout,
+                ),
+                zcash_transparent::bundle::TxOut::new(
+                    Zatoshis::from_u64(input.utxo.value).unwrap(),
+                    zcash_transparent::address::Script(zcash_script::script::Code(
+                        input.utxo.script_pubkey.clone(),
+                    )),
+                ),
+            )
+            .unwrap();
+    }
+    for (script, value) in &prepared.outputs {
+        let hash: [u8; 20] = script[3..23].try_into().unwrap();
+        builder
+            .add_transparent_output(
+                &zcash_transparent::address::TransparentAddress::PublicKeyHash(hash),
+                Zatoshis::from_u64(*value).unwrap(),
+            )
+            .unwrap();
+    }
+    // The build balances only at the fee ZIP-317 requires.
+    let reference = builder
+        .build(
+            &keys,
+            &[],
+            &[],
+            crate::wallet_db::zcash::zcash_rng(),
+            &crate::send::zcash_shielded::NoSapling,
+            &crate::send::zcash_shielded::NoSapling,
+            &FeeRule::standard(),
+        )
+        .unwrap();
+    let mut bytes = Vec::new();
+    reference.transaction().write(&mut bytes).unwrap();
+    assert_eq!(signed.signed_payload.unwrap(), hex::encode(bytes));
+    assert_eq!(
+        signed.transaction_hash.unwrap(),
+        reference.transaction().txid().to_string()
+    );
+
+    let mut rated = request();
+    rated.fee_rate_svb = Some("3".into());
+    let options = crate::send::SendOptions {
+        fee_rate: Some("3".into()),
+        ..Default::default()
+    };
+    let refused = options.apply(&mut rated).unwrap_err();
+    assert!(
+        refused.to_string().contains("does not take that option"),
+        "{refused}"
     );
 }
 

@@ -49,8 +49,6 @@ pub struct Chain {
     pub orchard_anchors: HashSet<[u8; 32]>,
     pub ironwood_anchors: HashSet<[u8; 32]>,
     pub sapling_anchors: HashSet<[u8; 32]>,
-    /// Transparent addresses the chain records outputs to, as UTXOs.
-    pub watched: Vec<String>,
 }
 
 fn empty_trees() -> Trees {
@@ -62,7 +60,7 @@ fn empty_trees() -> Trees {
 }
 
 impl Chain {
-    pub fn new(network: Network, start: u32, watched: Vec<String>) -> Self {
+    pub fn new(network: Network, start: u32) -> Self {
         let empty = empty_trees();
         let mut chain = Self {
             network,
@@ -75,7 +73,6 @@ impl Chain {
             orchard_anchors: HashSet::new(),
             ironwood_anchors: HashSet::new(),
             sapling_anchors: HashSet::new(),
-            watched,
         };
         chain.record_anchors(&empty);
         chain
@@ -142,16 +139,14 @@ impl Chain {
                     if let Some(address) = output.recipient_address() {
                         let address =
                             zcash_keys::encoding::AddressCodec::encode(&address, &self.network);
-                        if self.watched.contains(&address) {
-                            self.utxos.push(Utxo {
-                                txid,
-                                index: n as u32,
-                                value: u64::from(output.value()),
-                                script: output.script_pubkey().0.0.clone(),
-                                height,
-                                address,
-                            });
-                        }
+                        self.utxos.push(Utxo {
+                            txid,
+                            index: n as u32,
+                            value: u64::from(output.value()),
+                            script: output.script_pubkey().0.0.clone(),
+                            height,
+                            address,
+                        });
                     }
                 }
             }

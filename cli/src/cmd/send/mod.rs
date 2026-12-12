@@ -300,6 +300,9 @@ fn review_warning_text(artifact: &SendArtifact, warning: &ReviewWarning) -> Stri
         ReviewWarning::TransferHook { program } => {
             format!("the token runs {program} on every transfer, which can refuse it")
         }
+        ReviewWarning::TexHop { amount } => format!(
+            "pays the TEX address in two transactions through a one-time address of yours, where {amount} {coin} waits to be shielded back if the second is never mined"
+        ),
     }
 }
 

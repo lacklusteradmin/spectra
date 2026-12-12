@@ -25,7 +25,9 @@ pub enum WalletSetupMethod {
     WatchAddresses,
     /// Track a whole account from its extended public key.
     WatchAccountXpub,
-    /// Scan a Monero wallet from its address and private view key.
+    /// Scan what a wallet receives from its viewing key: a Monero wallet's
+    /// address and private view key, a Zcash account's unified full viewing
+    /// key.
     WatchViewKey,
     /// Watch a multisig account from its policy.
     WatchMultisig,
@@ -101,6 +103,9 @@ pub enum WalletSecretFormat {
     AccountDescriptor,
     /// A Monero private view key, 64 hex digits.
     MoneroViewKey,
+    /// A Zcash unified full viewing key (ZIP-316), `uview1…` or
+    /// `uviewtest1…`.
+    ZcashViewingKey,
     /// A Monero private spend key, 64 hex digits: the view key is derived
     /// from it.
     MoneroSpendKey,
@@ -151,6 +156,7 @@ impl WalletSecretFormat {
             Self::AccountXpub => "Account public key",
             Self::AccountDescriptor => "Output descriptor of one key, pkh(…), wpkh(…) or tr(…)",
             Self::MoneroViewKey => "Private view key, 64 hex digits",
+            Self::ZcashViewingKey => "Unified full viewing key (uview…)",
             Self::MoneroSpendKey => "Private spend key, 64 hex digits",
             Self::MultisigDescriptor => "Output descriptor, sortedmulti(…)",
             Self::SuiMultisigPublicKey => {
@@ -355,13 +361,11 @@ pub fn wallet_setup_descriptor(chain: Chain) -> WalletSetupDescriptor {
             fields: Vec::new(),
         });
     }
-    if chain.watches_with_view_key() {
+    let view_key_formats = chain.view_key_formats();
+    if !view_key_formats.is_empty() {
         options.push(WalletSetupOption {
             method: WalletSetupMethod::WatchViewKey,
-            formats: noted(vec![
-                WalletSecretFormat::Address,
-                WalletSecretFormat::MoneroViewKey,
-            ]),
+            formats: noted(view_key_formats),
             profiles: Vec::new(),
             fields: vec![WalletSetupField::RestoreHeight],
         });
@@ -592,6 +596,28 @@ pub(crate) mod tests {
                     ),
                 },
             ),
+            // The phrase's account's viewing key on a Zcash network.
+            WalletSetupMethod::WatchViewKey if chain.mainnet_counterpart() == Chain::Zcash => {
+                commit(
+                    chain,
+                    WalletImportKind::WatchViewKey {
+                        address: None,
+                        view_key: crate::derivation::zcash::seed_viewing_key(
+                            chain,
+                            &*crate::derivation::primitives::derive_bip39_seed(
+                                phrase(chain),
+                                "",
+                                0,
+                                None,
+                                None,
+                            )
+                            .unwrap(),
+                            0,
+                        )
+                        .unwrap(),
+                    },
+                )
+            }
             WalletSetupMethod::WatchViewKey => {
                 // The phrase's view key on a Monero network; anywhere else
                 // Monero's, which the network must refuse.
@@ -617,7 +643,7 @@ pub(crate) mod tests {
                 commit(
                     chain,
                     WalletImportKind::WatchViewKey {
-                        address: keys.address.to_string(),
+                        address: Some(keys.address.to_string()),
                         view_key: hex::encode(*keys.view),
                     },
                 )
@@ -846,7 +872,7 @@ pub(crate) mod tests {
                     WalletSetupMethod::ImportPhrase => {
                         crate::catalog::restore_heights::takes_restore_height(chain)
                     }
-                    WalletSetupMethod::WatchViewKey => true,
+                    WalletSetupMethod::WatchViewKey => !chain.view_key_formats().is_empty(),
                     WalletSetupMethod::ImportPrivateKey => chain.watches_with_view_key(),
                     _ => false,
                 };

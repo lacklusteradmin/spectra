@@ -34,7 +34,7 @@ elsewhere a code is the address alone.
 | [Fractal Bitcoin](#fractal-bitcoin) | — | Runes, BRC-20 (held only), Ordinals inscriptions | — | — | — | — | — |
 | [eCash](#ecash) | — | — | — | — | — | — | `ecash:` |
 | [DigiByte](#digibyte) | — | — | — | — | — | — | `digibyte:` |
-| [Zcash](#zcash) | Testnet | — | — | — | shielded memo | — | `zcash:` |
+| [Zcash](#zcash) | Testnet | — | — | — | shielded memo | — | ZIP-321 |
 | [Decred](#decred) | Testnet 3 | — | — | — | — | — | — |
 | [Kaspa](#kaspa) | Testnet 10 | — | — | — | — | Schnorr | — |
 | [Monero](#monero) | Stagenet | — | — | — | — | `SigV2` | `monero:` |
@@ -85,8 +85,8 @@ Tron, TON, the XRP Ledger and the Internet Computer among them, a key is hex
 alone. A keypair whose public half is not its secret's is refused.
 
 Every network can be watched from an address, on its mainnet and test
-networks; Monero is watched from its view key instead. A watched wallet cannot
-sign.
+networks; Monero is watched from its view key instead, and a Zcash account
+from its unified full viewing key as well. A watched wallet cannot sign.
 
 ### Memos and destination tags
 
@@ -180,7 +180,9 @@ refusal paths without sending real funds.
 
 Only verified keyless public endpoints are built in; failed providers are not
 kept as fallbacks. A network whose section names no built-in provider for a
-read needs a custom endpoint of a supported API before that read.
+read needs a custom endpoint of a supported API before that read; without one
+the read is refused with a sentence that says to add one, which a front end
+does not word as a failure to reach the network.
 
 Every endpoint is asked its network through its API's own client wherever the
 API can say (an EVM chain id, a genesis or identity block, a Cosmos block's
@@ -302,7 +304,9 @@ indexer, and one configured for them cannot be asked its network: it serves
 reads, and every send and multisig submission there is refused. Zcash testnet's
 transparent funds need a configured Blockbook, and Litecoin testnet's a
 configured Esplora: its built-in endpoints are peer-to-peer nodes, which serve
-only its MWEB history.
+only its MWEB history. No keyless provider of an API core reads served any of
+these six test networks on 2026-12-11
+([audit](../audits/endpoints/notes.md#six-utxo-test-networks-without-an-indexer-2026-12-11)).
 
 **Multisig.** Bitcoin and Litecoin hold P2WSH `sortedmulti` accounts and
 Bitcoin Cash and Dogecoin P2SH `sortedmulti` ones, each with its test networks.
@@ -708,11 +712,21 @@ default.
 **Keys.** `m/44'/133'/{account}'/0/0`, coin type 1 on testnet: a phrase
 wallet's transparent address.
 
-**Restore height.** A Zcash wallet restored from a phrase has one, where its
-scan for shielded funds starts: typed, near now for a created wallet (a recent
-block of each network and librustzcash's target spacing, 75 seconds and 25
-from NU7, less a week), or Sapling's activation, the first block a ZIP-32 key
-could receive at. A typed height below Sapling's activation is refused, and so
+**Watch-only.** A unified full viewing key (ZIP-316, `uview1…`, `uviewtest1…`
+on testnet) watches its account: the wallet's address and account key are the
+transparent part's, and its shielded account is made view-only from the key
+at the first sync. The key must hold transparent, Sapling and Orchard parts
+and belong to the wallet's network, and takes no address beside it. A phrase
+wallet exports its account's key behind its password, and a watched wallet the
+key it was given. The phrase added to a watched wallet makes its shielded
+account again from the seed, from the same restore height unless one is
+given.
+
+**Restore height.** A Zcash wallet restored from a phrase or watched by its
+viewing key has one, where its scan for shielded funds starts: typed, near now
+for a created wallet (a recent block of each network and librustzcash's target
+spacing, 75 seconds and 25 from NU7, less a week), or Sapling's activation, the
+first block a ZIP-32 key could receive at. A typed height below Sapling's activation is refused, and so
 is one past the lightwalletd server's tip at the first sync.
 
 **Transparent sends.** Spend every address the scan found, and go through a
@@ -720,9 +734,17 @@ Blockbook, the one indexer that names the consensus branch: the genesis, the
 tip and the next block's branch are checked at build and again at signing. A
 transparent send expires when librustzcash would have a shielded one expire,
 its branch's default delta past the next block (120 blocks under NU7), and
-before a later upgrade activates. A TEX address (ZIP-320) takes only
-transparent funds, so the transparent send pays it, the P2PKH script of its key
-hash; the transparent send refuses a Sapling or unified address.
+before a later upgrade activates. A send spends the coins chosen, or else
+the largest it needs, and pays further recipients after the first; its fee is
+ZIP-317's for the inputs and outputs it has, so it takes no fee rate. A TEX
+address (ZIP-320) takes only transparent funds, so the transparent send pays
+it, the P2PKH script of its key hash; the transparent send refuses a Sapling or
+unified address.
+
+**Payment codes.** A `zcash:` code is ZIP-321, read and written by
+librustzcash's `zip321`: a text memo in base64url, and further payments
+(`address.1`, `amount.1`, `memo.1`) after the first, each of which needs an
+amount. A code with a memo that is not text is refused.
 
 **Test network.** Its shielded funds read a built-in lightwalletd; its
 transparent funds need a configured Blockbook.
@@ -732,9 +754,11 @@ transparent funds need a configured Blockbook.
 A Zcash wallet restored from its phrase holds a shielded account: the ZIP-32
 account its standard path names (`m/44'/133'/account'/0/0`, coin type 1 on
 testnet), so its transparent receiver at index 0 is the wallet's address. A
-wallet added from a key, watched, or derived along a custom path has none. The
-first shielded sync needs the seed, so the wallet's password; later batches do
-not. The account receives at a unified address with Orchard and Sapling
+wallet watched by its viewing key holds that key's account, which scans and
+shows what it holds and spends nothing. A wallet added from a private key,
+watched by addresses or an account key, or derived along a custom path has
+none. A phrase wallet's first shielded sync needs the seed, so the wallet's
+password; later batches do not. The account receives at a unified address with Orchard and Sapling
 receivers and no transparent one, so the wallet's public address is not tied to
 it. librustzcash (`zcash_client_backend`, `zcash_client_sqlite`) does the
 protocol work over a wallet database of the account's own beside Spectra's,
@@ -747,16 +771,26 @@ it is deleted with the wallet.
 | Trees | The server's tree state at the restore height, and the completed subtree roots of the Sapling, Orchard and Ironwood trees |
 | Memos and spends | Each transaction the scan finds, read whole and decrypted on the device |
 | Balance | Spendable and pending shielded ZEC, added to the wallet's ZEC holding; transparent ZEC the account can shield |
-| History | Received into the shielded pools, sent out of them, and shielded, one row each |
+| History | Received into the shielded pools, sent out of them, and shielded, one row each; a received or sent row shows the text memo its payment carries (ZIP-302), never a binary or empty one. A TEX payment's hop to the account's own ephemeral address is no row of its own |
 | Fees | ZIP-317, as librustzcash's proposal chooses inputs and change |
 | Signing | Proofs on the device: Orchard needs no parameters; a Sapling spend or output needs the published Sapling parameters, downloaded once from `download.z.cash` and used only when each file matches its pinned BLAKE2b-512 hash |
 | Broadcast | The network's lightwalletd servers |
 
 Shielding moves every transparent output of the wallet into its own shielded
 pool, paying no one, from the addresses librustzcash's own gap window tracks;
-it is refused below 10,000 zatoshis. A shielded payment pays one unified,
-Sapling or transparent address, with a memo of up to 512 bytes for a shielded
-recipient.
+it is refused below 10,000 zatoshis. A shielded payment pays one or more
+unified, Sapling, transparent or TEX addresses, each with a memo of up to 512
+bytes for a shielded recipient, in one transaction, or in ZIP-320's two when
+one is a TEX address: the first leaves the TEX payments and the second's fee
+at a one-time ephemeral transparent address of the account, and the second
+spends that alone to pay them. The review lists the first transaction's
+recipients in the order given, then the TEX recipients. Both are reviewed and signed as one send, which
+the review warns of with the value left at that address. The second is
+broadcast only once the server has accepted the first, and a retry skips a
+first the server already has. If the second is never mined, the value waits at
+the ephemeral address until the second has expired and the wallet's check of
+that address, which comes about once a day, sees it still unspent; shielding
+then moves it back first, alone, before the wallet's other transparent funds.
 Since NU6.3, shielded value and payments to an Orchard receiver land in the
 Ironwood pool. A payment to a transparent address spends the Sapling pool first
 when it covers the amount, as librustzcash prefers. The proposal is what is
@@ -764,8 +798,8 @@ reviewed: its encoding and what it pays, its memo and fee are bound into the
 review digest, and signing decodes it against the database again and refuses it
 if anything changed. Before signing, the server's consensus branch must be the
 one librustzcash gives for the next block; a network past the upgrades this
-build knows, NU7 the last, scans but does not sign. The shielded send refuses a
-TEX address. Every Zcash address form is a valid address on its network for
+build knows, NU7 the last, scans but does not sign. Every Zcash address form
+is a valid address on its network for
 the address book and the send screen. A restored wallet recovers a payment it
 sent from the chain with its outgoing viewing key, which gives the receiver the
 payment reached, not the whole unified address it was sent to.
@@ -774,7 +808,12 @@ A session reads one server that has said it is on the wallet's network, with
 Sapling's activation where the network has it; a server on another network is
 never read. lightwalletd learns the restore height, which transactions the
 wallet reads whole, every transparent address of librustzcash's gap window,
-asked about together, and which transactions' status is polled. Every gRPC
+asked about together, and which transactions' status is polled. An ephemeral
+address is asked about alone, over a connection of its own, at the random
+time librustzcash sets for it about once a day: one at most in a sync, and
+only once the scan has caught up, so a server is not shown the ephemeral
+addresses together or beside the wallet's others. It still sees where each
+request comes from, unless Tor carries it. Every gRPC
 connection goes through the same Tor kill switch, SOCKS5 proxy and
 loopback-only guard as HTTP. [Dated read-only checks](../audits/endpoints/services.json)
 of the built-in servers record their network, branch, trees and subtree roots,

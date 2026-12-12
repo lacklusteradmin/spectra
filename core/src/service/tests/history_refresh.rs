@@ -82,6 +82,7 @@ fn a_testnet_wallet_fetches_and_persists_its_exact_network() {
             tx_hash: "abc".to_string(),
             block_height: None,
             timestamp: 1.0,
+            memo: None,
         },
     );
     assert_eq!(
@@ -116,6 +117,7 @@ fn an_undated_entry_is_stored_as_unknown() {
         tx_hash: "abc".to_string(),
         block_height: None,
         timestamp,
+        memo: None,
     };
     assert_eq!(
         record_for(target, &Default::default(), entry(0.0)).created_at_unix,
@@ -170,6 +172,7 @@ fn a_record_names_its_wallet_and_carries_a_uuid() {
             tx_hash: "sig".to_string(),
             block_height: Some(7),
             timestamp: 1_700_000_000.0,
+            memo: None,
         },
     );
     assert_eq!(record.wallet_id.as_deref(), Some("w1"));
@@ -203,6 +206,7 @@ fn a_record_names_its_wallet_and_carries_a_uuid() {
         tx_hash: String::new(),
         block_height: None,
         timestamp: 0.0,
+        memo: None,
     };
     assert_eq!(
         record_for(&target, &Default::default(), entry.clone()).transaction_hash,
@@ -240,6 +244,7 @@ fn a_listed_token_is_named_as_the_list_names_it() {
         tx_hash: "hash".to_string(),
         block_height: None,
         timestamp: 1_700_000_000.0,
+        memo: None,
     };
     let names = [(
         id.to_string(),

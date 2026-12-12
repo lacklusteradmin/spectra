@@ -35,6 +35,9 @@ pub struct State {
     /// Empty blocks mined after each accepted transaction, so its outputs
     /// are confirmed for the next step.
     pub confirmations: u32,
+    /// How many more good transactions are accepted before the next one is
+    /// refused, as `refuse` on stdin set it.
+    pub refuse_after: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -237,6 +240,14 @@ impl Streamer {
             Ok(summary) => summary,
             Err(error) => return Ok(refused(error)),
         };
+        match state.refuse_after {
+            Some(0) => {
+                state.refuse_after = None;
+                return Ok(refused("refused as the fixture was told to".into()));
+            }
+            Some(left) => state.refuse_after = Some(left - 1),
+            None => {}
+        }
         state.chain.mine(vec![tx]);
         for _ in 0..state.confirmations {
             state.chain.mine(vec![]);

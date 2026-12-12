@@ -26,8 +26,8 @@ use zcash_client_backend::data_api::chain::{
 use zcash_client_backend::data_api::scanning::ScanPriority;
 use zcash_client_backend::data_api::wallet::ConfirmationsPolicy;
 use zcash_client_backend::data_api::{
-    Account as _, AccountBirthday, TransactionDataRequest, TransactionStatus,
-    WalletCommitmentTrees, WalletRead, WalletWrite,
+    Account as _, AccountBirthday, OutputStatusFilter, TransactionDataRequest, TransactionStatus,
+    TransactionsInvolvingAddress, WalletCommitmentTrees, WalletRead, WalletWrite,
 };
 use zcash_client_backend::proto::compact_formats::CompactBlock;
 use zcash_keys::keys::{ReceiverRequirement, UnifiedAddressRequest};
@@ -39,6 +39,9 @@ use zeroize::Zeroizing;
 const BATCH_BLOCKS: u32 = 1_000;
 /// Transactions fetched whole per batch, for their memos and spends.
 const BATCH_ENHANCEMENTS: usize = 20;
+/// How long an ephemeral address is left between two checks, on average:
+/// librustzcash's once a day.
+const EPHEMERAL_CHECK_SECONDS: u32 = 24 * 60 * 60;
 
 /// Where a wallet's shielded scan stands, and what it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Record)]
@@ -108,20 +111,40 @@ fn internal(error: impl std::fmt::Display) -> SpectraBridgeError {
     SpectraBridgeError::failure(error)
 }
 
-/// The ZIP-32 account a Zcash wallet's shielded funds belong to: the account
-/// its standard path names, so its transparent receiver is the wallet's
-/// address. Anything else has no shielded account here.
-pub(super) fn shielded_account(wallet: &WalletState) -> Result<u32, SpectraBridgeError> {
+/// Where a Zcash wallet's shielded account comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShieldedAccount {
+    /// The ZIP-32 account its seed derives, by index.
+    Seed(u32),
+    /// The unified full viewing key the wallet is watched by: it scans what
+    /// the account receives and spends, and spends nothing.
+    ViewingKey,
+}
+
+/// The shielded account a Zcash wallet holds: for a phrase wallet the ZIP-32
+/// account its standard path names, so its transparent receiver is the
+/// wallet's address; for a wallet watched by its viewing key, the account
+/// that key views (only such a watch has a restore height). Anything else
+/// has no shielded account here.
+pub(super) fn shielded_account(
+    wallet: &WalletState,
+) -> Result<ShieldedAccount, SpectraBridgeError> {
     let chain = wallet.chain_id;
     if chain.mainnet_counterpart() != Chain::Zcash {
         return Err(SpectraBridgeError::invalid(
             "Only a Zcash wallet holds shielded funds.",
         ));
     }
-    if !matches!(wallet.signing, WalletSigning::SeedPhrase { .. }) {
-        return Err(SpectraBridgeError::invalid(
-            "Shielded funds need a Zcash wallet restored from its seed phrase.",
-        ));
+    match wallet.signing {
+        WalletSigning::WatchOnly if wallet.restore_height.is_some() => {
+            return Ok(ShieldedAccount::ViewingKey);
+        }
+        WalletSigning::SeedPhrase { .. } => {}
+        _ => {
+            return Err(SpectraBridgeError::invalid(
+                "Shielded funds need a Zcash wallet restored from its seed phrase or watched by its viewing key.",
+            ));
+        }
     }
     let coin = if chain == Chain::Zcash { 133 } else { 1 };
     let path = wallet.derivation_path.as_deref().unwrap_or("");
@@ -139,11 +162,22 @@ pub(super) fn shielded_account(wallet: &WalletState) -> Result<u32, SpectraBridg
         ) if *coin_index == coin => Some(*account),
         _ => None,
     };
-    account.ok_or_else(|| {
+    account.map(ShieldedAccount::Seed).ok_or_else(|| {
         SpectraBridgeError::invalid(
             "Shielded funds follow the standard path m/44'/133'/account'/0/0; this wallet's path has none.",
         )
     })
+}
+
+/// The seeded account a wallet spends its shielded funds from; a wallet
+/// watched by its viewing key spends nothing.
+fn spending_account(wallet: &WalletState) -> Result<u32, SpectraBridgeError> {
+    match shielded_account(wallet)? {
+        ShieldedAccount::Seed(account) => Ok(account),
+        ShieldedAccount::ViewingKey => Err(SpectraBridgeError::invalid(
+            "a watch-only wallet cannot send",
+        )),
+    }
 }
 
 /// The unified address the account receives shielded funds at: Orchard and
@@ -177,8 +211,10 @@ fn decimal(zatoshis: zcash_protocol::value::Zatoshis) -> String {
 
 /// The account's shielded activity as history rows: what it received into
 /// its shielded pools from others, what it sent out of them, and what it
-/// shielded from its own transparent address. Value that only moved through
-/// the transparent address is the transparent history's.
+/// shielded from its own transparent address. A receipt carries the text
+/// memo of the first note it decrypts that has one, and a payment the memo
+/// it sent. Value that only moved through the transparent address is the
+/// transparent history's.
 fn shielded_history(
     path: &std::path::Path,
     chain: Chain,
@@ -197,18 +233,33 @@ fn shielded_history(
                   WHERE o.txid = t.txid AND o.from_account_uuid = t.account_uuid
                     AND (o.to_account_uuid IS NULL OR o.to_account_uuid != t.account_uuid
                          OR o.output_pool = 0)
-                    AND IFNULL(o.is_change, 0) = 0),
+                    AND IFNULL(o.is_change, 0) = 0
+                    AND IFNULL(o.recipient_key_scope, -1) != ?1),
                 (SELECT o.to_address FROM v_tx_outputs o
                   WHERE o.txid = t.txid AND o.from_account_uuid = t.account_uuid
                     AND (o.to_account_uuid IS NULL OR o.to_account_uuid != t.account_uuid
                          OR o.output_pool = 0)
                     AND IFNULL(o.is_change, 0) = 0
+                    AND IFNULL(o.recipient_key_scope, -1) != ?1
+                  ORDER BY o.output_index LIMIT 1),
+                (SELECT o.memo FROM v_tx_outputs o
+                  WHERE o.txid = t.txid AND o.to_account_uuid = t.account_uuid
+                    AND o.output_pool != 0 AND IFNULL(o.is_change, 0) = 0
+                    AND substr(o.memo, 1, 1) < x'F5'
+                  ORDER BY o.output_index LIMIT 1),
+                (SELECT o.memo FROM v_tx_outputs o
+                  WHERE o.txid = t.txid AND o.from_account_uuid = t.account_uuid
+                    AND (o.to_account_uuid IS NULL OR o.to_account_uuid != t.account_uuid)
+                    AND o.output_pool != 0 AND IFNULL(o.is_change, 0) = 0
+                    AND substr(o.memo, 1, 1) < x'F5'
                   ORDER BY o.output_index LIMIT 1)
              FROM v_transactions t",
         )
         .map_err(internal)?;
+    // A TEX payment's hop to the account's own ephemeral address moves
+    // nothing out of the wallet: the second transaction is the payment.
     let rows = statement
-        .query_map([], |row| {
+        .query_map([EPHEMERAL_KEY_SCOPE], |row| {
             Ok((
                 row.get::<_, Vec<u8>>(0)?,
                 row.get::<_, Option<i64>>(1)?,
@@ -219,13 +270,26 @@ fn shielded_history(
                 row.get::<_, i64>(6)?,
                 row.get::<_, i64>(7)?,
                 row.get::<_, Option<String>>(8)?,
+                row.get::<_, Option<Vec<u8>>>(9)?,
+                row.get::<_, Option<Vec<u8>>>(10)?,
             ))
         })
         .map_err(internal)?;
     let mut items = Vec::new();
     for row in rows {
-        let (txid, mined, time, shielding, expired, received, received_all, sent, recipient) =
-            row.map_err(internal)?;
+        let (
+            txid,
+            mined,
+            time,
+            shielding,
+            expired,
+            received,
+            received_all,
+            sent,
+            recipient,
+            received_memo,
+            sent_memo,
+        ) = row.map_err(internal)?;
         let txid: [u8; 32] = txid
             .try_into()
             .map_err(|_| internal("zcash database: invalid txid"))?;
@@ -239,7 +303,7 @@ fn shielded_history(
         } else {
             Status::Pending
         };
-        let item = |kind, zatoshis: i64, counterparty: String| {
+        let item = |kind, zatoshis: i64, counterparty: String, memo: Option<Vec<u8>>| {
             crate::service::network_history::NormalizedHistoryItem {
                 deployment_id: crate::catalog::tokens::deployment_id_for(chain, None),
                 kind,
@@ -255,26 +319,145 @@ fn shielded_history(
                 tx_hash: txid.clone(),
                 block_height: mined,
                 timestamp: time.map_or_else(crate::store::now_unix, |time| time as f64),
+                memo: memo.as_deref().and_then(text_memo),
             }
         };
         if shielding {
             if received_all > 0 {
-                items.push(item(TransactionKind::Shield, received_all, String::new()));
+                items.push(item(
+                    TransactionKind::Shield,
+                    received_all,
+                    String::new(),
+                    None,
+                ));
             }
             continue;
         }
         if received > 0 {
-            items.push(item(TransactionKind::Receive, received, String::new()));
+            items.push(item(
+                TransactionKind::Receive,
+                received,
+                String::new(),
+                received_memo,
+            ));
         }
         if sent > 0 {
             items.push(item(
                 TransactionKind::Send,
                 sent,
                 recipient.unwrap_or_default(),
+                sent_memo,
             ));
         }
     }
     Ok(items)
+}
+
+/// zcash_client_sqlite's `key_scope` of an ephemeral transparent address
+/// (`KeyScope::Ephemeral`).
+const EPHEMERAL_KEY_SCOPE: i64 = 2;
+
+/// A stored memo's text: `None` for an empty memo, and for one that holds
+/// arbitrary data rather than UTF-8 (ZIP-302).
+fn text_memo(bytes: &[u8]) -> Option<String> {
+    match zcash_protocol::memo::Memo::from_bytes(bytes).ok()? {
+        zcash_protocol::memo::Memo::Text(text) => {
+            Some(text.to_string()).filter(|text| !text.is_empty())
+        }
+        _ => None,
+    }
+}
+
+/// Record the unspent transparent outputs a server reported at the
+/// account's addresses, each as seen unspent at the chain tip.
+fn store_unspent_outputs(
+    db: &mut ZcashDb,
+    utxos: Vec<crate::api::lightwalletd::GetAddressUtxosReply>,
+) -> Result<(), SpectraBridgeError> {
+    let account = crate::send::zcash_shielded::account_id(db)?;
+    for reply in utxos {
+        let outpoint = zcash_transparent::bundle::OutPoint::new(
+            reply.txid[..]
+                .try_into()
+                .map_err(|_| internal("lightwalletd: invalid outpoint"))?,
+            u32::try_from(reply.index).map_err(|_| internal("lightwalletd: invalid outpoint"))?,
+        );
+        let txout = zcash_transparent::bundle::TxOut::new(
+            zcash_protocol::value::Zatoshis::from_nonnegative_i64(reply.value_zat)
+                .map_err(|_| internal("lightwalletd: invalid output value"))?,
+            zcash_transparent::address::Script(zcash_script::script::Code(reply.script)),
+        );
+        let output = zcash_client_backend::wallet::WalletTransparentOutput::from_parts(
+            outpoint,
+            txout,
+            Some(BlockHeight::from_u32(u32::try_from(reply.height).map_err(
+                |_| internal("lightwalletd: invalid output height"),
+            )?)),
+            Some(account),
+            None,
+            None,
+        )
+        .ok_or_else(|| internal("lightwalletd: unreadable transparent output"))?;
+        db.put_received_transparent_utxo(&output)
+            .map_err(internal)?;
+    }
+    Ok(())
+}
+
+/// The ephemeral address to ask a server about as of `now`, if any: the
+/// one whose check has been due longest. librustzcash asks for each
+/// ephemeral address's unspent outputs at a time of its own; one with no
+/// time yet is given one here, and one whose transaction is still pending
+/// is not asked for at all.
+///
+/// Asking about one address per sync, at random times a day apart, keeps a
+/// server from reading the addresses as one wallet's by their arriving
+/// together. It still sees where each request comes from, unless Tor
+/// carries it.
+fn due_ephemeral_check(
+    db: &mut ZcashDb,
+    now: std::time::SystemTime,
+) -> Result<Option<TransactionsInvolvingAddress>, SpectraBridgeError> {
+    let mut due: Option<TransactionsInvolvingAddress> = None;
+    for request in db.transaction_data_requests().map_err(internal)? {
+        let TransactionDataRequest::TransactionsInvolvingAddress(request) = request else {
+            continue;
+        };
+        // An own address's spends are asked for with every output status.
+        if *request.output_status_filter() != OutputStatusFilter::Unspent {
+            continue;
+        }
+        match request.request_at() {
+            None => {
+                db.schedule_next_check(&request.address(), EPHEMERAL_CHECK_SECONDS)
+                    .map_err(internal)?;
+            }
+            Some(at) if at <= now => {
+                if due
+                    .as_ref()
+                    .is_none_or(|earliest| Some(at) < earliest.request_at())
+                {
+                    due = Some(request);
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(due)
+}
+
+/// Record what a server answered a due check with, and leave the address
+/// for its next time. Only what the server reported is taken as unspent:
+/// an output it left out stays as the wallet knew it.
+fn record_ephemeral_check(
+    db: &mut ZcashDb,
+    check: &TransactionsInvolvingAddress,
+    utxos: Vec<crate::api::lightwalletd::GetAddressUtxosReply>,
+) -> Result<(), SpectraBridgeError> {
+    store_unspent_outputs(db, utxos)?;
+    db.schedule_next_check(&check.address(), EPHEMERAL_CHECK_SECONDS)
+        .map_err(internal)?;
+    Ok(())
 }
 
 /// The status a database answers, offline.
@@ -393,44 +576,64 @@ impl WalletService {
         .await
     }
 
-    /// Build the transaction that pays `amount` ZEC to `recipient` from the
-    /// wallet's shielded funds, with a memo for a shielded recipient. Stored
-    /// like any send, to be signed and broadcast through the same stages.
+    /// Build the transaction that pays each of `payments` from the wallet's
+    /// shielded funds, in order: a recipient, its amount in ZEC and a memo
+    /// for a shielded recipient. Stored like any send, the first payment its
+    /// recipient and the rest its further ones, to be signed and broadcast
+    /// through the same stages.
     pub async fn build_zcash_shielded_send(
         &self,
         wallet_id: String,
-        recipient: String,
-        amount: String,
-        memo: Option<String>,
+        payments: Vec<crate::send::SendPayment>,
     ) -> Result<SendArtifact, SpectraBridgeError> {
         let this = self.clone();
         crate::service::worker::run(async move {
             let (wallet, network, path) = this.zcash_shielded_wallet(&wallet_id).await?;
-            let zatoshis = crate::amount::input::parse_raw_amount(&amount, 8)?;
-            let zatoshis = u64::try_from(zatoshis)
-                .map_err(|_| SpectraBridgeError::invalid("Invalid Zcash amount"))?;
-            let to = recipient.trim().to_string();
-            let memo_text = memo.clone();
+            spending_account(&wallet)?;
+            let payments = payments
+                .iter()
+                .map(|payment| {
+                    let zatoshis = crate::amount::input::parse_raw_amount(&payment.amount, 8)?;
+                    Ok(crate::send::zcash_shielded::ZcashPayment {
+                        address: payment.address.trim().to_string(),
+                        zatoshis: u64::try_from(zatoshis)
+                            .map_err(|_| SpectraBridgeError::invalid("Invalid Zcash amount"))?,
+                        memo: payment.memo.clone(),
+                    })
+                })
+                .collect::<Result<Vec<_>, SpectraBridgeError>>()?;
             let prepared = this
                 .with_locked_zcash_db(&wallet, network, path, move |db| {
-                    Ok(crate::send::zcash_shielded::propose_payment(
-                        db,
-                        &network,
-                        &to,
-                        zatoshis,
-                        memo_text.as_deref(),
+                    Ok(crate::send::zcash_shielded::propose_payments(
+                        db, &network, &payments,
                     )?)
                 })
                 .await?;
-            let amount = crate::amount::decimal::from_units(u128::from(zatoshis), 8);
-            let operation = WalletOperation::ShieldedPayment {
-                memo: prepared
-                    .payments
-                    .first()
-                    .and_then(|payment| payment.memo.clone()),
-            };
-            this.store_zcash_shielded(&wallet, recipient.trim(), &amount, prepared, operation)
-                .await
+            // What is reviewed is what the proposal pays, as it writes each
+            // recipient.
+            let mut paid = prepared
+                .payments
+                .iter()
+                .map(|payment| crate::send::SendPayment {
+                    address: payment.address.clone(),
+                    amount: crate::amount::decimal::from_units(u128::from(payment.zatoshis), 8),
+                    memo: payment.memo.clone(),
+                })
+                .collect::<Vec<_>>()
+                .into_iter();
+            let first = paid
+                .next()
+                .ok_or_else(|| internal("A shielded payment pays no one"))?;
+            let operation = WalletOperation::ShieldedPayment { memo: first.memo };
+            this.store_zcash_shielded(
+                &wallet,
+                &first.address,
+                &first.amount,
+                paid.collect(),
+                prepared,
+                operation,
+            )
+            .await
         })
         .await
     }
@@ -444,6 +647,7 @@ impl WalletService {
         let this = self.clone();
         crate::service::worker::run(async move {
             let (wallet, network, path) = this.zcash_shielded_wallet(&wallet_id).await?;
+            spending_account(&wallet)?;
             let prepared = this
                 .with_locked_zcash_db(&wallet, network, path.clone(), move |db| {
                     Ok(crate::send::zcash_shielded::propose_shielding_all(
@@ -461,7 +665,7 @@ impl WalletService {
             let operation = WalletOperation::ShieldTransparent {
                 amount: amount.clone(),
             };
-            this.store_zcash_shielded(&wallet, &address, &amount, prepared, operation)
+            this.store_zcash_shielded(&wallet, &address, &amount, Vec::new(), prepared, operation)
                 .await
         })
         .await
@@ -559,9 +763,8 @@ impl WalletService {
         let _guard = self
             .lock_sender(chain, &format!("zcash-shielded:{wallet_id}"))
             .await?;
-        let mut session = LightwalletdClient::new(Arc::new(endpoints))
-            .session()
-            .await?;
+        let client = LightwalletdClient::new(Arc::new(endpoints));
+        let mut session = client.session().await?;
         let tip = session.tip;
         if u64::from(tip) < restore_height {
             return Err(SpectraBridgeError::invalid(
@@ -670,7 +873,8 @@ impl WalletService {
             .await??;
         }
 
-        // Transparent outputs the account can shield.
+        // Transparent outputs the account can shield, at its own addresses.
+        // Its ephemeral addresses are asked about apart, below.
         let (addresses, utxos_from) = {
             let path = path.clone();
             tokio::task::spawn_blocking(move || {
@@ -691,38 +895,7 @@ impl WalletService {
         {
             let path = path.clone();
             tokio::task::spawn_blocking(move || {
-                let mut db = open_zcash_db(&path, network)?;
-                let account = crate::send::zcash_shielded::account_id(&db)?;
-                for reply in utxos {
-                    let outpoint = zcash_transparent::bundle::OutPoint::new(
-                        reply.txid[..]
-                            .try_into()
-                            .map_err(|_| internal("lightwalletd: invalid outpoint"))?,
-                        u32::try_from(reply.index)
-                            .map_err(|_| internal("lightwalletd: invalid outpoint"))?,
-                    );
-                    let txout = zcash_transparent::bundle::TxOut::new(
-                        zcash_protocol::value::Zatoshis::from_nonnegative_i64(reply.value_zat)
-                            .map_err(|_| internal("lightwalletd: invalid output value"))?,
-                        zcash_transparent::address::Script(zcash_script::script::Code(
-                            reply.script,
-                        )),
-                    );
-                    let output = zcash_client_backend::wallet::WalletTransparentOutput::from_parts(
-                        outpoint,
-                        txout,
-                        Some(BlockHeight::from_u32(u32::try_from(reply.height).map_err(
-                            |_| internal("lightwalletd: invalid output height"),
-                        )?)),
-                        Some(account),
-                        None,
-                        None,
-                    )
-                    .ok_or_else(|| internal("lightwalletd: unreadable transparent output"))?;
-                    db.put_received_transparent_utxo(&output)
-                        .map_err(internal)?;
-                }
-                Ok::<_, SpectraBridgeError>(())
+                store_unspent_outputs(&mut open_zcash_db(&path, network)?, utxos)
             })
             .await??;
         }
@@ -838,6 +1011,41 @@ impl WalletService {
             .await??;
         }
 
+        // One ephemeral address whose time has come, once the scan has
+        // caught up: asked about alone, over a connection of its own, and
+        // then left for about a day. What a TEX payment left there becomes
+        // spendable once it is seen unspent after its second transaction's
+        // expiry.
+        let due = {
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || {
+                let mut db = open_zcash_db(&path, network)?;
+                let behind = db
+                    .suggest_scan_ranges()
+                    .map_err(internal)?
+                    .iter()
+                    .any(|range| range.priority() > ScanPriority::Scanned);
+                if behind {
+                    return Ok(None);
+                }
+                due_ephemeral_check(&mut db, std::time::SystemTime::now())
+            })
+            .await??
+        };
+        if let Some(check) = due {
+            let address = zcash_keys::encoding::AddressCodec::encode(&check.address(), &network);
+            let utxos = client
+                .session()
+                .await?
+                .utxos(vec![address], u32::from(check.block_range_start()))
+                .await?;
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || {
+                record_ephemeral_check(&mut open_zcash_db(&path, network)?, &check, utxos)
+            })
+            .await??;
+        }
+
         // What the scan found, in the wallet's history.
         let history = {
             let path = path.clone();
@@ -874,8 +1082,8 @@ impl WalletService {
         Ok(status)
     }
 
-    /// Create the wallet's shielded account from its seed, as of its restore
-    /// height.
+    /// Create the wallet's shielded account as of its restore height: from
+    /// its seed, or view-only from the viewing key it is watched by.
     async fn create_zcash_account(
         &self,
         wallet: &WalletState,
@@ -885,10 +1093,26 @@ impl WalletService {
         session: &mut LightwalletdSession,
         restore_height: u64,
     ) -> Result<(), SpectraBridgeError> {
-        let account = shielded_account(wallet)?;
-        let seed = self
-            .resolve_bip39_seed(&wallet.id, password, NO_SEED)
-            .await?;
+        enum Source {
+            Seed(Zeroizing<Vec<u8>>, zip32::AccountId),
+            ViewingKey(Box<zcash_keys::keys::UnifiedFullViewingKey>),
+        }
+        let source = match shielded_account(wallet)? {
+            ShieldedAccount::Seed(account) => Source::Seed(
+                self.resolve_bip39_seed(&wallet.id, password, NO_SEED)
+                    .await?,
+                zip32::AccountId::try_from(account)
+                    .map_err(|_| SpectraBridgeError::invalid("Invalid Zcash account"))?,
+            ),
+            ShieldedAccount::ViewingKey => {
+                let key = crate::secrets::wallet::load_scan_key(&*self.secrets()?, &wallet.id)?
+                    .ok_or_else(|| internal("The watched wallet's viewing key is missing"))?;
+                Source::ViewingKey(Box::new(
+                    zcash_keys::keys::UnifiedFullViewingKey::decode(&network, &key)
+                        .map_err(internal)?,
+                ))
+            }
+        };
         let height = u32::try_from(restore_height)
             .map_err(|_| SpectraBridgeError::invalid("Invalid restore height"))?;
         let tree = session.tree_state(height.saturating_sub(1)).await?;
@@ -897,14 +1121,26 @@ impl WalletService {
             let birthday = AccountBirthday::from_treestate(tree, None)
                 .map_err(|_| internal("lightwalletd: unreadable tree state"))?;
             let mut db = open_zcash_db(&path, network)?;
-            db.import_account_hd(
-                "Spectra",
-                &secrecy::SecretVec::new(seed.to_vec()),
-                zip32::AccountId::try_from(account)
-                    .map_err(|_| SpectraBridgeError::invalid("Invalid Zcash account"))?,
-                &birthday,
-                None,
-            )
+            match source {
+                Source::Seed(seed, account) => db
+                    .import_account_hd(
+                        "Spectra",
+                        &secrecy::SecretVec::new(seed.to_vec()),
+                        account,
+                        &birthday,
+                        None,
+                    )
+                    .map(drop),
+                Source::ViewingKey(key) => db
+                    .import_account_ufvk(
+                        "Spectra",
+                        &key,
+                        &birthday,
+                        zcash_client_backend::data_api::AccountPurpose::ViewOnly,
+                        None,
+                    )
+                    .map(drop),
+            }
             .map_err(internal)?;
             Ok::<_, SpectraBridgeError>(())
         })
@@ -917,6 +1153,7 @@ impl WalletService {
         wallet: &WalletState,
         recipient: &str,
         amount: &str,
+        additional_payments: Vec<crate::send::SendPayment>,
         prepared: PreparedZcashShielded,
         operation: WalletOperation,
     ) -> Result<SendArtifact, SpectraBridgeError> {
@@ -944,13 +1181,36 @@ impl WalletService {
             evm_overrides: None,
             memo: None,
             coins: Vec::new(),
-            additional_payments: Vec::new(),
+            additional_payments,
             fee_priority: None,
         };
         // A payment is reviewed as any send is; shielding moves the
         // wallet's own funds and warns of nothing.
         let review = match &operation {
-            WalletOperation::ShieldedPayment { .. } => self.staged_send_review(&request).await?,
+            WalletOperation::ShieldedPayment { .. } => {
+                // What leaves the wallet: every payment and the fee.
+                let paid = prepared
+                    .payments
+                    .iter()
+                    .fold(u128::from(prepared.fee_zat), |sum, payment| {
+                        sum + u128::from(payment.zatoshis)
+                    });
+                let mut review = SendArtifactReview {
+                    total: Some(crate::amount::decimal::from_units(paid, 8)),
+                    ..self.staged_send_review(&request).await?
+                };
+                if prepared.ephemeral_zat > 0 {
+                    review
+                        .warnings
+                        .push(crate::send::stages::ReviewWarning::TexHop {
+                            amount: crate::amount::decimal::from_units(
+                                u128::from(prepared.ephemeral_zat),
+                                8,
+                            ),
+                        });
+                }
+                review
+            }
             _ => SendArtifactReview::default(),
         };
         let prepared = PreparedPayload::ZcashShielded(prepared);
@@ -1002,7 +1262,7 @@ impl WalletService {
     ) -> Result<crate::send::payload::PreparedSubmission, SpectraBridgeError> {
         let (wallet, network, path) = self.zcash_shielded_wallet(&stored.view.wallet_id).await?;
         let chain = wallet.chain_id;
-        let account = shielded_account(&wallet)?;
+        let account = spending_account(&wallet)?;
         let endpoints = self
             .api_endpoints(
                 chain,
@@ -1031,6 +1291,7 @@ impl WalletService {
             .resolve_bip39_seed(&wallet.id, password, NO_SEED)
             .await?;
         let prepared = prepared.clone();
+        let reviewed = prepared.clone();
         let transactions = self
             .with_locked_zcash_db(&wallet, network, path, move |db| {
                 Ok(crate::send::zcash_shielded::sign(
@@ -1043,11 +1304,30 @@ impl WalletService {
                 )?)
             })
             .await?;
-        let [(txid, raw)] = transactions.as_slice() else {
-            return Err(internal("A shielded send is one transaction"));
+        // One transaction, or a TEX payment's hop and payment; the record
+        // follows the last, which pays the recipients.
+        let (payload, txid) = match transactions.as_slice() {
+            [(txid, raw)] if reviewed.ephemeral_zat == 0 => (
+                crate::send::payload::SignedPayload::Hex(hex::encode(raw)),
+                txid,
+            ),
+            [_, (txid, _)] if reviewed.ephemeral_zat > 0 => (
+                crate::send::payload::SignedPayload::ZcashTransactions(
+                    transactions
+                        .iter()
+                        .map(|(_, raw)| hex::encode(raw))
+                        .collect(),
+                ),
+                txid,
+            ),
+            _ => {
+                return Err(internal(
+                    "The signed shielded transactions are not the reviewed ones",
+                ));
+            }
         };
         Ok(crate::send::payload::PreparedSubmission {
-            payload: crate::send::payload::SignedPayload::Hex(hex::encode(raw)),
+            payload,
             transaction_hash: Some(
                 zcash_primitives::transaction::TxId::from_bytes(*txid).to_string(),
             ),
@@ -1108,7 +1388,7 @@ impl WalletService {
     }
 }
 
-fn read_transaction(
+pub(super) fn read_transaction(
     network: &Network,
     raw: &[u8],
 ) -> Result<zcash_primitives::transaction::Transaction, SpectraBridgeError> {

@@ -11,7 +11,9 @@
 //! as a node would (`verify`), then mined and journaled.
 //!
 //! Prints one JSON line — the port and the wallet's and an outside
-//! recipient's addresses — then serves until killed.
+//! recipient's addresses — then serves until killed. Each line on stdin is
+//! a command, answered `ok` on stdout once done: `refuse N` accepts N more
+//! good transactions and refuses the next, `mine N` mines N empty blocks.
 
 mod chain;
 mod grpc;
@@ -249,7 +251,7 @@ async fn main() {
     };
     let ironwood = network.is_nu_active(NetworkUpgrade::Nu6_3, BlockHeight::from_u32(args.start));
 
-    let mut chain = chain::Chain::new(network, args.start, vec![encode_t(&wallet_t)]);
+    let mut chain = chain::Chain::new(network, args.start);
     let mut faucet = Faucet::new();
     chain.mine(vec![]);
     let memo = MemoBytes::from_bytes(b"fixture funding").expect("a memo");
@@ -305,7 +307,10 @@ async fn main() {
         accounts,
         journal: args.journal,
         confirmations: 10,
+        refuse_after: None,
     };
+    let state = Arc::new(Mutex::new(state));
+    let controlled = state.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("a loopback port");
@@ -330,13 +335,43 @@ async fn main() {
             .expect("an Orchard receiver")
             .encode(&network),
             "outsider_transparent": encode_t(&outsider_t),
+            // The same key hash as a TEX address (ZIP-320).
+            "outsider_tex": match outsider_t {
+                TransparentAddress::PublicKeyHash(hash) => {
+                    zcash_keys::address::Address::Tex(hash).encode(&network)
+                }
+                TransparentAddress::ScriptHash(_) => unreachable!("a key's address"),
+            },
             "pool": if ironwood { "ironwood" } else { "orchard" },
         })
     );
     use std::io::Write;
     std::io::stdout().flush().expect("stdout");
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines() {
+            let line = line.expect("a command");
+            let mut words = line.split_whitespace();
+            let (command, count) = (
+                words.next().unwrap_or_default(),
+                words.next().and_then(|n| n.parse::<u32>().ok()),
+            );
+            let mut state = controlled.lock().unwrap();
+            match (command, count) {
+                ("refuse", Some(after)) => state.refuse_after = Some(after),
+                ("mine", Some(blocks)) => {
+                    for _ in 0..blocks {
+                        state.chain.mine(vec![]);
+                    }
+                }
+                _ => panic!("unknown command {line:?}"),
+            }
+            drop(state);
+            println!("ok");
+            std::io::stdout().flush().expect("stdout");
+        }
+    });
     tonic::transport::Server::builder()
-        .add_service(grpc::Streamer(Arc::new(Mutex::new(state))))
+        .add_service(grpc::Streamer(state))
         .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
         .await
         .expect("the server");

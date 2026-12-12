@@ -1,6 +1,11 @@
 //! Zcash transactions that touch the shielded pools: a payment from the
 //! wallet's shielded notes, and shielding its transparent funds.
 //!
+//! A TEX address (ZIP-320) takes only transparent funds, so a payment to one
+//! is two transactions: the first leaves the payment and the second's fee at
+//! a one-time ephemeral transparent address of the account, and the second
+//! spends only that to pay the TEX address.
+//!
 //! librustzcash chooses the inputs, the change and the ZIP-317 fee as a
 //! proposal over the wallet's own shielded database. The proposal is what is
 //! reviewed: its protobuf encoding and what it pays are bound into the review
@@ -15,7 +20,8 @@ use zcash_client_backend::data_api::WalletRead;
 use zcash_client_backend::data_api::error::Error as ProposalError;
 use zcash_client_backend::data_api::wallet::{
     ConfirmationsPolicy, SpendingKeys, create_proposed_transactions,
-    input_selection::GreedyInputSelector, propose_shielding, propose_standard_transfer_to_address,
+    input_selection::{GreedyInputSelector, SpendPolicy},
+    propose_shielding, propose_transfer,
 };
 use zcash_client_backend::fees::{
     ChangeError, DustOutputPolicy, StandardFeeRule, standard::SingleOutputChangeStrategy,
@@ -57,6 +63,11 @@ pub(crate) struct PreparedZcashShielded {
     pub shielded_in_zat: u64,
     /// Value returned to the wallet's shielded pools.
     pub change_zat: u64,
+    /// Value the first of two transactions leaves at an ephemeral transparent
+    /// address for the second to pay TEX addresses from (ZIP-320): what waits
+    /// there, to be shielded back, should the second never be mined. Zero
+    /// for one transaction.
+    pub ephemeral_zat: u64,
     /// It spends Sapling notes.
     pub spends_sapling: bool,
     /// It spends or creates Sapling notes, so proving it needs the Sapling
@@ -78,7 +89,10 @@ fn failure(error: impl std::fmt::Display) -> SendError {
 }
 
 /// What a proposal pays and spends, read from the proposal itself.
-fn review<N>(proposal: &Proposal<StandardFeeRule, N>) -> Result<PreparedZcashShielded, SendError> {
+fn review<N>(
+    network: &Network,
+    proposal: &Proposal<StandardFeeRule, N>,
+) -> Result<PreparedZcashShielded, SendError> {
     let mut payments = Vec::new();
     let mut fee = Zatoshis::ZERO;
     let mut transparent_in = Zatoshis::ZERO;
@@ -89,13 +103,7 @@ fn review<N>(proposal: &Proposal<StandardFeeRule, N>) -> Result<PreparedZcashShi
     let add = |a: Zatoshis, b: Zatoshis| {
         (a + b).ok_or_else(|| SendError::invalid("Zcash value overflow"))
     };
-    // One transaction: a proposal of several (a TEX payment's two legs) is
-    // refused before it is made.
-    if proposal.steps().len() != 1 {
-        return Err(SendError::Internal(
-            "a shielded proposal of more than one transaction".into(),
-        ));
-    }
+    let ephemeral = hop(network, proposal)?;
     for step in proposal.steps() {
         fee = add(fee, step.balance().fee_required())?;
         for input in step.transparent_inputs() {
@@ -127,10 +135,9 @@ fn review<N>(proposal: &Proposal<StandardFeeRule, N>) -> Result<PreparedZcashShi
             });
         }
         for value in step.balance().proposed_change() {
+            // The hop, which the second transaction spends whole.
             if value.is_ephemeral() {
-                return Err(SendError::Internal(
-                    "a shielded proposal with an ephemeral output".into(),
-                ));
+                continue;
             }
             change = add(change, value.value())?;
             if value.output_pool() == PoolType::SAPLING {
@@ -148,9 +155,75 @@ fn review<N>(proposal: &Proposal<StandardFeeRule, N>) -> Result<PreparedZcashShi
         transparent_in_zat: transparent_in.into(),
         shielded_in_zat: shielded_in.into(),
         change_zat: change.into(),
+        ephemeral_zat: ephemeral.into(),
         spends_sapling,
         uses_sapling: uses_sapling || spends_sapling,
     })
+}
+
+/// The value a proposal leaves at an ephemeral address for a TEX payment:
+/// zero for one transaction. Two are refused unless they are ZIP-320's
+/// pair: the first leaves exactly one ephemeral output, and the second
+/// spends that alone, whole, to TEX addresses and nothing else.
+fn hop<N>(
+    network: &Network,
+    proposal: &Proposal<StandardFeeRule, N>,
+) -> Result<Zatoshis, SendError> {
+    use zcash_client_backend::proposal::{StepOutput, StepOutputIndex};
+    let unexpected = || SendError::Internal("an unexpected shielded proposal".into());
+    let steps = proposal.steps();
+    if steps.len() == 1 {
+        let first = steps.first();
+        if first
+            .balance()
+            .proposed_change()
+            .iter()
+            .any(|value| value.is_ephemeral())
+            || !first.prior_step_inputs().is_empty()
+        {
+            return Err(unexpected());
+        }
+        return Ok(Zatoshis::ZERO);
+    }
+    let [first, second] = steps.iter().collect::<Vec<_>>()[..] else {
+        return Err(unexpected());
+    };
+    let ephemeral: Vec<_> = first
+        .balance()
+        .proposed_change()
+        .iter()
+        .enumerate()
+        .filter(|(_, value)| value.is_ephemeral())
+        .collect();
+    let [(index, value)] = ephemeral[..] else {
+        return Err(unexpected());
+    };
+    let paid = second
+        .transaction_request()
+        .payments()
+        .values()
+        .try_fold(second.balance().fee_required(), |sum, payment| {
+            let tex = matches!(
+                Address::try_from_zcash_address(network, payment.recipient_address().clone()),
+                Ok(Address::Tex(_))
+            );
+            let amount = payment
+                .amount()
+                .filter(|_| tex && payment.memo().is_none())?;
+            sum + amount
+        })
+        .ok_or_else(unexpected)?;
+    if value.output_pool() != PoolType::TRANSPARENT
+        || !first.prior_step_inputs().is_empty()
+        || second.prior_step_inputs() != [StepOutput::new(0, StepOutputIndex::Change(index))]
+        || !second.transparent_inputs().is_empty()
+        || second.shielded_inputs().is_some()
+        || !second.balance().proposed_change().is_empty()
+        || paid != value.value()
+    {
+        return Err(unexpected());
+    }
+    Ok(value.value())
 }
 
 /// What a proposal that failed means to the person sending.
@@ -180,68 +253,122 @@ where
     }
 }
 
-/// Propose paying `amount` zatoshis to `recipient` from the wallet's
-/// shielded notes. A memo goes only to a shielded recipient.
-pub(crate) fn propose_payment(
+/// The request `payments` are proposed from, each read and checked on
+/// `network`: the TEX recipients first, then the others, each kind in the
+/// order given. A memo goes only to a shielded recipient.
+///
+/// zcash_client_backend 0.25 numbers the second transaction's payments from
+/// zero and reads their pools by the request's numbers, so a TEX payment
+/// after one of another kind is an invalid proposal to it.
+fn payment_request(
+    network: &Network,
+    payments: &[ZcashPayment],
+) -> Result<zip321::TransactionRequest, SendError> {
+    if payments.is_empty() {
+        return Err(SendError::invalid("A payment needs a recipient."));
+    }
+    let mut request = payments
+        .iter()
+        .map(|payment| {
+            let address = Address::decode(network, payment.address.trim())
+                .ok_or_else(|| SendError::invalid("Not a Zcash address on this network"))?;
+            let memo = match payment
+                .memo
+                .as_deref()
+                .map(str::trim)
+                .filter(|memo| !memo.is_empty())
+            {
+                None => None,
+                Some(_) if matches!(address, Address::Transparent(_) | Address::Tex(_)) => {
+                    return Err(SendError::invalid(
+                        "A memo reaches only a shielded recipient.",
+                    ));
+                }
+                Some(text) => Some(
+                    MemoBytes::from_bytes(text.as_bytes())
+                        .map_err(|_| SendError::invalid("A memo is at most 512 bytes."))?,
+                ),
+            };
+            let amount = Zatoshis::from_u64(payment.zatoshis)
+                .map_err(|_| SendError::invalid("Invalid Zcash amount"))?;
+            if amount == Zatoshis::ZERO {
+                return Err(SendError::invalid("The amount must be positive."));
+            }
+            let tex = matches!(address, Address::Tex(_));
+            zip321::Payment::new(
+                address.to_zcash_address(network),
+                Some(amount),
+                memo,
+                None,
+                None,
+                Vec::new(),
+            )
+            .map(|payment| (tex, payment))
+            .map_err(failure)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    // Stable: each kind keeps the order it was given in.
+    request.sort_by_key(|(tex, _)| !tex);
+    zip321::TransactionRequest::new(request.into_iter().map(|(_, payment)| payment).collect())
+        .map_err(failure)
+}
+
+/// Propose paying each of `payments` from the wallet's shielded notes, in
+/// one transaction, or in ZIP-320's two when one pays a TEX address. What is
+/// reviewed is the proposal's payments in its order: the first transaction's,
+/// in the order given, then the TEX recipients'.
+pub(crate) fn propose_payments(
     db: &mut ZcashDb,
     network: &Network,
-    recipient: &str,
-    amount: u64,
-    memo: Option<&str>,
+    payments: &[ZcashPayment],
 ) -> Result<PreparedZcashShielded, SendError> {
-    let address = Address::decode(network, recipient.trim())
-        .ok_or_else(|| SendError::invalid("Not a Zcash address on this network"))?;
-    // ZIP-320: a TEX address takes only transparent funds, which shielded
-    // ones reach through a transparent hop of their own; the transparent
-    // balance pays it directly.
-    if matches!(address, Address::Tex(_)) {
-        return Err(SendError::invalid(
-            "A TEX address is paid from the wallet's transparent balance.",
-        ));
-    }
-    let memo = match memo.map(str::trim).filter(|memo| !memo.is_empty()) {
-        None => None,
-        Some(_) if matches!(address, Address::Transparent(_)) => {
-            return Err(SendError::invalid(
-                "A memo reaches only a shielded recipient.",
-            ));
-        }
-        Some(text) => Some(
-            MemoBytes::from_bytes(text.as_bytes())
-                .map_err(|_| SendError::invalid("A memo is at most 512 bytes."))?,
-        ),
-    };
-    let amount =
-        Zatoshis::from_u64(amount).map_err(|_| SendError::invalid("Invalid Zcash amount"))?;
-    if amount == Zatoshis::ZERO {
-        return Err(SendError::invalid("The amount must be positive."));
-    }
+    let request = payment_request(network, payments)?;
     let account = account_id(db)?;
-    let proposal = propose_standard_transfer_to_address::<_, _, std::convert::Infallible>(
-        db,
-        network,
+    let change_strategy = SingleOutputChangeStrategy::new(
         StandardFeeRule::Zip317,
-        account,
-        ConfirmationsPolicy::default(),
-        &address,
-        amount,
-        memo,
         None,
         ShieldedPool::Orchard,
+        DustOutputPolicy::default(),
+    );
+    let proposal = propose_transfer::<_, _, _, _, std::convert::Infallible>(
+        db,
+        network,
+        account,
+        &GreedyInputSelector::new(),
+        &change_strategy,
+        request,
+        ConfirmationsPolicy::default(),
+        &SpendPolicy::default(),
         None,
         None,
     )
     .map_err(propose_error)?;
-    review(&proposal)
+    review(network, &proposal)
 }
 
-/// Propose moving every spendable transparent output of the wallet into its
-/// Orchard pool.
+/// Propose moving the wallet's spendable transparent funds into its Orchard
+/// pool: first what a TEX payment whose second transaction was never mined
+/// left at one ephemeral address, alone, as librustzcash links an ephemeral
+/// address to no other; then every spendable output of its own addresses.
+/// An ephemeral output is spendable only once its second transaction has
+/// expired and a sync has seen the output still unspent.
 pub(crate) fn propose_shielding_all(
     db: &mut ZcashDb,
     network: &Network,
 ) -> Result<PreparedZcashShielded, SendError> {
     let account = account_id(db)?;
+    let ephemeral: Vec<_> = db
+        .get_ephemeral_transparent_receivers(account, u32::MAX, false)
+        .map_err(failure)?
+        .into_keys()
+        .collect();
+    for address in ephemeral {
+        match propose_shielding_from(db, network, account, &[address]) {
+            Ok(prepared) => return Ok(prepared),
+            Err(SendError::InsufficientFunds(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
     let receivers: Vec<_> = db
         .get_transparent_receivers(account, true, false)
         .map_err(failure)?
@@ -250,6 +377,17 @@ pub(crate) fn propose_shielding_all(
     if receivers.is_empty() {
         return Err(SendError::invalid("Nothing to shield."));
     }
+    propose_shielding_from(db, network, account, &receivers)
+}
+
+/// Propose moving every spendable transparent output at `from` into the
+/// account's Orchard pool.
+fn propose_shielding_from(
+    db: &mut ZcashDb,
+    network: &Network,
+    account: zcash_client_sqlite::AccountUuid,
+    from: &[zcash_transparent::address::TransparentAddress],
+) -> Result<PreparedZcashShielded, SendError> {
     let input_selector = GreedyInputSelector::new();
     let change_strategy = SingleOutputChangeStrategy::new(
         StandardFeeRule::Zip317,
@@ -263,14 +401,14 @@ pub(crate) fn propose_shielding_all(
         &input_selector,
         &change_strategy,
         Zatoshis::const_from_u64(10_000),
-        &receivers,
+        from,
         account,
         ConfirmationsPolicy::default(),
         zcash_client_backend::data_api::CoinbaseFilter::AllTransparentOutputs,
         None,
     )
     .map_err(shielding_error)?;
-    review(&proposal)
+    review(network, &proposal)
 }
 
 /// What a shielding proposal that failed means to the person shielding:
@@ -350,7 +488,7 @@ pub(crate) fn sign(
             ))
         })?;
     // The proposal says exactly what was reviewed, or nothing is signed.
-    let mut decoded = review(&proposal)?;
+    let mut decoded = review(network, &proposal)?;
     decoded.proposal_hex = prepared.proposal_hex.clone();
     if decoded != *prepared {
         return Err(SendError::invalid(
@@ -431,7 +569,7 @@ pub(crate) fn sign(
 
 /// The prover for a transaction with no Sapling part. It is never asked:
 /// a proposal touching Sapling is proved with the parameters.
-struct NoSapling;
+pub(crate) struct NoSapling;
 
 impl sapling_crypto::prover::SpendProver for NoSapling {
     type Proof = ();

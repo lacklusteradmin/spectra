@@ -52,7 +52,7 @@ SUITES = {
     'nfts_cardano': 'Cardano CIP-25 and CIP-68 NFTs listed apart from tokens, one sent and broadcast once as signed',
     'dapp_cardano': 'a Cardano wallet connected to a dapp, its transaction reviewed, signed and submitted across processes',
     'dapp_bitcoin': 'a Bitcoin wallet connected to a dapp, its PSBT reviewed, signed and broadcast across processes',
-    'zcash_shielded': 'Zcash shielded scanning, transfers and recovery',
+    'zcash_shielded': 'Zcash shielded scanning, transfers, TEX payments, a viewing-key watch and recovery',
     'litecoin_mweb': 'Litecoin MWEB scanning, peg-ins, peg-outs and recovery',
     'trc10': 'TRC-10 staged send, broadcast and confirmation',
     'staking': 'staking signed, retried and recovered across processes',
@@ -63,7 +63,7 @@ SUITES = {
     'send_cosmos': 'a Cosmos Hub memo send rejected, retried as signed and confirmed',
     'send': 'a password-protected owned send',
     'send_tokens': 'a TON jetton send with a comment, resolved from its trace across processes',
-    'send_icp_zcash': 'ICP and transparent Zcash sends with an identical retry',
+    'send_icp_zcash': 'ICP and transparent Zcash sends with an identical retry; a Zcash send from a chosen coin to two recipients',
     'endpoints': 'the endpoint listing and health verdict',
 }
 

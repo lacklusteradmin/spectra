@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """The CLI's own endpoint views and routing, offline: the listing's source
-filter, the health verdict it aggregates from core's probes, a network known
-only by an endpoint added here, a probe that asks an endpoint's network, a
-custom endpoint on another network that answers no read, and `--endpoint`
-naming a network's endpoint for one process: reads go there alone, and a
-broadcast to a node on another network submits nothing."""
-from harness import LEGAL, Handler, JsonRpc, Spectra, scratch, serve
+filter, the health verdict it aggregates from core's probes, a network with no
+endpoint told apart from one whose endpoint fails, in the probe and in a read,
+staking and a Monero scan refused alike on one with none, a network known only by an endpoint added here, a probe that asks an
+endpoint's network, a custom endpoint on another network that answers no read,
+and `--endpoint` naming a network's endpoint for one process: reads go there
+alone, and a broadcast to a node on another network submits nothing."""
+import json
+
+from harness import LEGAL, ROOT, Handler, JsonRpc, Spectra, scratch, serve
 
 
 class Node(Handler):
@@ -14,7 +17,7 @@ class Node(Handler):
 
     def do_GET(self):
         if self.state["fail"]:
-            self.reply({"error": "Internal server error"})
+            self.reply({"error": "Internal server error"}, 500)
         elif self.path.startswith("/api/v2/address/"):
             address = self.path.split("/")[4].split("?")[0]
             funded = self.state.setdefault("funded", address) == address
@@ -62,34 +65,53 @@ if __name__ == '__main__':
         assert listed("built-in") == catalog
         print("The listing filters the catalog by source")
 
-        # A network with no API configured is reported apart, and is not healthy:
-        # the probe reports it and exits 1.
+        # A network with no endpoint is missing configuration, whatever the
+        # catalog lists once `custom-only` is set: the probe reports the
+        # network apart and exits 1, and a read is refused (exit 3) with
+        # nothing asked.
+        spectra.run("endpoints", "custom-only", "--chain", "dash-testnet", "true")
+        spectra.run("wallet", "import", "--chain", "dash-testnet", "--name", "Custom DASH",
+                    env={"SPECTRA_SEED": LEGAL, "SPECTRA_PASSWORD": "fixture-password"})
         health = spectra.fail("endpoints", "probe", "--chain", "dash-testnet", code=1)
         assert not health["ok"] and health["networksWithoutApis"] == ["dash-testnet"], health
         assert health["total"] == 0, health
+        unconfigured = spectra.fail("balance", "Custom DASH", code=3)
+        assert unconfigured["error"] == "No endpoint serves this request. Add one for this network.", unconfigured
 
-        # One endpoint, answering as it should and then not. Blockbook on Dash
-        # cannot name its network, and the probe says so.
+        # Staking and a Monero scan with no endpoint are that same refusal.
+        spectra.run("endpoints", "custom-only", "--chain", "near", "true")
+        spectra.run("endpoints", "custom-only", "--chain", "monero", "true")
+        watched = json.loads((ROOT / "core/tests/fixtures/monero-proofs.json").read_text())["b"]
+        spectra.run("wallet", "watch", "--chain", "monero", "--name", "Custom XMR", "--address", watched["address"],
+                    "--view-key", watched["private_view_key"])
+        for words in (("staking", "endpoints", "--chain", "near"), ("staking", "validators", "--chain", "near"),
+                      ("send", "sync-monero", "Custom XMR")):
+            unconfigured = spectra.fail(*words, code=3)
+            assert unconfigured["error"] == "No endpoint serves this request. Add one for this network.", \
+                (words, unconfigured)
+
+        # One endpoint, answering as it should, then not, then again.
+        # Blockbook on Dash cannot name its network, and the probe says so. A
+        # failing endpoint is the provider's failure, in the probe and in a
+        # read (exit 1), and not missing configuration.
         with serve(Node, fail=False) as node:
             spectra.run("endpoints", "add", "--chain", "dash-testnet", "--api", "blockbook", "--capabilities",
-                        "balance,broadcast", node.url)
+                        "balance,history,utxo,verification", node.url)
             health = spectra.run("endpoints", "probe", "--chain", "dash-testnet")
             assert health["ok"] and health["networksWithoutApis"] == [], health
             assert (health["total"], health["unreachable"], health["uncheckedApis"]) == (1, 0, 0), health
             assert "cannot name its network" in health["endpoints"][0]["detail"], health
             node.state["fail"] = True
             health = spectra.fail("endpoints", "probe", "--chain", "dash-testnet", code=1)
-            assert not health["ok"] and health["unreachable"] == 1, health
-            assert health["endpoints"][0]["detail"], health
-            print("The health verdict counts networks without APIs and unreachable endpoints")
+            assert not health["ok"] and health["networksWithoutApis"] == [], health
+            assert health["unreachable"] == 1 and health["endpoints"][0]["detail"], health
+            failed = spectra.fail("balance", "Custom DASH", code=1)
+            assert "HTTP 500" in failed["error"], failed
+            print("The probe and a read tell a network without endpoints from a failing one")
 
-        # The catalog lists no endpoint for dash-testnet: its balance is read
-        # from an endpoint added here.
-        with serve(Node, fail=False) as node:
-            spectra.run("endpoints", "add", "--chain", "dash-testnet", "--api", "blockbook", "--capabilities",
-                        "balance,history,utxo,verification", node.url)
-            spectra.run("wallet", "import", "--chain", "dash-testnet", "--name", "Custom DASH",
-                        env={"SPECTRA_SEED": LEGAL, "SPECTRA_PASSWORD": "fixture-password"})
+            # The network's only endpoint is the one added here, and its
+            # balance is read from it once it answers.
+            node.state["fail"] = False
             balance = spectra.run("balance", "Custom DASH")
             assert (balance["amount"], balance["smallestUnit"]) == ("0.00123456", "123456"), balance
         print("A network with only a custom endpoint reads its balance from it")

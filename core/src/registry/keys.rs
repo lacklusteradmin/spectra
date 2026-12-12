@@ -249,6 +249,22 @@ impl Chain {
         self.mainnet_counterpart() == Chain::Monero
     }
 
+    /// What a wallet watched by its viewing key is imported from, where the
+    /// network scans with one: Monero's address and private view key, or a
+    /// Zcash account's unified full viewing key, which names its addresses.
+    /// Empty where a wallet cannot be watched so.
+    pub fn view_key_formats(self) -> Vec<crate::derivation::setup::WalletSecretFormat> {
+        use crate::derivation::setup::WalletSecretFormat;
+        match self.mainnet_counterpart() {
+            Chain::Monero => vec![
+                WalletSecretFormat::Address,
+                WalletSecretFormat::MoneroViewKey,
+            ],
+            Chain::Zcash => vec![WalletSecretFormat::ZcashViewingKey],
+            _ => Vec::new(),
+        }
+    }
+
     /// The prefixes an account public key starts with on this network, in
     /// `account_key_versions` order: what a front end names in its prompt.
     pub fn account_key_prefixes(self) -> Vec<&'static str> {

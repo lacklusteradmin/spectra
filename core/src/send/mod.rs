@@ -134,8 +134,8 @@ pub struct SendExecutionRequest {
     /// The coins a Bitcoin send spends, all of them; empty lets the wallet
     /// choose.
     pub coins: Vec<CoinOutpoint>,
-    /// The recipients a Bitcoin or Monero send pays after `to_address`, in
-    /// order.
+    /// The recipients a Bitcoin, Monero or Zcash send pays after
+    /// `to_address`, in order.
     pub additional_payments: Vec<SendPayment>,
     /// A Monero send's fee priority; `None` for `Normal`.
     #[serde(default)]
@@ -156,6 +156,11 @@ pub struct CoinOutpoint {
 pub struct SendPayment {
     pub address: String,
     pub amount: String,
+    /// The text memo a Zcash shielded payment carries to this recipient;
+    /// every other send refuses one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub memo: Option<String>,
 }
 
 /// Whether a coin of `chain` waiting to confirm can be sped up by a child
@@ -224,6 +229,10 @@ impl SendOptions {
             || (self.fee_priority.is_some() && !offered.fee_priority)
             || (!self.coins.is_empty() && !offered.coins)
             || (!self.additional_payments.is_empty() && !offered.further_recipients)
+            || self
+                .additional_payments
+                .iter()
+                .any(|payment| payment.memo.is_some())
         {
             return Err(error::SendError::invalid(
                 "This send does not take that option",

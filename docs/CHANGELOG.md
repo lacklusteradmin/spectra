@@ -1,5 +1,151 @@
 # Changelog
 
+## Beta Commit 290
+
+- **A transparent Zcash send spends the coins chosen and pays further
+  recipients** (`send_options_offered`, `quote_owned_send`,
+  `spectra send build-owned --coin --pay`)
+  - Zcash and its test network take chosen coins and further recipients, not
+    a fee rate (before: Bitcoin and its test networks alone).
+  - A send whose network takes chosen coins builds its fee from what it
+    spends and pays, rather than the preview's (before: a Zcash send took the
+    preview's fee for one recipient and the coins the wallet chose).
+- **A Zcash shielded payment's history row shows its text memo**
+  (`TransactionRecord.memo`, `shielded_history`)
+  - A received row carries the first text memo of the notes it received, and a
+    sent row that of the first payment it made to another address; a binary,
+    empty or absent memo shows none.
+  - A merge keeps a memo read earlier when the incoming record has none.
+- **A `zcash:` code is read and written as ZIP-321, and a shielded send pays
+  several recipients** (`PaymentUriFormat::Zip321`, `read_scanned_payment`,
+  `payment_request_uri`, `build_zcash_shielded_send`,
+  `spectra wallet send-shielded --pay`, `spectra send scan`)
+  - A `zcash:` code is parsed and written by `zip321` 0.10: its base64url
+    memo is read as text, and its numbered payments come back as
+    `ScannedPayment.further_payments` (before: BIP-21, the first address and
+    amount alone). A memo that is not text, and a further payment without an
+    amount, are refused.
+  - A Zcash request with a text memo to a shielded address writes it in
+    base64url; one to a transparent address is refused.
+  - `SendPayment` carries a memo, which only a shielded send takes; any other
+    send refuses one on a further recipient.
+  - `build_zcash_shielded_send` takes a list of payments, each with its memo,
+    proposed together by `propose_transfer` (before: one recipient, amount
+    and memo); the review binds each payment in order, and its total is every
+    payment and the fee.
+- **A Zcash wallet is watched by its unified full viewing key, and exports
+  one** (`WalletImportKind::WatchViewKey`, `WalletSecretFormat::ZcashViewingKey`,
+  `WalletKeyKind::ZcashViewingKey`, `spectra wallet watch --view-key`,
+  `spectra wallet export --key viewing-key`)
+  - `WatchViewKey.address` is optional: a Zcash watch takes a UFVK alone, with
+    a restore height, and refuses an address beside it, a key of another
+    network and one without transparent, Sapling and Orchard parts (before:
+    Monero alone, with its address).
+  - A watched Zcash wallet's address and account key are the UFVK's
+    transparent part, and its shielded account is imported view-only from the
+    key at the first sync; shielding and shielded sends refuse it.
+  - A phrase wallet with a shielded account exports its account's UFVK behind
+    its password, and a watched wallet the key it was given.
+  - The phrase added to a watched Zcash wallet keeps its restore height unless
+    one is given, and its view-only database is deleted so the seed's account
+    is made anew.
+- **A Zcash shielded send pays a TEX address through an ephemeral address
+  (ZIP-320)** (`propose_payments`, `SignedPayload::ZcashTransactions`,
+  `ReviewWarning::TexHop`, `propose_shielding_all`)
+  - A TEX payment is proposed as librustzcash's two transactions, reviewed and
+    signed as one send whose review warns of the value left at the ephemeral
+    address (before: refused).
+  - TEX recipients are asked of librustzcash before the others, wherever
+    they were given, and reviewed after them (it makes an invalid proposal
+    of a TEX payment that follows another kind).
+  - The second transaction is broadcast only once the first is accepted; a
+    retry skips a first the server already holds, and a refused second fails
+    the attempt with what waits at the ephemeral address.
+  - Shielding first moves what an ephemeral address holds, alone, once the
+    second has expired unmined and a check of that address has seen it
+    unspent.
+  - A sync asks a server about one ephemeral address at most: alone, over a
+    connection of its own, at the random time librustzcash sets for the
+    address about once a day, and only once the scan has caught up.
+  - A TEX payment's hop to the ephemeral address is no history row of its own.
+- **`spectra-zcash-fixture` takes `refuse N` and `mine N` on stdin**
+  - `refuse N` accepts N more good transactions and refuses the next, and
+    `mine N` mines N empty blocks.
+  - Every transparent output is kept as an unspent output (before: only
+    those of the addresses it was told to watch).
+- **A request with no endpoint to ask is refused, not a network failure**
+  (`ApiError::NoEndpoint` into `SpectraBridgeError`, `strings/`)
+  - It is `InvalidInput`: the CLI exits 3, and the apps show its sentence
+    and offer no retry (before: `Network`, exit 1, and the apps' "Couldn't
+    reach the network").
+  - Its sentence says to add an endpoint for the network, in all three
+    string tables (before: "no endpoints configured").
+  - A broadcast with no endpoint is the same refusal (before: a `Failure`).
+  - Staking, a Monero scan and a Monero broadcast with no endpoint are the
+    same refusal (before: failures of their own, "No staking endpoints
+    configured", "Configure a Monero daemon endpoint before syncing" and
+    "Missing Monero broadcast endpoint", which leave the string tables).
+- Measured: 2026-12-11, candidate providers for the six
+  UTXO test networks without a built-in indexer, read only: none answered in
+  an API core reads for its network (TestnetScan's Litecoin testnet Esplora
+  with its node down, dcrdata's testnet HTTP 503, no Bitcoin Cash testnet3
+  indexer or Zcash testnet Blockbook found), so the catalog is unchanged;
+  BitPay's Bitcore answers for the Litecoin and Dogecoin testnets and Dash
+  Core Group's Insight for Dash testnet, APIs core does not read there
+  ([audits/endpoints](../audits/endpoints/notes.md#six-utxo-test-networks-without-an-indexer-2026-12-11)).
+- Measured: 2026-12-12, the four built-in lightwalletd
+  servers (lightwalletd v0.6.3), read only: `GetTransaction` answers an id
+  no chain holds `NotFound` and a mined one with its height, as a sync and
+  the check before a TEX payment's first transaction is sent again read
+  them; a mempool transaction's answer was not seen
+  ([audits/endpoints](../audits/endpoints/notes.md#lightwalletd-transaction-lookups-2026-12-12)).
+- Tests: 10 new
+  - Scanned payments 2: a ZIP-321 code read otherwise than
+    `zcash_client_backend`'s vectors give it
+    (`core/tests/fixtures/zcash-zip321.json`); a Zcash request written as
+    BIP-21 or with a memo to a transparent address.
+  - Send stages 1: a shielded payment to several recipients reviewed as the
+    first alone.
+  - Zcash shielded sends 1: a TEX recipient given after another kind
+    asked for in that place.
+  - Owned sends 1: a transparent Zcash send from chosen coins to two
+    recipients that differs from librustzcash's builder.
+  - Zcash shielded funds 2: a memo shown that is binary, empty or not the
+    payment's; a watched viewing key that scans another account than the
+    seed's, spends, or takes an address, another network's key or one
+    without all three parts.
+  - Zcash shielded sync 1: ephemeral addresses asked about together, before
+    their time, or again as soon as one is answered.
+  - Transaction merge 1: a memo read earlier lost to a record without one.
+  - Endpoint errors 1: a request with no endpoint taken for a network
+    failure, or a provider's failure for missing configuration.
+  - CLI acceptance (`zcash_shielded.py`): a ZIP-321 code's two payments in
+    one transaction, the account watched by its exported viewing key, a TEX
+    address given after a shielded recipient refused as an invalid proposal,
+    a TEX payment's two transactions with its refused second sent again, and
+    a never-mined second's value found by a sync before its address's check
+    is due, or not shielded back after it; (`send_icp_zcash.py`) a
+    transparent send from a chosen coin to two recipients; (`endpoints.py`)
+    a network without endpoints taken for one whose only endpoint fails, or
+    the reverse, by the probe, a balance read or its exit code, and staking
+    or a Monero scan without an endpoint reported as a failure.
+- Docs: `docs/CHAIN-SUPPORT.md` (Overview; Phrases and keys; Endpoints; UTXO
+  networks: the test networks' indexers; Zcash: Watch-only, Restore height,
+  Transparent sends, Payment codes, Zcash shielded funds);
+  `tests/README.md` (CLI acceptance: `send_icp_zcash.py`,
+  `zcash_shielded.py`, `endpoints.py`); `docs/OPEN-ITEMS.md` (Asset and
+  privacy protocols: the five Zcash items; History and provider coverage:
+  the six UTXO test networks' providers, narrowed); `audits/endpoints/`
+  (README, `notes.md`, `services.json`, `candidates.json` new).
+- Total: 52 .rs files changed (1 new), +2181 −298 lines; data files: the
+  three string tables, `core/tests/fixtures/zcash-zip321.json` (new), and
+  `audits/endpoints/services.json` and `candidates.json` (new); scripts:
+  `tests/acceptance/harness.py`, `__main__.py`, `send_icp_zcash.py`,
+  `zcash_shielded.py` and `endpoints.py`; dependencies added:
+  `zcash_address` 0.14 and `zip321` 0.10, already in the lock file through
+  librustzcash, and the dev-dependency `secp256k1` 0.33, already in the lock
+  file; `cargo test` 1890 → 1900 passing.
+
 ## Beta Commit 289
 
 - **A Monero send spends from one account and returns its change there**

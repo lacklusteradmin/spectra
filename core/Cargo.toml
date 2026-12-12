@@ -69,6 +69,9 @@ zcash_client_backend = { version = "0.25", default-features = false, features = 
 zcash_client_sqlite = { version = "0.23", default-features = false, features = ["orchard", "transparent-inputs"] }
 zcash_keys = { version = "0.17", features = ["orchard", "sapling", "transparent-inputs"] }
 zcash_protocol = "0.11"
+zcash_address = "0.14"
+# ZIP-321 payment requests, read and written as librustzcash does.
+zip321 = "0.10"
 zcash_primitives = { version = "0.31", features = ["transparent-inputs"] }
 zcash_proofs = { version = "0.31", default-features = false, features = ["local-prover"] }
 zip32 = "0.3"
@@ -106,6 +109,9 @@ starknet-crypto = "=0.8.1"
 # (`core/src/test_support.rs`).
 tempfile = "3"
 wiremock = "0.6"
+# The secp256k1 librustzcash's transparent builder takes keys in, so a test
+# can sign a transparent Zcash transaction with it as a reference.
+secp256k1_zcash = { package = "secp256k1", version = "0.33" }
 # A loopback gRPC server for Hedera's consensus-node tests; the features
 # tonic's server already builds hyper with.
 hyper = { version = "1", features = ["server", "http2"] }

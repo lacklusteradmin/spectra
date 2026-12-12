@@ -17,8 +17,9 @@ pub struct ExportArgs {
     #[command(flatten)]
     wallet: WalletArg,
     /// The key to print, in the encoding its network's wallets import:
-    /// `private-key`, `spend-key` or `view-key` (Monero), or `account-key`
-    /// (an account's public key). `wallet actions` lists what a wallet has.
+    /// `private-key`, `spend-key` or `view-key` (Monero), `account-key` (an
+    /// account's public key), or `viewing-key` (a Zcash account's unified
+    /// full viewing key). `wallet actions` lists what a wallet has.
     #[arg(long, value_name = "KIND")]
     key: Option<String>,
     /// Confirm printing the wallet's secret in plain text.
@@ -65,6 +66,8 @@ struct KeyReport {
     view_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     account_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    viewing_key: Option<String>,
     format: spectra_core::derivation::setup::WalletSecretFormat,
     #[serde(skip)]
     value: String,
@@ -87,6 +90,7 @@ pub fn export(ctx: &Ctx, out: Out, args: ExportArgs) -> CliResult<()> {
         Some("private-key") => Some(Kind::PrivateKey),
         Some("spend-key") => Some(Kind::MoneroSpendKey),
         Some("view-key") => Some(Kind::MoneroViewKey),
+        Some("viewing-key") => Some(Kind::ZcashViewingKey),
         Some("account-key") => Some(Kind::AccountPublicKey),
         Some(other) => return Err(CliError::usage(format!("unknown key kind {other:?}"))),
         None if matches!(wallet.signing, WalletSigning::PrivateKey { .. }) => ctx
@@ -107,6 +111,7 @@ pub fn export(ctx: &Ctx, out: Out, args: ExportArgs) -> CliResult<()> {
         Some(Kind::MoneroSpendKey) => "spend key",
         Some(Kind::MoneroViewKey) => "view key",
         Some(Kind::AccountPublicKey) => "account key",
+        Some(Kind::ZcashViewingKey) => "viewing key",
     };
     if !args.yes {
         return Err(CliError::unconfirmed(format!(
@@ -128,6 +133,7 @@ pub fn export(ctx: &Ctx, out: Out, args: ExportArgs) -> CliResult<()> {
             spend_key: named(Kind::MoneroSpendKey),
             view_key: named(Kind::MoneroViewKey),
             account_key: named(Kind::AccountPublicKey),
+            viewing_key: named(Kind::ZcashViewingKey),
             format: export.format.format,
             value: export.value,
         });

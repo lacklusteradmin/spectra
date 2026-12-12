@@ -57,6 +57,7 @@ fn record(id: &str, hash: &str, confirmations: Option<i64>) -> TransactionRecord
         failure_reason: None,
         history_source: None,
         created_at_unix: 1_700_000_000.0,
+        memo: None,
     }
 }
 
@@ -114,6 +115,32 @@ async fn only_genuinely_changed_records_are_written() {
     assert_eq!(change.updated, vec!["tx2"]);
     assert_eq!(change.added, vec!["tx3"]);
     assert_eq!(service.transactions().await.expect("read").len(), 3);
+}
+
+/// A memo a refresh reads is kept: a later read that decrypts none (a
+/// provider's row of the same transaction) leaves it, and one that reads
+/// the memo is no change.
+#[tokio::test]
+async fn a_memo_read_once_stays_with_its_record() {
+    let (service, _database) = opened("memo").await;
+    let mut with_memo = record("tx1", "hash1", Some(1));
+    with_memo.memo = Some("for the rent".into());
+    service
+        .merge_fetched_history(vec![with_memo.clone()])
+        .await
+        .expect("merge");
+    let change = service
+        .merge_fetched_history(vec![record("tx1", "hash1", Some(1))])
+        .await
+        .expect("merge");
+    assert!(change.updated.is_empty() && change.added.is_empty());
+    let change = service
+        .merge_fetched_history(vec![with_memo])
+        .await
+        .expect("merge");
+    assert!(change.updated.is_empty() && change.added.is_empty());
+    let stored = service.transactions().await.expect("read");
+    assert_eq!(stored[0].memo.as_deref(), Some("for the rent"));
 }
 
 /// Merging reads the store, so a record written by an unrelated command is

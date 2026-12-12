@@ -332,11 +332,7 @@ impl WalletService {
             .await?
             .first()
             .cloned()
-            .ok_or_else(|| {
-                crate::error::SpectraBridgeError::failure(
-                    "Configure a Monero daemon endpoint before syncing",
-                )
-            })
+            .ok_or_else(|| crate::api::error::ApiError::NoEndpoint.into())
     }
     pub(super) async fn load_monero(
         &self,

@@ -63,10 +63,10 @@ async fn performs(service: &WalletService, wallet: &WalletState, action: WalletA
         }
         // Listing reads the network, which a test has none of: only the
         // refusal of a one-address wallet is an answer here.
-        WalletAction::Coins => !matches!(
-            service.wallet_coins(id).await,
-            Err(crate::error::SpectraBridgeError::InvalidInput { .. })
-        ),
+        WalletAction::Coins => !service
+            .wallet_coins(id)
+            .await
+            .is_err_and(|error| error.to_string().contains("list no coins")),
         // Listing reads an indexer; a test asks only whether a wallet is
         // refused as not an EVM one.
         WalletAction::TokenApprovals => {

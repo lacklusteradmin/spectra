@@ -92,6 +92,7 @@ impl WalletService {
             failure_reason: Some(TransactionFailure::SubmissionOutcomeUnknown),
             history_source: None,
             created_at_unix: crate::store::now_unix(),
+            memo: None,
         })
     }
     pub(super) async fn save_send_record(

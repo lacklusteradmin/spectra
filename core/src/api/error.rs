@@ -6,8 +6,8 @@
 /// may succeed on another endpoint or later, `Decode` means the service is not
 /// speaking the contract this adapter implements, `Rejected` is the service's
 /// considered answer, `WrongNetwork` is an endpoint that named another
-/// network than the one it is configured for, and `InvalidInput` never left
-/// the device.
+/// network than the one it is configured for, and `NoEndpoint` and
+/// `InvalidInput` never left the device.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApiError {
     /// No answer: connection, TLS, proxy, timeout, the kill switch, or every
@@ -27,8 +27,10 @@ pub enum ApiError {
     /// The endpoint answered its network check as another network.
     #[error("{0}")]
     WrongNetwork(String),
-    /// Nothing to ask: no endpoint serves this request.
-    #[error("no endpoints configured")]
+    /// Nothing to ask: no endpoint serves this request. Missing
+    /// configuration, which adding an endpoint mends, and no provider's
+    /// failure.
+    #[error("No endpoint serves this request. Add one for this network.")]
     NoEndpoint,
     /// The request cannot be formed from what the caller supplied.
     #[error("{0}")]
@@ -89,15 +91,21 @@ impl From<ApiError> for crate::error::SpectraBridgeError {
     fn from(error: ApiError) -> Self {
         let message = error.to_string();
         match error {
-            ApiError::Transport(_) | ApiError::NoEndpoint => Self::Network { reason: message },
+            ApiError::Transport(_) => Self::Network { reason: message },
             ApiError::Status { .. } if error.is_transient() => Self::Network { reason: message },
             ApiError::Decode(_) => Self::Decode { reason: message },
-            ApiError::InvalidInput(_) | ApiError::WrongNetwork(_) => Self::InvalidInput {
-                reason: message.into(),
-            },
+            ApiError::InvalidInput(_) | ApiError::WrongNetwork(_) | ApiError::NoEndpoint => {
+                Self::InvalidInput {
+                    reason: message.into(),
+                }
+            }
             ApiError::Status { .. } | ApiError::Rejected(_) => Self::Failure {
                 reason: message.into(),
             },
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/error.rs"]
+mod tests;

@@ -265,6 +265,9 @@ fn every_chain_shape_normalizes_to_its_expected_row() {
                 .unwrap()
                 .remove("deployment_id")
                 .unwrap();
+            // Only a shielded scan decrypts a memo; no indexer row has one.
+            let memo = row.as_object_mut().unwrap().remove("memo").unwrap();
+            assert_eq!(memo, Value::Null, "{chain}");
             // Identity comes from the contract the row carries, or the
             // chain's own coin when it carries none — never from the ticker.
             let contract = source

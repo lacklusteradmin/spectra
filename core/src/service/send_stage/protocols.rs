@@ -399,9 +399,17 @@ impl WalletService {
                     .submission
                     .as_ref()
                     .ok_or_else(|| SpectraBridgeError::failure("Missing signed transaction"))?;
+                // A TEX payment's two transactions expire together; the
+                // last is the one a retry may still need to send.
+                let raw = match &submission.payload {
+                    crate::send::payload::SignedPayload::ZcashTransactions(raws) => raws
+                        .last()
+                        .ok_or_else(|| SpectraBridgeError::failure("Missing signed transaction"))?,
+                    payload => payload.raw_hex()?,
+                };
                 let expiry = crate::service::zcash_shielded::zcash_expiry_height(
                     &chain.zcash_network()?,
-                    submission.payload.raw_hex()?,
+                    raw,
                 )?;
                 let lightwalletd = self
                     .api_endpoints(

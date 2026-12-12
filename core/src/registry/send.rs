@@ -47,11 +47,20 @@ impl Chain {
 
     /// What a send of this network's coin takes beside its recipient and
     /// amount: Bitcoin's a fee rate, its coins and further recipients;
-    /// Monero's a fee priority and further recipients.
+    /// a transparent Zcash send's its coins and further recipients, its fee
+    /// being ZIP-317's for what it spends and pays; Monero's a fee priority
+    /// and further recipients.
     pub fn send_options_offered(self) -> SendOptionsOffered {
         if self.takes_utxo_send_options() {
             SendOptionsOffered {
                 fee_rate: true,
+                fee_priority: false,
+                coins: true,
+                further_recipients: true,
+            }
+        } else if self.mainnet_counterpart() == Chain::Zcash {
+            SendOptionsOffered {
+                fee_rate: false,
                 fee_priority: false,
                 coins: true,
                 further_recipients: true,
@@ -90,7 +99,7 @@ impl Chain {
             Self::Dogecoin => Some(Bip21("dogecoin")),
             Self::BitcoinCash => Some(Bip21("bitcoincash")),
             Self::Dash => Some(Bip21("dash")),
-            Self::Zcash => Some(Bip21("zcash")),
+            Self::Zcash => Some(Zip321),
             Self::Peercoin => Some(Bip21("peercoin")),
             Self::Qtum => Some(Bip21("qtum")),
             Self::Ecash => Some(Bip21("ecash")),

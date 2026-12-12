@@ -61,6 +61,10 @@ pub(super) fn validate_execution_amount(
     if (request.fee_priority.is_some() && !offered.fee_priority)
         || (!request.additional_payments.is_empty() && !offered.further_recipients)
         || (!request.coins.is_empty() && !offered.coins)
+        || request
+            .additional_payments
+            .iter()
+            .any(|payment| payment.memo.is_some())
     {
         return Err(SpectraBridgeError::invalid(
             "This send does not take that option",

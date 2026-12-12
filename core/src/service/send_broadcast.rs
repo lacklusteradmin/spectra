@@ -24,7 +24,7 @@ impl WalletService {
                 .await
         }))
         .await;
-        let mut last_err = SpectraBridgeError::failure("no endpoints configured");
+        let mut last_err = SpectraBridgeError::from(crate::api::error::ApiError::NoEndpoint);
         for result in results {
             match result {
                 Ok(txid) => return Ok(txid),
@@ -77,6 +77,44 @@ impl WalletService {
                     .await?
                     .submit(raw)
                     .await?;
+                txid
+            }
+            // Each in turn, and the next only once the one before is
+            // accepted; one the server already has, from an earlier attempt
+            // whose last transaction was refused, is not sent again. A
+            // refusal after the first leaves its value at the ephemeral
+            // address until the signed rest is sent, or expires and is
+            // shielded back.
+            (Api::Lightwalletd, SignedPayload::ZcashTransactions(raws)) => {
+                let network = chain.zcash_network()?;
+                let mut session = crate::api::lightwalletd::LightwalletdClient::new(eps)
+                    .session()
+                    .await?;
+                let mut txid = String::new();
+                for (index, raw) in raws.iter().enumerate() {
+                    let raw = hex::decode(raw)?;
+                    let transaction = super::zcash_shielded::read_transaction(&network, &raw)?;
+                    txid = transaction.txid().to_string();
+                    let last = index + 1 == raws.len();
+                    if !last
+                        && session
+                            .transaction(*transaction.txid().as_ref())
+                            .await?
+                            .is_some()
+                    {
+                        continue;
+                    }
+                    session.submit(raw).await.map_err(|error| {
+                        if index == 0 {
+                            SpectraBridgeError::from(error)
+                        } else {
+                            SpectraBridgeError::failed(
+                                "The first transaction was accepted and its value waits at a one-time address; the second, which pays the TEX address, was refused: %@",
+                                [error],
+                            )
+                        }
+                    })?;
+                }
                 txid
             }
             (Api::SolanaJsonRpc, Base64(tx)) => SolanaClient::new(eps).broadcast_raw(tx).await?,
@@ -134,9 +172,7 @@ impl WalletService {
                         "Trailing data in Monero transaction",
                     ));
                 }
-                let endpoint = eps.first().ok_or_else(|| {
-                    SpectraBridgeError::failure("Missing Monero broadcast endpoint")
-                })?;
+                let endpoint = eps.first().ok_or(crate::api::error::ApiError::NoEndpoint)?;
                 let daemon = crate::api::monero_daemon_rpc::daemon(endpoint).await?;
                 daemon
                     .publish_transaction(&tx)

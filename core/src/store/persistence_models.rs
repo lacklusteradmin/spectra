@@ -120,6 +120,11 @@ pub struct TransactionRecord {
     pub failure_reason: Option<TransactionFailure>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history_source: Option<HistorySource>,
+    /// The text memo the transaction carries to the wallet or from it: a
+    /// Zcash shielded payment's, read from the note it decrypts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub memo: Option<String>,
     /// Unix seconds (1970-01-01T00:00:00Z), including fractional seconds.
     pub created_at_unix: f64,
 }
@@ -177,6 +182,7 @@ mod tests {
             failure_reason: None,
             history_source: None,
             created_at_unix: 0.0,
+            memo: None,
         }
     }
 

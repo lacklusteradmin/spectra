@@ -69,6 +69,10 @@ pub(crate) enum SignedPayload {
     /// A Starknet transfer, behind its account's deployment when it has
     /// none, submitted in turn.
     Starknet(Box<crate::api::starknet_json_rpc::StarknetSignedTransfer>),
+    /// Zcash transactions in hex, each submitted once the one before is
+    /// accepted: a TEX payment's hop to its ephemeral address, then the
+    /// payment from there (ZIP-320).
+    ZcashTransactions(Vec<String>),
     /// A Bitcoin stake: its staking transaction's bytes in hex, which a
     /// Bitcoin node takes once Babylon Genesis has the stake, and the
     /// Babylon Genesis transaction registering it, its `TxRaw` in standard
@@ -117,6 +121,8 @@ impl std::fmt::Display for SignedPayload {
             }
             // As the submissions' parameters name each transaction.
             Self::Starknet(transfer) => write!(f, "{}", transfer.request_bodies()),
+            // One raw transaction a line, in the order they are sent.
+            Self::ZcashTransactions(raws) => f.write_str(&raws.join("\n")),
             Self::BabylonStake {
                 staking_tx,
                 registration,

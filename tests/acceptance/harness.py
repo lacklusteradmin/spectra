@@ -308,8 +308,16 @@ class ChainFixture:
         self.process = subprocess.Popen(
             [str(companion(program)), '--wallet-phrase-env', 'WALLET', '--outsider-phrase-env', 'OUTSIDER',
              '--journal', str(self.journal), *map(str, args)],
-            stdout=subprocess.PIPE, text=True, env={**os.environ, 'WALLET': ABANDON, 'OUTSIDER': LEGAL})
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            env={**os.environ, 'WALLET': ABANDON, 'OUTSIDER': LEGAL})
         self.info = json.loads(self.process.stdout.readline())
+
+    def control(self, *words):
+        """Give the fixture a command on stdin, and wait until it is done."""
+        self.process.stdin.write(' '.join(map(str, words)) + '\n')
+        self.process.stdin.flush()
+        answer = self.process.stdout.readline().strip()
+        assert answer == 'ok', (words, answer)
 
     def accepted(self):
         """Every transaction the fixture mined, in order."""
@@ -323,6 +331,7 @@ class ChainFixture:
     def __exit__(self, *_):
         self.process.kill()
         self.process.wait()
+        self.process.stdin.close()
         self.process.stdout.close()
 
 

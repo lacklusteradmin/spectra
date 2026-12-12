@@ -93,9 +93,8 @@ fn a_tex_address_is_its_transparent_key_hash() {
 }
 
 /// What is refused before any note is chosen: an address that is not one
-/// on this network, a TEX address (the transparent balance pays it), a memo
-/// a transparent recipient cannot read or one past 512 bytes, nothing to
-/// send, and no account to send from.
+/// on this network, a memo a transparent or TEX recipient cannot read or one
+/// past 512 bytes, nothing to send, and no account to send from.
 #[test]
 fn payments_are_refused_before_notes_are_chosen() {
     let (_database, mut db) = empty_db();
@@ -117,10 +116,27 @@ fn payments_are_refused_before_notes_are_chosen() {
             .unwrap()
             .0
             .encode(&Network::TestNetwork);
-    let mut refused = |recipient: &str, amount: u64, memo: Option<&str>| {
-        propose_payment(&mut db, &network, recipient, amount, memo)
+    let payment = |recipient: &str, amount: u64, memo: Option<&str>| ZcashPayment {
+        address: recipient.into(),
+        zatoshis: amount,
+        memo: memo.map(str::to_string),
+    };
+    let mut refused_all = |payments: &[ZcashPayment]| {
+        propose_payments(&mut db, &network, payments)
             .unwrap_err()
             .to_string()
+    };
+    assert_eq!(refused_all(&[]), "A payment needs a recipient.");
+    // A further payment is held to the same rules as the first.
+    assert_eq!(
+        refused_all(&[
+            payment(&unified, 1, Some("first")),
+            payment(transparent, 1, Some("hello"))
+        ]),
+        "A memo reaches only a shielded recipient."
+    );
+    let mut refused = |recipient: &str, amount: u64, memo: Option<&str>| {
+        refused_all(&[payment(recipient, amount, memo)])
     };
     assert_eq!(
         refused("not an address", 1, None),
@@ -131,8 +147,13 @@ fn payments_are_refused_before_notes_are_chosen() {
         "Not a Zcash address on this network"
     );
     assert_eq!(
+        refused(tex, 1, Some("hello")),
+        "A memo reaches only a shielded recipient."
+    );
+    // A TEX address is paid like any other.
+    assert_eq!(
         refused(tex, 1, None),
-        "A TEX address is paid from the wallet's transparent balance."
+        "Sync the shielded wallet before sending from it."
     );
     assert_eq!(
         refused(transparent, 1, Some("hello")),
@@ -157,6 +178,58 @@ fn payments_are_refused_before_notes_are_chosen() {
             .unwrap_err()
             .to_string(),
         "Sync the shielded wallet before sending from it."
+    );
+}
+
+/// A TEX recipient is asked for before every other kind, wherever it was
+/// given, and each kind keeps its order: librustzcash makes an invalid
+/// proposal of a TEX payment that follows another kind.
+#[test]
+fn tex_recipients_lead_the_request() {
+    let network = Network::MainNetwork;
+    let vectors = vectors();
+    let unified = vectors["unified"]["vectors"][3]["unified_addr"]
+        .as_str()
+        .unwrap();
+    let tex = vectors["tex"]["vectors"][0]["tex"].as_str().unwrap();
+    let transparent = vectors["tex"]["vectors"][0]["transparent"]
+        .as_str()
+        .unwrap();
+    let asked = |payments: &[(&str, u64)]| {
+        let payments: Vec<_> = payments
+            .iter()
+            .map(|(address, zatoshis)| ZcashPayment {
+                address: address.to_string(),
+                zatoshis: *zatoshis,
+                memo: None,
+            })
+            .collect();
+        payment_request(&network, &payments)
+            .unwrap()
+            .payments()
+            .iter()
+            .map(|(index, payment)| {
+                (
+                    *index,
+                    payment.recipient_address().encode(),
+                    u64::from(payment.amount().unwrap()),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let at = |index: usize, address: &str, zatoshis: u64| (index, address.to_string(), zatoshis);
+    assert_eq!(
+        asked(&[(unified, 1), (tex, 2), (transparent, 3), (tex, 4)]),
+        [
+            at(0, tex, 2),
+            at(1, tex, 4),
+            at(2, unified, 1),
+            at(3, transparent, 3)
+        ]
+    );
+    assert_eq!(
+        asked(&[(transparent, 1), (unified, 2)]),
+        [at(0, transparent, 1), at(1, unified, 2)]
     );
 }
 
@@ -186,6 +259,7 @@ fn an_undecodable_proposal_is_not_signed() {
         transparent_in_zat: 0,
         shielded_in_zat: 0,
         change_zat: 0,
+        ephemeral_zat: 0,
         spends_sapling: false,
         uses_sapling: false,
     };

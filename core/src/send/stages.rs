@@ -250,6 +250,11 @@ pub enum ReviewWarning {
     RegistersRecipient { deposit: String },
     /// The token runs `program` on every transfer, and it can refuse this one.
     TransferHook { program: String },
+    /// A TEX address is paid through a one-time transparent address of the
+    /// wallet's own (ZIP-320): two transactions, the second sent once the
+    /// first is accepted. `amount` waits at that address, to be shielded
+    /// back, should the second never be mined.
+    TexHop { amount: String },
 }
 
 /// What a reviewed transaction pays the network, in its own coin.
@@ -487,8 +492,9 @@ pub struct SendArtifact {
     pub memo: Option<super::payment_memo::PaymentMemo>,
     /// What `recipient` is paid: the first payment.
     pub amount: String,
-    /// The recipients a Bitcoin or Monero transaction pays after
-    /// `recipient`, in order: the request's, reviewed with it.
+    /// The recipients a Bitcoin, Monero or Zcash transaction pays after
+    /// `recipient`, in order, a Zcash shielded payment's each with its
+    /// memo: the request's, reviewed with it.
     pub additional_payments: Vec<super::SendPayment>,
     /// Native symbol or exact token contract/mint identity.
     pub asset: String,
@@ -959,24 +965,39 @@ impl StoredSend {
                 WalletOperation::ShieldedPayment { memo },
                 PreparedPayload::LitecoinMweb(prepared),
             ) => fee(memo.is_none(), u128::from(prepared.fee), Exact),
-            // The one payment the proposal makes, of the reviewed amount
-            // and memo to the reviewed recipient, from shielded notes
-            // alone.
+            // The payments the proposal makes, from shielded notes alone:
+            // the reviewed recipient's, amount and memo, then each further
+            // one's, in order, and no other.
             (
                 WalletOperation::ShieldedPayment { memo },
                 PreparedPayload::ZcashShielded(prepared),
-            ) => fee(
-                prepared.transparent_in_zat == 0
-                    && matches!(prepared.payments.as_slice(), [payment]
-                        if payment.address == self.view.recipient
-                            && payment.memo == *memo
-                            && crate::amount::decimal::from_units(
-                                u128::from(payment.zatoshis),
-                                u32::from(self.view.chain_id.native_decimals()),
-                            ) == self.view.amount),
-                u128::from(prepared.fee_zat),
-                Exact,
-            ),
+            ) => {
+                let decimals = u32::from(self.view.chain_id.native_decimals());
+                let reviewed = std::iter::once((&self.view.recipient, &self.view.amount, memo))
+                    .chain(
+                        self.view
+                            .additional_payments
+                            .iter()
+                            .map(|payment| (&payment.address, &payment.amount, &payment.memo)),
+                    );
+                fee(
+                    prepared.transparent_in_zat == 0
+                        && self.view.memo.is_none()
+                        && prepared.payments.len() == 1 + self.view.additional_payments.len()
+                        && prepared.payments.iter().zip(reviewed).all(
+                            |(paid, (address, amount, memo))| {
+                                paid.address == *address
+                                    && paid.memo == *memo
+                                    && crate::amount::decimal::from_units(
+                                        u128::from(paid.zatoshis),
+                                        decimals,
+                                    ) == *amount
+                            },
+                        ),
+                    u128::from(prepared.fee_zat),
+                    Exact,
+                )
+            }
             // The collection's `safeTransferFrom` of exactly this token
             // and quantity, from the wallet to the reviewed recipient,
             // with no value.

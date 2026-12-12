@@ -247,6 +247,7 @@ fn merge_utxo(existing: TransactionRecord, incoming: TransactionRecord) -> Trans
         failure_reason: incoming.failure_reason.or(existing.failure_reason),
         history_source: incoming.history_source.or(existing.history_source),
         created_at_unix: incoming.created_at_unix,
+        memo: incoming.memo.or(existing.memo),
     }
 }
 
@@ -292,6 +293,7 @@ fn merge_account_based(
             incoming.created_at_unix,
             preserve_created_at_sentinel_unix,
         ),
+        memo: incoming.memo.or(existing.memo),
     }
 }
 
@@ -341,6 +343,7 @@ fn merge_evm(
             incoming.created_at_unix,
             preserve_created_at_sentinel_unix,
         ),
+        memo: incoming.memo.or(existing.memo),
     }
 }
 
@@ -404,6 +407,7 @@ mod tests {
             ),
             history_source: Some(crate::store::persistence_models::HistorySource::Internal),
             created_at_unix: 250.0,
+            memo: None,
         }
     }
 

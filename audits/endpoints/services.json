@@ -6040,6 +6040,102 @@
    "A shielded sync of a wallet restored at 3509000 against https://zec.rocks:443 scanned to the tip, with the unified address the loopback fixture derives for the same phrase."
   ]
  },
+ "zcash_transaction_lookups": {
+  "checked": "2026-12-12",
+  "check": "Zcash lightwalletd transaction lookups",
+  "method": "Read-only gRPC calls to each built-in lightwalletd endpoint's CompactTxStreamer service, through core's own gRPC channel and librustzcash's generated client (zcash_client_backend 0.25), 01:50-01:55 UTC: GetLightdInfo; GetTransaction for two ids no chain holds (thirty-two 0x5a bytes, and thirty-two zero bytes); GetBlock three below the tip and GetTransaction for that block's last transaction; GetMempoolTx, which returned no transaction on any server, so a mempool transaction's answer was not seen. Nothing submitted.",
+  "reads": "core takes NotFound alone for a transaction the server does not know (a wallet transaction's status, and the first of a TEX payment's two transactions before it is sent again), and an answer with a height above 0 for a mined one.",
+  "endpoints": [
+   {
+    "id": "zcash.lightwalletd.zec-rocks",
+    "chain_id": "zcash",
+    "endpoint": "https://zec.rocks:443",
+    "lightd_info": {
+     "vendor": "ECC LightWalletD",
+     "version": "v0.6.3",
+     "git_commit": "fe92a2724102ab9d65a5aa5ec9f22252911eb44b",
+     "zcashd_build": "v1.9.3+g99d73e90c256",
+     "zcashd_subversion": "/Zakura:1.9.3/",
+     "block_height": 3667522
+    },
+    "unknown_transaction": {
+     "code": "NotFound",
+     "message": "GetTransaction: getrawtransaction <id> failed: -5: Transaction not found in mempool or best chain"
+    },
+    "mined_transaction": {
+     "block": 3667523,
+     "answered": true,
+     "height": 3667523
+    }
+   },
+   {
+    "id": "zcash.lightwalletd.zec-rocks-na",
+    "chain_id": "zcash",
+    "endpoint": "https://na.zec.rocks:443",
+    "lightd_info": {
+     "vendor": "ECC LightWalletD",
+     "version": "v0.6.3",
+     "git_commit": "fe92a2724102ab9d65a5aa5ec9f22252911eb44b",
+     "zcashd_build": "v7.2.0+git.d4f8d4c",
+     "zcashd_subversion": "/Zebra:7.2.0/",
+     "block_height": 3667526
+    },
+    "unknown_transaction": {
+     "code": "NotFound",
+     "message": "GetTransaction: getrawtransaction <id> failed: -5: Transaction not found in mempool or best chain"
+    },
+    "mined_transaction": {
+     "block": 3667523,
+     "answered": true,
+     "height": 3667523
+    }
+   },
+   {
+    "id": "zcash.lightwalletd.zec-rocks-eu",
+    "chain_id": "zcash",
+    "endpoint": "https://eu.zec.rocks:443",
+    "lightd_info": {
+     "vendor": "ECC LightWalletD",
+     "version": "v0.6.3",
+     "git_commit": "fe92a2724102ab9d65a5aa5ec9f22252911eb44b",
+     "zcashd_build": "v7.2.0+git.d4f8d4c",
+     "zcashd_subversion": "/Zebra:7.2.0/",
+     "block_height": 3667526
+    },
+    "unknown_transaction": {
+     "code": "NotFound",
+     "message": "GetTransaction: getrawtransaction <id> failed: -5: Transaction not found in mempool or best chain"
+    },
+    "mined_transaction": {
+     "block": 3667523,
+     "answered": true,
+     "height": 3667523
+    }
+   },
+   {
+    "id": "zcash-testnet.lightwalletd.zec-rocks",
+    "chain_id": "zcash-testnet",
+    "endpoint": "https://testnet.zec.rocks:443",
+    "lightd_info": {
+     "vendor": "ECC LightWalletD",
+     "version": "v0.6.3",
+     "git_commit": "f70346e33d73d658255df4059ec521042508bdb4",
+     "zcashd_build": "v8.0.0-rc.1+git.9c29ee3",
+     "zcashd_subversion": "/Zebra:8.0.0-rc.1/",
+     "block_height": 4735726
+    },
+    "unknown_transaction": {
+     "code": "NotFound",
+     "message": "GetTransaction: getrawtransaction <id> failed: -5: Transaction not found in mempool or best chain"
+    },
+    "mined_transaction": {
+     "block": 4735723,
+     "answered": true,
+     "height": 4735723
+    }
+   }
+  ]
+ },
  "endpoint_probes": {
   "checked": "2026-10-04",
   "check": "Monero, Avalanche and Aptos endpoint probes",

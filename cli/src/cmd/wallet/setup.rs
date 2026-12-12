@@ -269,6 +269,7 @@ fn format_name(format: WalletSecretFormat, account_key: &str) -> &str {
         WalletSecretFormat::AccountXpub => account_key,
         WalletSecretFormat::AccountDescriptor => "pkh(…), sh(wpkh(…)), wpkh(…) or tr(…) descriptor",
         WalletSecretFormat::MoneroViewKey => "private view key (64 hex)",
+        WalletSecretFormat::ZcashViewingKey => "unified full viewing key (uview…)",
         WalletSecretFormat::MoneroSpendKey => "private spend key (64 hex)",
         WalletSecretFormat::MultisigDescriptor => "sortedmulti(…) descriptor",
         WalletSecretFormat::SuiMultisigPublicKey => {

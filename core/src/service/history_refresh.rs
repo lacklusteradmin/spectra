@@ -165,6 +165,7 @@ pub(super) fn record_for(
         } else {
             SENTINEL_CREATED_AT_UNIX
         },
+        memo: entry.memo,
     }
 }
 
@@ -575,6 +576,7 @@ impl WalletService {
                                 tx_hash: entry.txid,
                                 block_height: entry.block_height,
                                 timestamp: entry.created_at_unix,
+                                memo: None,
                             },
                         )
                     }));

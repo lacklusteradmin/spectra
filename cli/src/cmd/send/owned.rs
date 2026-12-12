@@ -32,13 +32,13 @@ pub struct OwnedSendArgs {
     /// minimum; the network's current rate by default.
     #[arg(long, value_name = "SAT_PER_VB")]
     fee_rate: Option<String>,
-    /// Bitcoin: a coin to spend, as `wallet coins` lists it; repeat to
-    /// spend several. Every one named is spent; none named lets the wallet
+    /// Bitcoin and transparent Zcash: a coin to spend, as `wallet coins`
+    /// lists it; repeat to spend several. Every one named is spent; none named lets the wallet
     /// choose.
     #[arg(long = "coin", value_name = "TXID:VOUT")]
     coins: Vec<String>,
-    /// Bitcoin and Monero: a further recipient, paid in the same
-    /// transaction after `--to`; repeat for more.
+    /// Bitcoin, transparent Zcash and Monero: a further recipient, paid in
+    /// the same transaction after `--to`; repeat for more.
     #[arg(long = "pay", value_name = "ADDRESS=AMOUNT")]
     payments: Vec<String>,
     /// Monero: how urgently the transaction pays to be mined; normal by
@@ -92,6 +92,7 @@ impl OwnedSendArgs {
                 Ok(SendPayment {
                     address: address.to_string(),
                     amount: amount.to_string(),
+                    memo: None,
                 })
             })
             .collect::<CliResult<Vec<_>>>()?;
