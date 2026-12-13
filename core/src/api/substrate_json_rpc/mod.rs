@@ -165,7 +165,8 @@ impl SubstrateClient {
         Ok(self.pinned_runtime(chain).await?.0)
     }
 
-    /// The pinned context and the runtime metadata it was read from.
+    /// The pinned context and the runtime metadata it was read from: the
+    /// metadata every call is built by is the one whose hash it signs.
     async fn pinned_runtime(
         &self,
         chain: Chain,
@@ -175,14 +176,11 @@ impl SubstrateClient {
         let version = self
             .rpc_call("state_getRuntimeVersion", json!([block_hash]))
             .await?;
-        let (spec_version, transaction_version) = decode_runtime_version(&version)?;
-        let raw = self
-            .rpc_call("state_getMetadata", json!([block_hash]))
-            .await?;
-        let bytes = decode_hex(raw.as_str().or_decode("Missing runtime metadata")?)?;
-        let metadata = metadata::Metadata::decode(&bytes)?;
+        let (spec_name, spec_version, transaction_version) = decode_runtime_version(&version)?;
+        let metadata = self.metadata_at(&block_hash).await?;
         let (transfer_pallet, transfer_call, existential_deposit, extensions) =
             metadata.contract(chain)?;
+        let metadata_hash = metadata.metadata_hash(chain, &spec_name, spec_version)?;
         let (_, finalized_number) = self.finalized_head().await?;
         Ok((
             PolkadotContext {
@@ -190,7 +188,7 @@ impl SubstrateClient {
                     spec_version,
                     transaction_version,
                     genesis_hash,
-                    metadata_hash: blake2_hash(&bytes),
+                    metadata_hash,
                     transfer_pallet,
                     transfer_call,
                     existential_deposit,
@@ -203,16 +201,16 @@ impl SubstrateClient {
         ))
     }
 
-    /// The runtime metadata at `context`'s block: the types every storage
-    /// value and call is read and built by.
-    async fn runtime_metadata(
-        &self,
-        context: &PolkadotContext,
-    ) -> Result<metadata::Metadata, ApiError> {
+    /// The runtime's V15 metadata at block `at`, through the runtime API
+    /// (`Metadata_metadata_at_version`, its argument the SCALE `u32` 15).
+    async fn metadata_at(&self, at: &str) -> Result<metadata::Metadata, ApiError> {
         let value = self
-            .rpc_call("state_getMetadata", json!([context.block_hash]))
+            .rpc_call(
+                "state_call",
+                json!(["Metadata_metadata_at_version", "0x0f000000", at]),
+            )
             .await?;
-        metadata::Metadata::decode(&decode_hex(
+        metadata::Metadata::decode_versioned(&decode_hex(
             value.as_str().or_decode("Missing runtime metadata")?,
         )?)
     }
@@ -350,10 +348,7 @@ impl SubstrateClient {
                 // The parent state contains the runtime which executed this
                 // block, including a block that installs a runtime upgrade.
                 let parent = decode_hash(&block["block"]["header"]["parentHash"])?;
-                let raw = self.rpc_call("state_getMetadata", json!([parent])).await?;
-                let metadata = metadata::Metadata::decode(&decode_hex(
-                    raw.as_str().or_decode("Missing block runtime metadata")?,
-                )?)?;
+                let metadata = self.metadata_at(&parent).await?;
                 let events = self
                     .rpc_call("state_getStorage", json!([SYSTEM_EVENTS_KEY, hash]))
                     .await?;
@@ -378,7 +373,9 @@ impl SubstrateClient {
     }
 }
 
-fn decode_runtime_version(value: &Value) -> Result<(u32, u32), ApiError> {
+/// `specName`, `specVersion` and `transactionVersion`: what the metadata
+/// hash and the version extensions commit to.
+fn decode_runtime_version(value: &Value) -> Result<(String, u32, u32), ApiError> {
     let number = |field| {
         let value = value[field]
             .as_u64()
@@ -386,7 +383,15 @@ fn decode_runtime_version(value: &Value) -> Result<(u32, u32), ApiError> {
             .or_decode("Invalid Substrate runtime version")?;
         u32::try_from(value).map_err(ApiError::decode)
     };
-    Ok((number("specVersion")?, number("transactionVersion")?))
+    let name = value["specName"]
+        .as_str()
+        .filter(|name| !name.is_empty())
+        .or_decode("Invalid Substrate runtime version")?;
+    Ok((
+        name.to_string(),
+        number("specVersion")?,
+        number("transactionVersion")?,
+    ))
 }
 
 fn decode_hash(value: &Value) -> Result<String, ApiError> {

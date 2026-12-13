@@ -72,7 +72,7 @@ to load under `python -O` or `PYTHONOPTIMIZE`.
 | `multisig_stellar.py` | A Stellar memo payment signed by two signers in two data directories, joined and submitted once against a loopback Horizon. |
 | `multisig_aptos.py` | An Aptos MultiKey transfer signed in two data directories, joined and submitted once against a loopback node. |
 | `multisig_cardano.py` | A Cardano native-script spend witnessed by two CIP-1854 keys in two data directories, joined and submitted once against a loopback Koios. |
-| `multisig_substrate.py` | A pallet-multisig transfer on Asset Hub against a node that keeps the pallet's state: approved by hash in one data directory and with its call in another, which executes it. |
+| `multisig_substrate.py` | A pallet-multisig transfer on Asset Hub against a node that keeps the pallet's state: approved by hash in one data directory and with its call in another, which executes it; each review's fee and deposit, and the transfer marked sent only once the executing approval's block shows it succeeded. |
 | `multisig_ton.py` | A TON multisig v2 against a toncenter that keeps the multisig's and its orders' state: one signer's W5 wallet proposes an order, another's approves it in a second data directory and executes it. |
 | `issued_assets.py` | XRP Ledger and Stellar trust lines opened, paid through and removed, each signed once and broadcast once as signed, and recorded in history by kind. |
 | `wallet_operations.py` | Operations a wallet's page builds, against loopback nodes: closing XRP and Stellar accounts, deleting a NEAR access key, refunding NEAR token storage, merging Sui coins and closing Solana token accounts, each built, signed, broadcast once with the exact signed bytes and recorded in history; a refused closing stores nothing. |
@@ -150,7 +150,8 @@ source.
 | `generate-xrp-payment-vector.cjs` | XRPL payment signing reference, with its `LastLedgerSequence`, from the official XRPL packages. |
 | `generate-payment-memo-vectors.cjs` | XRP destination tags and Stellar text/ID memos on payments and account closing, each with its expiry (`LastLedgerSequence`, time bounds), from each network's SDK; the Stellar ones are built by the SDK's `TransactionBuilder`. |
 | `generate-cosmos-vectors.cjs` | Phrase addresses on every Cosmos SDK network, and bank `MsgSend` transfers with memos, three under a test network's chain id, signed and hashed by CosmJS 0.39.0 (SDK secp256k1) and by CosmJS's protobuf with ethers.js's signing key (Ethermint `eth_secp256k1`, Injective and Dymension). |
-| `generate-substrate-transfer-vectors.cjs` | `Balances.transfer_keep_alive` on Polkadot, Bittensor, Kusama Asset Hub and Astar from @polkadot/types 17.0.2 and each runtime's metadata: call, signing payload and signed extrinsic, and captured finalized blocks' dispatch outcomes. |
+| `generate-substrate-metadata-hash-vectors.cjs` | Each Substrate network's RFC-0078 metadata hash, from @polkadot-api/merkleize-metadata 1.3.3 over its runtime's V15 metadata with its symbol and decimals. Run before the transfer and multisig generators, which sign with it. |
+| `generate-substrate-transfer-vectors.cjs` | `Balances.transfer_keep_alive` on Polkadot, Bittensor, Kusama Asset Hub and Astar from @polkadot/types 17.0.2 and each runtime's metadata: call, signing payload and signed extrinsic with the metadata hash enabled, and captured finalized blocks' dispatch outcomes. |
 | `generate-algorand-vectors.cjs` | Algorand 25-word mnemonics, ARC-52 BIP-39 accounts (xhd-wallet-api) and `pay` transactions encoded, named and signed by algosdk 3.9.0, two bound to TestNet's genesis. |
 | `generate-vechain-vectors.cjs` | VeChainThor accounts and dynamic-fee (type `0x51`) VET, VTHO and VIP-180 transfers from @vechain/sdk-core 2.1.0, one under the testnet's chain tag, and two transactions from each network decoded by it. |
 | `generate-filecoin-vectors.cjs` | Filecoin `f1` accounts and a Calibration `t1` one at coin type 1, addresses of every protocol a send pays, and messages with their CIDs and signatures from Zondax's filecoin-signing-tools, checked against Glif's address codec; one message each from mainnet and Calibration. |
@@ -196,7 +197,7 @@ source.
 | `generate-sui-multisig-vectors.cjs` | Sui multisig addresses and combined signatures over Ed25519, secp256k1 and secp256r1 keys from @mysten/sui. |
 | `generate-aptos-multikey-vectors.cjs` | Aptos MultiKey authentication keys, signatures and signed transactions from the Aptos TS SDK. |
 | `generate-cardano-multisig-vectors.cjs` | Cardano native scripts, their addresses, CIP-1854 keys and witnessed spends from cardano-serialization-lib. |
-| `generate-substrate-multisig-vectors.cjs` | pallet-multisig account ids, approval calls and `Multisigs` storage on Asset Hub and Bittensor from polkadot.js. |
+| `generate-substrate-multisig-vectors.cjs` | pallet-multisig account ids, approval calls, `Multisigs` storage and the `System.Events` of an approval that executed, failed on execution, failed outright or only approved, and that approval signed with the metadata hash enabled, on Asset Hub and Bittensor from polkadot.js. |
 | `generate-ton-multisig-vectors.cjs` | TON multisig v2 data, order addresses, orders, proposals and approvals from @ton/core and the contract's build. |
 | `generate-ton-w5-vectors.cjs` | @ton/ton W5 (wallet v5r1) accounts on both networks, transfers and jetton transfers, one with a comment. |
 | `generate-monero-subaddress-vectors.cjs` | Monero mainnet and stagenet subaddresses from wallet2 compiled to WebAssembly by monero-ts. |

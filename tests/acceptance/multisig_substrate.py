@@ -6,24 +6,32 @@ The account is watched from its policy in both directories. A transfer is
 built in one; its first signatory approves it by hash from its own account;
 the call goes to the other directory, which reads that approval's timepoint
 from the node, and its signatory's approval carries the call, within the
-weight the node reports, and the node executes it. The session there is
-then submitted, and a second approval refused. The rules each step is held
-to are core's tests (service::multisig_substrate, send::substrate_multisig,
-the Substrate API's).
+weight the node reports, and the node executes it. Each review states the
+next approval's fee, and the first's deposit. The session there is sent
+only once the node's finalized block holds that approval, with polkadot.js's
+events for it (`substrate-multisig.json`) showing the transfer succeeded;
+then a further approval is refused. The rules each step is held to are
+core's tests (service::multisig_substrate, send::substrate_multisig, the
+Substrate API's).
 """
 import hashlib
 import json
 
-from harness import (ABANDON, FIXTURES, LEGAL, JsonRpc, Spectra, b58decode, b58encode, block_hash, fixture,
-                     scale_compact, scratch, serve, signed_by)
+from harness import (ABANDON, LEGAL, POLKADOT_ASSET_HUB_VERSION, JsonRpc, Spectra, asks_for_metadata, b58decode,
+                     b58encode, block_hash, fixture, metadata_v15, scale_compact, scratch, serve, signed_by)
 
 SCALE = 10 ** 10
 GENESIS = '0x68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f'
-METADATA = '0x' + (FIXTURES / 'asset-hub-polkadot-metadata.scale').read_bytes().hex()
+METADATA = metadata_v15('asset-hub-polkadot-metadata.scale')
 VECTORS = fixture('substrate-multisig.json')['runtimes']['polkadot-asset-hub']
 BALANCES, MULTISIG = VECTORS['balances']['pallet_index'], VECTORS['multisig']['pallet_index']
 DEPOSIT = int(VECTORS['multisig']['deposit_base']) + 2 * int(VECTORS['multisig']['deposit_factor'])
+# The transfer the vectors' events execute, approved last by the second
+# signatory as extrinsic 1 of its block.
+AMOUNT = int(VECTORS['inner']['value'])
+EVENTS = VECTORS['events']
 ACCOUNT_PREFIX = bytes.fromhex('26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9')
+SYSTEM_EVENTS = '0x26aa394eea5630e07c48ae0c9558cef780d41e5e16056765bc8461851072c9d7'
 MULTISIGS_PREFIX = bytes.fromhex(VECTORS['storage']['prefix'][2:])
 WEIGHT = (1_234_567, 8_910)
 PHRASES = [ABANDON, LEGAL, 'letter advice cage absurd amount doctor acoustic avoid letter advice cage above']
@@ -86,12 +94,17 @@ class Node(JsonRpc):
             return GENESIS if params == [0] else block_hash(params[0] if params else live['height'])
         if name == 'chain_getFinalizedHead': return block_hash(live['height'])
         if name == 'chain_getHeader': return {'number': hex(int(params[0], 16))}
-        if name == 'state_getRuntimeVersion': return dict(specVersion=2_005_000, transactionVersion=15)
-        if name == 'state_getMetadata': return METADATA
+        if name == 'chain_getBlock':
+            number = int(params[0], 16)
+            return {'block': {'header': {'number': hex(number), 'parentHash': block_hash(number - 1)},
+                              'extrinsics': live['blocks'].get(number, [])}}
+        if name == 'state_getRuntimeVersion': return POLKADOT_ASSET_HUB_VERSION
+        if asks_for_metadata(name, params): return METADATA
         if name == 'system_accountNextIndex': return 0
         if name == 'payment_queryInfo':
             return dict(partialFee=str(SCALE // 1000), weight=dict(refTime=WEIGHT[0], proofSize=WEIGHT[1]))
         if name == 'state_getStorage':
+            if params[0] == SYSTEM_EVENTS: return live['events'][params[1]]
             key = bytes.fromhex(params[0][2:])
             if key.startswith(ACCOUNT_PREFIX):
                 return '0x' + (bytes(16) + (10 * SCALE).to_bytes(16, 'little') + bytes(48)).hex()
@@ -107,15 +120,23 @@ class Node(JsonRpc):
         assert size == len(body) and body[:2] == b'\x84\x00' and body[34] == 1 and body[99] == 0
         sender = body[2:34]
         _, after_nonce = read_compact(body[100:])
-        assert after_nonce[:3] == bytes(3)
+        # No tip, the fee in DOT, the metadata hash enabled.
+        assert after_nonce[:3] == b'\x00\x00\x01'
         live['submitted'].append(sender)
+        executed = len(live['executed'])
         apply(live, sender, after_nonce[3:])
         live['height'] += 1
+        # The next block holds it, second; one that executed has the
+        # vectors' events of a transfer that succeeded.
+        live['blocks'][live['height']] = ['0x00', params[0]]
+        if len(live['executed']) > executed:
+            assert sender.hex() == EVENTS['approving'][2:], sender.hex()
+            live['events'][block_hash(live['height'])] = EVENTS['blocks']['executed']['hex']
         return '0x' + hashlib.blake2b(raw, digest_size=32).hexdigest()
 
 
 if __name__ == '__main__':
-    with serve(Node, pending={}, height=200, submitted=[], executed=[]) as node, \
+    with serve(Node, pending={}, height=200, submitted=[], executed=[], blocks={}, events={}) as node, \
             scratch('substrate-multisig') as directory:
         live = node.state
         spectra = Spectra(directory)
@@ -132,18 +153,24 @@ if __name__ == '__main__':
             signer.run('endpoints', 'custom-only', '--chain', 'polkadot', 'true')
             signer.run('wallet', 'watch', '--chain', 'polkadot', '--name', 'Vault', '--multisig', policy)
 
-        created = a.run('multisig', 'create', 'Vault', '--to', ss58(RECIPIENT), '--amount', '1')['session']
+        amount = f'{AMOUNT // SCALE}.{AMOUNT % SCALE:010d}'.rstrip('0')
+        created = a.run('multisig', 'create', 'Vault', '--to', ss58(RECIPIENT), '--amount', amount)['session']
+        assert created['fee'] == str(SCALE // 1000) and created['deposit'] == str(DEPOSIT), created
         by_s0 = a.sign(created, 'S0')
         assert signed_by(by_s0) == [addresses['S0']] and not by_s0['submittedTxid'], by_s0
 
         at_b = b.run('multisig', 'import', 'Vault', '--data', by_s0['data'])['session']
         assert signed_by(at_b) == [addresses['S0']] and at_b['sequence'] == '200-1', at_b
-        assert at_b['reviewDigest'] == created['reviewDigest'], at_b
+        assert at_b['transactionId'] == created['transactionId'], at_b
+        assert at_b['fee'] == str(SCALE // 1000) and at_b['deposit'] is None, at_b
         executed = b.sign(at_b, 'S1')
-        assert executed['complete'] and executed['submittedTxid'], executed
-        assert live['executed'] == [(RECIPIENT, SCALE)] and not live['pending'], live
+        assert executed['complete'] and not executed['submittedTxid'] and executed['fee'] == '0', executed
+        assert live['executed'] == [(RECIPIENT, AMOUNT)] and not live['pending'], live
+        executing = live['blocks'][live['height']][1]
+        sent = b.sign(executed, 'S1')
+        assert sent['submittedTxid'] == '0x' + hashlib.blake2b(bytes.fromhex(executing[2:]), digest_size=32).hexdigest(), sent
         refusal = b.fail('multisig', 'sign', at_b['id'], '--review-digest', at_b['reviewDigest'], '--signer', 'S1')
         assert 'already submitted' in refusal['error'], refusal
         assert live['submitted'] == [account_of(addresses['S0']), account_of(addresses['S1'])], live['submitted']
     print('PASS asset hub multisig: a transfer approved by hash in one data directory and with its call in '
-          'another, executed once, its session there submitted')
+          'another, executed once, its session there sent once its block showed it succeeded')

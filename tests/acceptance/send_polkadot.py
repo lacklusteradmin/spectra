@@ -10,12 +10,12 @@ import hashlib
 import json
 import sqlite3
 
-from harness import (ABANDON, FIXTURES, JsonRpc, RpcError, Spectra, b58decode, block_hash, fixture,
-                     scale_compact, scratch, serve)
+from harness import (ABANDON, POLKADOT_ASSET_HUB_VERSION, JsonRpc, RpcError, Spectra, asks_for_metadata,
+                     b58decode, block_hash, fixture, metadata_v15, scale_compact, scratch, serve)
 
 SCALE = 10 ** 10
 GENESIS = '0x68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f'
-METADATA = '0x' + (FIXTURES / 'asset-hub-polkadot-metadata.scale').read_bytes().hex()
+METADATA = metadata_v15('asset-hub-polkadot-metadata.scale')
 EVENTS_KEY = '0x26aa394eea5630e07c48ae0c9558cef780d41e5e16056765bc8461851072c9d7'
 RECIPIENT = '13UVJyLnbVp9RBZYFwFGyDvVd1y27Tt8tkntv6Q7JVPhFsTB'
 # Asset 1984's `Asset`, `Account` and `Metadata` values, as @polkadot/types
@@ -39,8 +39,8 @@ class Node(JsonRpc):
             return GENESIS if params == [0] else block_hash(params[0] if params else live['finalized'])
         if name == 'chain_getFinalizedHead': return block_hash(live['finalized'])
         if name == 'chain_getHeader': return {'number': hex(int(params[0], 16))}
-        if name == 'state_getRuntimeVersion': return dict(specVersion=2_005_000, transactionVersion=15)
-        if name == 'state_getMetadata': return METADATA
+        if name == 'state_getRuntimeVersion': return POLKADOT_ASSET_HUB_VERSION
+        if asks_for_metadata(name, params): return METADATA
         if name == 'system_accountNextIndex': return live['nonce']
         if name == 'payment_queryInfo': return dict(partialFee=str(live['fee']))
         if name == 'state_getStorage':

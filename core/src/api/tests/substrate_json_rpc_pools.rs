@@ -41,14 +41,11 @@ pub(crate) async fn node() -> (SubstrateClient, Arc<Mutex<NodeState>>, MockServe
                 }
                 "chain_getHeader" => json!({"number":"0x64"}),
                 "state_getRuntimeVersion" => {
-                    json!({"specVersion":2_005_000,"transactionVersion":15})
+                    crate::api::substrate_json_rpc::tests::runtime_version_result(Chain::Polkadot)
                 }
-                "state_getMetadata" => json!(format!(
-                    "0x{}",
-                    hex::encode(crate::api::substrate_json_rpc::tests::fixture(
-                        Chain::Polkadot
-                    ))
-                )),
+                "state_call" if crate::api::substrate_json_rpc::tests::asks_for_metadata(&body) => {
+                    crate::api::substrate_json_rpc::tests::metadata_result(Chain::Polkadot)
+                }
                 "state_getKeysPaged" => json!([fixture["state"]["pool"]["key"]]),
                 "state_getStorage" => {
                     let key = body["params"][0].as_str().unwrap();

@@ -294,6 +294,91 @@ async fn a_changed_permission_stops_signing_and_broadcasting() {
     assert!(node.lock().unwrap().broadcasts.is_empty());
 }
 
+/// A token transfer read from another signer states the most it costs: the
+/// node's 1 TRX multi-signature fee and its whole `fee_limit`, TronWeb's
+/// 100 TRX. The same transfer allowed to burn one sun more than an ordinary
+/// token transfer is refused, and nothing of it is kept.
+#[tokio::test]
+async fn a_token_transfer_states_its_fee_limit_and_is_held_to_an_ordinary_ones() {
+    let (server, _) = node().await;
+    let wallets = wallets(&server).await;
+    let vector = &fixture()["transactions"][2];
+    assert_eq!(vector["name"], "trc20_active");
+    let import = |raw: String| {
+        wallets.service.import_multisig(
+            wallets.account.clone(),
+            json!({ "raw_data_hex": raw }).to_string(),
+        )
+    };
+    let raw = vector["raw_data_hex"].as_str().unwrap();
+    let session = import(raw.into()).await.unwrap();
+    assert_eq!(session.fee, "101000000");
+    let mut over = crate::send::tron_multisig::decode(&hex::decode(raw).unwrap()).unwrap();
+    let crate::send::tron_multisig::TronPayment::Trc20 { fee_limit, .. } = &mut over.payment else {
+        panic!("a token transfer");
+    };
+    *fee_limit = crate::send::tron::TRC20_FEE_LIMIT_SUN + 1;
+    let over = hex::encode(over.prepared().unwrap().0.raw);
+    assert_eq!(
+        import(over).await.unwrap_err().to_string(),
+        "The transaction lets its contract burn up to 100.000001 TRX for energy, more than the 100 TRX a token transfer may burn."
+    );
+    let kept = wallets.service.multisig_sessions(wallets.account.clone());
+    assert_eq!(kept.await.unwrap(), [session]);
+}
+
+/// A session held with a `fee_limit` above an ordinary token transfer's,
+/// unexpired and under the permission as the node states it, is neither
+/// signed nor broadcast.
+#[tokio::test]
+async fn a_held_session_above_the_fee_limit_is_neither_signed_nor_broadcast() {
+    let (server, node) = node().await;
+    let wallets = wallets(&server).await;
+    let fixture = fixture();
+    let raw = hex::decode(fixture["transactions"][2]["raw_data_hex"].as_str().unwrap()).unwrap();
+    let mut over = crate::send::tron_multisig::decode(&raw).unwrap();
+    let crate::send::tron_multisig::TronPayment::Trc20 { fee_limit, .. } = &mut over.payment else {
+        panic!("a token transfer");
+    };
+    *fee_limit = 5_000_000_000;
+    let now = (crate::store::now_unix() * 1000.0) as u64;
+    (over.reference.timestamp, over.reference.expiration) = (now, now + 60 * 60 * 1000);
+    let raw = over.prepared().unwrap().0.raw;
+    let permissions = crate::api::tron_http::account_permissions(
+        &fixture["getaccount"],
+        fixture["account"].as_str().unwrap(),
+    )
+    .unwrap();
+    let account = wallets
+        .service
+        .stored_wallet(&wallets.account)
+        .await
+        .unwrap();
+    let stored = StoredSession::new(
+        &account,
+        SessionBody::Tron(TronSession {
+            permission: permissions.by_id(2).unwrap().clone(),
+            multi_sign_fee_sun: 1_000_000,
+            raw: hex::encode(&raw),
+            signatures: Vec::new(),
+        }),
+    );
+    wallets.service.multisig_save(&stored).await.unwrap();
+    let refused = "The transaction lets its contract burn up to 5000 TRX for energy, more than the 100 TRX a token transfer may burn.";
+    let signed = wallets.service.sign_multisig(
+        stored.id.clone(),
+        hex::encode(crate::send::tron_multisig::transaction_id(&raw)),
+        Some(wallets.signers[0].clone()),
+        None,
+    );
+    assert_eq!(signed.await.unwrap_err().to_string(), refused);
+    let submitted = wallets
+        .service
+        .submit_multisig(stored.id.clone(), None, None);
+    assert_eq!(submitted.await.unwrap_err().to_string(), refused);
+    assert!(node.lock().unwrap().broadcasts.is_empty());
+}
+
 /// Past its deadline a transaction is neither signed nor broadcast: TronWeb's
 /// transaction expired in 2025, and read in now it is refused both.
 #[tokio::test]

@@ -6,13 +6,16 @@
 //! `send::cardano` writes one: one that does not come out byte for byte the
 //! same carries something no review here shows, and is refused. What its
 //! inputs hold is not in it: the caller reads them from the network.
+//!
+//! A transaction spends ADA alone: one that would move a native asset, from
+//! an input, to an output or by minting, is refused, since no review here
+//! shows one.
 
 use ciborium::value::Value;
 
 use crate::derivation::cardano_script::NativeScript;
-use crate::registry::cardano_asset::CardanoAssetId;
 use crate::send::cardano::{
-    CardanoAssetAmount, CardanoInput, CardanoOutput, CardanoScriptSpend, PreparedCardanoTransaction,
+    CardanoInput, CardanoOutput, CardanoScriptSpend, PreparedCardanoTransaction,
 };
 use crate::send::error::SendError;
 
@@ -34,6 +37,10 @@ pub(crate) struct DecodedTransaction {
 
 fn unread() -> SendError {
     SendError::invalid("The transaction is not a script spend as Spectra writes one.")
+}
+
+fn moves_assets() -> SendError {
+    SendError::invalid("The transaction moves native assets; a multisig session spends ADA alone.")
 }
 
 fn uint(value: &Value) -> Result<u64, SendError> {
@@ -79,37 +86,20 @@ fn output(value: &Value) -> Result<CardanoOutput, SendError> {
     let [address_bytes, amount] = array(value)? else {
         return Err(unread());
     };
-    let (lovelace, assets) = match amount {
-        Value::Integer(_) => (uint(amount)?, Vec::new()),
+    let lovelace = match amount {
+        // `[coin, multiasset]`: a value carrying native assets.
         Value::Array(parts) => {
-            let [coin, Value::Map(policies)] = parts.as_slice() else {
-                return Err(unread());
-            };
-            let mut assets = Vec::new();
-            for (policy, names) in policies {
-                let Value::Map(names) = names else {
-                    return Err(unread());
-                };
-                for (name, quantity) in names {
-                    assets.push(CardanoAssetAmount {
-                        asset: CardanoAssetId::new(
-                            &hex::encode(bytes(policy)?),
-                            &hex::encode(bytes(name)?),
-                        )
-                        .map_err(|_| unread())?
-                        .identifier(),
-                        quantity: uint(quantity)?,
-                    });
-                }
-            }
-            (uint(coin)?, assets)
+            return Err(match parts.as_slice() {
+                [_, Value::Map(policies)] if !policies.is_empty() => moves_assets(),
+                _ => unread(),
+            });
         }
-        _ => return Err(unread()),
+        amount => uint(amount)?,
     };
     Ok(CardanoOutput {
         address: address(bytes(address_bytes)?)?,
         lovelace,
-        assets,
+        assets: Vec::new(),
     })
 }
 
@@ -163,6 +153,8 @@ pub(crate) fn decode(raw: &[u8], script: &NativeScript) -> Result<DecodedTransac
             // reproduces.
             7 => {}
             8 => start = Some(uint(value)?),
+            // Mint, which a negative quantity makes a burn.
+            9 => return Err(moves_assets()),
             _ => return Err(unread()),
         }
     }
@@ -231,6 +223,17 @@ fn message(auxiliary: &Value) -> Result<Vec<String>, SendError> {
         .collect()
 }
 
+/// Refused when the transaction moves a native asset: an input holds one or
+/// an output carries one.
+pub(crate) fn ada_alone(prepared: &PreparedCardanoTransaction) -> Result<(), SendError> {
+    let inputs = prepared.inputs.iter().map(|input| &input.assets);
+    let outputs = prepared.outputs.iter().map(|output| &output.assets);
+    if inputs.chain(outputs).any(|assets| !assets.is_empty()) {
+        return Err(moves_assets());
+    }
+    Ok(())
+}
+
 /// The script spend a transaction of `script` takes: the script, every key
 /// it names as a possible signer, and `validity_start`.
 pub(crate) fn spend(script: &NativeScript, validity_start: Option<u64>) -> CardanoScriptSpend {
@@ -244,7 +247,7 @@ pub(crate) fn spend(script: &NativeScript, validity_start: Option<u64>) -> Carda
 impl DecodedTransaction {
     /// The prepared transaction this decodes to, given what its inputs hold
     /// (`held`, read from the network); refused unless it encodes back to
-    /// `raw` byte for byte.
+    /// `raw` byte for byte, and when an input holds a native asset.
     pub(crate) fn prepared(
         &self,
         script: &NativeScript,
@@ -274,6 +277,7 @@ impl DecodedTransaction {
             message: self.message.clone(),
             staking: None,
         };
+        ada_alone(&prepared)?;
         if prepared.encode_signed(&self.witnesses)? != raw {
             return Err(unread());
         }

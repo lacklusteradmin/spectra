@@ -219,6 +219,23 @@ def block_hash(number):
     return '0x' + number.to_bytes(32, 'big').hex()
 
 
+# Polkadot Asset Hub's runtime, as `state_getRuntimeVersion` names the one
+# `asset-hub-polkadot-metadata.scale` was read from.
+POLKADOT_ASSET_HUB_VERSION = dict(specName='statemint', specVersion=2_007_001, transactionVersion=15)
+
+
+def metadata_v15(name):
+    """`Metadata_metadata_at_version(15)`'s answer for a V15 metadata fixture:
+    `Some(OpaqueMetadata)`."""
+    raw = (FIXTURES / name).read_bytes()
+    return '0x' + (b'\x01' + scale_compact(len(raw)) + raw).hex()
+
+
+def asks_for_metadata(name, params):
+    """Whether a `state_call` asks for V15 metadata."""
+    return name == 'state_call' and params[:2] == ['Metadata_metadata_at_version', '0x0f000000']
+
+
 def protobuf(raw):
     """Each field of a protobuf message, as (number, value): an int for a
     varint, bytes for a length-delimited field."""

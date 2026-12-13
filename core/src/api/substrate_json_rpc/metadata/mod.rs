@@ -1,8 +1,9 @@
 //! Decode the node's SCALE contract before interpreting storage or signing.
-//! V14 is what every supported network's public RPC nodes expose through
-//! `state_getMetadata`. Unknown versions and extensions are refused; which
-//! fee extension a network takes, and the inert ones of its own, are its
-//! registry facts (`Chain::substrate`).
+//! The contract is the runtime's V15 metadata, the version RFC-0078's
+//! metadata hash is computed over, so every call core encodes is laid out by
+//! the metadata whose hash it signs. Unknown versions and extensions are
+//! refused; which fee extension a network takes, and the inert ones of its
+//! own, are its registry facts (`Chain::substrate`).
 
 use super::*;
 use crate::registry::SubstrateFeePayment;
@@ -11,9 +12,15 @@ pub use assets::AssetTransferCall;
 mod multisig;
 pub(crate) use multisig::decode_pending;
 mod pools;
-use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed, v14::*};
+use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed, v15::*};
 use parity_scale_codec::{Compact, Decode};
 use scale_info::{PortableRegistry, TypeDef, TypeDefPrimitive, form::PortableForm};
+
+/// The most types a transaction's format may reach. The metadata hash's
+/// library walks them recursively, a level per type at worst, which a core
+/// worker's stack holds for this many; the supported runtimes reach about
+/// 500.
+const MAX_TRANSACTION_TYPES: usize = 2_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PolkadotExtension {
@@ -33,14 +40,17 @@ pub struct PolkadotRuntime {
     pub spec_version: u32,
     pub transaction_version: u32,
     pub genesis_hash: String,
-    pub metadata_hash: String,
+    /// RFC-0078's digest of the runtime's metadata, which `CheckMetadataHash`
+    /// signs in mode 1: the runtime compares it with the hash compiled into
+    /// it and refuses a signature over any other.
+    pub metadata_hash: [u8; 32],
     pub transfer_pallet: u8,
     pub transfer_call: u8,
     pub existential_deposit: u128,
     pub extensions: Vec<PolkadotExtension>,
 }
 
-pub(super) struct Metadata(RuntimeMetadataV14);
+pub(super) struct Metadata(RuntimeMetadataV15);
 
 fn unsupported() -> ApiError {
     ApiError::Decode("Unsupported Substrate runtime metadata contract".into())
@@ -54,9 +64,102 @@ impl Metadata {
             return Err(unsupported());
         }
         match prefixed.1 {
-            RuntimeMetadata::V14(metadata) => Ok(Self(metadata)),
+            RuntimeMetadata::V15(metadata) => Ok(Self(metadata)),
             _ => Err(unsupported()),
         }
+    }
+
+    /// What `Metadata_metadata_at_version(15)` answers: an
+    /// `Option<OpaqueMetadata>`, `None` where the runtime has no V15.
+    pub(super) fn decode_versioned(bytes: &[u8]) -> Result<Self, ApiError> {
+        let mut input = bytes;
+        let opaque = Option::<Vec<u8>>::decode(&mut input).map_err(ApiError::decode)?;
+        if !input.is_empty() {
+            return Err(unsupported());
+        }
+        Self::decode(&opaque.ok_or_else(unsupported)?)
+    }
+
+    /// RFC-0078's metadata hash: the digest of the types a transaction can
+    /// reach and its format, the runtime's `spec_name` and `spec_version`,
+    /// and the network's SS58 prefix, token symbol and decimals, which are
+    /// registry facts.
+    pub(super) fn metadata_hash(
+        &self,
+        chain: Chain,
+        spec_name: &str,
+        spec_version: u32,
+    ) -> Result<[u8; 32], ApiError> {
+        let network = chain.substrate().ok_or_else(unsupported)?;
+        self.check_transaction_types()?;
+        let digest = merkleized_metadata::generate_metadata_digest(
+            &RuntimeMetadata::V15(self.0.clone()),
+            merkleized_metadata::ExtraInfo {
+                spec_version,
+                spec_name: spec_name.into(),
+                base58_prefix: network.ss58_prefix,
+                decimals: network.hashed_decimals,
+                token_symbol: network.hashed_symbol.into(),
+            },
+        )
+        .map_err(|_| unsupported())?;
+        Ok(digest.hash())
+    }
+
+    /// Every type a transaction reaches resolves, and there are at most
+    /// `MAX_TRANSACTION_TYPES` of them, which bounds how deep any walk of
+    /// them recurses.
+    fn check_transaction_types(&self) -> Result<(), ApiError> {
+        let extrinsic = &self.0.extrinsic;
+        let mut pending: Vec<u32> = [
+            extrinsic.call_ty.id,
+            extrinsic.address_ty.id,
+            extrinsic.signature_ty.id,
+        ]
+        .into_iter()
+        .chain(
+            extrinsic
+                .signed_extensions
+                .iter()
+                .flat_map(|e| [e.ty.id, e.additional_signed.id]),
+        )
+        .collect();
+        let mut reached = std::collections::HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !reached.insert(id) {
+                continue;
+            }
+            if reached.len() > MAX_TRANSACTION_TYPES {
+                return Err(unsupported());
+            }
+            match &self.ty(id)?.type_def {
+                TypeDef::Composite(c) => pending.extend(c.fields.iter().map(|f| f.ty.id)),
+                TypeDef::Variant(v) => pending.extend(
+                    v.variants
+                        .iter()
+                        .flat_map(|v| v.fields.iter().map(|f| f.ty.id)),
+                ),
+                TypeDef::Sequence(s) => pending.push(s.type_param.id),
+                TypeDef::Array(a) => pending.push(a.type_param.id),
+                TypeDef::Tuple(t) => pending.extend(t.fields.iter().map(|f| f.id)),
+                TypeDef::Compact(c) => pending.push(c.type_param.id),
+                TypeDef::BitSequence(b) => {
+                    pending.extend([b.bit_store_type.id, b.bit_order_type.id])
+                }
+                TypeDef::Primitive(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The runtime's call enum, which every extrinsic carries.
+    fn runtime_call(&self) -> u32 {
+        self.0.extrinsic.call_ty.id
+    }
+
+    /// The address type an extrinsic is signed with.
+    fn address(&self) -> u32 {
+        self.0.extrinsic.address_ty.id
     }
 
     fn types(&self) -> &PortableRegistry {
@@ -215,16 +318,8 @@ impl Metadata {
         if extrinsic.version != 4 {
             return Err(unsupported());
         }
-        let params = &self.ty(extrinsic.ty.id)?.type_params;
-        let param = |name| {
-            params
-                .iter()
-                .find(|p| p.name == name)
-                .and_then(|p| p.ty)
-                .ok_or_else(unsupported)
-        };
-        let address = param("Address")?.id;
-        let signature = param("Signature")?.id;
+        let address = self.address();
+        let signature = extrinsic.signature_ty.id;
         if !self.variants(address)?.iter().any(|v| {
             v.name == "Id"
                 && v.index == 0
@@ -240,7 +335,7 @@ impl Metadata {
         }
         let balances = self.pallet("Balances")?;
         let call_ty = balances.calls.as_ref().ok_or_else(unsupported)?.ty.id;
-        if !self.variants(param("Call")?.id)?.iter().any(|v| {
+        if !self.variants(self.runtime_call())?.iter().any(|v| {
             v.name == "Balances"
                 && v.index == balances.index
                 && v.fields.len() == 1
@@ -349,10 +444,20 @@ impl Metadata {
                 {
                     PolkadotExtension::NativePayment
                 }
+                // `Mode { Disabled, Enabled }`, and the hash in the payload.
                 "CheckMetadataHash"
                     if self.option(additional, true)
-                        && self.variants(ty)?.iter().any(|v| {
-                            v.name == "Disabled" && v.index == 0 && v.fields.is_empty()
+                        && self.variants(ty).is_ok_and(|modes| {
+                            modes.len() == 2
+                                && [("Disabled", 0), ("Enabled", 1)]
+                                    .iter()
+                                    .all(|(name, index)| {
+                                        modes.iter().any(|mode| {
+                                            mode.name == *name
+                                                && mode.index == *index
+                                                && mode.fields.is_empty()
+                                        })
+                                    })
                         }) =>
                 {
                     PolkadotExtension::MetadataHash
@@ -634,6 +739,160 @@ mod tests {
         let mut bytes = crate::api::substrate_json_rpc::tests::fixture(Chain::Polkadot).to_vec();
         bytes.push(0);
         assert!(Metadata::decode(&bytes).is_err());
+    }
+
+    /// The hashes @polkadot-api/merkleize-metadata computes over the same
+    /// metadata (`substrate-metadata-hashes.json`), with each network's
+    /// symbol and decimals as its runtime builds them in.
+    fn hashes() -> Value {
+        serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/substrate-metadata-hashes.json"
+        ))
+        .unwrap()
+    }
+
+    /// Each network's metadata hash is the one an independent implementation
+    /// of RFC-0078 computes, from the registry's SS58 prefix, symbol and
+    /// decimals and the runtime's name and version.
+    #[test]
+    fn metadata_hashes_match_polkadot_api() {
+        let hashes = hashes();
+        let mut networks = 0;
+        for chain in Chain::all().filter(|chain| chain.is_substrate()) {
+            let vector = &hashes[chain.str_id()];
+            let network = chain.substrate().unwrap();
+            assert_eq!(
+                (
+                    vector["base58Prefix"].as_u64().unwrap(),
+                    vector["tokenSymbol"].as_str().unwrap(),
+                    vector["decimals"].as_u64().unwrap()
+                ),
+                (
+                    u64::from(network.ss58_prefix),
+                    network.hashed_symbol,
+                    u64::from(network.hashed_decimals)
+                ),
+                "{chain}"
+            );
+            let (name, version) = (
+                vector["specName"].as_str().unwrap(),
+                u32::try_from(vector["specVersion"].as_u64().unwrap()).unwrap(),
+            );
+            let fixture = crate::api::substrate_json_rpc::tests::runtime_version_fixture(chain);
+            assert_eq!((fixture.0, fixture.1), (name, version), "{chain}");
+            let metadata =
+                Metadata::decode(crate::api::substrate_json_rpc::tests::fixture(chain)).unwrap();
+            assert_eq!(
+                format!(
+                    "0x{}",
+                    hex::encode(metadata.metadata_hash(chain, name, version).unwrap())
+                ),
+                vector["metadataHash"],
+                "{chain}"
+            );
+            // The runtime's name and version are in the hash.
+            assert_ne!(
+                metadata.metadata_hash(chain, name, version + 1).unwrap(),
+                metadata.metadata_hash(chain, name, version).unwrap()
+            );
+            networks += 1;
+        }
+        assert_eq!(networks, 5);
+    }
+
+    /// Only V15, the metadata the hash is over, is read; a runtime that
+    /// serves none is refused.
+    #[test]
+    fn only_v15_metadata_is_read() {
+        let fixture = crate::api::substrate_json_rpc::tests::fixture(Chain::Polkadot);
+        let versioned = Some(fixture.to_vec()).encode();
+        assert!(Metadata::decode_versioned(&versioned).is_ok());
+        assert!(Metadata::decode_versioned(&None::<Vec<u8>>.encode()).is_err());
+        let mut longer = versioned.clone();
+        longer.push(0);
+        assert!(Metadata::decode_versioned(&longer).is_err());
+        let v14 = RuntimeMetadataPrefixed(
+            frame_metadata::META_RESERVED,
+            RuntimeMetadata::V14(frame_metadata::v14::RuntimeMetadataV14 {
+                types: decoded().0.types,
+                pallets: Vec::new(),
+                extrinsic: frame_metadata::v14::ExtrinsicMetadata {
+                    ty: 0.into(),
+                    version: 4,
+                    signed_extensions: Vec::new(),
+                },
+                ty: 0.into(),
+            }),
+        );
+        assert!(Metadata::decode(&v14.encode()).is_err());
+    }
+
+    /// A runtime whose `CheckMetadataHash` cannot be enabled is refused: a
+    /// signature in mode 1 is all core makes.
+    #[test]
+    fn a_metadata_hash_extension_without_its_enabled_mode_is_refused() {
+        let mut metadata = decoded();
+        decoded().contract(Chain::Polkadot).unwrap();
+        let mode = metadata
+            .0
+            .extrinsic
+            .signed_extensions
+            .iter()
+            .find(|e| e.identifier == "CheckMetadataHash")
+            .unwrap()
+            .ty
+            .id;
+        let mode = metadata.peel(mode).unwrap();
+        let TypeDef::Variant(modes) = &mut metadata.0.types.types[mode as usize].ty.type_def else {
+            panic!("Mode is an enum");
+        };
+        modes.variants.retain(|mode| mode.name != "Enabled");
+        assert!(
+            metadata
+                .contract(Chain::Polkadot)
+                .unwrap_err()
+                .to_string()
+                .contains("CheckMetadataHash")
+        );
+    }
+
+    /// Metadata whose transactions reach more types than any runtime does is
+    /// refused before the hash's recursive walk can exhaust the stack.
+    #[test]
+    fn a_transaction_type_graph_past_the_bound_is_refused() {
+        let mut metadata = decoded();
+        let first = u32::try_from(metadata.0.types.types.len()).unwrap();
+        let count = u32::try_from(MAX_TRANSACTION_TYPES).unwrap();
+        for id in first..first + count {
+            let next = if id + 1 < first + count { id + 1 } else { id };
+            metadata.0.types.types.push(scale_info::PortableType {
+                id,
+                ty: scale_info::Type {
+                    path: Default::default(),
+                    type_params: Vec::new(),
+                    type_def: TypeDef::Composite(scale_info::TypeDefComposite {
+                        fields: vec![scale_info::Field {
+                            name: None,
+                            ty: next.into(),
+                            type_name: None,
+                            docs: Vec::new(),
+                        }],
+                    }),
+                    docs: Vec::new(),
+                },
+            });
+        }
+        let (name, version, _) =
+            crate::api::substrate_json_rpc::tests::runtime_version_fixture(Chain::Polkadot);
+        metadata
+            .metadata_hash(Chain::Polkadot, name, version)
+            .unwrap();
+        metadata.0.extrinsic.signed_extensions[0].additional_signed = first.into();
+        assert!(
+            metadata
+                .metadata_hash(Chain::Polkadot, name, version)
+                .is_err()
+        );
     }
 
     fn event(index: u32, succeeded: bool) -> Vec<u8> {

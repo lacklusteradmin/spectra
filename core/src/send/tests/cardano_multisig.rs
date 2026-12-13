@@ -210,6 +210,79 @@ fn foreign_spends_and_witnesses_are_refused() {
     assert!(!s2.satisfied(&both, None, 90_000_001));
 }
 
+/// Refused, each as moving native assets: an output carrying a token, an
+/// input holding one though the outputs carry none, a mint and a burn; and
+/// a stored transaction that holds one.
+#[test]
+fn a_spend_that_moves_native_assets_is_refused() {
+    let fixture = fixture();
+    let s1 = script(&fixture, "s1");
+    let raw = hex::decode(
+        fixture["transactions"][0]["signed"][0]["transaction"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let token = crate::send::cardano::CardanoAssetAmount {
+        asset: format!("{}.746f6b656e", "ab".repeat(28)),
+        quantity: 5,
+    };
+    let held = |assets: Vec<_>| {
+        vec![CardanoInput {
+            address: s1.address(Chain::Cardano).unwrap(),
+            path: None,
+            tx_hash: "aa".repeat(32),
+            tx_index: 0,
+            lovelace: 10_000_000,
+            assets,
+        }]
+    };
+    let refused = |error: SendError| {
+        let error = error.to_string();
+        assert!(error.contains("moves native assets"), "{error}");
+    };
+    let plain = decode(&raw, &s1)
+        .unwrap()
+        .prepared(&s1, &held(Vec::new()), &raw)
+        .unwrap();
+    // CSL's spend, its change carrying the token its input holds.
+    let mut carrying = plain.clone();
+    carrying.inputs = held(vec![token.clone()]);
+    carrying.outputs[1].assets = vec![token.clone()];
+    refused(decode(&carrying.encode_signed(&[]).unwrap(), &s1).unwrap_err());
+    refused(ada_alone(&carrying).unwrap_err());
+    // CSL's spend as written, its input holding the token.
+    refused(
+        decode(&raw, &s1)
+            .unwrap()
+            .prepared(&s1, &held(vec![token]), &raw)
+            .unwrap_err(),
+    );
+    // CSL's spend with a mint, then a burn, of five of the token.
+    for quantity in [5i64, -5] {
+        let mut value: Value = ciborium::de::from_reader(raw.as_slice()).unwrap();
+        let Value::Array(parts) = &mut value else {
+            panic!("{value:?}")
+        };
+        let Value::Map(body) = &mut parts[0] else {
+            panic!("{parts:?}")
+        };
+        body.push((
+            Value::Integer(9.into()),
+            Value::Map(vec![(
+                Value::Bytes(vec![0xab; 28]),
+                Value::Map(vec![(
+                    Value::Bytes(b"token".to_vec()),
+                    Value::Integer(quantity.into()),
+                )]),
+            )]),
+        ));
+        let mut minting = Vec::new();
+        ciborium::ser::into_writer(&value, &mut minting).unwrap();
+        refused(decode(&minting, &s1).unwrap_err());
+    }
+}
+
 /// A script spend's CIP-20 message reads back from a cosigner's copy as
 /// written; other auxiliary data, or a line past 64 bytes, is refused.
 #[test]

@@ -4,9 +4,13 @@
 // a script, puts up collateral, mints, delegates the stake key's vote,
 // withdraws its rewards, names it as a required signer and carries a
 // CIP-20 message, with the vkey witnesses the wallet's keys add; a second
-// that also spends another key's output; the wallet's unspent output and
-// balance as `getUtxos` and `getBalance` return them; and `signData` of
-// bytes by the wallet's address and by its reward address.
+// that also spends another key's output; a third that spends outputs of the
+// wallet's payment key at its enterprise address and under another stake
+// key, puts one up as collateral, withdraws the stake key's rewards,
+// deregisters it and pays everything to another key, once with the
+// refund named and once without; the wallet's unspent output and balance
+// as `getUtxos` and `getBalance` return them; and `signData` of bytes by
+// the wallet's address and by its reward address.
 // NODE_PATH=tests/vectors/node_modules node tests/vectors/generate-cardano-dapp-vectors.cjs
 const fs = require('node:fs');
 const bip39 = require('bip39');
@@ -21,12 +25,16 @@ const payment = account.derive(0).derive(0);
 const change = account.derive(1).derive(0);
 const stake = account.derive(2).derive(0);
 const other = root.derive(harden(1852)).derive(harden(1815)).derive(harden(1)).derive(0).derive(0);
+const otherStake = root.derive(harden(1852)).derive(harden(1815)).derive(harden(1)).derive(2).derive(0);
 const keyHash = (key) => key.to_public().to_raw_key().hash();
 const stakeCredential = CSL.Credential.from_keyhash(keyHash(stake));
 const base = (key) => CSL.BaseAddress.new(1, CSL.Credential.from_keyhash(keyHash(key)), stakeCredential).to_address();
 const own = base(payment);
 const second = base(change);
 const stranger = CSL.EnterpriseAddress.new(1, CSL.Credential.from_keyhash(keyHash(other))).to_address();
+// The wallet's payment key with no stake key, and under another's.
+const ownEnterprise = CSL.EnterpriseAddress.new(1, CSL.Credential.from_keyhash(keyHash(payment))).to_address();
+const ownElsewhere = CSL.BaseAddress.new(1, CSL.Credential.from_keyhash(keyHash(payment)), CSL.Credential.from_keyhash(keyHash(otherStake))).to_address();
 const SCRIPT_HASH = 'cc'.repeat(28);
 const script = CSL.EnterpriseAddress.new(1, CSL.Credential.from_scripthash(CSL.ScriptHash.from_hex(SCRIPT_HASH))).to_address();
 const reward = CSL.RewardAddress.new(1, stakeCredential).to_address();
@@ -66,6 +74,9 @@ const outputs = [
   utxo(0x13, 0, script, 2000000),
   utxo(0x14, 2, own, 5000000),
   utxo(0x15, 0, stranger, 4000000),
+  utxo(0x16, 0, ownEnterprise, 6000000, 25),
+  utxo(0x17, 3, ownElsewhere, 3000000),
+  utxo(0x18, 0, ownEnterprise, 5000000),
 ];
 
 function transaction(spendsStranger) {
@@ -122,6 +133,28 @@ function transaction(spendsStranger) {
   return { transaction: tx.to_hex(), id: id.to_hex(), witness_set: set.to_hex(), witnesses: pairs };
 }
 
+// Spends the wallet's payment key's outputs at addresses the wallet does not
+// list, withdraws its rewards and deregisters its stake key, Conway's
+// certificate naming the refund or Shelley's leaving it to the ledger, and
+// pays it all to another key: 6 + 3 ADA in, 1.5 withdrawn, 2 refunded.
+function drain(namesRefund) {
+  const outs = CSL.TransactionOutputs.new();
+  outs.add(CSL.TransactionOutput.new(stranger, value(12300000, 25)));
+  const body = CSL.TransactionBody.new_tx_body(inputs(input(0x16, 0), input(0x17, 3)), outs, big(200000));
+  body.set_collateral(inputs(input(0x18, 0)));
+  const certs = CSL.Certificates.new();
+  certs.add(CSL.Certificate.new_stake_deregistration(namesRefund
+    ? CSL.StakeDeregistration.new_with_explicit_refund(stakeCredential, big(2000000))
+    : CSL.StakeDeregistration.new(stakeCredential)));
+  body.set_certs(certs);
+  const withdrawals = CSL.Withdrawals.new();
+  withdrawals.insert(CSL.RewardAddress.new(1, stakeCredential), big(1500000));
+  body.set_withdrawals(withdrawals);
+  const tx = CSL.Transaction.new(body, CSL.TransactionWitnessSet.new());
+  const id = CSL.FixedTransaction.from_hex(tx.to_hex()).transaction_hash();
+  return { transaction: tx.to_hex(), id: id.to_hex() };
+}
+
 function signData(key, address, payload) {
   const headers = MSG.HeaderMap.new();
   headers.set_algorithm_id(MSG.Label.from_algorithm_id(MSG.AlgorithmId.EdDSA));
@@ -150,6 +183,8 @@ fs.writeFileSync('core/tests/fixtures/cardano-dapp.json', JSON.stringify({
   own: own.to_bech32(),
   second: second.to_bech32(),
   stranger: stranger.to_bech32(),
+  own_enterprise: ownEnterprise.to_bech32(),
+  own_elsewhere: ownElsewhere.to_bech32(),
   script: script.to_bech32(),
   reward: reward.to_bech32(),
   reward_hex: Buffer.from(reward.to_bytes()).toString('hex'),
@@ -159,6 +194,8 @@ fs.writeFileSync('core/tests/fixtures/cardano-dapp.json', JSON.stringify({
   outputs,
   dapp: transaction(false),
   with_stranger: transaction(true),
+  drain: drain(true),
+  drain_shelley: drain(false),
   unspent_output: { utxo: first, cbor: unspent.to_hex() },
   balance: value(10000000, 100).to_hex(),
   sign_data: [

@@ -12,7 +12,12 @@
 // round makes around it, with other_signatories sorted and the submitter
 // left out. The Multisig.Multisigs storage key is built by polkadot.js's
 // decorated storage and checked against the hashers the metadata declares;
-// a sample stored value is encoded with the metadata's own type.
+// a sample stored value is encoded with the metadata's own type, and so are
+// the System.Events of a block holding the approval that completes a round.
+// That approval is also signed as an extrinsic of its own, with
+// `CheckMetadataHash` in mode 1 and @polkadot-api/merkleize-metadata's hash
+// of the same metadata (substrate-metadata-hashes.json, from
+// generate-substrate-metadata-hash-vectors.cjs, run first).
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { Keyring } = require('@polkadot/keyring');
@@ -33,10 +38,20 @@ const RECIPIENT = '0x' + 'dd'.repeat(32);
 const TIMEPOINT = { height: 123, index: 2 };
 const MAX_WEIGHT = { refTime: '1000000000', proofSize: '100000' };
 const DEPOSIT = '20000000000';
+// Block zero's hash, which the signed approval commits to.
 const RUNTIMES = [
-  { name: 'polkadot-asset-hub', metadata: 'core/tests/fixtures/asset-hub-polkadot-metadata.scale', value: '12345678900' },
-  { name: 'bittensor', metadata: 'core/tests/fixtures/bittensor-finney-metadata.scale', value: '1234567890' },
+  {
+    name: 'polkadot-asset-hub', network: 'polkadot', metadata: 'core/tests/fixtures/asset-hub-polkadot-metadata.scale', value: '12345678900',
+    genesis: '0x68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f',
+  },
+  {
+    name: 'bittensor', network: 'bittensor', metadata: 'core/tests/fixtures/bittensor-finney-metadata.scale', value: '1234567890',
+    genesis: '0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03',
+  },
 ];
+const HASHES = JSON.parse(fs.readFileSync('core/tests/fixtures/substrate-metadata-hashes.json', 'utf8'));
+const NONCE = 5;
+const FIXED_SIGNATURE = u8aConcat(new Uint8Array([1]), new Uint8Array(64).fill(0x42));
 
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -51,8 +66,10 @@ function multiAccount(keys, threshold) {
   return { account_id: u8aToHex(id), polkadot: encodeAddress(id, 0), substrate: encodeAddress(id, 42) };
 }
 
-function runtime({ name, metadata: file, value }, signatories) {
+function runtime({ name, network, metadata: file, value, genesis }, signatories) {
   const raw = fs.readFileSync(file);
+  const hashed = HASHES[network];
+  check(file.endsWith(`/${hashed.metadata}`) && hashed.metadataSha256 === crypto.createHash('sha256').update(raw).digest('hex'), `${name}: metadata hash is over other metadata`);
   const registry = new TypeRegistry();
   const metadata = new Metadata(registry, raw);
   registry.setMetadata(metadata);
@@ -92,7 +109,92 @@ function runtime({ name, metadata: file, value }, signatories) {
   const sample = { when: TIMEPOINT, deposit: DEPOSIT, depositor: p0, approvals: [p0] };
   const stored = registry.createTypeUnsafe(registry.createLookupType(entry.type.asMap.value), [sample]);
 
+  // System.Events of a block whose extrinsic 1 is P1's as_multi_final, in
+  // the runtime's own record type: the operation executed and its call
+  // succeeded, executed and its call failed, the approval itself failed, or
+  // it was recorded without executing. Events of extrinsic 0 (P0 opening
+  // another round) and of the block's initialization and finalization
+  // surround it.
+  const records = pallet('System').storage.unwrap().items.find((item) => item.name.toString() === 'Events');
+  const p1 = u8aToHex(signatories[1].pair.publicKey);
+  const account = u8aToHex(multisigAccount);
+  const hash = u8aToHex(callHash);
+  const info = { weight: { refTime: 1000, proofSize: 100 }, class: 'Normal', paysFee: 'Yes' };
+  // A runtime event: the pallet's index, then its event enum as the
+  // metadata types it.
+  const event = (palletName, method, fields) => {
+    const inner = registry.createTypeUnsafe(registry.createLookupType(pallet(palletName).events.unwrap().type), [{ [method]: fields }]);
+    check(inner.type === method, `${name}: ${palletName}.${method}`);
+    return { palletName, method, bytes: u8aConcat(new Uint8Array([pallet(palletName).index.toNumber()]), inner.toU8a()) };
+  };
+  const success = event('System', 'ExtrinsicSuccess', { dispatchInfo: info });
+  const executed = (result) => event('Multisig', 'MultisigExecuted', { approving: p1, timepoint: TIMEPOINT, multisig: account, callHash: hash, result });
+  const transfer = (from, to, amount) => event('Balances', 'Transfer', { from, to, amount });
+  const block = (extrinsic) => {
+    const input = [
+      { phase: { Initialization: null }, event: transfer(p0, p1, 1) },
+      { phase: { ApplyExtrinsic: 0 }, event: event('Multisig', 'NewMultisig', { approving: p0, multisig: account, callHash: '0x' + 'ee'.repeat(32) }) },
+      { phase: { ApplyExtrinsic: 0 }, event: success },
+      ...extrinsic.map((event) => ({ phase: { ApplyExtrinsic: 1 }, event })),
+      { phase: { Finalization: null }, event: transfer(p1, p0, 1) },
+    ];
+    const created = registry.createTypeUnsafe(registry.createLookupType(records.type.asPlain), [input.map(({ phase, event }) => ({
+      phase,
+      event: registry.createType('Event', event.bytes),
+      topics: [],
+    }))]);
+    // Read back, each record is the event it was built from.
+    const decoded = registry.createTypeUnsafe(registry.createLookupType(records.type.asPlain), [created.toU8a()]);
+    check(decoded.length === input.length && u8aEq(decoded.toU8a(), created.toU8a()), `${name}: event records`);
+    decoded.forEach((record, i) => {
+      check(record.event.section === stringCamelCase(input[i].event.palletName) && record.event.method === input[i].event.method, `${name}: record ${i}`);
+      check(u8aEq(record.event.toU8a(), input[i].event.bytes), `${name}: record ${i} bytes`);
+    });
+    return created.toHex();
+  };
+  const events = {
+    extrinsic_index: 1,
+    approving: p1,
+    multisig_account: account,
+    call_hash: hash,
+    blocks: {
+      executed: {
+        outcome: 'executed',
+        hex: block([transfer(account, RECIPIENT, value), executed({ Ok: null }), success]),
+      },
+      refused: {
+        outcome: 'refused',
+        hex: block([executed({ Err: { Token: 'FundsUnavailable' } }), success]),
+      },
+      failed: {
+        outcome: 'failed',
+        hex: block([event('System', 'ExtrinsicFailed', { dispatchError: { Module: { index: pallet('Multisig').index.toNumber(), error: '0x0a000000' } }, dispatchInfo: info })]),
+      },
+      approved: {
+        outcome: 'approved',
+        hex: block([event('Multisig', 'MultisigApproval', { approving: p1, timepoint: TIMEPOINT, multisig: account, callHash: hash }), success]),
+      },
+    },
+  };
+
   const version = constant('System', 'Version');
+  // P1's approval that completes the round, as the extrinsic it submits.
+  const approval = call('Multisig', 'as_multi', 2, others(1), TIMEPOINT, inner, MAX_WEIGHT);
+  const payload = registry.createType('ExtrinsicPayload', {
+    method: approval.toHex(),
+    era: '0x00',
+    nonce: NONCE,
+    tip: 0,
+    specVersion: version.specVersion.toNumber(),
+    transactionVersion: version.transactionVersion.toNumber(),
+    genesisHash: genesis,
+    blockHash: genesis,
+    mode: 1,
+    metadataHash: hashed.metadataHash,
+    assetId: null,
+  }, { version: 4 });
+  const extrinsic = registry.createType('Extrinsic', { method: approval }, { version: 4 });
+  extrinsic.addSignature(signatories[1].pair.publicKey, FIXED_SIGNATURE, payload.toHex());
   return [name, {
     metadata: file,
     metadata_sha256: crypto.createHash('sha256').update(raw).digest('hex'),
@@ -154,6 +256,18 @@ function runtime({ name, metadata: file, value }, signatories) {
         hex: stored.toHex(),
       },
     },
+    events,
+    signed_approval: {
+      submitter: 1,
+      nonce: NONCE,
+      genesis_hash: genesis,
+      transaction_version: version.transactionVersion.toNumber(),
+      metadata_hash: hashed.metadataHash,
+      call: approval.toHex(),
+      signing_payload: u8aToHex(payload.toU8a({ method: true })),
+      fixed_signature: u8aToHex(FIXED_SIGNATURE),
+      signed_with_fixed_signature: extrinsic.toHex(),
+    },
   }];
 }
 
@@ -169,7 +283,7 @@ function runtime({ name, metadata: file, value }, signatories) {
     .map((key) => signatories.findIndex((s) => u8aEq(s.pair.publicKey, key)));
   const runtimes = Object.fromEntries(RUNTIMES.map((r) => runtime(r, signatories)));
   fs.writeFileSync('core/tests/fixtures/substrate-multisig.json', JSON.stringify({
-    provenance: '@polkadot/types 17.0.2, @polkadot/keyring 14.0.3, @polkadot/util-crypto 14.0.3, @polkadot/util 14.0.3, @polkadot/wasm-crypto 7.5.4 (tests/vectors/generate-substrate-multisig-vectors.cjs)',
+    provenance: '@polkadot/types 17.0.2, @polkadot/keyring 14.0.3, @polkadot/util-crypto 14.0.3, @polkadot/util 14.0.3, @polkadot/wasm-crypto 7.5.4, @polkadot-api/merkleize-metadata 1.3.3 (tests/vectors/generate-substrate-multisig-vectors.cjs)',
     signatories: signatories.map(({ phrase, pair }) => ({
       phrase,
       public_key: u8aToHex(pair.publicKey),

@@ -83,7 +83,7 @@ if __name__ == '__main__':
         transaction = VECTORS['dapp']['transaction']
         review = request('signTx', transaction)['approval']
         assert review['request']['review']['transactionId'] == VECTORS['dapp']['id'], review
-        assert review['request']['review']['adaChange'] == '-2.2', review
+        assert review['request']['review']['adaChange'] == '-3.7', review
         signed = approve(review, 'signTx', transaction)['result']
         assert witnesses(signed) == witnesses(VECTORS['dapp']['witness_set']), signed
         declined = spectra.run('dapp', 'decline', '--request', call('signTx', transaction))['answer']

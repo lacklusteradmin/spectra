@@ -446,8 +446,9 @@ impl SafeReview {
 }
 
 /// `data` as the Safe `safe` on `chain_id` under `policy`: refused for
-/// another Safe, network or version, a delegate call, a gas refund, a
-/// signature that is not a valid one by an owner, or an owner twice.
+/// another Safe, network or version, a delegate call, a call carrying data
+/// to the Safe itself, a gas refund, a signature that is not a valid one by
+/// an owner, or an owner twice.
 pub(crate) fn review(
     policy: &SafePolicy,
     safe: &EvmAddress,
@@ -468,6 +469,14 @@ pub(crate) fn review(
     if tx.operation != 0 {
         return Err(SendError::invalid(
             "A delegate call runs other code as the Safe itself; Spectra does not sign one.",
+        ));
+    }
+    // What changes a Safe's owners, threshold, modules, guard or fallback
+    // handler is the Safe calling itself, and any other data sent to it
+    // reaches its fallback handler as the Safe. Core builds no such call.
+    if tx.to == *safe && !tx.data.is_empty() {
+        return Err(SendError::invalid(
+            "A call to the Safe itself can change its owners, threshold, modules, guard or fallback handler; Spectra does not sign one.",
         ));
     }
     // A gas refund is a second payment the Safe makes on execution:

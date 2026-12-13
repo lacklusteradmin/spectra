@@ -201,7 +201,7 @@ async fn prepare_pool_call(
                     .ok()
                     .filter(|pool| *pool > 0 && pool.to_string() == id)
                     .ok_or_else(|| refusal("Invalid nomination pool ID"))?;
-                let pool = client.pool_at_snapshot(pool, at).await?;
+                let pool = client.pool_in(&snapshot, pool).await?;
                 if !pool.is_open {
                     return Err(refusal("Nomination pool is not open"));
                 }
@@ -276,8 +276,7 @@ async fn prepare_pool_call(
         prerequisites.push(call);
         PoolCall::BatchAll(prerequisites)
     };
-    let metadata = client.pool_call_metadata(at).await?;
-    let bytes = encode_pool_call(&metadata, &call)?;
+    let bytes = encode_pool_call(&snapshot.call_metadata()?, &call)?;
     let prepared = crate::send::polkadot::prepare_call(
         &client,
         Chain::Polkadot,
@@ -359,8 +358,10 @@ mod tests {
         let unbond = prepare(&service, request(StakingAction::Unstake, Some("90"))).await;
         let (client, _state, _server) = node().await;
         let metadata = client
-            .pool_call_metadata(&format!("0x{}", "11".repeat(32)))
+            .nomination_pool_snapshot(&[7; 32])
             .await
+            .unwrap()
+            .call_metadata()
             .unwrap();
         assert_eq!(
             unbond.call_data,

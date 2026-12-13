@@ -13,6 +13,8 @@
 //! data, checked against the permission, and the summed weights checked
 //! before broadcast. The permission is read again before every signature
 //! and the broadcast, and a session whose permission changed is refused.
+//! A token transfer's `fee_limit` is at most an ordinary token transfer's,
+//! and its review's fee counts all of it.
 //! Changing permissions (`AccountPermissionUpdate`) is not done here.
 use super::*;
 use super::{
@@ -112,26 +114,49 @@ pub(super) fn review(
             "The transaction names a permission that does not cover it.",
         ));
     }
-    let (signed, weight) =
-        tron::signed_weight(&raw, &session.permission, &signature_bytes(session)?)?;
-    let (address, value, asset) = match &decoded.payment {
-        TronPayment::Trx { to, amount } => (tron::base58(to), amount.to_string(), None),
+    let (address, value, asset, fee_limit) = match &decoded.payment {
+        TronPayment::Trx { to, amount } => (tron::base58(to), amount.to_string(), None, 0),
         TronPayment::Trc10 {
             asset_id,
             to,
             amount,
-        } => (tron::base58(to), amount.to_string(), Some(asset_id.clone())),
+        } => (
+            tron::base58(to),
+            amount.to_string(),
+            Some(asset_id.clone()),
+            0,
+        ),
         TronPayment::Trc20 {
             contract,
             to,
             amount,
-            ..
+            fee_limit,
         } => (
             tron::base58(to),
             amount.to_string(),
             Some(tron::base58(contract)),
+            *fee_limit,
         ),
     };
+    // A contract call may burn energy worth its whole `fee_limit`: held to
+    // the limit an ordinary token transfer is signed with.
+    if fee_limit > crate::send::tron::TRC20_FEE_LIMIT_SUN {
+        let chain = wallet.chain_id;
+        let coin = |sun: u64| {
+            crate::amount::decimal::from_units(u128::from(sun), u32::from(chain.native_decimals()))
+        };
+        return Err(SpectraBridgeError::refused(
+            "The transaction lets its contract burn up to %@ %@ for energy, more than the %@ %@ a token transfer may burn.",
+            [
+                coin(fee_limit),
+                chain.coin_symbol().to_string(),
+                coin(crate::send::tron::TRC20_FEE_LIMIT_SUN),
+                chain.coin_symbol().to_string(),
+            ],
+        ));
+    }
+    let (signed, weight) =
+        tron::signed_weight(&raw, &session.permission, &signature_bytes(session)?)?;
     let txid = hex::encode(tron::transaction_id(&raw));
     Ok(SessionReview {
         digest: txid.clone(),
@@ -147,7 +172,9 @@ pub(super) fn review(
             asset,
             memo: None,
         }],
-        fee: session.multi_sign_fee_sun.to_string(),
+        // The multi-signature fee and all the energy a contract call's
+        // `fee_limit` lets it burn; bandwidth is not counted.
+        fee: (u128::from(session.multi_sign_fee_sun) + u128::from(fee_limit)).to_string(),
         sequence: None,
         expires_at: Some(decoded.reference.expiration / 1000),
         expires_at_height: None,

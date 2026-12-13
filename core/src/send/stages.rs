@@ -713,6 +713,7 @@ impl StoredSend {
             return Err(SendError::invalid("Staking wallet or network was altered"));
         }
         self.validate_operation()?;
+        self.validate_transfer()?;
         if self.submission_digest()? != self.signed_digest {
             return Err(SendError::Invalid(
                 "Transaction artifact content was altered".into(),
@@ -795,6 +796,496 @@ impl StoredSend {
             return Err(SendError::invalid("Transaction identity was altered"));
         }
         Ok(())
+    }
+
+    /// A transfer's payload pays what its view shows. The digest is unkeyed,
+    /// so a row rewritten with it recomputed passes it: each recipient,
+    /// amount, asset and memo the payload carries must be the view's, and
+    /// its fee no more than the review states.
+    fn validate_transfer(&self) -> Result<(), SendError> {
+        if self.view.operation.is_some() || self.view.staking.is_some() {
+            return Ok(());
+        }
+        let chain = self.view.chain_id;
+        let asset = self
+            .request
+            .contract_address
+            .clone()
+            .unwrap_or_else(|| chain.coin_symbol().into());
+        if self.view.asset != asset
+            || self.view.review.transfer_terms != self.expected_transfer_terms()
+            || !self.transfer_matches().unwrap_or(false)
+        {
+            return Err(SendError::invalid("Transaction identity was altered"));
+        }
+        Ok(())
+    }
+
+    /// What the asset's rules do to the transfer, read from the payload as
+    /// the build reads it. A rune's send carries the least output to its
+    /// recipient, which its first output holds.
+    fn expected_transfer_terms(&self) -> Option<AssetTransferTerms> {
+        let decimals = self.request.token_decimals;
+        match (&self.prepared, &self.request.contract_address, decimals) {
+            (PreparedPayload::AccountTransfer(prepared), Some(_), Some(places)) => {
+                let sent = crate::amount::decimal::from_units(
+                    crate::amount::input::parse_raw_amount(&self.view.amount, places).ok()?,
+                    places,
+                );
+                let carried = prepared.outputs.first().map_or(0, |(_, value)| *value);
+                Some(AssetTransferTerms {
+                    debited: sent.clone(),
+                    received: sent,
+                    fee: "0".into(),
+                    hook_program: None,
+                    carried_native: Some(crate::amount::decimal::from_units(
+                        u128::from(carried),
+                        u32::from(self.view.chain_id.native_decimals()),
+                    )),
+                    recipient_registration: None,
+                })
+            }
+            _ => self.prepared.transfer_terms(decimals),
+        }
+    }
+
+    /// Whether `units` of the network's coin are no more than the fee the
+    /// review states, where it states one.
+    fn fee_within(&self, units: u128) -> bool {
+        self.view.review.network_fee.as_ref().is_none_or(|fee| {
+            crate::amount::input::parse_raw_amount(
+                &fee.amount,
+                u32::from(self.view.chain_id.native_decimals()),
+            )
+            .is_ok_and(|reviewed| units <= reviewed)
+        })
+    }
+
+    /// Whether the review states `units` of the network's coin as the exact
+    /// fee.
+    fn fee_exact(&self, units: u128) -> bool {
+        self.view.review.network_fee.as_ref().is_some_and(|fee| {
+            fee.bound == FeeBound::Exact
+                && crate::amount::input::parse_raw_amount(
+                    &fee.amount,
+                    u32::from(self.view.chain_id.native_decimals()),
+                )
+                .is_ok_and(|reviewed| units == reviewed)
+        })
+    }
+
+    /// Whether the prepared payload pays exactly the view's transfer. Where
+    /// a payload holds no recipient or memo, its signer reads them from the
+    /// request, which [`Self::validate`] holds to the view. Monero payloads
+    /// are compared apart and Sui's rebuilt from the request before signing;
+    /// a Substrate call, and a payload no transfer builds, is not read here.
+    fn transfer_matches(&self) -> Result<bool, SendError> {
+        use crate::amount::input::parse_raw_amount;
+        use crate::send::payment_memo::PaymentMemo;
+        if !matches!(
+            self.prepared,
+            PreparedPayload::Evm(_)
+                | PreparedPayload::AccountTransfer(_)
+                | PreparedPayload::Litecoin(_)
+                | PreparedPayload::Peercoin(_)
+                | PreparedPayload::Xrp { .. }
+                | PreparedPayload::XrpIssuedPayment(_)
+                | PreparedPayload::Stellar { .. }
+                | PreparedPayload::StellarAssetPayment(_)
+                | PreparedPayload::Ton { .. }
+                | PreparedPayload::Near { .. }
+                | PreparedPayload::Tron(_)
+                | PreparedPayload::Aptos(_)
+                | PreparedPayload::Cosmos(_)
+                | PreparedPayload::Algorand(_)
+                | PreparedPayload::Vechain(_)
+                | PreparedPayload::Filecoin(_)
+                | PreparedPayload::Tezos(_)
+                | PreparedPayload::Starknet(_)
+                | PreparedPayload::Hedera(_)
+                | PreparedPayload::Solana(_)
+                | PreparedPayload::Cardano(_)
+                | PreparedPayload::Icp(_)
+        ) {
+            return Ok(true);
+        }
+        let chain = self.view.chain_id;
+        let view = &self.view;
+        let contract = self.request.contract_address.as_deref();
+        let decimals = match contract {
+            Some(_) => self.request.token_decimals,
+            None => Some(u32::from(chain.native_decimals())),
+        };
+        let Some(amount) = decimals.and_then(|places| parse_raw_amount(&view.amount, places).ok())
+        else {
+            return Ok(false);
+        };
+        let amount_u64 = u64::try_from(amount).ok();
+        let plain = view.additional_payments.is_empty() && view.memo.is_none();
+        let text_memo = || PaymentMemo::text(view.memo.as_ref(), chain);
+        Ok(match &self.prepared {
+            PreparedPayload::Evm(prepared) => {
+                let call = crate::send::evm::transfer_call(
+                    chain,
+                    &view.recipient,
+                    &view.amount,
+                    contract.zip(self.request.token_decimals),
+                )
+                .ok();
+                plain
+                    && prepared.chain_id == chain.evm_chain_id()?
+                    && call.is_some_and(|call| {
+                        prepared.to.eq_ignore_ascii_case(&call.to)
+                            && prepared.value_wei == call.value
+                            && prepared.data == call.data
+                    })
+                    && self.fee_within(prepared.maximum_fee_wei()?)
+            }
+            PreparedPayload::AccountTransfer(prepared) => match contract {
+                None => {
+                    self.pays_as_reviewed(prepared)? && self.fee_exact(u128::from(prepared.fee))
+                }
+                Some(rune) => {
+                    self.sends_rune_as_viewed(prepared, rune, amount)?
+                        && self.fee_exact(u128::from(prepared.fee))
+                }
+            },
+            PreparedPayload::Litecoin(prepared) => {
+                plain
+                    && contract.is_none()
+                    && amount_u64 == Some(prepared.amount)
+                    && matches!(
+                        crate::send::litecoin_mweb::prepared::CanonicalRecipient::parse(
+                            chain,
+                            &view.recipient,
+                        ),
+                        Ok(crate::send::litecoin_mweb::prepared::CanonicalRecipient::Script(script))
+                            if script == prepared.recipient_script
+                    )
+            }
+            PreparedPayload::Peercoin(prepared) => {
+                plain
+                    && contract.is_none()
+                    && amount_u64 == Some(prepared.amount)
+                    && crate::derivation::utxo_address::parse_utxo_address(chain, &view.recipient)
+                        .is_ok_and(|address| address.script_pubkey() == prepared.recipient_script)
+            }
+            PreparedPayload::Xrp {
+                fee_drops,
+                amount_drops,
+                ..
+            } => {
+                view.additional_payments.is_empty()
+                    && contract.is_none()
+                    && amount_u64 == Some(*amount_drops)
+                    && self.fee_within(u128::from(*fee_drops))
+            }
+            PreparedPayload::XrpIssuedPayment(prepared) => {
+                view.additional_payments.is_empty()
+                    && contract.is_some_and(|asset| {
+                        crate::registry::xrpl_amount::XrplIssue::parse(asset)
+                            .is_ok_and(|issue| issue.identifier() == prepared.asset)
+                    })
+                    && crate::registry::xrpl_amount::IouValue::from_decimal(&view.amount)
+                        .is_some_and(|value| value.to_decimal() == prepared.amount)
+                    && self.fee_within(u128::from(prepared.fee_drops))
+            }
+            PreparedPayload::Stellar {
+                fee_stroops,
+                amount_stroops,
+                ..
+            } => {
+                view.additional_payments.is_empty()
+                    && contract.is_none()
+                    && u128::try_from(*amount_stroops).ok() == Some(amount)
+                    && self.fee_within(u128::from(*fee_stroops))
+            }
+            PreparedPayload::StellarAssetPayment(prepared) => {
+                view.additional_payments.is_empty()
+                    && contract.is_some_and(|asset| {
+                        crate::registry::stellar_asset::StellarAsset::parse(asset)
+                            .is_ok_and(|asset| asset.identifier() == prepared.asset)
+                    })
+                    && u128::try_from(prepared.amount_stroops).ok() == Some(amount)
+                    && self.fee_within(u128::from(prepared.fee_stroops))
+            }
+            PreparedPayload::Ton {
+                amount: sent,
+                jetton,
+                ..
+            } => {
+                view.additional_payments.is_empty()
+                    && *sent == amount
+                    && jetton.as_ref().map(|jetton| jetton.master.as_str()) == contract
+                    && chain.static_fee_units().is_some_and(|fee| {
+                        self.fee_within(
+                            fee + jetton
+                                .as_ref()
+                                .map_or(0, |jetton| u128::from(jetton.attached_nanotons)),
+                        )
+                    })
+            }
+            PreparedPayload::Near {
+                amount: sent,
+                token_contract,
+                fee_budget,
+                ..
+            } => {
+                plain
+                    && *sent == amount
+                    && token_contract.as_deref() == contract
+                    && self.fee_within(*fee_budget)
+            }
+            PreparedPayload::Tron(prepared) => {
+                use crate::send::tron::Transfer;
+                let to = view.recipient.as_str();
+                let transfer = match (contract, amount_u64) {
+                    (Some(asset_id), Some(amount))
+                        if chain.token_standard_for_identifier(asset_id)
+                            == Some(crate::registry::TokenStandard::Trc10) =>
+                    {
+                        Some(Transfer::Trc10 {
+                            asset_id,
+                            to,
+                            amount,
+                        })
+                    }
+                    (Some(contract), _)
+                        if chain.token_standard_for_identifier(contract)
+                            != Some(crate::registry::TokenStandard::Trc10) =>
+                    {
+                        Some(Transfer::Token {
+                            contract,
+                            to,
+                            amount,
+                            fee_limit: crate::send::tron::TRC20_FEE_LIMIT_SUN,
+                        })
+                    }
+                    (None, Some(amount)) => Some(Transfer::Native { to, amount }),
+                    _ => None,
+                };
+                plain
+                    && transfer.is_some_and(|transfer| {
+                        crate::send::tron::encode(&view.sender, transfer, &prepared.reference)
+                            .is_ok_and(|reviewed| reviewed.raw == prepared.raw)
+                    })
+            }
+            PreparedPayload::Aptos(prepared) => {
+                let network = chain.aptos_chain_id()?;
+                plain
+                    && prepared.staking_public_key.is_none()
+                    && amount_u64.is_some_and(|amount| {
+                        crate::send::aptos::prepare_token_transfer(
+                            &view.sender,
+                            &view.recipient,
+                            amount,
+                            prepared.sequence,
+                            prepared.gas_price,
+                            prepared.max_gas,
+                            prepared.expiration,
+                            network,
+                            contract.unwrap_or("0x1::aptos_coin::AptosCoin"),
+                        )
+                        .is_ok_and(|reviewed| reviewed.message == prepared.message)
+                    })
+                    && self
+                        .fee_within(u128::from(prepared.max_gas) * u128::from(prepared.gas_price))
+            }
+            PreparedPayload::Cosmos(prepared) => {
+                let network = chain.cosmos_network()?;
+                view.additional_payments.is_empty()
+                    && contract.is_none()
+                    && prepared.chain_id == network.chain_id
+                    && prepared.denom == network.denom
+                    && prepared.recipient.eq_ignore_ascii_case(&view.recipient)
+                    && prepared.amount == amount
+                    && prepared.memo == text_memo()?
+                    && self.fee_within(prepared.fee)
+            }
+            PreparedPayload::Algorand(prepared) => {
+                plain
+                    && contract.is_none()
+                    && crate::derivation::algorand::decode_address(&view.recipient).is_ok_and(
+                        |key| {
+                            crate::derivation::algorand::address_from_public_key(&key)
+                                == prepared.receiver
+                        },
+                    )
+                    && prepared.amount == amount
+                    && self.fee_within(u128::from(prepared.fee))
+            }
+            PreparedPayload::Vechain(prepared) => {
+                let same = |a: Option<&str>, b: Option<&str>| match (a, b) {
+                    (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+                    (a, b) => a.is_none() && b.is_none(),
+                };
+                plain
+                    && prepared.chain_tag == chain.thor_network()?.chain_tag()
+                    && prepared.recipient.eq_ignore_ascii_case(&view.recipient)
+                    && same(prepared.token.as_deref(), contract)
+                    && prepared.amount == amount
+            }
+            PreparedPayload::Filecoin(prepared) => {
+                plain
+                    && contract.is_none()
+                    && prepared.recipient == view.recipient
+                    && prepared.value == amount
+                    && prepared
+                        .maximum_fee()
+                        .is_some_and(|fee| self.fee_within(fee))
+            }
+            PreparedPayload::Tezos(prepared) => {
+                plain
+                    && contract.is_none()
+                    && prepared.destination == view.recipient
+                    && prepared.amount == amount
+                    && (self.view.review.network_fee.is_none()
+                        || prepared
+                            .total_fee()
+                            .checked_add(prepared.max_burn(chain)?)
+                            .is_some_and(|fee| self.fee_within(fee)))
+            }
+            PreparedPayload::Starknet(prepared) => {
+                use crate::derivation::starknet::{decode_address, parse_felt};
+                let token = match contract {
+                    Some(contract) => decode_address(chain, contract).ok(),
+                    None => parse_felt(chain.starknet_network()?.fee_token),
+                };
+                plain
+                    && token == Some(prepared.token)
+                    && decode_address(chain, &view.recipient)
+                        .is_ok_and(|recipient| recipient == prepared.recipient)
+                    && prepared.amount == amount
+                    && self.fee_within(prepared.max_fee()?)
+            }
+            PreparedPayload::Hedera(prepared) => {
+                view.additional_payments.is_empty()
+                    && contract.is_none()
+                    && crate::derivation::hedera::HederaAccountId::parse(chain, &view.recipient)
+                        .is_ok_and(|recipient| recipient.to_string() == prepared.recipient)
+                    && prepared.amount == amount
+                    && prepared.memo == text_memo()?
+                    && self.fee_within(prepared.max_fee)
+            }
+            PreparedPayload::Solana(prepared) => {
+                plain
+                    && prepared.account_seed.is_none()
+                    && prepared.stake_rent.is_none()
+                    && self.pays_solana_as_viewed(prepared, contract, decimals, amount_u64)?
+            }
+            PreparedPayload::Cardano(prepared) => {
+                let sent = |output: &crate::send::cardano::CardanoOutput| match contract {
+                    None => u128::from(output.lovelace) == amount && output.assets.is_empty(),
+                    Some(asset) => crate::registry::cardano_asset::CardanoAssetId::parse(asset)
+                        .is_ok_and(|asset| {
+                            matches!(output.assets.as_slice(), [held]
+                                    if held.asset == asset.identifier()
+                                        && u128::from(held.quantity) == amount)
+                        }),
+                };
+                view.additional_payments.is_empty()
+                    && prepared.script.is_none()
+                    && prepared.staking.is_none()
+                    && prepared.message == crate::send::cardano::message_lines(text_memo()?)
+                    && prepared
+                        .outputs
+                        .split_first()
+                        .is_some_and(|(first, change)| {
+                            first.address == view.recipient
+                                && sent(first)
+                                && change.iter().all(|output| output.address == view.sender)
+                        })
+                    && self.fee_within(u128::from(prepared.fee))
+            }
+            PreparedPayload::Icp(prepared) => {
+                plain
+                    && contract.is_none()
+                    && prepared.recipient == view.recipient.to_lowercase()
+                    && u128::from(prepared.amount) == amount
+                    && chain.static_fee_units() == Some(u128::from(prepared.fee))
+            }
+            _ => true,
+        })
+    }
+
+    /// Whether a rune's send is the view's: its recipient's output first,
+    /// then the wallet's, then the runestone moving exactly the amount of
+    /// that rune to the first and the rest to the second, then at most
+    /// change to the wallet.
+    fn sends_rune_as_viewed(
+        &self,
+        prepared: &super::account_utxo::PreparedAccountTransfer,
+        rune: &str,
+        amount: u128,
+    ) -> Result<bool, SendError> {
+        let chain = self.view.chain_id;
+        let Some(rune) = super::runes::RuneId::parse(rune) else {
+            return Ok(false);
+        };
+        let (recipient, silent) = super::account_utxo::payment_script(chain, &self.view.recipient)?;
+        let own = super::account_utxo::source_script(chain, &self.view.sender)?;
+        let stone = super::runes::transfer_runestone(rune, amount, 0, 1);
+        Ok(silent.is_none()
+            && self.view.memo.is_none()
+            && self.view.additional_payments.is_empty()
+            && prepared.silent_payments.is_empty()
+            && match prepared.outputs.as_slice() {
+                [(paid, _), (returned, _), (runestone, 0), rest @ ..] => {
+                    *paid == recipient
+                        && *returned == own
+                        && *runestone == stone
+                        && match rest {
+                            [] => true,
+                            [(script, _)] => *script == own,
+                            _ => false,
+                        }
+                }
+                _ => false,
+            })
+    }
+
+    /// Whether a Solana transfer's message is the one the view makes: SOL
+    /// from the sender to the recipient, or the token's transfer of the
+    /// amount between their associated accounts.
+    fn pays_solana_as_viewed(
+        &self,
+        prepared: &super::solana::PreparedSolanaTransaction,
+        mint: Option<&str>,
+        decimals: Option<u32>,
+        amount: Option<u64>,
+    ) -> Result<bool, SendError> {
+        use crate::derivation::solana::decode_b58_32;
+        let (Ok(payer), Ok(recipient), Some(amount)) = (
+            decode_b58_32(&self.view.sender),
+            decode_b58_32(&self.view.recipient),
+            amount,
+        ) else {
+            return Ok(false);
+        };
+        if prepared.payer != payer {
+            return Ok(false);
+        }
+        let message = match (&prepared.token, mint) {
+            (None, None) => {
+                let mut data = 2u32.to_le_bytes().to_vec();
+                data.extend(amount.to_le_bytes());
+                super::solana::compile_message(
+                    &payer,
+                    &[(payer, true), (recipient, true), ([0; 32], false)],
+                    &[(2, vec![0, 1], data)],
+                    &prepared.blockhash,
+                )?
+            }
+            (Some(token), Some(mint))
+                if token.mint == mint
+                    && decimals == Some(u32::from(token.decimals))
+                    && token.amount == amount =>
+            {
+                token.message(&payer, &recipient, &prepared.blockhash)?
+            }
+            _ => return Ok(false),
+        };
+        Ok(message == prepared.message)
     }
 
     /// The operation is exactly what the prepared payload does, and a

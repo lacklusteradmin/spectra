@@ -234,6 +234,82 @@ fn what_is_not_a_message_is_refused() {
     }
 }
 
+/// EIP-191 over exactly 32 bytes is what a Safe checks for an owner's
+/// `eth_sign` signature of a transaction hash, so on EVM networks a message
+/// of 32 bytes, however many characters, is refused. The `0x` text of a
+/// hash is 66 bytes and is no Safe signature; elsewhere 32 bytes are signed.
+#[test]
+fn a_message_of_32_bytes_is_refused_on_evm() {
+    let safe: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/safe-multisig.json")).unwrap();
+    let owner = &safe["owners"][0];
+    let (address, key) = (text(owner, "address"), text(owner, "private_key"));
+    let owner = crate::send::safe::parse_address(&address).unwrap();
+    let key = key.trim_start_matches("0x");
+
+    // Such a signature, `v` raised by four, recovers to the owner for the
+    // hash those 32 bytes are.
+    let message = "Spectra signs this as a Safe tx.";
+    assert_eq!(message.len(), 32);
+    let secret = SecretKey::from_slice(&hex::decode(key).unwrap()).unwrap();
+    let (recovery, compact) = Secp256k1::signing_only()
+        .sign_ecdsa_recoverable(
+            &Message::from_digest(prefixed_keccak(MessageScheme::PersonalSign, message)),
+            &secret,
+        )
+        .serialize_compact();
+    let mut signature = compact.to_vec();
+    signature.push(31 + recovery.to_i32() as u8);
+    assert_eq!(
+        crate::send::safe::recover_signer(message.as_bytes().try_into().unwrap(), &signature)
+            .unwrap(),
+        owner
+    );
+
+    for chain in [Chain::Ethereum, Chain::EthereumSepolia] {
+        for message in [message.to_string(), "é".repeat(16), "a".repeat(32)] {
+            let refusal = sign_message(chain, &address, key, &message).unwrap_err();
+            assert!(refusal.to_string().contains("32 bytes"), "{refusal}");
+        }
+        for message in ["a".repeat(31), "a".repeat(33), "é".repeat(32)] {
+            assert!(sign_message(chain, &address, key, &message).is_ok());
+        }
+    }
+
+    let hash = bytes32(&safe["transactions"][0]["chains"][0]["safe_tx_hash"]);
+    let (_, signature) = sign_message(
+        Chain::Ethereum,
+        &address,
+        key,
+        &format!("0x{}", hex::encode(hash)),
+    )
+    .unwrap();
+    let mut signature = hex::decode(signature.trim_start_matches("0x")).unwrap();
+    signature[64] += 4;
+    assert_ne!(
+        crate::send::safe::recover_signer(&hash, &signature).ok(),
+        Some(owner)
+    );
+
+    let tron = &fixtures()["tron"][0];
+    assert!(
+        sign_message(
+            Chain::Tron,
+            &text(tron, "address"),
+            &text(tron, "key"),
+            message
+        )
+        .is_ok()
+    );
+}
+
+fn bytes32(value: &serde_json::Value) -> [u8; 32] {
+    hex::decode(value.as_str().unwrap().trim_start_matches("0x"))
+        .unwrap()
+        .try_into()
+        .unwrap()
+}
+
 /// SEP-53 exactly as the Stellar SDK for Python signs it.
 #[test]
 fn stellar_signs_as_sep_53() {

@@ -1,7 +1,8 @@
 //! A multisig account's state on one verified node, pinned to one block:
 //! the runtime's Multisig pallet, the operation in flight on a call hash, and
-//! the account's balance; and the weight a call dispatches with, which the
-//! approval that executes it caps.
+//! the account's balance; the weight a call dispatches with, which the
+//! approval that executes it caps; and, from a finalized block's events,
+//! what that approval came to.
 use super::*;
 
 /// The runtime's Multisig pallet: where its calls sit, and what an
@@ -44,6 +45,19 @@ pub struct MultisigSnapshot {
     pub balance: SubstrateBalance,
 }
 
+/// What an approval that was to execute an operation came to, as its
+/// block's events tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalOutcome {
+    /// The approval failed: nothing it did stands.
+    Failed,
+    /// It was recorded, and executed nothing.
+    Approved,
+    /// The operation ended and its call was dispatched: `true` if the call
+    /// succeeded (`MultisigExecuted.result` is `Ok`).
+    Executed(bool),
+}
+
 impl SubstrateClient {
     /// `account`'s operation on `call_hash` and its balance, at the block
     /// the runtime contract was read at.
@@ -53,13 +67,7 @@ impl SubstrateClient {
         account: &[u8; 32],
         call_hash: &[u8; 32],
     ) -> Result<MultisigSnapshot, ApiError> {
-        let context = self.polkadot_context(chain).await?;
-        let raw = self
-            .rpc_call("state_getMetadata", json!([context.block_hash]))
-            .await?;
-        let metadata = metadata::Metadata::decode(&decode_hex(
-            raw.as_str().or_decode("Missing runtime metadata")?,
-        )?)?;
+        let (context, metadata) = self.pinned_runtime(chain).await?;
         let pallet = metadata.multisig_pallet(chain)?;
         let stored = self
             .rpc_call(
@@ -124,5 +132,72 @@ impl SubstrateClient {
             part("refTime", "ref_time")?,
             part("proofSize", "proof_size")?,
         ))
+    }
+
+    /// What became of `extrinsic` (its hash), an approval by `approving` of
+    /// `account`'s operation on `call_hash`: looked for in the finalized
+    /// blocks after `after`, at most `limit` of them, and read from its
+    /// block's `System.Events` under the runtime that executed the block.
+    /// `None` while no block scanned holds it; the second value is the last
+    /// block scanned, safe to resume after.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn approval_outcome(
+        &self,
+        chain: Chain,
+        extrinsic: &str,
+        account: &[u8; 32],
+        call_hash: &[u8; 32],
+        approving: &[u8; 32],
+        after: u64,
+        limit: u64,
+    ) -> Result<(Option<ApprovalOutcome>, u64), ApiError> {
+        self.verify_substrate_genesis(chain).await?;
+        let expected = decode_hash(&Value::String(extrinsic.to_string()))?;
+        let (_, finalized) = self.finalized_head().await?;
+        let end = finalized.min(after.saturating_add(limit));
+        for number in after + 1..=end {
+            let hash = decode_hash(&self.rpc_call("chain_getBlockHash", json!([number])).await?)?;
+            let block = self.rpc_call("chain_getBlock", json!([hash])).await?;
+            if parse_block_number(&block["block"]["header"]["number"])? != number {
+                return Err(ApiError::Decode(
+                    "Finalized block number does not match request".into(),
+                ));
+            }
+            let mut found = None;
+            for (index, held) in block["block"]["extrinsics"]
+                .as_array()
+                .or_decode("Missing finalized extrinsics")?
+                .iter()
+                .enumerate()
+            {
+                let bytes = decode_hex(held.as_str().or_decode("Invalid finalized extrinsic")?)?;
+                if blake2_hash(&bytes) == expected {
+                    found = Some(u32::try_from(index).map_err(ApiError::decode)?);
+                    break;
+                }
+            }
+            let Some(index) = found else {
+                continue;
+            };
+            // The parent's runtime executed the block.
+            let parent = decode_hash(&block["block"]["header"]["parentHash"])?;
+            let metadata = self.metadata_at(&parent).await?;
+            let events = self
+                .rpc_call("state_getStorage", json!([SYSTEM_EVENTS_KEY, hash]))
+                .await?;
+            let outcome = metadata.approval_outcome(
+                &decode_hex(
+                    events
+                        .as_str()
+                        .or_decode("Missing finalized dispatch events")?,
+                )?,
+                index,
+                account,
+                call_hash,
+                approving,
+            )?;
+            return Ok((Some(outcome), number));
+        }
+        Ok((None, end))
     }
 }

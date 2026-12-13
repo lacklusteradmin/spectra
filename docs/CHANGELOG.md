@@ -1,5 +1,150 @@
 # Changelog
 
+## Beta Commit 293
+
+- **A CIP-30 review debits everything the wallet signs for**
+  (`send/cardano_dapp.rs`)
+  - An input or collateral input under a payment key the wallet signs with
+    is debited wherever it lies (before: only at an address the account
+    lists, so one at the key's enterprise address or under another stake
+    key was signed for and not shown, and collateral tokens there were not
+    held to the collateral return).
+  - A reward withdrawal and a deregistration's refund the wallet signs for
+    are debited from its ADA change (before: listed beside a change that
+    left them out).
+  - A Shelley deregistration (certificate 1) of a credential the wallet
+    signs for is refused: it does not state its refund.
+- **A Tron multisig token transfer is held to an ordinary one's fee limit**
+  (`service/multisig/tron.rs`)
+  - A session whose `fee_limit` is above 100 TRX is refused when read,
+    reviewed, signed and broadcast (before: any limit was signed).
+  - The review's fee is the multi-signature fee plus the whole `fee_limit`
+    (before: the multi-signature fee alone).
+- **A Safe transaction that calls the Safe itself with data is refused**
+  (`send/safe.rs`): an owner, threshold, module, guard or fallback-handler
+  change read from another owner was one output and a hex string. One with
+  no data is reviewed as before.
+- **A message of exactly 32 bytes is not signed on EVM networks**
+  (`send/message/mod.rs`): its EIP-191 signature is a Safe owner's
+  `eth_sign` signature of the hash those bytes are.
+- **A Cardano multisig session moves no native asset**
+  (`send/cardano_multisig.rs`, `service/multisig/cardano.rs`)
+  - A transaction read from another cosigner is refused when an output
+    carries a native asset, an input holds one, or it mints or burns one,
+    and so is a stored session, before review, witness and submission
+    (before: co-signed, with the assets as one unformatted line).
+  - A session built here draws only on outputs of ADA alone (before: an
+    output with a token could be selected and its token moved to change).
+- **A stored transfer is refused unless its payload pays what its view
+  shows** (`send/stages.rs` `validate_transfer`)
+  - On every read, a transfer's recipient, amount, asset, memo and fee
+    bound are derived from its prepared transaction and compared with the
+    view (before: only the unkeyed digest tied them, so a row rewritten
+    with its digest recomputed was signed). Which payloads are compared,
+    and which are not, is in
+    [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#send-review).
+  - A stored send whose view asset or transfer terms differ from what its
+    request and payload give no longer loads.
+- **A Cardano script's time bounds bind the branch they sit in**
+  (`derivation/cardano_script.rs`, `service/multisig/cardano.rs`)
+  - A session's validity meets the bounds of the branches a spend built
+    now can satisfy (before: every `after` and `before` in the script, so
+    an expired branch under `any` refused the spend and called the account
+    locked).
+  - A session's threshold is the fewest signatures that satisfy the script
+    within its validity (before: time bounds were ignored), and a
+    transaction none can satisfy is refused.
+- **A Substrate multisig review states its approval's cost, and a transfer
+  is sent once its block says so** (`service/multisig/substrate.rs`,
+  `api/substrate_json_rpc/multisig.rs`, `metadata/multisig.rs`)
+  - `MultisigSession` gains `deposit`; a session's `fee` is the next
+    approval's quoted fee (before: zero), and its review digest covers
+    both.
+  - An approval dearer than its review is refused, and the signer's
+    balance must cover the fee and the deposit.
+  - The executing approval records its extrinsic in place of marking the
+    session submitted; the next signature of the session reads the
+    extrinsic's finalized block and marks it sent only when
+    `MultisigExecuted` reports success.
+  - A runtime whose Multisig pallet lacks `MultisigExecuted` is refused.
+  - A stored Substrate session of the earlier shape no longer loads.
+- **Every Substrate extrinsic signs the hash of the metadata its call was
+  built from** (`send/polkadot.rs`, `api/substrate_json_rpc/`,
+  `registry/substrate.rs`)
+  - `CheckMetadataHash` is signed enabled with the RFC-0078 hash (before:
+    disabled, so a node serving other metadata could have a transfer
+    signed as another call of the same shape); transfers, asset transfers,
+    staking and multisig approvals all sign so.
+  - Metadata is the runtime's V15, read with
+    `Metadata_metadata_at_version` (before: V14 from `state_getMetadata`);
+    V14 is no longer read, and pool calls are built from the snapshot's
+    own metadata.
+  - `SubstrateNetwork` gains the symbol and decimals each runtime hashes,
+    and `PolkadotRuntime.metadata_hash` is the 32-byte hash (before: a
+    blake2 of the metadata bytes), which the review-to-signing runtime
+    check compares. A stored Substrate send of the earlier shape no longer
+    loads.
+  - A runtime without V15 metadata, without the extension's enabled mode,
+    or whose transactions reach more than 2,000 types is refused.
+  - The five metadata fixtures are the runtimes' V15 metadata of
+    2026-12-12, and the polkadot.js vectors are signed with the hash.
+- **Bittensor's `CheckPqBinding` extension is read**
+  (`registry/substrate.rs`): the live runtime carries it, and core refused
+  the runtime and with it every Bittensor transfer and fee preview.
+  The metadata fixture carries it.
+- **The fund-safety read's findings stand at 53 fixed, 30 fixed in part,
+  184 open and 6 not a defect of 273** (`audits/security/`,
+  [README](../audits/security/README.md)): twelve changed state and seven
+  are new, one of them fixed.
+- Measured: 2026-12-12, read-only, each Substrate network's official
+  endpoint: a transfer core signed with its computed hash under a discarded
+  key passed signature verification on all five runtimes, and one with
+  another hash did not ([audits/networks](../audits/networks/notes.md)).
+- Tests: 54 new
+  - CIP-30 2: ADA, tokens, rewards or a refund of the wallet's keys leaving
+    with no debit shown; a deregistration signed without its refund stated.
+  - Tron multisig 2: a `fee_limit` above an ordinary transfer's signed or
+    broadcast, or reviewed as the multi-signature fee alone.
+  - Safe 2: a call that changes the Safe reviewed or imported as a payment.
+  - Messages 1: a signature over 32 bytes that a Safe takes for an owner's.
+  - Cardano multisig 2: a native asset moved by an imported, stored or
+    newly built session.
+  - Stored sends 23: a payload paying another recipient, amount, asset,
+    memo or fee than its view on 22 payload kinds, and a rewritten row
+    signed.
+  - Cardano scripts 11: a validity or threshold that disagrees with an
+    evaluator written from the ledger's rule; an open branch refused for
+    an expired one; a locked script called spendable.
+  - Substrate multisig 6: a review with no cost; a dearer approval sent; a
+    transfer marked sent that failed, or before its block; an event read
+    otherwise than polkadot.js encodes it.
+  - Substrate metadata 5: a hash other than
+    `@polkadot-api/merkleize-metadata`'s; V14 or a disabled-only extension
+    accepted; an approval signed otherwise than polkadot.js signs it; a
+    type graph deep enough to exhaust the stack.
+- Docs: `docs/CHAIN-SUPPORT.md` (Send review; Messages; EVM networks:
+  Messages; Safe multisig; Tron: Multisig; Cardano multisig; Cardano
+  dApps; Substrate networks: Transfers, Multisig); `docs/OPEN-ITEMS.md`
+  (What a signer approves: each item done, or rewritten to what remains
+  of it); `tests/README.md` (`multisig_substrate.py` and the three
+  Substrate generators); `audits/security/` and `audits/networks/`
+  (README, `notes.md`; `findings.json`).
+- Total: 39 .rs files changed (1 new), +4675 −484 lines; data files: the
+  three string tables (10 sentences new), the five
+  `core/tests/fixtures/*-metadata.scale`,
+  `substrate-metadata-hashes.json` (new), `substrate-transfers.json`,
+  `substrate-multisig.json`, `substrate-blocks.json`,
+  `asset-hub-assets.json`, `polkadot-staking-vectors.json`,
+  `cardano-dapp.json` and `audits/security/findings.json`; scripts:
+  `tests/vectors/generate-substrate-metadata-hash-vectors.cjs` (new), the
+  Substrate transfer and multisig and Cardano dApp generators,
+  `tests/vectors/package.json` (`@polkadot-api/merkleize-metadata` 1.3.3)
+  and `tests/acceptance/` (`harness.py`, `send_polkadot.py`,
+  `multisig_substrate.py`, `staking.py`, `dapp_cardano.py`); dependencies:
+  `merkleized-metadata` 0.5 added, with `array-bytes`, `scale-bits`,
+  `scale-decode` and `scale-type-resolver` in the lock file; `cargo test`
+  1930 → 1984 passing.
+
 ## Beta Commit 292
 
 - **SOL is paid to a wallet's address alone** (`send/solana.rs`,

@@ -3,7 +3,7 @@
   "owner": "0x0707070707070707070707070707070707070707070707070707070707070707",
   "recipient": "0x0909090909090909090909090909090909090909090909090909090909090909",
   "polkadot": {
-    "metadataSha256": "104f632e638db176eefdc69bc06f7d096593330fd2766ac28b3e01205509beba",
+    "metadataSha256": "34e234f529693b9b7b15eb455e3f3a95f94c4e14926afdec997d1e2cd7459bef",
     "transfer": {
       "pallet": 50,
       "call": 8
@@ -140,7 +140,7 @@
     }
   },
   "westend": {
-    "metadataSha256": "eaa21b23c8a819136988f27b1e8a789e5ea188bed44fa55ac7b9c9eb4d95c8d2",
+    "metadataSha256": "d8cd78d90ac84cb8655eaa0347f2a9f86a37f64f3affffe35a1907675e194c4e",
     "transfer": {
       "pallet": 50,
       "call": 8

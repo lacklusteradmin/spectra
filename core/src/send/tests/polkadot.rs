@@ -11,8 +11,10 @@ fn bytes(value: &Value) -> Vec<u8> {
 
 /// On every Substrate mainnet, a `transfer_keep_alive` encodes the call,
 /// signing payload and signed extrinsic polkadot.js builds from the same
-/// runtime metadata, byte for byte; polkadot.js's signature verifies over
-/// Spectra's payload and Spectra's own signature sits in the same envelope.
+/// runtime metadata, byte for byte, with the metadata hash enabled and the
+/// hash @polkadot-api/merkleize-metadata computes; polkadot.js's signature
+/// verifies over Spectra's payload and Spectra's own signature sits in the
+/// same envelope.
 #[test]
 fn native_transfers_match_polkadot_js_on_every_network() {
     let fixture: Value = serde_json::from_str(include_str!(
@@ -45,6 +47,11 @@ fn native_transfers_match_polkadot_js_on_every_network() {
         runtime.spec_version = u32::try_from(vectors["specVersion"].as_u64().unwrap()).unwrap();
         runtime.transaction_version =
             u32::try_from(vectors["transactionVersion"].as_u64().unwrap()).unwrap();
+        assert_eq!(
+            runtime.metadata_hash.as_slice(),
+            bytes(&vectors["metadataHash"]),
+            "{chain}"
+        );
         for case in vectors["cases"].as_array().unwrap() {
             let amount: u128 = case["amount"].as_str().unwrap().parse().unwrap();
             let prepared = PreparedPolkadotTransaction {
@@ -96,4 +103,62 @@ fn native_transfers_match_polkadot_js_on_every_network() {
         networks += 1;
     }
     assert_eq!(networks, 4);
+}
+
+/// A multisig approval is signed as any other extrinsic: the call a signatory
+/// approves with, under the metadata hash, as polkadot.js signs it
+/// (`substrate-multisig.json`, from
+/// tests/vectors/generate-substrate-multisig-vectors.cjs).
+#[test]
+fn multisig_approvals_sign_the_metadata_hash_as_polkadot_js_does() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/substrate-multisig.json"
+    ))
+    .unwrap();
+    for (chain, name) in [
+        (Chain::Polkadot, "polkadot-asset-hub"),
+        (Chain::Bittensor, "bittensor"),
+    ] {
+        let vector = &fixture["runtimes"][name]["signed_approval"];
+        let submitter = vector["submitter"].as_u64().unwrap() as usize;
+        let sender: [u8; 32] = bytes(&fixture["signatories"][submitter]["public_key"])
+            .try_into()
+            .unwrap();
+        let runtime = crate::api::substrate_json_rpc::tests::runtime_fixture(chain);
+        assert_eq!(
+            (
+                runtime.genesis_hash.as_str(),
+                u64::from(runtime.transaction_version),
+                runtime.metadata_hash.to_vec()
+            ),
+            (
+                vector["genesis_hash"].as_str().unwrap(),
+                vector["transaction_version"].as_u64().unwrap(),
+                bytes(&vector["metadata_hash"])
+            ),
+            "{chain}"
+        );
+        let prepared = PreparedPolkadotTransaction {
+            runtime,
+            sender,
+            call_data: bytes(&vector["call"]),
+            nonce: u32::try_from(vector["nonce"].as_u64().unwrap()).unwrap(),
+            amount: 0,
+            asset: None,
+            fee: 0,
+            finalized_number: 0,
+        };
+        assert_eq!(
+            prepared.signing_payload().unwrap(),
+            bytes(&vector["signing_payload"]),
+            "{chain}"
+        );
+        let fixed = bytes(&vector["fixed_signature"]);
+        assert_eq!(fixed[0], 1, "MultiSignature::Sr25519");
+        assert_eq!(
+            prepared.extrinsic(fixed[1..].try_into().unwrap()).unwrap(),
+            bytes(&vector["signed_with_fixed_signature"]),
+            "{chain}"
+        );
+    }
 }

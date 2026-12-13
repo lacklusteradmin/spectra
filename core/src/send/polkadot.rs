@@ -44,7 +44,9 @@ pub struct PreparedAssetTransfer {
 impl PreparedPolkadotTransaction {
     /// SignedPayload encodes call, all Extra, then all AdditionalSigned in
     /// metadata order. Immortal mortality uses genesis for its checkpoint.
-    /// Fees are paid in the chain's native asset, without a tip.
+    /// Fees are paid in the chain's native asset, without a tip. The
+    /// metadata hash is enabled, so the runtime refuses a signature made
+    /// over a call laid out by any metadata but its own.
     fn extensions(&self) -> Result<(Vec<u8>, Vec<u8>), SendError> {
         let mut extra = Vec::new();
         let mut additional = Vec::new();
@@ -67,9 +69,10 @@ impl PreparedPolkadotTransaction {
                 PolkadotExtension::NativePayment => extra.push(0), // zero native tip
                 PolkadotExtension::AssetPayment => extra.extend([0, 0]), // zero tip, None asset_id
                 PolkadotExtension::MetadataHash => {
-                    extra.push(0);
-                    additional.push(0);
-                } // Disabled, None
+                    extra.push(1); // Mode::Enabled
+                    additional.push(1); // Some(hash)
+                    additional.extend(self.runtime.metadata_hash);
+                }
             }
         }
         Ok((extra, additional))

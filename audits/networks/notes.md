@@ -2,6 +2,64 @@
 
 What each network check found and the registry encodes, newest first. The per-network table is in [README.md](README.md); the data is in the JSON files beside it.
 
+## Substrate metadata hashes confirmed on each runtime, 2026-12-12
+
+Checked: 2026-12-12, read-only: each network's official endpoint in
+`core/data/endpoints.toml`. Nothing was submitted.
+
+Core computed each runtime's RFC-0078 hash from its V15 metadata and
+signed a transfer with it in mode 1 under a key made for the check and
+discarded; `TaggedTransactionQueue_validate_transaction` then answered.
+`Invalid(Payment)` means the signature verified, so the hash is the
+runtime's own; the same transfer with another network's hash, or with one
+bit of the hash flipped, answered `Invalid(BadProof)`.
+
+| Network | Runtime | Hash | Core's | Another's or one bit off |
+|---|---|---|---|---|
+| Polkadot Asset Hub | `statemint` 2007001 | `0x647a184c…6a00a44d` | `Payment` | `BadProof` |
+| Kusama Asset Hub | `statemine` 2007001 | `0x5b81b533…b69c1a76` | `Payment` | `BadProof` |
+| Westend Asset Hub | `westmint` 1026003 | `0xcc9a2185…b695fc45` | `Payment` | `BadProof` |
+| Astar | `astar` 2602 | `0x2e8434c7…87e32824` | `Payment` | `BadProof` |
+| Bittensor | `node-subtensor` 502 | `0xd8427063…e633fce1` | `Payment` | `BadProof` |
+
+Each hash equals the one `@polkadot-api/merkleize-metadata` gives for the
+same metadata (`core/tests/fixtures/substrate-metadata-hashes.json`), which
+confirms the registry's hashed symbol and decimals: DOT 10, KSM 12, WND 12,
+ASTR 18, TAO 9. The metadata fixtures are these runtimes' V15 metadata.
+
+## Substrate runtimes' metadata hash, 2026-12-12
+
+Checked: 2026-12-12, read-only: each network's official endpoint in
+`core/data/endpoints.toml`, polkadot-sdk's
+`frame/metadata-hash-extension` and `substrate-wasm-builder`, RFC-0078 and
+each runtime's `build.rs`. Nothing was submitted.
+
+`TaggedTransactionQueue_validate_transaction` was called with a signed
+extrinsic from a zero account with a zero signature. With
+`CheckMetadataHash` in mode 1 a runtime with no hash compiled in answers
+`Unknown(CannotLookup)`, and one that has a hash answers
+`Invalid(BadProof)` as it does in mode 0. All five answered `BadProof`:
+
+| Network | Runtime | Hashed symbol and decimals (`build.rs`, default branch) |
+|---|---|---|
+| Polkadot Asset Hub | `statemint` 2007001 | `DOT`, 10 |
+| Kusama Asset Hub | `statemine` 2007001 | `KSM`, 12 |
+| Westend Asset Hub | `westmint` 1026003 | `WND`, 12 |
+| Astar | `astar` 2602 | `ASTR`, 18 |
+| Bittensor | `node-subtensor` 502 | `TAO`, 9 |
+
+Each serves metadata V14, V15 and V16; the hash is over V15. The symbol and
+decimals were read from source and not confirmed against the deployed
+hash. Core signed in mode 0 at this check; the entry above is the later
+one. Bittensor's metadata (`node-subtensor` 502) also lists a signed extension
+`CheckPqBinding`, empty in a transaction and in its signed payload, which
+the registry did not: core refused the runtime. Read in subtensor's
+`pallets/pq-keys/src/extension.rs` (main): it refuses a classical signature
+from an account bound to a post-quantum key, and any call outside an
+allowed list once `EcFrozen` is set; an account never bound passes. The
+registry lists it, and `bittensor-finney-metadata.scale` is this runtime's
+metadata.
+
 ## Tezos mainnet's protocol, 2026-12-12
 
 Checked: 2026-12-12, read-only: `rpc.tzbeta.net`, a built-in Tezos mainnet

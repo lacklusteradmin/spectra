@@ -8,7 +8,7 @@
 //! refused rather than signed unread. What the review needs beyond the
 //! body is the value of each output it spends, which only the chain holds:
 //! the caller resolves them, and [`DappTransaction::plan`] weighs them
-//! against the wallet's addresses and stake key.
+//! against the keys the wallet signs with and the addresses it lists.
 
 use crate::derivation::cardano::CardanoKeyPath;
 use crate::registry::cardano_asset::CardanoAssetId;
@@ -582,11 +582,11 @@ pub(crate) struct DappWallet {
 }
 
 impl DappWallet {
-    fn holds(&self, address: &[u8]) -> Option<&Option<CardanoKeyPath>> {
-        self.addresses
-            .iter()
-            .find(|(owned, _)| owned == address)
-            .map(|(_, path)| path)
+    /// Whether `address` is one the wallet lists, where an output comes back
+    /// to it. The wallet reads and spends only these, so an output elsewhere
+    /// under one of its keys counts as leaving it.
+    fn holds(&self, address: &[u8]) -> bool {
+        self.addresses.iter().any(|(owned, _)| owned == address)
     }
 
     /// The signer for a key hash: one of its addresses' payment keys, or its
@@ -612,15 +612,16 @@ pub(crate) struct DappPlan {
     pub signers: Vec<DappSigner>,
     /// Whether keys other than the wallet's must sign too.
     pub others_sign: bool,
-    /// The wallet's ADA after the transaction less before, in lovelace:
-    /// negative when it pays.
+    /// In lovelace, what comes back to the wallet's addresses less what its
+    /// keys give up: each input, reward withdrawal and deposit refund the
+    /// wallet signs for. Negative when it pays.
     pub ada_change: i128,
     /// The same for each native asset whose amount changes.
     pub asset_changes: BTreeMap<CardanoAssetId, i128>,
     /// The outputs to addresses that are not the wallet's.
     pub outputs: Vec<DappOutput>,
-    /// The ADA of the wallet's that its collateral loses if a script
-    /// fails; `None` when no collateral is the wallet's.
+    /// The ADA that the collateral inputs the wallet signs for lose if a
+    /// script fails; `None` when it signs for none.
     pub collateral: Option<u64>,
     /// What its certificates do to the wallet's stake key.
     pub stake_changes: Vec<StakeChange>,
@@ -660,16 +661,26 @@ impl DappTransaction {
 
         let mut signers = std::collections::BTreeSet::new();
         let mut others_sign = false;
-        let mut need = |key: Option<Credential>| match key {
+        // Whether the wallet witnesses `credential` with a key of its own.
+        // What it signs for is what it gives up, so every debit below is
+        // decided by this answer and nothing else.
+        let mut signs = |credential: Option<Credential>| match credential {
             Some(Credential::Key(hash)) => match wallet.signer_for(&hash) {
                 Some(signer) => {
                     signers.insert(signer);
+                    true
                 }
-                None => others_sign = true,
+                None => {
+                    others_sign = true;
+                    false
+                }
             },
-            Some(Credential::Script(_)) => {}
+            Some(Credential::Script(_)) => false,
             // A Byron address's bootstrap witness.
-            None => others_sign = true,
+            None => {
+                others_sign = true;
+                false
+            }
         };
         let resolve = |reference: &OutputReference| {
             resolved
@@ -680,8 +691,7 @@ impl DappTransaction {
         let mut asset_changes: BTreeMap<CardanoAssetId, i128> = BTreeMap::new();
         for reference in &self.inputs {
             let input = resolve(reference)?;
-            need(payment_credential(&input.address));
-            if wallet.holds(&input.address).is_some() {
+            if signs(payment_credential(&input.address)) {
                 ada_change -= i128::from(input.lovelace);
                 for (asset, quantity) in &input.assets {
                     *asset_changes.entry(asset.clone()).or_default() -= i128::from(*quantity);
@@ -692,8 +702,7 @@ impl DappTransaction {
         let mut collateral_assets: BTreeMap<CardanoAssetId, u64> = BTreeMap::new();
         for reference in &self.collateral {
             let input = resolve(reference)?;
-            need(payment_credential(&input.address));
-            if wallet.holds(&input.address).is_some() {
+            if signs(payment_credential(&input.address)) {
                 collateral = Some(collateral.unwrap_or(0).saturating_add(input.lovelace));
                 for (asset, quantity) in &input.assets {
                     let held = collateral_assets.entry(asset.clone()).or_default();
@@ -704,7 +713,7 @@ impl DappTransaction {
         let own_return = self
             .collateral_return
             .as_ref()
-            .filter(|back| wallet.holds(&back.address).is_some());
+            .filter(|back| wallet.holds(&back.address));
         if let (Some(at_risk), Some(back)) = (&mut collateral, own_return) {
             *at_risk = at_risk.saturating_sub(back.lovelace);
         }
@@ -724,12 +733,27 @@ impl DappTransaction {
             ));
         }
         for signer in &self.required_signers {
-            need(Some(Credential::Key(*signer)));
+            signs(Some(Credential::Key(*signer)));
         }
         let mut stake_changes = vec![];
         for certificate in &self.certificates {
-            if certificate.witnessed {
-                need(Some(certificate.credential));
+            // A deregistration the wallet signs pays the wallet's deposit into
+            // the transaction. A registration's deposit is not counted back:
+            // it leaves the wallet's addresses.
+            if certificate.witnessed && signs(Some(certificate.credential)) {
+                for change in &certificate.changes {
+                    if let StakeChange::Deregister { refund } = change {
+                        // The Shelley certificate leaves the refund to the
+                        // deposit the ledger recorded, which the transaction
+                        // does not state.
+                        let refund = refund.ok_or_else(|| {
+                            invalid(
+                                "The transaction deregisters a stake key of this wallet's without naming its refund; Spectra does not sign it.",
+                            )
+                        })?;
+                        ada_change -= i128::from(refund);
+                    }
+                }
             }
             if Some(certificate.credential) == wallet.stake_key_hash.map(Credential::Key) {
                 stake_changes.extend(certificate.changes.iter().cloned());
@@ -738,7 +762,10 @@ impl DappTransaction {
         let mut withdrawal = 0u64;
         for (account, amount) in &self.withdrawals {
             let credential = payment_credential(account);
-            need(credential);
+            // Rewards the wallet's key withdraws are the wallet's ADA.
+            if signs(credential) {
+                ada_change -= i128::from(*amount);
+            }
             if credential == wallet.stake_key_hash.map(Credential::Key) {
                 withdrawal = withdrawal
                     .checked_add(*amount)
@@ -748,7 +775,7 @@ impl DappTransaction {
 
         let mut outputs = vec![];
         for output in &self.outputs {
-            if wallet.holds(&output.address).is_some() {
+            if wallet.holds(&output.address) {
                 ada_change += i128::from(output.lovelace);
                 for (asset, quantity) in &output.assets {
                     *asset_changes.entry(asset.clone()).or_default() += i128::from(*quantity);

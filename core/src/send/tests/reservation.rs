@@ -25,9 +25,30 @@ fn spending(txid: &str) -> Vec<UtxoPreparedInput> {
     }]
 }
 
-/// A signed artifact of `prepared`, consistent enough to store.
-fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> StoredSend {
+/// The address on `chain` each fixture sends from and pays.
+fn address(chain: Chain) -> &'static str {
+    match chain {
+        Chain::Bitcoin => "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+        Chain::Dogecoin => "DG1KhhBKpsyWXTakHNezaDQ34focsXjN1i",
+        Chain::Litecoin => "ltc1qw508d6qejxtdg4y5r3zarvary0c5xw7kgmn4n9",
+        Chain::Peercoin => "PDFtxCFhnxaZk8JBYxazZvRdLr2GdVrLzm",
+        _ => unreachable!("no fixture address on {chain}"),
+    }
+}
+
+/// The script paying [`address`] on `chain`.
+fn script(chain: Chain) -> Vec<u8> {
+    crate::derivation::utxo_address::parse_utxo_address(chain, address(chain))
+        .unwrap()
+        .script_pubkey()
+}
+
+/// A signed artifact of `prepared`, which pays 40,000 units to
+/// [`address`] for a fee of 10,000.
+fn signed(id: &str, chain: Chain, prepared: PreparedPayload) -> StoredSend {
     let payload = format!("signed {id}");
+    let sender = address(chain);
+    let amount = crate::amount::decimal::from_units(40_000, u32::from(chain.native_decimals()));
     let mut stored = StoredSend {
         view: SendArtifact {
             id: id.into(),
@@ -36,15 +57,22 @@ fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> St
             wallet_id: "wallet".into(),
             chain_id: chain,
             sender: sender.into(),
-            recipient: "recipient".into(),
-            amount: "0.0004".into(),
+            recipient: sender.into(),
+            amount: amount.clone(),
             asset: chain.coin_symbol().into(),
             symbol: chain.coin_symbol().into(),
             staking: None,
             operation: None,
             created_at: 1.0,
             review_digest: String::new(),
-            review: SendArtifactReview::default(),
+            review: SendArtifactReview {
+                network_fee: Some(crate::send::stages::NetworkFee::of_units(
+                    chain,
+                    10_000,
+                    crate::send::stages::FeeBound::Exact,
+                )),
+                ..SendArtifactReview::default()
+            },
             prepared_fields: crate::send::prepared_fields::prepared_fields(&prepared).unwrap(),
             signing_payload_hex: String::new(),
             signed_payload: Some(payload.clone()),
@@ -58,8 +86,8 @@ fn signed(id: &str, chain: Chain, sender: &str, prepared: PreparedPayload) -> St
             chain_id: chain,
             wallet_id: "wallet".into(),
             password: None,
-            to_address: "recipient".into(),
-            amount_str: "0.0004".into(),
+            to_address: sender.into(),
+            amount_str: amount,
             contract_address: None,
             token_standard: None,
             token_decimals: None,
@@ -102,39 +130,41 @@ fn keys(stored: &StoredSend) -> Vec<String> {
 /// indexer and uppercase by another: the second is refused, not signed twice.
 #[test]
 fn one_outpoint_in_either_case_is_reserved_once_on_every_utxo_protocol() {
-    let account = |inputs| {
+    let account = |chain, inputs| {
         PreparedPayload::AccountTransfer(PreparedAccountTransfer {
             inputs,
-            outputs: vec![(vec![0x51], 40_000)],
+            outputs: vec![(script(chain), 40_000)],
             fee: 10_000,
             protocol: AccountProtocol::Bitcoin,
             silent_payments: Vec::new(),
         })
     };
-    let utxo = |inputs| PreparedAccountUtxoTransaction {
+    let utxo = |chain, inputs| PreparedAccountUtxoTransaction {
         inputs,
         amount: 40_000,
         fee: 10_000,
-        recipient_script: vec![0x51],
+        recipient_script: script(chain),
     };
-    let protocols: [(Chain, &dyn Fn(Vec<UtxoPreparedInput>) -> PreparedPayload); 4] = [
+    let protocols: [(
+        Chain,
+        &dyn Fn(Chain, Vec<UtxoPreparedInput>) -> PreparedPayload,
+    ); 4] = [
         (Chain::Bitcoin, &account),
         (Chain::Dogecoin, &account),
-        (Chain::Litecoin, &|inputs| {
-            PreparedPayload::Litecoin(utxo(inputs))
+        (Chain::Litecoin, &|chain, inputs| {
+            PreparedPayload::Litecoin(utxo(chain, inputs))
         }),
-        (Chain::Peercoin, &|inputs| {
-            PreparedPayload::Peercoin(utxo(inputs))
+        (Chain::Peercoin, &|chain, inputs| {
+            PreparedPayload::Peercoin(utxo(chain, inputs))
         }),
     ];
     for (chain, payload) in protocols {
         let db = WalletDatabase::new(":memory:");
-        let first = signed("first", chain, "sender", payload(spending(TXID)));
+        let first = signed("first", chain, payload(chain, spending(TXID)));
         let second = signed(
             "second",
             chain,
-            "sender",
-            payload(spending(&TXID.to_ascii_uppercase())),
+            payload(chain, spending(&TXID.to_ascii_uppercase())),
         );
         assert_eq!(keys(&first), keys(&second), "{chain}");
         assert_eq!(
@@ -154,10 +184,9 @@ fn one_outpoint_in_either_case_is_reserved_once_on_every_utxo_protocol() {
     let pegin = signed(
         "pegin",
         Chain::Litecoin,
-        "sender",
         PreparedPayload::LitecoinPegIn(crate::send::litecoin_mweb::prepared::PreparedPegIn {
             inputs: spending(&TXID.to_ascii_uppercase()),
-            recipient: "recipient".into(),
+            recipient: address(Chain::Litecoin).into(),
             amount: 40_000,
             mweb_fee: 2_100,
             canonical_fee: 500,
@@ -166,13 +195,16 @@ fn one_outpoint_in_either_case_is_reserved_once_on_every_utxo_protocol() {
     let payment = signed(
         "payment",
         Chain::Litecoin,
-        "sender",
-        PreparedPayload::Litecoin(utxo(spending(TXID))),
+        PreparedPayload::Litecoin(utxo(Chain::Litecoin, spending(TXID))),
     );
     assert_eq!(keys(&pegin), keys(&payment));
 
     // One txid on two networks is two outputs.
-    let bitcoin = signed("bitcoin", Chain::Bitcoin, "sender", account(spending(TXID)));
+    let bitcoin = signed(
+        "bitcoin",
+        Chain::Bitcoin,
+        account(Chain::Bitcoin, spending(TXID)),
+    );
     assert_ne!(keys(&bitcoin), keys(&payment));
 }
 

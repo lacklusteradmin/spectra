@@ -39,6 +39,15 @@ pub struct PoolsSnapshot {
     pub context: PolkadotContext,
     pub minimum_join: u128,
     pub member: Option<PoolMember>,
+    /// The metadata `context` pins, whose hash a pool call signs.
+    metadata: metadata::Metadata,
+}
+
+impl PoolsSnapshot {
+    /// The pool and batch calls as the pinned runtime lays them out.
+    pub fn call_metadata(&self) -> Result<PoolCallMetadata, ApiError> {
+        self.metadata.pool_call_metadata()
+    }
 }
 
 fn invalid() -> ApiError {
@@ -157,8 +166,7 @@ impl SubstrateClient {
     pub async fn fetch_nomination_pools(&self) -> Result<Vec<NominationPool>, ApiError> {
         crate::api::http::race(&self.rpc_endpoints, |endpoint| async move {
             let node = Self::new(Arc::new(vec![endpoint]));
-            let context = node.polkadot_context(Chain::Polkadot).await?;
-            let metadata = node.runtime_metadata(&context).await?;
+            let (context, metadata) = node.pinned_runtime(Chain::Polkadot).await?;
             let prefix = format!(
                 "0x{}",
                 hex::encode(metadata.storage_prefix("NominationPools", "BondedPools")?)
@@ -223,8 +231,7 @@ impl SubstrateClient {
         &self,
         owner: &[u8; 32],
     ) -> Result<PoolsSnapshot, ApiError> {
-        let context = self.polkadot_context(Chain::Polkadot).await?;
-        let metadata = self.runtime_metadata(&context).await?;
+        let (context, metadata) = self.pinned_runtime(Chain::Polkadot).await?;
         metadata.require_async_staking()?;
         let at = &context.block_hash;
         let minimum_join = number(
@@ -241,6 +248,7 @@ impl SubstrateClient {
                 context,
                 minimum_join,
                 member: None,
+                metadata,
             });
         };
         let pool_id = u32_number(&member["pool_id"])?;
@@ -330,18 +338,17 @@ impl SubstrateClient {
                 pool_needs_migration,
                 pending_slash,
             }),
+            metadata,
         })
     }
-    pub async fn pool_call_metadata(&self, at: &str) -> Result<PoolCallMetadata, ApiError> {
-        let value = self.rpc_call("state_getMetadata", json!([at])).await?;
-        metadata::Metadata::decode(&decode_hex(value.as_str().ok_or_else(invalid)?)?)?
-            .pool_call_metadata()
-    }
-    pub async fn pool_at_snapshot(&self, id: u32, at: &str) -> Result<NominationPool, ApiError> {
-        let value = self.rpc_call("state_getMetadata", json!([at])).await?;
-        let metadata =
-            metadata::Metadata::decode(&decode_hex(value.as_str().ok_or_else(invalid)?)?)?;
-        self.pool_at(&metadata, id, at).await
+    /// Pool `id` at `snapshot`'s block, read by its runtime's types.
+    pub async fn pool_in(
+        &self,
+        snapshot: &PoolsSnapshot,
+        id: u32,
+    ) -> Result<NominationPool, ApiError> {
+        self.pool_at(&snapshot.metadata, id, &snapshot.context.block_hash)
+            .await
     }
     pub async fn pool_points_for_balance(
         &self,

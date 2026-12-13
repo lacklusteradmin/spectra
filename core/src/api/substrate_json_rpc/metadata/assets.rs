@@ -18,15 +18,7 @@ impl Metadata {
     pub(crate) fn asset_transfer_call(&self) -> Result<AssetTransferCall, ApiError> {
         let assets = self.pallet("Assets")?;
         let call_ty = assets.calls.as_ref().ok_or_else(unsupported)?.ty.id;
-        let params = &self.ty(self.0.extrinsic.ty.id)?.type_params;
-        let param = |name| {
-            params
-                .iter()
-                .find(|p| p.name == name)
-                .and_then(|p| p.ty)
-                .ok_or_else(unsupported)
-        };
-        if !self.variants(param("Call")?.id)?.iter().any(|v| {
+        if !self.variants(self.runtime_call())?.iter().any(|v| {
             v.name == "Assets"
                 && v.index == assets.index
                 && v.fields.len() == 1
@@ -46,7 +38,7 @@ impl Metadata {
                 .zip(["id", "target", "amount"])
                 .all(|(f, n)| f.name.as_deref() == Some(n))
             || !self.compact(call.fields[0].ty.id, TypeDefPrimitive::U32)
-            || call.fields[1].ty.id != param("Address")?.id
+            || call.fields[1].ty.id != self.address()
             || !self.compact(call.fields[2].ty.id, TypeDefPrimitive::U128)
         {
             return Err(unsupported());

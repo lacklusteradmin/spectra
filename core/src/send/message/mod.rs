@@ -7,11 +7,12 @@
 //! over a message can never authorise a transaction. Solana signs the bytes
 //! as they are, so a message that reads as a Solana transaction is refused;
 //! EIP-712 typed data, which can authorise a token permit, is refused on EVM
-//! networks rather than signed as text. Stellar, Cardano, Kaspa and Monero
-//! sign in their own schemes, one child module each. Networks with no
-//! plain-message standard a wallet would check (Aptos, NEAR and TON, whose
-//! formats bind a dapp's domain and nonce, XRP, ICP, Decred and Zcash) have
-//! no scheme here.
+//! networks rather than signed as text, and so is a message of exactly 32
+//! bytes, whose EIP-191 digest is the one a Safe checks for a hash.
+//! Stellar, Cardano, Kaspa and Monero sign in their own schemes, one child
+//! module each. Networks with no plain-message standard a wallet would
+//! check (Aptos, NEAR and TON, whose formats bind a dapp's domain and nonce,
+//! XRP, ICP, Decred and Zcash) have no scheme here.
 
 use bitcoin::hashes::Hash as _;
 use secp256k1::{Message, Secp256k1, SecretKey};
@@ -139,6 +140,15 @@ fn check_is_message(chain: Chain, message: &str) -> Result<(), SendError> {
     if chain.is_evm() && is_typed_data(message) {
         return Err(SendError::Invalid(
             "This is EIP-712 typed data, which can authorise spending. Spectra signs only plain messages."
+                .into(),
+        ));
+    }
+    // EIP-191 over exactly 32 bytes is the `eth_sign` digest of a hash: a
+    // Safe takes it, `v` raised by four, as an owner's signature of the
+    // transaction whose hash those bytes are.
+    if chain.is_evm() && message.len() == 32 {
+        return Err(SendError::Invalid(
+            "A message of exactly 32 bytes signs like a transaction hash, which a Safe accepts as an owner's approval. Spectra signs only plain messages."
                 .into(),
         ));
     }

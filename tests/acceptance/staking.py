@@ -12,8 +12,9 @@ import hashlib
 import json
 import urllib.parse
 
-from harness import (ABANDON, ARGS, FIXTURES, SUI_GENESIS, JsonRpc, RpcError, Spectra, b58decode, b58encode, checked,
-                     fixture, scale_compact, scratch, serve, sui_object, sui_objects, sui_simulated)
+from harness import (ABANDON, ARGS, POLKADOT_ASSET_HUB_VERSION, SUI_GENESIS, JsonRpc, RpcError, Spectra,
+                     asks_for_metadata, b58decode, b58encode, checked, fixture, metadata_v15, scale_compact, scratch,
+                     serve, sui_object, sui_objects, sui_simulated)
 
 def aptos_call(raw):
     """The entry function, arguments, max gas and Ed25519 signature of an
@@ -249,9 +250,9 @@ class Node(JsonRpc):
         if method=='chain_getHeader':
             return {'number':hex(int(params[0],16))}
         if method=='state_getRuntimeVersion':
-            return {'specVersion':2005000,'transactionVersion':15}
-        if method=='state_getMetadata':
-            return '0x'+(FIXTURES/'asset-hub-polkadot-metadata.scale').read_bytes().hex()
+            return POLKADOT_ASSET_HUB_VERSION
+        if asks_for_metadata(method,params):
+            return metadata_v15('asset-hub-polkadot-metadata.scale')
         if method=='state_getKeysPaged':
             return [vectors['state']['pool']['key']] if len(params)<3 or params[2] is None else []
         if method=='state_getStorage':

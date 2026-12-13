@@ -5,11 +5,9 @@ use std::sync::{Arc, Mutex};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::method};
 
 pub(crate) fn fixture(chain: Chain) -> &'static [u8] {
-    // Full SCALE state_getMetadata responses from the official HTTP nodes:
-    // polkadot-asset-hub-rpc.polkadot.io (spec 2005000, tx 15),
-    // westend-asset-hub-rpc.polkadot.io (spec 1025001, tx 16),
-    // kusama-asset-hub-rpc.polkadot.io (spec 2005003, tx 15) and
-    // rpc.astar.network (spec 2500, tx 3), the last two on 2026-11-24.
+    // Each runtime's V15 metadata, as `Metadata_metadata_at_version(15)`
+    // answered it at a finalized block on the network's official node in
+    // `core/data/endpoints.toml`, 2026-12-12.
     match chain {
         Chain::Polkadot => {
             include_bytes!("../../../tests/fixtures/asset-hub-polkadot-metadata.scale")
@@ -26,29 +24,66 @@ pub(crate) fn fixture(chain: Chain) -> &'static [u8] {
     }
 }
 
-/// The runtime version each metadata fixture was read at.
-fn runtime_version_fixture(chain: Chain) -> (u32, u32) {
+/// The runtime version each metadata fixture was read at: spec name, spec
+/// version and transaction version.
+pub(crate) fn runtime_version_fixture(chain: Chain) -> (&'static str, u32, u32) {
     match chain {
-        Chain::Polkadot => (2_005_000, 15),
-        Chain::Kusama => (2_005_003, 15),
-        Chain::Astar => (2_500, 3),
-        _ => (1_025_001, 16),
+        Chain::Polkadot => ("statemint", 2_007_001, 15),
+        Chain::Kusama => ("statemine", 2_007_001, 15),
+        Chain::PolkadotWestend => ("westmint", 1_026_003, 16),
+        Chain::Astar => ("astar", 2_602, 3),
+        Chain::Bittensor => ("node-subtensor", 502, 3),
+        _ => panic!("fixture needs a Substrate chain"),
     }
 }
 
+/// `state_getRuntimeVersion`'s answer for the fixture's runtime.
+pub(crate) fn runtime_version_result(chain: Chain) -> Value {
+    let (name, spec, transaction) = runtime_version_fixture(chain);
+    json!({"specName": name, "specVersion": spec, "transactionVersion": transaction})
+}
+
+/// `Metadata_metadata_at_version(15)`'s answer for the fixture's runtime:
+/// `Some(OpaqueMetadata)`.
+pub(crate) fn metadata_result(chain: Chain) -> Value {
+    json!(format!(
+        "0x{}",
+        hex::encode(Some(fixture(chain).to_vec()).encode())
+    ))
+}
+
+/// Whether a `state_call` asks for V15 metadata, as `metadata_at` does.
+pub(crate) fn asks_for_metadata(body: &Value) -> bool {
+    body["method"] == "state_call"
+        && body["params"][0] == "Metadata_metadata_at_version"
+        && body["params"][1] == "0x0f000000"
+}
+
+/// The metadata hash @polkadot-api/merkleize-metadata computes for the
+/// fixture's runtime (`substrate-metadata-hashes.json`).
+pub(crate) fn independent_metadata_hash(chain: Chain) -> [u8; 32] {
+    let hashes: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/substrate-metadata-hashes.json"
+    ))
+    .unwrap();
+    decode_hex(hashes[chain.str_id()]["metadataHash"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap()
+}
+
 pub(crate) fn runtime_fixture(chain: Chain) -> PolkadotRuntime {
-    let bytes = fixture(chain);
+    let metadata = metadata::Metadata::decode(fixture(chain)).unwrap();
     let (transfer_pallet, transfer_call, existential_deposit, extensions) =
-        metadata::Metadata::decode(bytes)
-            .unwrap()
-            .contract(chain)
-            .unwrap();
-    let (spec_version, transaction_version) = runtime_version_fixture(chain);
+        metadata.contract(chain).unwrap();
+    let (spec_name, spec_version, transaction_version) = runtime_version_fixture(chain);
     PolkadotRuntime {
         spec_version,
         transaction_version,
         genesis_hash: chain.substrate_genesis_hash().unwrap().into(),
-        metadata_hash: blake2_hash(bytes),
+        metadata_hash: metadata
+            .metadata_hash(chain, spec_name, spec_version)
+            .unwrap(),
         transfer_pallet,
         transfer_call,
         existential_deposit,
@@ -73,28 +108,34 @@ async fn node(chain: Chain) -> (SubstrateClient, Arc<Mutex<State>>, MockServer) 
     }));
     let server = MockServer::start().await;
     let copy = state.clone();
-    Mock::given(method("POST")).respond_with(move |request: &Request| {
-        let body: Value = serde_json::from_slice(&request.body).unwrap();
-        let live = copy.lock().unwrap();
-        let runtime = runtime_fixture(chain);
-        let result = match body["method"].as_str().unwrap() {
-            "chain_getBlockHash" if body["params"][0] == 0 => json!(live.genesis),
-            "chain_getBlockHash" | "chain_getFinalizedHead" => json!(format!("0x{}", "11".repeat(32))),
-            "chain_getHeader" => json!({"number":"0x64"}),
-            "state_getMetadata" => json!(format!("0x{}",hex::encode(fixture(chain)))),
-            "state_getRuntimeVersion" => json!({"specVersion":runtime.spec_version,"transactionVersion":runtime.transaction_version}),
-            "system_accountNextIndex" => json!(live.nonce),
-            "payment_queryInfo" => json!({"partialFee":live.fee.to_string()}),
-            "state_getStorage" => {
-                let mut bytes = vec![0;16];
-                let width = chain.substrate_balance_bytes().unwrap();
-                bytes.extend(&live.free.to_le_bytes()[..width]); bytes.extend(vec![0;2*width+16]);
-                json!(format!("0x{}",hex::encode(bytes)))
-            }
-            method => panic!("unexpected RPC {method}"),
-        };
-        ResponseTemplate::new(200).set_body_json(json!({"jsonrpc":"2.0","id":1,"result":result}))
-    }).mount(&server).await;
+    Mock::given(method("POST"))
+        .respond_with(move |request: &Request| {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            let live = copy.lock().unwrap();
+            let result = match body["method"].as_str().unwrap() {
+                "chain_getBlockHash" if body["params"][0] == 0 => json!(live.genesis),
+                "chain_getBlockHash" | "chain_getFinalizedHead" => {
+                    json!(format!("0x{}", "11".repeat(32)))
+                }
+                "chain_getHeader" => json!({"number":"0x64"}),
+                "state_call" if asks_for_metadata(&body) => metadata_result(chain),
+                "state_getRuntimeVersion" => runtime_version_result(chain),
+                "system_accountNextIndex" => json!(live.nonce),
+                "payment_queryInfo" => json!({"partialFee":live.fee.to_string()}),
+                "state_getStorage" => {
+                    let mut bytes = vec![0; 16];
+                    let width = chain.substrate_balance_bytes().unwrap();
+                    bytes.extend(&live.free.to_le_bytes()[..width]);
+                    bytes.extend(vec![0; 2 * width + 16]);
+                    json!(format!("0x{}", hex::encode(bytes)))
+                }
+                method => panic!("unexpected RPC {method}"),
+            };
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"jsonrpc":"2.0","id":1,"result":result}))
+        })
+        .mount(&server)
+        .await;
     (
         SubstrateClient::new(Arc::new(vec![server.uri()])),
         state,
@@ -168,8 +209,8 @@ async fn asset_hub_signing_uses_genesis_and_all_current_extensions_and_rechecks_
     let mut expected = vec![10, 3, 0];
     expected.extend(pair.public.to_bytes());
     expected.extend(Compact(10_000_000_000u128).encode());
-    expected.extend([0, 28, 0, 0, 0]); // immortal, nonce7, zero tip, None asset, Disabled metadata
-    expected.extend(2_005_000u32.to_le_bytes());
+    expected.extend([0, 28, 0, 0, 1]); // immortal, nonce 7, zero tip, None asset, metadata hash enabled
+    expected.extend(2_007_001u32.to_le_bytes());
     expected.extend(15u32.to_le_bytes());
     let genesis = hex::decode(
         Chain::Polkadot
@@ -180,7 +221,8 @@ async fn asset_hub_signing_uses_genesis_and_all_current_extensions_and_rechecks_
     .unwrap();
     expected.extend(&genesis);
     expected.extend(&genesis);
-    expected.push(0); // None metadata hash
+    expected.push(1); // Some(metadata hash)
+    expected.extend(independent_metadata_hash(Chain::Polkadot));
     assert_eq!(prepared.signing_payload().unwrap(), expected);
     pair.public
         .verify_simple(b"substrate", &expected, &signature)
@@ -207,7 +249,7 @@ async fn asset_hub_signing_uses_genesis_and_all_current_extensions_and_rechecks_
             &signature,
         )
         .unwrap();
-    assert_eq!(&bytes[99..104], &[0, 28, 0, 0, 0]);
+    assert_eq!(&bytes[99..104], &[0, 28, 0, 0, 1]);
     assert!(prepared.sign(&[8; 32], &pair.public.to_bytes()).is_err());
     // A soft junction's 64-byte expanded key signs as its own account, and
     // as no other.
@@ -330,7 +372,7 @@ async fn finney_signing_uses_runtime_call_extensions_and_balance_width() {
     let mut body = raw.as_slice();
     let length = Compact::<u32>::decode(&mut body).unwrap().0 as usize;
     assert_eq!(length, body.len());
-    assert_eq!(&body[99..106], &[0, 28, 0, 0, 5, 3, 0]); // immortal, nonce, tip, metadata mode, call
+    assert_eq!(&body[99..106], &[0, 28, 0, 1, 5, 3, 0]); // immortal, nonce, tip, metadata mode, call
     let payload = prepared.signing_payload().unwrap();
     pair.public
         .verify_simple(
@@ -339,7 +381,12 @@ async fn finney_signing_uses_runtime_call_extensions_and_balance_width() {
             &schnorrkel::Signature::from_bytes(&body[35..99]).unwrap(),
         )
         .unwrap();
-    assert_eq!(payload.last(), Some(&0)); // metadata hash None in AdditionalSigned
+    // Some(metadata hash) ends AdditionalSigned.
+    assert_eq!(payload[payload.len() - 33], 1);
+    assert_eq!(
+        payload[payload.len() - 32..],
+        independent_metadata_hash(Chain::Bittensor)
+    );
     prepared
         .validate_for_submission(&client, Chain::Bittensor)
         .await

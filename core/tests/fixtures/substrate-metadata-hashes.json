@@ -1,0 +1,53 @@
+{
+  "sdk": "@polkadot-api/merkleize-metadata@1.3.3",
+  "polkadot": {
+    "metadata": "asset-hub-polkadot-metadata.scale",
+    "metadataSha256": "34e234f529693b9b7b15eb455e3f3a95f94c4e14926afdec997d1e2cd7459bef",
+    "specName": "statemint",
+    "specVersion": 2007001,
+    "base58Prefix": 0,
+    "tokenSymbol": "DOT",
+    "decimals": 10,
+    "metadataHash": "0x647a184c78d6e3572f42418c46d7b901c37c1980a22fbbf2d383b5556a00a44d"
+  },
+  "kusama": {
+    "metadata": "asset-hub-kusama-metadata.scale",
+    "metadataSha256": "1861fa14e5b160aa5eb0a0552a17fab3e82768272b887734f0e161c934c5f120",
+    "specName": "statemine",
+    "specVersion": 2007001,
+    "base58Prefix": 2,
+    "tokenSymbol": "KSM",
+    "decimals": 12,
+    "metadataHash": "0x5b81b5338400f1b09449aebc5260ef6b974f7a31b3507f73f13d7bd5b69c1a76"
+  },
+  "polkadot-westend": {
+    "metadata": "asset-hub-westend-metadata.scale",
+    "metadataSha256": "d8cd78d90ac84cb8655eaa0347f2a9f86a37f64f3affffe35a1907675e194c4e",
+    "specName": "westmint",
+    "specVersion": 1026003,
+    "base58Prefix": 42,
+    "tokenSymbol": "WND",
+    "decimals": 12,
+    "metadataHash": "0xcc9a2185fabee731cb8a6979bb49b4660fdfdf5353ea0f186a70094eb695fc45"
+  },
+  "astar": {
+    "metadata": "astar-metadata.scale",
+    "metadataSha256": "4aabd3187890fb2749834787b78198ee3f91652463cb9465b54ddc8a753d095f",
+    "specName": "astar",
+    "specVersion": 2602,
+    "base58Prefix": 5,
+    "tokenSymbol": "ASTR",
+    "decimals": 18,
+    "metadataHash": "0x2e8434c717ef57731f77d86ec92b2ea3b3eae0a2b275d70c9d40fe1587e32824"
+  },
+  "bittensor": {
+    "metadata": "bittensor-finney-metadata.scale",
+    "metadataSha256": "ba1dcb66dce0d214d35a373b2bf296ca2a50f94a43d7ae4568d9433d3bed1385",
+    "specName": "node-subtensor",
+    "specVersion": 502,
+    "base58Prefix": 42,
+    "tokenSymbol": "TAO",
+    "decimals": 9,
+    "metadataHash": "0xd84270632085f20209e5daecb3b000a5c61fd97fd03a00cd506b71eee633fce1"
+  }
+}

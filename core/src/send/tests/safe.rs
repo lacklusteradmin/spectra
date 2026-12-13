@@ -212,6 +212,60 @@ fn foreign_and_unverifiable_sessions_are_refused() {
     }
 }
 
+/// Whatever changes a Safe is the Safe calling itself (`authorized`), so a
+/// call to the Safe that carries data is refused whatever its selector. One
+/// with no data, which cancels a nonce, and a call to another contract are
+/// still reviewed.
+#[test]
+fn a_call_to_the_safe_itself_is_refused() {
+    use sha3::{Digest as _, Keccak256};
+    let fixture = fixture();
+    let safe = parse_address(fixture["safe"].as_str().unwrap()).unwrap();
+    let chain_id = fixture["transactions"][0]["chains"][0]["chain_id"]
+        .as_u64()
+        .unwrap();
+    let policy = policy(&fixture, "1.4.1");
+    let reviewed = |tx: &SafeTx| {
+        review(
+            &policy,
+            &safe,
+            chain_id,
+            &session_data(&safe, chain_id, &policy, tx, &[]),
+        )
+    };
+    // The `authorized` functions of OwnerManager, ModuleManager,
+    // GuardManager and FallbackManager in safe-smart-account v1.3.0 and
+    // v1.4.1; v1.5.0's `setModuleGuard`; and `setSafeMethod`, which
+    // ExtensibleFallbackHandler allows when the Safe calls itself.
+    let signatures = [
+        "addOwnerWithThreshold(address,uint256)",
+        "removeOwner(address,address,uint256)",
+        "swapOwner(address,address,address)",
+        "changeThreshold(uint256)",
+        "enableModule(address)",
+        "disableModule(address,address)",
+        "setGuard(address)",
+        "setFallbackHandler(address)",
+        "setModuleGuard(address)",
+        "setSafeMethod(bytes4,bytes32)",
+    ];
+    for signature in signatures {
+        let mut data = Keccak256::digest(signature.as_bytes())[..4].to_vec();
+        for _ in 0..=signature.matches(',').count() {
+            data.extend(address_word(&[0x66; 20]));
+        }
+        let refusal = reviewed(&SafeTx::call(safe, 0, data, 7)).unwrap_err();
+        assert!(
+            refusal.to_string().contains("A call to the Safe itself"),
+            "{signature}: {refusal}"
+        );
+    }
+    assert!(reviewed(&SafeTx::call(safe, 0, vec![0], 7)).is_err());
+    assert!(reviewed(&SafeTx::call(safe, 0, Vec::new(), 7)).is_ok());
+    // protocol-kit's ERC-20 transfer, to the token's contract.
+    assert!(reviewed(&tx(&fixture["transactions"][1])).is_ok());
+}
+
 /// Only an official proxy's code is one, and only the listed singletons
 /// are official, each with its version.
 #[test]

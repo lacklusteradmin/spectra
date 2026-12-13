@@ -1,7 +1,9 @@
 //! A Cardano native script: the account whose address is the script's
 //! hash, and whose spends carry the script and the signatures it asks for.
 //! `sig` names a key hash, `all`, `any` and `atLeast` combine scripts, and
-//! `after` and `before` bound the slots a spend is valid in.
+//! `after` and `before` bound the slots a spend is valid in. A bound binds
+//! only the branch it sits in: under `any` or `atLeast`, a spend need meet
+//! only the bounds of the branches it satisfies.
 //!
 //! The policy is written as cardano-cli writes a simple script:
 //! `{"type": "atLeast", "required": 2, "scripts": [{"type": "sig",
@@ -231,27 +233,130 @@ impl NativeScript {
         }
     }
 
-    /// The validity a spend takes so every time bound in the script holds,
-    /// whichever branch it satisfies: from the latest `after`, before the
-    /// earliest `before`.
+    /// The slots a spend can be valid in, each branch's bounds read on their
+    /// own and every key signing: from the first (`None` for the chain's
+    /// first) to before the one from which no spend ever is again (`None`
+    /// when there is none). Slots between the two may admit none. A script
+    /// no slot admits a spend in reads `(None, Some(0))`.
     pub(crate) fn validity(&self) -> (Option<u64>, Option<u64>) {
+        let turns = self.turns();
+        let open: Vec<usize> = (0..turns.len())
+            .filter(|&i| self.holds_in(turns[i]))
+            .collect();
+        let (Some(&first), Some(&last)) = (open.first(), open.last()) else {
+            return (None, Some(0));
+        };
+        (
+            (turns[first] > 0).then_some(turns[first]),
+            turns.get(last + 1).copied(),
+        )
+    }
+
+    /// The first slot from `slot` on in which a spend can be valid, every
+    /// key signing; `None` when none is.
+    pub(crate) fn spendable_from(&self, slot: u64) -> Option<u64> {
+        std::iter::once(slot)
+            .chain(self.turns().into_iter().filter(|turn| *turn > slot))
+            .find(|slot| self.holds_in(*slot))
+    }
+
+    /// The validity of a spend built in slot `now`, valid until `ttl` (after
+    /// `now`) at the latest: `(start, ttl)`, or `None` when no spend valid in
+    /// `now` can satisfy the script. Every key the script names counts as
+    /// able to sign, and every bound of a branch that can be satisfied in
+    /// `now` is met: the start is the latest such `after`, the end the
+    /// earliest such `before` when sooner than `ttl`. So any of those
+    /// branches completes the spend, and no spend valid in `now` accepts a
+    /// set of signatures this one refuses. A branch that cannot be satisfied
+    /// in `now` is left out, and so are its bounds.
+    pub(crate) fn spend_validity(&self, now: u64, ttl: u64) -> Option<(Option<u64>, u64)> {
+        if ttl <= now || !self.holds_in(now) {
+            return None;
+        }
+        let (mut start, mut end) = (None, ttl);
+        self.meet_bounds(now, &mut start, &mut end);
+        Some((start, end))
+    }
+
+    fn meet_bounds(&self, now: u64, start: &mut Option<u64>, end: &mut u64) {
+        if !self.holds_in(now) {
+            return;
+        }
         match self {
-            Self::After { slot } => (Some(*slot), None),
-            Self::Before { slot } => (None, Some(*slot)),
-            Self::Sig { .. } => (None, None),
+            Self::After { slot } => *start = (*start).max(Some(*slot)),
+            Self::Before { slot } => *end = (*end).min(*slot),
+            Self::Sig { .. } => {}
             Self::All { scripts } | Self::Any { scripts } | Self::AtLeast { scripts, .. } => {
-                scripts.iter().map(Self::validity).fold(
-                    (None, None),
-                    |(start, end), (after, before)| {
-                        (
-                            start.max(after),
-                            match (end, before) {
-                                (Some(end), Some(before)) => Some(end.min(before)),
-                                (end, before) => end.or(before),
-                            },
-                        )
-                    },
-                )
+                for script in scripts {
+                    script.meet_bounds(now, start, end);
+                }
+            }
+        }
+    }
+
+    /// Whether a spend valid in `slot` can satisfy the script, every key
+    /// signing: one valid from `slot` until the next meets every bound any
+    /// spend valid in `slot` can.
+    fn holds_in(&self, slot: u64) -> bool {
+        self.fewest_within(Some(slot), slot.checked_add(1))
+            .is_some()
+    }
+
+    /// The slots at which whether a spend can be valid may change: the
+    /// chain's first and every slot a bound names, ascending.
+    fn turns(&self) -> Vec<u64> {
+        let mut slots = vec![0];
+        self.collect_bounds(&mut slots);
+        slots.sort_unstable();
+        slots.dedup();
+        slots
+    }
+
+    fn collect_bounds(&self, slots: &mut Vec<u64>) {
+        match self {
+            Self::After { slot } | Self::Before { slot } => slots.push(*slot),
+            Self::Sig { .. } => {}
+            Self::All { scripts } | Self::Any { scripts } | Self::AtLeast { scripts, .. } => {
+                for script in scripts {
+                    script.collect_bounds(slots);
+                }
+            }
+        }
+    }
+
+    /// The fewest signatures that satisfy the script for a transaction valid
+    /// from `start` until `ttl`; `None` when no keys can.
+    pub(crate) fn fewest_signers(&self, start: Option<u64>, ttl: u64) -> Option<u64> {
+        self.fewest_within(start, Some(ttl))
+    }
+
+    /// The fewest signatures that satisfy the script for a transaction valid
+    /// from `start` (inclusive) until `ttl` (exclusive), an end open when
+    /// unset; `None` when none do. As cardano-ledger's `evalTimelock` reads a
+    /// bound, `after` needs a start at or after its slot and `before` an end
+    /// at or before it. Counted branch by branch, as `min_signers` counts, so
+    /// a key named in two branches counts in each.
+    fn fewest_within(&self, start: Option<u64>, ttl: Option<u64>) -> Option<u64> {
+        match self {
+            Self::Sig { .. } => Some(1),
+            Self::After { slot } => start.is_some_and(|start| start >= *slot).then_some(0),
+            Self::Before { slot } => ttl.is_some_and(|ttl| ttl <= *slot).then_some(0),
+            Self::All { scripts } => scripts
+                .iter()
+                .map(|script| script.fewest_within(start, ttl))
+                .sum(),
+            Self::Any { scripts } => scripts
+                .iter()
+                .filter_map(|script| script.fewest_within(start, ttl))
+                .min(),
+            Self::AtLeast { required, scripts } => {
+                let mut needs: Vec<u64> = scripts
+                    .iter()
+                    .filter_map(|script| script.fewest_within(start, ttl))
+                    .collect();
+                needs.sort_unstable();
+                (needs.len() as u64 >= *required)
+                    .then(|| needs.iter().take(*required as usize).sum())
             }
         }
     }
@@ -294,3 +399,7 @@ impl NativeScript {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/cardano_script.rs"]
+mod tests;

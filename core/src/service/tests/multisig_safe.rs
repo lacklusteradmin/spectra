@@ -409,6 +409,49 @@ async fn a_session_is_refused_once_the_safes_owners_or_threshold_change() {
     assert!(node.lock().unwrap().sent.is_empty());
 }
 
+/// A Safe transaction another owner hands over that calls the Safe itself,
+/// here `addOwnerWithThreshold` naming a stranger, is refused on import and
+/// leaves no session.
+#[tokio::test]
+async fn an_imported_call_to_the_safe_itself_is_refused() {
+    use sha3::{Digest as _, Keccak256};
+    let (server, _) = node(safe()).await;
+    let wallets = wallets(&server).await;
+    let address = safe::parse_address(fixture()["safe"].as_str().unwrap()).unwrap();
+    let chain_id = CHAIN.evm_chain_id().unwrap();
+    let policy = SafePolicy {
+        version: "1.4.1".into(),
+        owners: safe().owners,
+        threshold: 2,
+    };
+    let mut data = Keccak256::digest(b"addOwnerWithThreshold(address,uint256)")[..4].to_vec();
+    data.extend(hex::decode(address_word(&"66".repeat(20))).unwrap());
+    data.extend(hex::decode(word(1)).unwrap());
+    let tx = SafeTx::call(address, 0, data, 7);
+    let session = safe::session_data(&address, chain_id, &policy, &tx, &[]);
+    let refusal = wallets
+        .service
+        .import_multisig(
+            wallets.safe.clone(),
+            serde_json::to_string(&session).unwrap(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        refusal,
+        "A call to the Safe itself can change its owners, threshold, modules, guard or fallback handler; Spectra does not sign one."
+    );
+    assert!(
+        wallets
+            .service
+            .multisig_sessions(wallets.safe.clone())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
 /// A session takes the Safe's next nonce that no open session holds; once
 /// the Safe has used a session's nonce, that session is neither signed nor
 /// imported again, while one at a nonce still ahead is.

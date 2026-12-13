@@ -394,6 +394,63 @@ async fn an_altered_stored_send_is_refused_wherever_it_is_read() {
     assert!(submitted(&accepts).await.is_empty());
 }
 
+/// The review digest is not a secret: whatever rewrites a stored send can
+/// recompute it. A payload paying someone else, or a view showing someone
+/// else, under a recomputed digest is refused when it is signed, and
+/// nothing is signed or sent.
+#[tokio::test]
+async fn a_send_rewritten_with_its_digest_recomputed_is_not_signed() {
+    let chain = Arc::new(std::sync::Mutex::new(ChainView {
+        nonce: 7,
+        ..Default::default()
+    }));
+    let accepts = node(Node::Accepts, chain).await;
+    let store = Store::new().await;
+    let service = store.open(&[&accepts]).await;
+    let built = service
+        .build_send(request(&recipient(), "0.01"))
+        .await
+        .unwrap();
+    let other = format!("0x{}", "66".repeat(20));
+    let rewrites: [(&str, &dyn Fn(&mut crate::send::stages::StoredSend)); 2] = [
+        ("payload recipient", &|stored| match &mut stored.prepared {
+            crate::send::stages::PreparedPayload::Evm(prepared) => prepared.to.clone_from(&other),
+            _ => unreachable!(),
+        }),
+        ("view recipient", &|stored| {
+            stored.view.recipient.clone_from(&other);
+            stored.request.to_address.clone_from(&other);
+        }),
+    ];
+    for (what, rewrite) in rewrites {
+        let mut digest = String::new();
+        let original = store.alter(&built.id, |payload| {
+            let mut stored: crate::send::stages::StoredSend =
+                serde_json::from_value(payload.take()).unwrap();
+            rewrite(&mut stored);
+            stored.view.review_digest = stored.digest().unwrap();
+            digest.clone_from(&stored.view.review_digest);
+            *payload = serde_json::to_value(&stored).unwrap();
+        });
+        let refused = service
+            .sign_send(built.id.clone(), digest, Some(PASSWORD.into()), None)
+            .await
+            .unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .contains("Transaction identity was altered"),
+            "{what}: {refused}"
+        );
+        store.restore(&built.id, &original);
+    }
+    assert_eq!(
+        sign(&service, &built).await.unwrap().stage,
+        SendStage::Signed
+    );
+    assert!(submitted(&accepts).await.is_empty());
+}
+
 /// Signing confirms the digest of the reviewed send and happens once: a
 /// different digest, or a nonce the account has used since the review,
 /// signs nothing, and a signed send is not signed again.

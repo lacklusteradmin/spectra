@@ -746,13 +746,13 @@
   {
    "id": "SEND-8",
    "area": "Staged send pipeline",
-   "finding": "The review digest is an unkeyed SHA-256 and a plain transfer's view is not compared with its prepared payload, so whatever can write the database between build and sign can swap the payload and recompute the digest while the review shows the request's recipient.",
+   "finding": "The review digest is an unkeyed SHA-256 and a plain transfer's view is not compared with its prepared payload, so whatever can write the database between build and sign could swap the payload and recompute the digest while the review shows the request's recipient; a transfer's payload is now held to its view on every read, and a row rewritten consistently, or a Substrate call, still passes.",
    "where": [
     "core/src/send/stages.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Bind a stored send's review to its payload",
+   "state": "fixed-in-part",
+   "open_item": "Key a stored send's review digest",
    "checked": "2026-12-12"
   },
   {
@@ -1886,13 +1886,13 @@
   {
    "id": "EVM-6",
    "area": "EVM networks, Safe multisig and ENS",
-   "finding": "`personal_sign` signs any text, a 32-byte one equal to a Safe transaction hash included, and that signature is a Safe owner's once its `v` is raised by four; it takes an owner pasting the text by hand.",
+   "finding": "`personal_sign` signed any text, a 32-byte one equal to a Safe transaction hash included, and that signature is a Safe owner's once its `v` is raised by four; a message of exactly 32 bytes is now refused on EVM networks.",
    "where": [
     "core/src/send/message/mod.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Refuse a message that is a Safe transaction hash",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -1936,12 +1936,12 @@
   {
    "id": "EVM-TD4",
    "area": "EVM networks, Safe multisig and ENS",
-   "finding": "A Safe transaction's call data is reviewed as hex alone, calls to the Safe itself (owner, module, guard and threshold changes) included, and the fallback handler is neither read nor shown.",
+   "finding": "A Safe transaction's call data was reviewed as hex alone, calls to the Safe itself (owner, module, guard and threshold changes) included; a call to the Safe that carries data is now refused, and a call to another contract is still shown as hex.",
    "where": [
     "core/src/send/safe.rs"
    ],
    "severity": "funds",
-   "state": "open",
+   "state": "fixed-in-part",
    "open_item": "Decode what a Safe transaction calls",
    "checked": "2026-12-12"
   },
@@ -2353,14 +2353,14 @@
   {
    "id": "MISC-10",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "A Tron multisig session read from another signer may carry any fee_limit on a contract call while the review shows the multi-signature fee alone, so signers can approve a burn of thousands of TRX shown as about one.",
+   "finding": "A Tron multisig session read from another signer may carry any fee_limit on a contract call while the review shows the multi-signature fee alone, so signers could approve a burn of thousands of TRX shown as about one; a `fee_limit` above an ordinary token transfer's 100 TRX is now refused and the review's fee counts all of it.",
    "where": [
     "core/src/send/tron_multisig.rs",
     "core/src/service/multisig/tron.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Bound a Tron multisig session's fee limit",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2387,6 +2387,19 @@
    "severity": "debt",
    "state": "open",
    "open_item": "Account networks",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-18",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A Tron multisig `TriggerSmartContract` session read from another signer may name any contract; its review shows the address as the asset and the raw amount, unchecked against the token list, so a contract that is no token reads as a token transfer.",
+   "where": [
+    "core/src/send/tron_multisig.rs",
+    "core/src/service/multisig/tron.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Check a Tron multisig token transfer's contract",
    "checked": "2026-12-12"
   },
   {
@@ -2469,27 +2482,27 @@
   {
    "id": "CTIS-1",
    "area": "Cardano, TON, Internet Computer and Starknet",
-   "finding": "A CIP-30 review counted a collateral input's ADA alone, so a page could name a wallet output that holds tokens as collateral, return them to its own address and take them by submitting the transaction as failed; this is refused now for the addresses the wallet lists, and not for another address of the same payment key.",
+   "finding": "A CIP-30 review counted a collateral input's ADA alone, so a page could name a wallet output that holds tokens as collateral, return them to its own address and take them by submitting the transaction as failed; this is refused now for every collateral input the wallet signs for.",
    "where": [
     "core/src/send/cardano_dapp.rs",
     "core/src/service/dapp.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Debit every input a CIP-30 signature covers",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
    "id": "CTIS-2",
    "area": "Cardano, TON, Internet Computer and Starknet",
-   "finding": "A CIP-30 review's ADA change leaves out reward withdrawals and deposit refunds, so a page can pay the wallet's whole reward balance to another party while the change shown is zero or positive.",
+   "finding": "A CIP-30 review's ADA change left out reward withdrawals and deposit refunds, so a page could pay the wallet's whole reward balance to another party while the change shown was zero or positive; both are now debited, and a deregistration that does not state its refund is refused.",
    "where": [
     "core/src/send/cardano_dapp.rs",
     "core/src/service/dapp.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Count a CIP-30 transaction's withdrawals and refunds in what the wallet loses",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2548,26 +2561,26 @@
   {
    "id": "CTIS-7",
    "area": "Cardano, TON, Internet Computer and Starknet",
-   "finding": "A Cardano native script's time bounds are merged across any and atLeast branches, so a spend the script allows is refused and an account is called locked for good when it is not.",
+   "finding": "A Cardano native script's time bounds are merged across any and atLeast branches, so a spend the script allowed was refused and an account was called locked for good when it was not; bounds are now read per branch.",
    "where": [
     "core/src/derivation/cardano_script.rs",
     "core/src/service/multisig/cardano.rs"
    ],
    "severity": "availability",
-   "state": "open",
-   "open_item": "Read a Cardano script's time bounds per branch",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
    "id": "CTIS-8",
    "area": "Cardano, TON, Internet Computer and Starknet",
-   "finding": "A CIP-30 signature covers any input the wallet's payment key controls while the review debits only inputs at the addresses the wallet lists, so an input at an enterprise address or under another stake key is spent with no debit shown.",
+   "finding": "A CIP-30 signature covers any input the wallet's payment key controls while the review debits only inputs at the addresses the wallet lists, so an input at an enterprise address or under another stake key was spent with no debit shown; what is signed for and what is debited are now one set, and an input a script locks to the wallet's key is still not debited.",
    "where": [
     "core/src/send/cardano_dapp.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Debit every input a CIP-30 signature covers",
+   "state": "fixed-in-part",
+   "open_item": "Debit a script-locked input a CIP-30 signature unlocks",
    "checked": "2026-12-12"
   },
   {
@@ -2599,15 +2612,52 @@
   {
    "id": "CTIS-9c",
    "area": "Cardano, TON, Internet Computer and Starknet",
-   "finding": "A Cardano multisig import co-signs a transaction that pays native assets, where the documentation says a session spends ADA alone.",
+   "finding": "A Cardano multisig import co-signed a transaction that pays native assets, where the documentation says a session spends ADA alone; a transaction that moves one is now refused when read, reviewed, witnessed and submitted, and a session built here spends outputs of ADA alone.",
    "where": [
     "core/src/send/cardano_multisig.rs",
     "core/src/service/multisig/cardano.rs",
     "docs/CHAIN-SUPPORT.md"
    ],
    "severity": "information",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-10",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A Cardano multisig import shows an output's address by its header's network bits alone, without reading its type or the wallet's network; reported from reading and not reproduced: a Byron output is co-signed and shown as a test-network address.",
+   "where": [
+    "core/src/send/cardano_multisig.rs"
+   ],
+   "severity": "information",
    "state": "open",
-   "open_item": "Refuse or review native assets in a Cardano multisig import",
+   "open_item": "Read a Cardano multisig recipient's address type and network",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-11",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A Cardano multisig session draws only on outputs of ADA alone, so an amount the account's balance covers is refused as insufficient funds when the rest sits in an output with a native asset.",
+   "where": [
+    "core/src/service/multisig/cardano.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Say why ADA beside a native asset is not spendable from a Cardano multisig account",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "CTIS-12",
+   "area": "Cardano, TON, Internet Computer and Starknet",
+   "finding": "A Cardano script's threshold counts a key once per branch that names it and the account's ignores time bounds, so the threshold shown can be too high, and a session's signed count includes a key whose branch its validity leaves out.",
+   "where": [
+    "core/src/derivation/cardano_script.rs",
+    "core/src/service/multisig/cardano.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Count a Cardano script's key once across branches",
    "checked": "2026-12-12"
   },
   {
@@ -2723,13 +2773,13 @@
   {
    "id": "SUBCOS-6",
    "area": "Substrate and Cosmos SDK networks",
-   "finding": "A pallet-multisig approval is priced, signed and submitted with a review fee of zero and no deposit shown, and the inner call's `MultisigExecuted` result is never read, so a transfer that failed is marked submitted (`review`, `sign_substrate` in `core/src/service/multisig/substrate.rs`).",
+   "finding": "A pallet-multisig approval is priced, signed and submitted with a review fee of zero and no deposit shown, and the inner call's `MultisigExecuted` result is never read, so a transfer that failed was marked submitted; a review now states the fee and deposit, and a session is sent only once its executing approval's block reports success (`review`, `sign_substrate` in `core/src/service/multisig/substrate.rs`).",
    "where": [
     "core/src/service/multisig/substrate.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "State a Substrate multisig approval's cost and result",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2747,14 +2797,51 @@
   {
    "id": "SUBCOS-8",
    "area": "Substrate and Cosmos SDK networks",
-   "finding": "Call indices and layouts come from one node's metadata with `CheckMetadataHash` off, so a dishonest node could have an asset transfer signed as another call of the same shape, such as an approval to the same party (`core/src/send/polkadot.rs`, `core/src/api/substrate_json_rpc/metadata/`).",
+   "finding": "Call indices and layouts come from one node's metadata with `CheckMetadataHash` off, so a dishonest node could have had an asset transfer signed as another call of the same shape, such as an approval to the same party; every extrinsic now signs the RFC-0078 hash of the V15 metadata its call was built from, which the runtime checks against its own (`core/src/send/polkadot.rs`, `core/src/api/substrate_json_rpc/metadata/`).",
    "where": [
     "core/src/send/polkadot.rs",
     "core/src/api/substrate_json_rpc/metadata/"
    ],
    "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-9",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A Substrate multisig session whose executing approval is out waits for that immortal extrinsic's finalized block, so one a node dropped, or one another signatory's execution made moot, leaves the session waiting.",
+   "where": [
+    "core/src/service/multisig/substrate.rs"
+   ],
+   "severity": "availability",
    "state": "open",
-   "open_item": "Check a Substrate call against the metadata hash",
+   "open_item": "Settle a Substrate multisig execution that never finalizes",
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-10",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "Bittensor's runtime carries a signed extension `CheckPqBinding` the registry did not list, so the runtime was refused and no Bittensor transfer built, reproduced with the live metadata; the registry lists it now.",
+   "where": [
+    "core/src/registry/substrate.rs",
+    "core/src/api/substrate_json_rpc/metadata/mod.rs"
+   ],
+   "severity": "availability",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-11",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "The runtime name and version hashed with the metadata are the node's `state_getRuntimeVersion` answer, not compared with the metadata's `System.Version`, and every balance read depends on the V15 metadata call.",
+   "where": [
+    "core/src/api/substrate_json_rpc/mod.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Hold a Substrate runtime's version to its metadata",
    "checked": "2026-12-12"
   },
   {
@@ -2850,13 +2937,13 @@
   {
    "id": "SUBCOS-TD9",
    "area": "Substrate and Cosmos SDK networks",
-   "finding": "A multisig approval does not go through the staged review, fee display and finality reading every other signing flow uses (`sign_substrate` in `core/src/service/multisig/substrate.rs`).",
+   "finding": "A multisig approval did not go through the fee display and finality reading every other signing flow uses; its review now states its cost and its outcome is read from a finalized block (`sign_substrate` in `core/src/service/multisig/substrate.rs`).",
    "where": [
     "core/src/service/multisig/substrate.rs"
    ],
    "severity": "debt",
-   "state": "open",
-   "open_item": "State a Substrate multisig approval's cost and result",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {

@@ -126,9 +126,10 @@ fn a_dapp_transaction_is_read_as_the_sdk_wrote_it() {
 }
 
 /// The review weighs the transaction against the wallet: what its own
-/// inputs and outputs change, where else its value goes, the collateral it
-/// risks, what it does to the stake key, and each key the wallet signs
-/// with. A script's input needs no key; another key's input does.
+/// inputs, withdrawals and outputs change, where else its value goes, the
+/// collateral it risks, what it does to the stake key, and each key the
+/// wallet signs with. A script's input needs no key; another key's input
+/// does.
 #[test]
 fn the_plan_is_what_the_transaction_does_to_the_wallet() {
     let vectors = vectors();
@@ -140,7 +141,12 @@ fn the_plan_is_what_the_transaction_does_to_the_wallet() {
         text(&vectors["token"]["policy"]),
         text(&vectors["token"]["name"]),
     );
-    assert_eq!(plan.ada_change, 12_800_000 - 10_000_000 - 5_000_000);
+    // Its two inputs and the stake key's 1.5 ADA of rewards go in; 12.8 ADA
+    // comes back.
+    assert_eq!(
+        plan.ada_change,
+        12_800_000 - 10_000_000 - 5_000_000 - 1_500_000
+    );
     assert_eq!(plan.asset_changes, BTreeMap::from([(token.clone(), -40)]));
     assert_eq!(
         plan.outputs,
@@ -171,7 +177,8 @@ fn the_plan_is_what_the_transaction_does_to_the_wallet() {
     assert!(plan.others_sign);
     assert_eq!(plan.signers.len(), 3);
 
-    // Without its account's stake key the wallet cannot sign for it.
+    // Without its account's stake key the wallet cannot sign for it, and
+    // the rewards it withdraws are not the wallet's to give up.
     let raw = DappWallet {
         signs_stake: false,
         ..self::wallet(&vectors)
@@ -179,6 +186,7 @@ fn the_plan_is_what_the_transaction_does_to_the_wallet() {
     let plan = transaction.plan(&raw, &resolved).unwrap();
     assert!(plan.others_sign);
     assert!(!plan.signers.contains(&DappSigner::Stake));
+    assert_eq!(plan.ada_change, 12_800_000 - 10_000_000 - 5_000_000);
 
     let mut unknown = resolved.clone();
     unknown.pop_first();
@@ -207,7 +215,7 @@ fn collateral_that_would_take_the_wallets_tokens_is_refused() {
     );
     let reference = transaction.collateral[0];
     let own = resolved[&reference].address.clone();
-    assert!(wallet.holds(&own).is_some());
+    assert!(wallet.holds(&own));
     resolved
         .get_mut(&reference)
         .unwrap()
@@ -237,6 +245,120 @@ fn collateral_that_would_take_the_wallets_tokens_is_refused() {
     // All of them back to the wallet: signed, with the ADA difference at risk.
     let at_risk = lost(&returning(own, 7)).unwrap().unwrap();
     assert_eq!(at_risk, resolved[&reference].lovelace - 1_000_000);
+
+    // Collateral at an address the wallet does not list, under its payment
+    // key, is the wallet's all the same.
+    let drain = DappTransaction::parse(text(&vectors["drain"]["transaction"])).unwrap();
+    let reference = drain.collateral[0];
+    assert_eq!(
+        resolved[&reference].address,
+        address(text(&vectors["own_enterprise"]))
+    );
+    resolved
+        .get_mut(&reference)
+        .unwrap()
+        .assets
+        .insert(token, 7);
+    let refusal = drain.plan(&wallet, &resolved).unwrap_err().to_string();
+    assert!(refusal.contains("take tokens"), "{refusal}");
+}
+
+/// Every input, withdrawal and refund the wallet signs for is debited, at an
+/// address it lists or not: the outputs of its payment key at its
+/// enterprise address and under another stake key, its stake key's rewards
+/// and its deposit, all paid to another key, are what it loses. The
+/// collateral it signs for is at risk wherever it lies.
+#[test]
+fn everything_the_wallets_keys_give_up_is_debited() {
+    let vectors = vectors();
+    let wallet = wallet(&vectors);
+    let resolved = resolved(&vectors);
+    let token = asset(
+        text(&vectors["token"]["policy"]),
+        text(&vectors["token"]["name"]),
+    );
+    let drain = DappTransaction::parse(text(&vectors["drain"]["transaction"])).unwrap();
+    assert_eq!(hex::encode(drain.id), text(&vectors["drain"]["id"]));
+    let spent: Vec<_> = drain.inputs.iter().map(|input| &resolved[input]).collect();
+    assert_eq!(spent[0].address, address(text(&vectors["own_enterprise"])));
+    assert_eq!(spent[1].address, address(text(&vectors["own_elsewhere"])));
+    assert!(spent.iter().all(|input| !wallet.holds(&input.address)));
+
+    let plan = drain.plan(&wallet, &resolved).unwrap();
+    assert_eq!(
+        plan.ada_change,
+        -(6_000_000 + 3_000_000 + 1_500_000 + 2_000_000)
+    );
+    assert_eq!(plan.asset_changes, BTreeMap::from([(token.clone(), -25)]));
+    assert_eq!(
+        plan.outputs,
+        [DappOutput {
+            address: address(text(&vectors["stranger"])),
+            lovelace: 12_300_000,
+            assets: BTreeMap::from([(token, 25)]),
+        }]
+    );
+    assert_eq!(plan.collateral, Some(5_000_000));
+    assert_eq!(
+        plan.signers,
+        [
+            DappSigner::Payment {
+                address: address(text(&vectors["own"])),
+                path: None,
+            },
+            DappSigner::Stake,
+        ]
+    );
+    assert!(!plan.others_sign);
+    assert_eq!(
+        plan.stake_changes,
+        [StakeChange::Deregister {
+            refund: Some(2_000_000)
+        }]
+    );
+    assert_eq!(plan.withdrawal, 1_500_000);
+
+    // Without the stake key, the rewards and the deposit are another
+    // signer's, and only the inputs are the wallet's.
+    let raw = DappWallet {
+        signs_stake: false,
+        ..self::wallet(&vectors)
+    };
+    let plan = drain.plan(&raw, &resolved).unwrap();
+    assert!(plan.others_sign);
+    assert_eq!(plan.ada_change, -(6_000_000 + 3_000_000));
+}
+
+/// Shelley's deregistration leaves its refund to the deposit the ledger
+/// recorded, which the transaction does not state, so the wallet cannot
+/// count what deregistering its own stake key pays out. One of another
+/// key's is that key's to weigh.
+#[test]
+fn a_deregistration_of_the_wallets_key_without_its_refund_is_refused() {
+    let vectors = vectors();
+    let resolved = resolved(&vectors);
+    let shelley = DappTransaction::parse(text(&vectors["drain_shelley"]["transaction"])).unwrap();
+    assert_eq!(
+        hex::encode(shelley.id),
+        text(&vectors["drain_shelley"]["id"])
+    );
+    assert_eq!(
+        shelley.certificates[0].changes,
+        [StakeChange::Deregister { refund: None }]
+    );
+    let refusal = shelley
+        .plan(&wallet(&vectors), &resolved)
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("without naming its refund"), "{refusal}");
+
+    let raw = DappWallet {
+        signs_stake: false,
+        ..wallet(&vectors)
+    };
+    let plan = shelley.plan(&raw, &resolved).unwrap();
+    assert!(plan.others_sign);
+    assert_eq!(plan.ada_change, -(6_000_000 + 3_000_000));
 }
 
 /// The witnesses of the wallet's keys are the SDK's, key for key.

@@ -167,57 +167,67 @@ marks one the second pass could not settle from the code alone.
 
 ### What a signer approves
 
-- [ ] **Count a CIP-30 transaction's withdrawals and refunds in what the
-  wallet loses.** The ADA an approval shows counts inputs and outputs alone
-  (`core/src/send/cardano_dapp.rs`); a withdrawal and a deposit refund are
-  shown beside it. A page can therefore pay the wallet's whole reward
-  balance or a deposit refund to another party while the change shown is
-  zero or positive.
-- [ ] **Debit every input a CIP-30 signature covers.** The wallet signs for
-  any input its payment key controls (`signer_for`) and counts only inputs
-  at the addresses it lists (`holds`) (`core/src/send/cardano_dapp.rs`): an
-  input at an enterprise address or under another stake key of the same
-  payment key is signed for with no debit shown. The collateral check reads
-  the same list, so collateral at such an address is signed for with
-  neither its tokens refused nor its ADA shown.
-- [ ] **Bound a Tron multisig session's fee limit.** A session read from
-  another signer may carry any `fee_limit` on a `TriggerSmartContract` to
-  any contract (`core/src/send/tron_multisig.rs`), and the review shows the
-  multi-signature fee alone (`core/src/service/multisig/tron.rs`): signers
-  can approve a burn of thousands of TRX shown as about one.
+- [ ] **Debit a script-locked input a CIP-30 signature unlocks.** An input
+  under a payment key the wallet signs with is debited
+  (`core/src/send/cardano_dapp.rs`); one a native script locks to the
+  wallet's key, or a Plutus script that checks it among the required
+  signers, is signed for with no debit shown, since core cannot tell whose
+  funds it holds.
+- [ ] **Check a Tron multisig token transfer's contract.** A
+  `TriggerSmartContract` session read from another signer may name any
+  contract (`core/src/send/tron_multisig.rs`); its review shows the address
+  as the asset and the raw amount, with no check against the token list and
+  no decimals (`core/src/service/multisig/tron.rs`), so a contract that is
+  no token reads as a token transfer. The review's fee leaves out bandwidth.
+- [ ] **Read a Cardano multisig recipient's address type and network.** An
+  imported transaction's output address is shown by its header's network
+  bits alone (`address` in `core/src/send/cardano_multisig.rs`). Reported,
+  not reproduced: a Byron output is co-signed and shown as a test-network
+  address.
+- [ ] **Say why ADA beside a native asset is not spendable from a Cardano
+  multisig account.** A session draws only on outputs that hold ADA alone
+  (`core/src/service/multisig/cardano.rs`), so an amount the account's
+  balance covers is refused as insufficient funds when the rest sits in an
+  output with a token.
 - [ ] **Decode what a Safe transaction calls.** A session read from another
-  owner shows its call data as hex, calls to the Safe itself included
-  (`core/src/send/safe.rs` refuses delegate calls and refunds only), so
-  `swapOwner`, `enableModule` or `setGuard` is one output and a hex string
-  with no warning.
-- [ ] **Refuse a message that is a Safe transaction hash.** `personal_sign`
-  signs a 32-byte text (`core/src/send/message/mod.rs`); such a signature
-  is a Safe owner's signature once its `v` is raised by four. It needs the
-  owner to paste the text: there is no dApp surface.
-- [ ] **State a Substrate multisig approval's cost and result.** An
-  approval's review shows a fee of zero and no deposit, and the inner
-  call's result is never read: `MultisigExecuted` appears nowhere in core
-  (`core/src/service/multisig/substrate.rs`), so a session whose transfer
-  failed is marked submitted.
-- [ ] **Check a Substrate call against the metadata hash.** Call indices
-  and layouts come from one node's metadata, with `CheckMetadataHash` off
-  (`core/src/send/polkadot.rs`,
-  `core/src/api/substrate_json_rpc/metadata/`). Reported: a dishonest node
-  could have an asset transfer signed as another call of the same shape.
-- [ ] **Refuse or review native assets in a Cardano multisig import.** An
-  imported transaction that pays native assets is co-signed
-  (`core/src/send/cardano_multisig.rs`,
-  `core/src/service/multisig/cardano.rs`), where
-  [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#cardano-multisig) says a session
-  spends ADA alone.
-- [ ] **Read a Cardano script's time bounds per branch.** Bounds are merged
-  across `any` and `atLeast` branches
-  (`core/src/derivation/cardano_script.rs`), so a spend the script allows
-  is refused, and an account is called locked for good when it is not.
-- [ ] **Bind a stored send's review to its payload.** The review digest is
-  unkeyed and a plain transfer's view is not compared with its prepared
-  payload (`core/src/send/stages.rs`): whatever can write the database
-  between build and sign can swap the payload and recompute the digest.
+  owner shows a call to another contract as its address, native value and
+  call data in hex (`core/src/service/multisig/safe.rs`), so an ERC-20
+  `approve` or `transfer` is "0 to the token contract" and a hex string,
+  with no recipient, amount or warning.
+- [ ] **Settle a Substrate multisig execution that never finalizes.** A
+  session whose executing approval is out waits for that extrinsic's
+  finalized block (`settle_substrate` in
+  `core/src/service/multisig/substrate.rs`). The extrinsic is immortal, so
+  one a node dropped, or one made moot by another signatory executing
+  first, leaves the session waiting; reading the outcome also takes a
+  signature request, where a refresh would do.
+- [ ] **Hold a Substrate runtime's version to its metadata.** The runtime
+  name and version that go into the metadata hash come from
+  `state_getRuntimeVersion` and are not compared with the metadata's own
+  `System.Version` (`pinned_runtime` in
+  `core/src/api/substrate_json_rpc/mod.rs`): a mismatch is refused by the
+  chain at submission, not by core at build. Balance reads go through the
+  same runtime read, so a runtime upgrade that drops V15 metadata, or an
+  endpoint that does not answer `Metadata_metadata_at_version`, stops them
+  too; the built-in endpoints other than each network's first were not
+  checked for it.
+- [ ] **Count a Cardano script's key once across branches.** The
+  threshold counts branch by branch (`min_signers`, `fewest_within` in
+  `core/src/derivation/cardano_script.rs`), so a key two branches name
+  counts twice and the threshold shown is too high; `min_signers`, the
+  account's, ignores time bounds; and a session's signed count includes a
+  key whose branch its validity leaves out.
+- [ ] **Key a stored send's review digest.** A transfer's payload is held
+  to its view (`validate_transfer` in `core/src/send/stages.rs`), but the
+  digest is unkeyed: a row whose view, request and payload are rewritten
+  together passes, and so does a token's `token_decimals` rewritten with
+  its raw amount where signing does not read decimals again (ERC-20,
+  VeChain, Starknet, Cardano assets, runes, TRC-20). A Substrate transfer's
+  call is not compared, a send built with no review fee has no fee bound,
+  and the token paths of the comparison have no tamper test (runes,
+  jettons, NEAR, Tron, Aptos, Solana, VeChain and Starknet tokens, Cardano
+  assets). A MAC under a key derived from the device key, checked at sign,
+  would cover the first two.
 
 ### Recipients
 

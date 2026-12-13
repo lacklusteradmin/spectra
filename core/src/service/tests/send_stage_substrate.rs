@@ -16,6 +16,8 @@ const RECIPIENT: &str = "13UVJyLnbVp9RBZYFwFGyDvVd1y27Tt8tkntv6Q7JVPhFsTB";
 const DOT: u128 = 10_000_000_000;
 
 struct Runtime {
+    /// The runtime's `specName` and `specVersion`.
+    name: &'static str,
     spec: u32,
     nonce: u32,
     fee: u128,
@@ -44,12 +46,6 @@ fn assets() -> Value {
 /// An Asset Hub node: its genesis, runtime and metadata, the sender holding
 /// `free` and everyone else `others_free`, and asset 1984 as `Runtime` names.
 async fn asset_hub(live: Arc<Mutex<Runtime>>) -> wiremock::MockServer {
-    let metadata = format!(
-        "0x{}",
-        hex::encode(crate::api::substrate_json_rpc::tests::fixture(
-            Chain::Polkadot
-        ))
-    );
     let states = assets()["polkadot"]["state"].clone();
     let state = move |name: &str| states[name]["hex"].clone();
     // A storage item's prefix: the pallet's and the item's hashed names.
@@ -66,9 +62,11 @@ async fn asset_hub(live: Arc<Mutex<Runtime>>) -> wiremock::MockServer {
             "chain_getBlockHash" | "chain_getFinalizedHead" => json!(block),
             "chain_getHeader" => json!({"number": "0x64"}),
             "state_getRuntimeVersion" => {
-                json!({"specVersion": live.spec, "transactionVersion": 15})
+                json!({"specName": live.name, "specVersion": live.spec, "transactionVersion": 15})
             }
-            "state_getMetadata" => json!(metadata),
+            "state_call" if crate::api::substrate_json_rpc::tests::asks_for_metadata(body) => {
+                crate::api::substrate_json_rpc::tests::metadata_result(Chain::Polkadot)
+            }
             "system_accountNextIndex" => json!(live.nonce),
             "payment_queryInfo" => json!({"partialFee": live.fee.to_string()}),
             "state_getStorage" => {
@@ -104,7 +102,8 @@ async fn asset_hub(live: Arc<Mutex<Runtime>>) -> wiremock::MockServer {
 
 async fn wallet() -> (Wallet, wiremock::MockServer, Arc<Mutex<Runtime>>) {
     let live = Arc::new(Mutex::new(Runtime {
-        spec: 2_005_000,
+        name: "statemint",
+        spec: 2_007_001,
         nonce: 7,
         fee: DOT / 1_000,
         free: 10 * DOT,
@@ -139,14 +138,21 @@ async fn a_substrate_preview_keeps_the_existential_deposit_and_the_fee_back() {
 }
 
 /// A runtime upgrade or a nonce used since the review makes the reviewed
-/// extrinsic one the network would read differently, or not at all.
+/// extrinsic one the network would read differently, or not at all. A
+/// runtime that names itself otherwise has another metadata hash, even at
+/// the same version: the reviewed signature would not verify.
 #[tokio::test]
 async fn a_runtime_or_nonce_changed_since_review_refuses_signing() {
     let (wallet, _server, live) = wallet().await;
     let built = wallet.build(wallet.request(RECIPIENT, "1")).await.unwrap();
-    for (spec, nonce) in [(2_005_001, 7), (2_005_000, 8)] {
+    for (name, spec, nonce) in [
+        ("statemint", 2_007_002, 7),
+        ("statemint", 2_007_001, 8),
+        ("westmint", 2_007_001, 7),
+    ] {
         {
             let mut live = live.lock().unwrap();
+            live.name = name;
             live.spec = spec;
             live.nonce = nonce;
         }
@@ -159,7 +165,8 @@ async fn a_runtime_or_nonce_changed_since_review_refuses_signing() {
     }
     {
         let mut live = live.lock().unwrap();
-        live.spec = 2_005_000;
+        live.name = "statemint";
+        live.spec = 2_007_001;
         live.nonce = 7;
     }
     let signed = wallet.sign(&built).await.unwrap();
@@ -339,12 +346,8 @@ struct Native {
 }
 
 async fn native_node(chain: Chain, live: Arc<Mutex<Native>>) -> wiremock::MockServer {
-    let metadata = format!(
-        "0x{}",
-        hex::encode(crate::api::substrate_json_rpc::tests::fixture(chain))
-    );
-    let transaction_version =
-        crate::api::substrate_json_rpc::tests::runtime_fixture(chain).transaction_version;
+    let (name, _, transaction_version) =
+        crate::api::substrate_json_rpc::tests::runtime_version_fixture(chain);
     node(move |_, body| {
         let mut live = live.lock().unwrap();
         let block = format!("0x{}", "11".repeat(32));
@@ -353,9 +356,11 @@ async fn native_node(chain: Chain, live: Arc<Mutex<Native>>) -> wiremock::MockSe
             "chain_getBlockHash" | "chain_getFinalizedHead" => json!(block),
             "chain_getHeader" => json!({"number": "0x64"}),
             "state_getRuntimeVersion" => {
-                json!({"specVersion": live.spec, "transactionVersion": transaction_version})
+                json!({"specName": name, "specVersion": live.spec, "transactionVersion": transaction_version})
             }
-            "state_getMetadata" => json!(metadata),
+            "state_call" if crate::api::substrate_json_rpc::tests::asks_for_metadata(body) => {
+                crate::api::substrate_json_rpc::tests::metadata_result(chain)
+            }
             "system_accountNextIndex" => json!(live.nonce),
             "payment_queryInfo" => json!({"partialFee": live.fee.to_string()}),
             "state_getStorage" => {

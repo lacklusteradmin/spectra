@@ -1,9 +1,10 @@
 //! `pallet-multisig` as the pinned runtime declares it: the calls an
-//! approval makes, the deposit it reserves, and the `Multisigs` record of an
-//! operation in flight, each checked against the runtime's own types before
-//! a byte is encoded or read.
+//! approval makes, the deposit it reserves, the `Multisigs` record of an
+//! operation in flight, and the `MultisigExecuted` event that tells what its
+//! call came to, each checked against the runtime's own types before a byte
+//! is encoded or read.
 use super::*;
-use crate::api::substrate_json_rpc::multisig::{MultisigPallet, PendingMultisig};
+use crate::api::substrate_json_rpc::multisig::{ApprovalOutcome, MultisigPallet, PendingMultisig};
 
 impl Metadata {
     fn balance_type(chain: Chain) -> Result<TypeDefPrimitive, ApiError> {
@@ -83,13 +84,7 @@ impl Metadata {
         let balance_bytes = chain.substrate_balance_bytes().ok_or_else(unsupported)?;
         let pallet = self.pallet("Multisig")?;
         let calls = pallet.calls.as_ref().ok_or_else(unsupported)?.ty.id;
-        let params = &self.ty(self.0.extrinsic.ty.id)?.type_params;
-        let runtime_call = params
-            .iter()
-            .find(|p| p.name == "Call")
-            .and_then(|p| p.ty)
-            .ok_or_else(unsupported)?
-            .id;
+        let runtime_call = self.runtime_call();
         if !self.variants(runtime_call)?.iter().any(|v| {
             v.name == "Multisig"
                 && v.index == pallet.index
@@ -146,6 +141,9 @@ impl Metadata {
         };
         let as_multi = call("as_multi", ["call", "max_weight"])?;
         let approve_as_multi = call("approve_as_multi", ["call_hash", "max_weight"])?;
+        // An approval that executes is submitted only where its result can
+        // be read back.
+        self.executed_event(pallet)?;
         let max_signatories = pallet
             .constants
             .iter()
@@ -208,6 +206,167 @@ impl Metadata {
             return Err(unsupported());
         }
         Ok(())
+    }
+
+    /// `MultisigExecuted { approving, timepoint, multisig, call_hash, result }`
+    /// as the pallet's event enum declares it, `result` a
+    /// `Result<(), DispatchError>`: the variant, and the error's type.
+    fn executed_event<'a>(
+        &'a self,
+        pallet: &'a PalletMetadata<PortableForm>,
+    ) -> Result<(&'a scale_info::Variant<PortableForm>, u32), ApiError> {
+        let events = pallet.event.as_ref().ok_or_else(unsupported)?.ty.id;
+        let executed = self
+            .variants(events)?
+            .iter()
+            .find(|v| v.name == "MultisigExecuted")
+            .ok_or_else(unsupported)?;
+        let names = ["approving", "timepoint", "multisig", "call_hash", "result"];
+        let fields: Vec<u32> = executed.fields.iter().map(|f| f.ty.id).collect();
+        if fields.len() != names.len()
+            || !executed
+                .fields
+                .iter()
+                .zip(names)
+                .all(|(field, name)| field.name.as_deref() == Some(name))
+            || !self.bytes(fields[0], 32)
+            || !self.timepoint(fields[1])
+            || !self.bytes(fields[2], 32)
+            || !self.bytes(fields[3], 32)
+        {
+            return Err(unsupported());
+        }
+        let result = self.variants(fields[4])?;
+        let error = result
+            .iter()
+            .find(|v| v.name == "Err" && v.index == 1 && v.fields.len() == 1)
+            .map(|v| v.fields[0].ty.id);
+        match error {
+            Some(error)
+                if result.len() == 2
+                    && result.iter().any(|v| {
+                        v.name == "Ok"
+                            && v.index == 0
+                            && v.fields.len() == 1
+                            && self.unit(v.fields[0].ty.id)
+                    }) =>
+            {
+                Ok((executed, error))
+            }
+            _ => Err(unsupported()),
+        }
+    }
+
+    /// What extrinsic `extrinsic_index`, an approval by `approving` of
+    /// `account`'s operation on `call_hash`, came to, read from its block's
+    /// `System.Events` (`events`): failed, recorded, or executed with the
+    /// result `MultisigExecuted` gives. Every other event is skipped by the
+    /// runtime's own types.
+    pub(crate) fn approval_outcome(
+        &self,
+        events: &[u8],
+        extrinsic_index: u32,
+        account: &[u8; 32],
+        call_hash: &[u8; 32],
+        approving: &[u8; 32],
+    ) -> Result<ApprovalOutcome, ApiError> {
+        if !self.dispatch_outcome(events, extrinsic_index)? {
+            return Ok(ApprovalOutcome::Failed);
+        }
+        let pallet = self.pallet("Multisig")?;
+        let (executed, error) = self.executed_event(pallet)?;
+        let StorageEntryType::Plain(records) = &self.storage("Events")?.ty else {
+            return Err(unsupported());
+        };
+        let TypeDef::Sequence(sequence) = &self.ty(records.id)?.type_def else {
+            return Err(unsupported());
+        };
+        let TypeDef::Composite(record) = &self.ty(sequence.type_param.id)?.type_def else {
+            return Err(unsupported());
+        };
+        // `dispatch_outcome` checked the record is `{phase, event, topics}`.
+        let [phase_ty, event_ty, topics_ty] = [0, 1, 2].map(|i| record.fields[i].ty.id);
+        let runtime_events = self.variants(event_ty)?;
+        let pallet_events = runtime_events
+            .iter()
+            .find(|v| v.name == "Multisig" && v.index == pallet.index && v.fields.len() == 1)
+            .map(|v| v.fields[0].ty.id)
+            .filter(|id| Some(*id) == pallet.event.as_ref().map(|e| e.ty.id))
+            .ok_or_else(unsupported)?;
+        let mut input = events;
+        let count = Compact::<u32>::decode(&mut input)
+            .map_err(ApiError::decode)?
+            .0;
+        let mut result = None;
+        for _ in 0..count {
+            let phase_index = take_byte(&mut input)?;
+            let phase = self
+                .variants(phase_ty)?
+                .iter()
+                .find(|v| v.index == phase_index)
+                .ok_or_else(unsupported)?;
+            let applies = if phase.name == "ApplyExtrinsic"
+                && phase.fields.len() == 1
+                && self.primitive(phase.fields[0].ty.id, TypeDefPrimitive::U32)
+            {
+                u32::decode(&mut input).map_err(ApiError::decode)? == extrinsic_index
+            } else if phase.fields.is_empty() {
+                false
+            } else {
+                return Err(unsupported());
+            };
+            let pallet_index = take_byte(&mut input)?;
+            let runtime_event = runtime_events
+                .iter()
+                .find(|v| v.index == pallet_index)
+                .ok_or_else(unsupported)?;
+            if !(applies && pallet_index == pallet.index) {
+                for field in &runtime_event.fields {
+                    self.skip(field.ty.id, &mut input, 0)?;
+                }
+                self.skip(topics_ty, &mut input, 0)?;
+                continue;
+            }
+            let event_index = take_byte(&mut input)?;
+            let event = self
+                .variants(pallet_events)?
+                .iter()
+                .find(|v| v.index == event_index)
+                .ok_or_else(unsupported)?;
+            if event.index != executed.index {
+                for field in &event.fields {
+                    self.skip(field.ty.id, &mut input, 0)?;
+                }
+                self.skip(topics_ty, &mut input, 0)?;
+                continue;
+            }
+            let approver = <[u8; 32]>::decode(&mut input).map_err(ApiError::decode)?;
+            <(u32, u32)>::decode(&mut input).map_err(ApiError::decode)?;
+            let multisig = <[u8; 32]>::decode(&mut input).map_err(ApiError::decode)?;
+            let hash = <[u8; 32]>::decode(&mut input).map_err(ApiError::decode)?;
+            let succeeded = match take_byte(&mut input)? {
+                0 => true,
+                1 => {
+                    self.skip(error, &mut input, 0)?;
+                    false
+                }
+                _ => return Err(unsupported()),
+            };
+            self.skip(topics_ty, &mut input, 0)?;
+            // One approval executes at most one operation, and its own.
+            if result.is_some()
+                || multisig != *account
+                || hash != *call_hash
+                || approver != *approving
+            {
+                return Err(unsupported());
+            }
+            result = Some(succeeded);
+        }
+        if !input.is_empty() {
+            return Err(unsupported());
+        }
+        Ok(result.map_or(ApprovalOutcome::Approved, ApprovalOutcome::Executed))
     }
 
     /// The `Multisigs` key of `account`'s operation on `call_hash`.
@@ -337,5 +496,69 @@ mod tests {
         ))
         .unwrap();
         assert!(polkadot.multisig_pallet(Chain::Bittensor).is_err());
+    }
+
+    /// A block's events as polkadot.js encodes them under each runtime: the
+    /// approval that completes a round executed a call that succeeded, one
+    /// that failed (the extrinsic itself succeeding), failed itself, or was
+    /// only recorded. An execution of another operation, or by another
+    /// signatory, is refused rather than read as this one's.
+    #[test]
+    fn approval_outcomes_read_as_polkadot_js_encodes_them() {
+        let fixture = fixture();
+        for chain in [Chain::Polkadot, Chain::Bittensor] {
+            let vector = &fixture["runtimes"][if chain == Chain::Polkadot {
+                "polkadot-asset-hub"
+            } else {
+                "bittensor"
+            }]["events"];
+            let metadata =
+                Metadata::decode(crate::api::substrate_json_rpc::tests::fixture(chain)).unwrap();
+            let bytes32 = |value: &Value| -> [u8; 32] { unhex(value).try_into().unwrap() };
+            let (account, hash, approving) = (
+                bytes32(&vector["multisig_account"]),
+                bytes32(&vector["call_hash"]),
+                bytes32(&vector["approving"]),
+            );
+            let index = vector["extrinsic_index"].as_u64().unwrap() as u32;
+            for (name, block) in vector["blocks"].as_object().unwrap() {
+                let events = unhex(&block["hex"]);
+                let expected = match block["outcome"].as_str().unwrap() {
+                    "executed" => ApprovalOutcome::Executed(true),
+                    "refused" => ApprovalOutcome::Executed(false),
+                    "failed" => ApprovalOutcome::Failed,
+                    "approved" => ApprovalOutcome::Approved,
+                    other => panic!("{other}"),
+                };
+                let read = |account, hash, approving| {
+                    metadata.approval_outcome(&events, index, account, hash, approving)
+                };
+                assert_eq!(
+                    read(&account, &hash, &approving).unwrap(),
+                    expected,
+                    "{chain} {name}"
+                );
+                // Extrinsic 0 opened another round and executed nothing.
+                assert_eq!(
+                    metadata
+                        .approval_outcome(&events, 0, &account, &hash, &approving)
+                        .unwrap(),
+                    ApprovalOutcome::Approved,
+                    "{chain} {name}"
+                );
+                if let ApprovalOutcome::Executed(_) = expected {
+                    assert!(read(&account, &[0xee; 32], &approving).is_err());
+                    assert!(read(&[0xee; 32], &hash, &approving).is_err());
+                    assert!(read(&account, &hash, &account).is_err());
+                }
+                let mut longer = events.clone();
+                longer.push(0);
+                assert!(
+                    metadata
+                        .approval_outcome(&longer, index, &account, &hash, &approving)
+                        .is_err()
+                );
+            }
+        }
     }
 }

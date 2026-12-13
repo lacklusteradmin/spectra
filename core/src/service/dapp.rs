@@ -97,14 +97,15 @@ pub enum DappApprovalRequest {
 #[serde(rename_all = "camelCase")]
 pub struct DappTransactionReview {
     pub transaction_id: String,
-    /// The wallet's ADA after it less before.
+    /// What comes back to the wallet's addresses less what its keys give
+    /// up: each input, reward withdrawal and deposit refund it signs for.
     pub ada_change: String,
     pub asset_changes: Vec<DappAssetAmount>,
     pub fee: String,
     /// Its outputs to addresses that are not the wallet's.
     pub outputs: Vec<DappOutputReview>,
-    /// The wallet's ADA its collateral loses if a script fails; `None` when
-    /// no collateral is the wallet's.
+    /// The ADA the collateral the wallet signs for loses if a script fails;
+    /// `None` when it signs for none.
     pub collateral: Option<String>,
     /// The assets it mints, positive, or burns, negative.
     pub mint: Vec<DappAssetAmount>,

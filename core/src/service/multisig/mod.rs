@@ -180,8 +180,14 @@ pub struct MultisigSession {
     /// The coins a UTXO session spends; empty on an account network.
     pub inputs: Vec<MultisigInput>,
     pub outputs: Vec<MultisigOutput>,
-    /// The fee the transaction pays, in the network's smallest unit.
+    /// The fee the transaction pays, in the network's smallest unit; on a
+    /// Substrate multisig, the next approval's, paid by its signatory.
     pub fee: String,
+    /// What the next signature reserves from its signer until the operation
+    /// ends, in the network's smallest unit: a Substrate multisig's first
+    /// approval reserves the pallet's deposit. `None` where it reserves
+    /// nothing.
+    pub deposit: Option<String>,
     /// The account sequence, nonce or order number the transaction takes.
     pub sequence: Option<String>,
     /// When the network stops accepting it, in unix seconds.
@@ -467,6 +473,10 @@ impl WalletService {
             inputs: review.inputs,
             outputs: review.outputs,
             fee: review.fee,
+            deposit: match &stored.body {
+                SessionBody::Substrate(session) => self::substrate::deposit(session),
+                _ => None,
+            },
             sequence: review.sequence,
             expires_at: review.expires_at,
             expires_at_height: review.expires_at_height,

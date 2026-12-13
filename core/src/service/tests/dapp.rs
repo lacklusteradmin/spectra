@@ -333,7 +333,8 @@ async fn a_dapps_transaction_is_reviewed_then_signed() {
         panic!("{approval:?}");
     };
     assert_eq!(review.transaction_id, text(&vectors["dapp"]["id"]));
-    assert_eq!(review.ada_change, "-2.2");
+    // The stake key's 1.5 ADA of rewards count with the inputs.
+    assert_eq!(review.ada_change, "-3.7");
     assert_eq!(review.asset_changes.len(), 1);
     assert_eq!(review.asset_changes[0].amount, "-40");
     assert_eq!(review.asset_changes[0].name.as_deref(), Some("MIN"));

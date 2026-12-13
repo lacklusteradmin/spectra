@@ -319,16 +319,15 @@ mod balance_summaries {
             ),
             (
                 json!({"method":"state_getRuntimeVersion"}),
-                json!({"specVersion":2_005_000,"transactionVersion":15}),
+                crate::api::substrate_json_rpc::tests::runtime_version_result(
+                    crate::registry::Chain::Polkadot,
+                ),
             ),
             (
-                json!({"method":"state_getMetadata"}),
-                json!(format!(
-                    "0x{}",
-                    hex::encode(crate::api::substrate_json_rpc::tests::fixture(
-                        crate::registry::Chain::Polkadot
-                    ))
-                )),
+                json!({"method":"state_call","params":["Metadata_metadata_at_version","0x0f000000"]}),
+                crate::api::substrate_json_rpc::tests::metadata_result(
+                    crate::registry::Chain::Polkadot,
+                ),
             ),
         ] {
             Mock::given(method("POST"))

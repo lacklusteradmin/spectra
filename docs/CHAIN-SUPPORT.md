@@ -117,6 +117,17 @@ token counts as having paid one, not a payment received from the address, a
 transfer of nothing to it, nor a transfer an unlisted token's contract
 records.
 
+A stored transfer is read back only as it was reviewed. Each time one is
+read, to show, list, sign or broadcast it, core derives from its prepared
+transaction what it pays (the recipient, the amount, the asset or token,
+the memo and, where the review states a fee, that the transaction cannot
+cost more) and refuses the send if any differs from the review, even when
+the review digest was recomputed to match. Where the prepared transaction
+holds no recipient or memo (XRP Ledger, Stellar, TON, NEAR), its signer
+reads them from the request the review is held to. A Substrate transfer is
+not compared so, and a Sui transfer is rebuilt from its request before it
+is signed.
+
 ### Tokens
 
 A network lists every token protocol it supports in `token_standards`, and each
@@ -143,7 +154,11 @@ scheme, the one the overview names, and checks such a signature. Every scheme
 binds the text to its purpose, so a signature over a message cannot authorize
 a transaction: a Solana message that reads as a transaction is refused, and
 EIP-712 typed data, which can authorize a token permit, is refused on EVM
-networks rather than signed as text. A network the overview gives no scheme
+networks rather than signed as text. So is a message of exactly 32 bytes
+on EVM networks: its EIP-191 digest is the one a Safe checks, with `v`
+raised by four, as an owner's signature of the transaction whose hash those
+bytes are. A message is signed as text and never hex-decoded, so a hash's
+`0x` text is no such signature. A network the overview gives no scheme
 signs none: Aptos, NEAR and TON among them, whose message formats bind a dApp's
 domain and nonce.
 
@@ -1037,7 +1052,8 @@ list. Calldata or an access list needs an explicit gas limit, custom fees skip
 the network's tip floor, and on a legacy network the two fees must be equal and
 an access list is refused.
 
-**Messages.** EIP-191 `personal_sign`; EIP-712 typed data is refused.
+**Messages.** EIP-191 `personal_sign`; EIP-712 typed data and a message of
+exactly 32 bytes are refused.
 
 **Replacing a pending send.** A pending native send can be sped up, and any
 pending send cancelled by a zero-value transfer to the wallet itself at the
@@ -1172,7 +1188,12 @@ modules and guard, which can move or block funds outside the threshold. Owner
 wallets sign the `SafeTx`; an EIP-712 or `eth_sign` signature from another
 owner is accepted, an approved-hash or contract signature refused. An owner
 wallet executes it and pays the gas. A session built here sends the coin; one
-read from another owner may carry any call data, shown in hex in its review.
+read from another owner may carry call data to another contract, shown in
+hex in its review and not decoded. A call to the Safe itself that carries
+data is refused, whatever its selector: changing owners, threshold, modules,
+guard or fallback handler is the Safe calling itself, and any other data
+reaches its fallback handler as the Safe. One with no data, which pays the
+Safe or cancels a nonce, is reviewed like any other.
 Safe deployment and delegate calls are not offered. Nor is a gas refund out
 of the Safe: a transaction with any of `safeTxGas`, `baseGas`, `gasPrice`,
 `gasToken` or `refundReceiver` set, which would pay `refundReceiver` beyond
@@ -1264,7 +1285,10 @@ their 1:1000 denomination.
 keys, are read from the network; wallets holding the keys sign, and the
 transaction names its permission (`Permission_id`). A session built here pays
 TRX; one read from another signer's TronWeb transaction may pay a TRC-10 or
-TRC-20 token. An ordinary send is refused before signing when no permission the
+TRC-20 token. A TRC-20 transfer read so is refused when its `fee_limit` is
+above the 100 TRX an ordinary token transfer is signed with, and its
+review's fee is the multi-signature fee plus the whole `fee_limit`, the most
+it can burn besides bandwidth. An ordinary send is refused before signing when no permission the
 wallet's key meets alone covers the contract. `AccountPermissionUpdate` is not
 offered.
 
@@ -1491,7 +1515,29 @@ native-script JSON (`sig`, `all`, `any`, `atLeast`, `after`, `before`), and its
 address is an enterprise script address, with no stake credential. Phrase
 wallets sign with their CIP-1854 keys (`m/1854'/1815'/0'/0/i`), a cosigner's
 key found among its phrase's first twenty; the transaction carries the script
-and every vkey witness. A session spends ADA alone.
+and every vkey witness. A session spends ADA alone. Building one draws only
+on the script's outputs that hold ADA alone, so ADA in an output that also
+holds a native asset is not spent here, and an amount only it would cover is
+refused as insufficient. A transaction read from another cosigner is refused
+when an output carries a native asset, an input holds one, or it mints or
+burns one, and a stored session that would move one is refused before it is
+reviewed, witnessed or submitted.
+
+A script's time bounds bind only the branch they sit in, read as the
+ledger's `evalTimelock` reads them: `after s` holds for a transaction whose
+validity starts at or after slot s, `before s` for one whose validity ends
+at or before s. A session built in slot N counts every key the script names
+as able to sign and meets the bounds of each branch some transaction valid
+in N could satisfy: it starts at the latest such `after` and ends at the
+earliest such `before` or when its lifetime runs out, whichever is first. A
+branch no transaction valid in N can satisfy is left out with its bounds.
+When none can be satisfied in N, building is refused, naming the first later
+slot one can be, or saying the funds can no longer be spent. A session's
+threshold is the fewest signatures that satisfy the script within its
+transaction's validity, and a transaction none can satisfy within its
+validity is refused. The account names the first slot the script can be
+spent in and the slot from which it never can be again, across all
+branches: an expired branch beside one with no bound leaves it spendable.
 
 ### Cardano staking
 
@@ -1562,15 +1608,23 @@ learn the device's IP address around Tor.
 
 A transaction to sign is read in full or refused: its body is hashed as the
 page wrote it, and every input and collateral input is looked up on Koios. Its
-review is what it does to the wallet: the ADA and assets the account's
-addresses lose or gain, its fee, each output to an address that is not the
+review is what it does to the wallet: the ADA and assets that come back to
+the account's addresses less everything the wallet's keys give up, its fee, each output to an address that is not the
 wallet's and whether a script holds it, the ADA of collateral the wallet loses
 if a script fails (tokens on a collateral input of the wallet's must come back
 to it in the collateral return, or the transaction is refused), what it mints
 and burns, what its certificates and withdrawals do
 to the wallet's stake key, its CIP-20 message, whether it runs scripts, the
 address each of the wallet's keys signs for, and whether other keys must sign
-too. The wallet signs with the payment
+too. What the wallet signs for and what it debits are one set: each input
+and collateral input under a payment key it signs with, wherever it lies (an
+enterprise address of that key or one naming another stake key included),
+and each reward withdrawal and deposit refund whose credential it signs
+for. An output counts as the wallet's only at an address the account lists,
+and a registration's deposit counts as leaving. A Shelley deregistration
+(certificate 1) of a credential the wallet signs for is refused: its refund
+is the deposit the ledger recorded, which the transaction does not state;
+Conway's (certificate 8) names it. The wallet signs with the payment
 key of each of its addresses an input, collateral input or required signer
 names, and, in a phrase wallet, with its stake key where a certificate,
 withdrawal or required signer names it (a Shelley stake registration needs
@@ -1809,18 +1863,25 @@ a 64-hex sr25519 seed.
 on Polkadot, 2 on Kusama, 5 on Astar, 42 on Westend and Bittensor), so a generic
 `5…` address is refused on Polkadot.
 
-**Transfers.** Each network uses its verified genesis and live runtime metadata
-rather than hard-coded pallet indices, and sends its coin with
+**Transfers.** Each network uses its verified genesis and the live runtime's
+V15 metadata rather than hard-coded pallet indices, and sends its coin with
 `Balances.transfer_keep_alive`. Polkadot, Westend and Kusama Asset Hub pay
 their fees through `ChargeAssetTxPayment`, Astar and Bittensor through
-`ChargeTransactionPayment` (Bittensor's four inert extensions of its own
+`ChargeTransactionPayment` (Bittensor's five inert extensions of its own
 accepted); metadata naming another fee extension is refused. Every
-transaction is immortal, tips nothing, leaves `CheckMetadataHash` off and pays
-in the network's coin. The sender keeps the existential deposit and any freeze
+transaction is immortal, tips nothing, pays in the network's coin and signs
+with `CheckMetadataHash` enabled: the hash is RFC-0078's, of the metadata
+its call was built from, the runtime's name and version, and the network's
+SS58 prefix, symbol and decimals (DOT 10, KSM 12, WND 12, ASTR 18, TAO 9,
+registry facts), so a node serving other metadata gets a signature the
+runtime refuses. Staking and multisig approvals sign so too. A runtime
+without V15 metadata or the extension's enabled mode is refused, as is
+metadata whose transactions reach more than 2,000 types. The sender keeps the existential deposit and any freeze
 its reserves do not cover, and the recipient must end at or above the
 existential deposit; Bittensor refuses an amount past 64 bits. The fee is the
 node's quote, quoted again before signing and on each node a broadcast goes
-to, and a higher one refuses the send, as does a changed runtime or nonce. A
+to, and a higher one refuses the send, as does a changed runtime (its
+metadata hash included) or nonce. A
 transfer is confirmed by its finalized extrinsic events.
 
 **History.** None: no API Spectra speaks for these networks serves address
@@ -1850,7 +1911,18 @@ offered.
 …]}`, of 2 to 100 signatories (the runtime's `MaxSignatories` read again) and a
 threshold of at least 2: each signatory's wallet submits its approval, and the
 approval meeting the threshold executes the call. A threshold of one and
-cancelling a pending operation (`cancel_as_multi`) are not offered.
+cancelling a pending operation (`cancel_as_multi`) are not offered. Each
+review states what the next approval costs its signatory: the fee, quoted
+as an ordinary transfer's, and for the first approval the deposit the pallet
+reserves until the operation ends (`DepositBase` + threshold ×
+`DepositFactor`, read from the runtime). An approval that would cost more
+than the review showed is refused, and the session then shows what it costs
+now. The approval that executes the call does not mark the transfer sent:
+the next signature of the session reads that approval's finalized block,
+and the transfer is sent only when `MultisigExecuted` reports success. If
+the call failed, the operation has ended, nothing was sent, and the session
+starts again from a first approval. A runtime whose Multisig pallet lacks
+that event is refused.
 
 **Staking.** On Polkadot, Asset Hub nomination-pool join and top-up, unbond,
 withdraw and claim, using live runtime metadata, pool points, migration and
