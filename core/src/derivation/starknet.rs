@@ -159,9 +159,14 @@ pub(crate) fn checksum_address(address: &Felt) -> String {
 }
 
 /// The account an address on `chain` names. Refused unless it is hex of at
-/// most 64 digits below the address bound, not zero, and — when written in
-/// mixed case — in the case its checksum gives it: a mistyped digit of a
-/// checksummed address is caught rather than paid.
+/// most 64 digits below the address bound, wider than 20 bytes, and — when
+/// written in mixed case — in the case its checksum gives it: a mistyped
+/// digit of a checksummed address is caught rather than paid.
+///
+/// An address is a hash of its class, salt and constructor arguments, so
+/// one that fits in 20 bytes is not an account's: it is an Ethereum address
+/// pasted here, which pads to a Starknet address no key controls, or one of
+/// the protocol's own small addresses, which take no transfer.
 pub(crate) fn decode_address(chain: Chain, address: &str) -> Result<Felt, DerivationError> {
     chain.starknet_network()?;
     let invalid = || {
@@ -172,7 +177,7 @@ pub(crate) fn decode_address(chain: Chain, address: &str) -> Result<Felt, Deriva
     };
     let text = address.trim();
     let word = hex_word(text).ok_or_else(invalid)?;
-    if word >= ADDRESS_BOUND || word == [0u8; 32] {
+    if word >= ADDRESS_BOUND || word[..12] == [0u8; 12] {
         return Err(invalid());
     }
     let felt = Felt::from_bytes_be(&word);

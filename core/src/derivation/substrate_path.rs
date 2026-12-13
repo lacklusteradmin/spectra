@@ -7,6 +7,7 @@
 //! to 32 bytes, or hashed with BLAKE2b-256 when longer. Text the two
 //! implementations read differently is refused rather than read one way: a
 //! number past `u64`, which polkadot.js reads as a 256-bit number and sp-core
+//! as text, a number written `+5`, which sp-core reads as 5 and polkadot.js
 //! as text, and `0x` hex, which polkadot.js reads as bytes. A secret URI's
 //! `///password` is the derivation passphrase, entered as one.
 
@@ -85,6 +86,17 @@ fn chain_code(code: &str) -> Result<[u8; 32], DerivationError> {
         })?;
         chain_code[..8].copy_from_slice(&number.to_le_bytes());
         return Ok(chain_code);
+    }
+    // sp-core reads a junction with `u64::from_str`, which takes a leading
+    // `+`; polkadot.js reads digits alone as a number and `+5` as text.
+    if code
+        .strip_prefix('+')
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(DerivationError::refused(
+            "Substrate wallets read a signed junction number differently: %@",
+            [code],
+        ));
     }
     // polkadot.js's `isHex`: `0x`, then hex digits, an even count in all.
     if code.strip_prefix("0x").is_some_and(|digits| {

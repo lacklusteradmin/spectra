@@ -181,12 +181,12 @@ fn an_address_is_refused_unless_it_is_a_starknet_account() {
     let account = &vectors["accounts"][0];
     let address = account["address"].as_str().unwrap();
     let checksum = account["checksum_address"].as_str().unwrap();
-    // Short spellings are the same account; a 64-digit exchange spelling too.
-    assert_eq!(
-        decode_address(chain, "0x1234").unwrap(),
-        Felt::from(0x1234u64)
-    );
+    // An address written without its leading zero or its `0x` is the same
+    // account.
     assert_eq!(decode_address(chain, &address[3..]).unwrap(), felt(address));
+    // The narrowest value read as an account is 21 bytes wide.
+    let narrowest = format!("0x1{}", "0".repeat(40));
+    assert!(decode_address(chain, &narrowest).is_ok());
     // A checksummed address with one letter's case flipped is a typo.
     let flipped: String = checksum
         .char_indices()
@@ -211,6 +211,14 @@ fn an_address_is_refused_unless_it_is_a_starknet_account() {
         // An EIP-55 address: its mixed case is not the Starknet checksum
         // (`0x…5AAEb6053f3e94C9b9A09f33669435e7Ef1bEAeD`).
         "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        // An Ethereum address in one case, bare or padded to a felt, and
+        // every other value 20 bytes hold: no account's address is a hash
+        // that small.
+        "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed",
+        "0x0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed",
+        "0xffffffffffffffffffffffffffffffffffffffff",
+        "0x1234",
+        "0x1",
     ] {
         assert!(decode_address(chain, refused).is_err(), "{refused}");
     }
@@ -223,8 +231,11 @@ fn an_address_is_refused_unless_it_is_a_starknet_account() {
     );
     // In one case, either one, there is no checksum to read; in starknet.js's
     // checksum case it is read and holds.
-    assert!(decode_address(chain, "0X5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED").is_ok());
-    assert!(decode_address(chain, "0x5AAEb6053f3e94C9b9A09f33669435e7Ef1bEAeD").is_ok());
+    assert_eq!(
+        decode_address(chain, &address.to_uppercase()).unwrap(),
+        felt(address)
+    );
+    assert_eq!(decode_address(chain, checksum).unwrap(), felt(address));
     // Another family's question is refused, not answered.
     assert!(decode_address(Chain::Ethereum, address).is_err());
 }

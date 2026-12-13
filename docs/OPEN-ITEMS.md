@@ -221,21 +221,6 @@ marks one the second pass could not settle from the code alone.
 
 ### Recipients
 
-- [ ] **Read a native SOL recipient.** A token transfer reads its
-  recipient; a SOL transfer does not (`core/src/send/solana.rs`), so SOL
-  sent to a mint or an off-curve address with nothing at it is lost, and
-  SOL sent to a token account waits on its owner closing it. No rent or
-  balance check runs before signing either.
-- [ ] **Require a whole Starknet address.** A recipient of 1 to 64 hex
-  digits is padded with zeros (`core/src/derivation/starknet.rs`), so a
-  40-digit Ethereum address in one case is a valid Starknet recipient no
-  key controls; the undeployed-account probe only warns
-  (`core/src/service/send_destination.rs`).
-- [ ] **Read a NEP-141 recipient.** A NEAR token transfer registers and
-  pays a named account that does not exist
-  (`core/src/service/send_stage/near.rs`): whoever registers the name later
-  owns the tokens. Reported: the contract's behaviour is NEP-145's as
-  written, not tested.
 - [ ] **Tighten Filecoin recipients.** An `f0` id address is accepted at
   the chain head, where a reorganization can reassign it; whether a
   recipient is an EVM actor is one node's `DelegatedAddress`
@@ -248,18 +233,6 @@ marks one the second pass could not settle from the code alone.
   `core/src/service/send_stage/ton.rs`); core never calls
   `get_wallet_address`. A wrong row sends the transfer and its 0.1 TON to
   another contract.
-- [ ] **Count only the wallet's own sends as paid addresses.** The
-  new-address warning is cleared by any history row of kind send with a
-  non-zero amount (`core/src/service/send_preflight.rs`), and history
-  decoding stores any contract's `Transfer` from the wallet's address as
-  one (`core/src/service/history_decode.rs`). A token contract that emits
-  a transfer from the victim to a look-alike address clears the warning
-  for it. Count only rows the wallet submitted, of tokens it tracks.
-- [ ] **Refuse a scanned code with a parameter that does not decode.** A
-  parameter whose percent-encoding is invalid is dropped
-  (`core/src/send/scanned_payment.rs`), so `ripple:r…?dt=12%` fills in no
-  tag. A Cardano code's `memo` and a `monero:` code's `tx_payment_id` are
-  dropped too.
 - [ ] **Read scanned codes as their standards state.** In
   `core/src/send/scanned_payment.rs`: BIP-21's `req-` parameters are not
   recognized; any URL's path segment that passes the address rule is taken
@@ -271,10 +244,6 @@ marks one the second pass could not settle from the code alone.
   `asset_code` without an issuer reads as XLM; `amount` is read on every
   network, where [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md) says a code elsewhere
   is the address alone.
-- [ ] **Refuse a Substrate junction written `+5`.** It is read as text
-  (`core/src/derivation/substrate_path.rs`), where
-  [CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#substrate-networks) says a signed
-  number is refused. Reported: subkey derives another account for it.
 - [ ] **One address model.** The Bitcoin parser used for validation accepts
   `bcrt` and any witness version, and the build refuses them later
   (`core/src/derivation/bitcoin.rs`, `core/src/derivation/utxo_address.rs`);

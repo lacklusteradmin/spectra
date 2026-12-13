@@ -1,5 +1,64 @@
 # Changelog
 
+## Beta Commit 292
+
+- **SOL is paid to a wallet's address alone** (`send/solana.rs`,
+  `service/send_stage/solana.rs`, `SolanaClient::fetch_rent_exemption`)
+  - A SOL transfer's recipient is read before building and again before
+    signing, by the rule a token's is: a token account or a mint, an account
+    another program owns and an address off the curve with nothing at it are
+    refused (before: any 32 bytes were paid, so SOL sent to a mint was lost).
+  - A transfer that would open an account with less than an empty account's
+    rent exemption is refused (before: signed, and rejected by the network).
+  - `recipient_is_a_wallet` moved from `send/solana_token.rs`; two of its
+    refusals read "what is sent to it" in place of "tokens sent to it".
+- **A Starknet address that fits in 20 bytes is refused**
+  (`derivation/starknet.rs`): an Ethereum address, bare or padded, is no
+  longer read as the Starknet account its digits pad to (before: any value
+  above zero and below the address bound was an account).
+- **A NEAR token is not sent to a name no account holds**
+  (`service/send_stage/near.rs`, `NearClient::named_account_exists`): a
+  NEP-141 transfer to a named account the network does not hold is refused
+  at build and at signing (before: the contract registered and credited the
+  name, for whoever creates it). An implicit account is paid as before.
+- **A transfer an unlisted token records is not a payment to its address**
+  (`service/send_preflight.rs`): the new-address warning counts a stored
+  send only of the network's coin or of a token core lists (before: of any
+  contract, so a contract a stranger deployed could record a transfer from
+  the wallet to a look-alike address and clear the warning for it).
+- **A scanned code is refused where part of it would be dropped**
+  (`send/scanned_payment.rs`)
+  - A parameter whose percent-encoding does not decode refuses the code
+    (before: dropped, so `ripple:r…?dt=12%` filled in no tag).
+  - A Cardano code's `memo` comes with its address (before: dropped).
+  - A `monero:` code with a `tx_payment_id` is refused (before: paid
+    without it).
+- **A Substrate junction written `+5` is refused**
+  (`derivation/substrate_path.rs`): subkey reads it as the number 5 and
+  polkadot.js as text (before: read as text).
+- **Fourteen findings of the fund-safety read are fixed**
+  (`audits/security/`): 43 fixed, 28 fixed in part, 189 open, 6 not a defect
+  ([audits/security](../audits/security/README.md)).
+- Tests: 3 new
+  - Solana 1: SOL sent to a token account, a mint, a program's account or
+    an address no key signs for, or to a new address below its rent.
+  - NEAR 1: a token sent to a name no account holds.
+  - Scanned payments 1: a code paid without a parameter that does not
+    decode.
+  - Starknet (existing tests, new data): the narrowest address read as an
+    account signed otherwise than starknet.js signs it
+    (`core/tests/fixtures/starknet-vectors.json`).
+- Docs: `docs/CHAIN-SUPPORT.md` (Memos and destination tags; Send review;
+  Solana: Transfers, new; NEAR: Tokens; Substrate networks: Keys; Starknet:
+  Addresses, new); `docs/OPEN-ITEMS.md` (Recipients: six items done);
+  `audits/security/` (README, `notes.md`, `findings.json`).
+- Total: 15 .rs files changed (0 new), +383 −66 lines; data files: the
+  three string tables (5 sentences new, 2 reworded),
+  `core/tests/fixtures/starknet-vectors.json` and
+  `audits/security/findings.json`; scripts:
+  `tests/vectors/generate-starknet-vectors.cjs`; dependencies unchanged;
+  `cargo test` 1927 → 1930 passing.
+
 ## Beta Commit 291
 
 - **A Safe transaction that pays a gas refund is refused** (`send/safe.rs`)

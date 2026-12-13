@@ -194,7 +194,7 @@ async function transfer(sender, terms) {
       deploy: bounds([0, '0x5af3107a4000'], [900000, '0x2cb417800'], [480, '0x1b2']),
     }),
     await transfer(third, {
-      name: 'the-largest-amount-to-a-short-address', token: STRK, recipient: '0x1234', amount: '340282366920938463463374607431768211455', nonce: 4294967296,
+      name: 'the-largest-amount-to-the-narrowest-address', token: STRK, recipient: '0x1' + '0'.repeat(40), amount: '340282366920938463463374607431768211455', nonce: 4294967296,
       bounds: bounds([10, 1], [1, 1], [1, 1]),
     }),
     // The first two transfers' terms on Sepolia, whose chain id both the

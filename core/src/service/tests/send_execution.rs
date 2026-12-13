@@ -365,6 +365,7 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
                     }
                 },
                 "isBlockhashValid" => json!({"value":true}),
+                "getMinimumBalanceForRentExemption" => json!(890_880),
                 "getLatestBlockhash" => json!({"value":{"blockhash":v["solana"]["blockhash"]}}),
                 "sendTransaction" => {
                     let tx=STANDARD.decode(body["params"][0].as_str().unwrap()).unwrap();

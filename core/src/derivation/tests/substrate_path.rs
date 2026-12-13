@@ -130,9 +130,16 @@ fn a_path_is_hard_and_soft_junctions_only() {
         "//0x1234",
         "//0x",
         "//18446744073709551616",
+        // sp-core's `u64::from_str` reads a signed number, which polkadot.js
+        // reads as text.
+        "//+5",
+        "/+0",
     ] {
         assert!(parse(refused).is_err(), "{refused:?}");
     }
+    assert_eq!("+5".parse::<u64>(), Ok(5));
+    // A sign with no number after it is text to both.
+    assert!(parse("//+").is_ok() && parse("//+a").is_ok() && parse("//-5").is_ok());
     assert_eq!(parse("").unwrap(), Vec::new());
     assert_eq!(parse("  ").unwrap(), Vec::new());
     assert_eq!(

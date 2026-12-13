@@ -56,6 +56,13 @@ impl WalletService {
                 destination
             };
             let (budget, token_balance, registration) = if let Some(contract) = contract {
+                // A token contract registers and credits any name. One no
+                // account holds yet is its creator's, whoever that will be.
+                if !client.named_account_exists(destination).await? {
+                    return Err(SpectraBridgeError::invalid(
+                        "The recipient account does not exist; tokens sent to its name would belong to whoever creates it",
+                    ));
+                }
                 let registration = client
                     .fetch_storage_registration(contract, destination)
                     .await?;

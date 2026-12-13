@@ -1,5 +1,6 @@
 use super::*;
 use crate::send::keys::Ed25519Seed;
+use crate::send::solana::is_off_curve;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
@@ -99,6 +100,9 @@ async fn serve(fixture: &Value, node: Node) -> (MockServer, Arc<Mutex<Vec<Value>
                         json!({"owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "data": {"parsed": {
                             "type": "mint", "info": {"isInitialized": true, "decimals": 6,
                             "extensions": node.mint_extensions}}}})
+                    } else if address == text(&fixture["mint"]) && params[1]["dataSlice"].is_object() {
+                        json!({"owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                               "data": ["", "base64"]})
                     } else if address == text(&fixture["source"]) && base64 {
                         json!({"owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
                                "data": [fixture["source_data"], "base64"]})
@@ -128,6 +132,10 @@ async fn serve(fixture: &Value, node: Node) -> (MockServer, Arc<Mutex<Vec<Value>
                 "getLatestBlockhash" => json!({"value": {"blockhash": bs58::encode([5u8; 32]).into_string(),
                                                          "lastValidBlockHeight": 100}}),
                 "simulateTransaction" => json!({"value": {"err": node.simulation_error, "logs": []}}),
+                "getMinimumBalanceForRentExemption" => {
+                    assert_eq!(params[0], 0);
+                    json!(890_880)
+                }
                 other => panic!("unexpected request {other}"),
             };
             ResponseTemplate::new(200).set_body_json(json!({"jsonrpc": "2.0", "id": body["id"], "result": result}))
@@ -566,6 +574,66 @@ async fn a_recipient_that_is_not_a_wallet_is_refused() {
     .await
     .unwrap_err()
     .to_string();
+    assert!(error.contains("no key and no account"), "{error}");
+}
+
+/// SOL sits at the recipient's own address, so the same rule holds for it:
+/// SOL sent to a mint is lost, and SOL sent to a token account waits on its
+/// owner closing it. An address with nothing at it is opened by the
+/// transfer, which the network refuses below an empty account's rent.
+#[tokio::test]
+async fn sol_is_paid_to_a_wallet_alone() {
+    let fixture = fixture();
+    let pay = async |recipient: Option<&'static str>, to: &str, lamports: u64| {
+        let node = Node {
+            recipient,
+            ..Node::new(&fixture)
+        };
+        let (server, _) = serve(&fixture, node).await;
+        crate::send::solana::prepare_transfer(
+            &SolanaClient::new(Arc::new(vec![server.uri()])),
+            &text(&fixture["owner"]),
+            to,
+            lamports,
+            None,
+        )
+        .await
+        .map_err(|error| error.to_string())
+    };
+    let wallet = text(&fixture["recipient"]);
+    // A funded wallet takes any amount; a new one, the rent or more.
+    assert!(
+        pay(Some("11111111111111111111111111111111"), &wallet, 1)
+            .await
+            .is_ok()
+    );
+    assert!(pay(None, &wallet, 890_880).await.is_ok());
+    let error = pay(None, &wallet, 890_879).await.unwrap_err();
+    assert!(
+        error.contains("below what the network keeps an account open with"),
+        "{error}"
+    );
+    for (program, words) in [
+        (
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "a token account or a mint",
+        ),
+        (
+            "Stake11111111111111111111111111111111111111",
+            "an account a program owns",
+        ),
+    ] {
+        let error = pay(Some(program), &wallet, 1_000_000).await.unwrap_err();
+        assert!(error.contains(words), "{program}: {error}");
+    }
+    // The mint itself, and an address off the curve with nothing at it.
+    let error = pay(None, &text(&fixture["mint"]), 1_000_000)
+        .await
+        .unwrap_err();
+    assert!(error.contains("a token account or a mint"), "{error}");
+    let error = pay(None, &text(&fixture["destination"]), 1_000_000)
+        .await
+        .unwrap_err();
     assert!(error.contains("no key and no account"), "{error}");
 }
 

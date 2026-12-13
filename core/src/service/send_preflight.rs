@@ -264,24 +264,42 @@ impl WalletService {
 
 impl WalletService {
     /// The addresses the user's wallets have paid: the counterparty of each
-    /// stored send of a non-zero amount.
+    /// stored send of a non-zero amount of the network's coin or of a token
+    /// core lists.
     ///
     /// A send to none of them warns of a new address. A row the wallet did
     /// not make is no evidence of one: anyone can pay the wallet from an
-    /// address that looks like one it pays, and a token contract will record
-    /// a zero transfer from the wallet to any address a stranger names, so
-    /// counting those let a poisoned history silence the warning it exists
-    /// for.
+    /// address that looks like one it pays; a token contract will record a
+    /// zero transfer from the wallet to any address a stranger names; and a
+    /// contract a stranger deploys will record a transfer of any amount
+    /// from it. Counting those let a poisoned history silence the warning it
+    /// exists for. A listed token moves an amount out of the wallet only on
+    /// the wallet's signature or its allowance.
     async fn paid_addresses(
         &self,
     ) -> Result<Vec<crate::send::flow::HighRiskChainAddress>, SpectraBridgeError> {
         use crate::store::wallet_domain::TransactionKind;
+        let listed: std::collections::HashSet<String> = self
+            .wallet_state
+            .read()
+            .await
+            .token_preferences
+            .iter()
+            .map(|entry| entry.token.deployment_id.clone())
+            .collect();
         Ok(self
             .fetch_all_history_records()
             .await?
             .into_iter()
             .filter(|row| {
-                row.kind == TransactionKind::Send && !crate::amount::decimal::is_zero(&row.amount)
+                row.kind == TransactionKind::Send
+                    && !crate::amount::decimal::is_zero(&row.amount)
+                    && row.deployment_id.as_ref().is_some_and(|id| {
+                        listed.contains(id)
+                            || crate::catalog::tokens::deployment_id_for(row.chain_id, None)
+                                .as_ref()
+                                == Some(id)
+                    })
             })
             .map(|row| crate::send::flow::HighRiskChainAddress {
                 chain_id: row.chain_id,
@@ -298,8 +316,19 @@ mod paid_address_tests {
     use serde_json::json;
 
     fn row(id: &str, kind: &str, amount: &str, address: &str) -> TransactionRecord {
+        asset_row(id, kind, amount, address, "ethereum:native")
+    }
+
+    fn asset_row(
+        id: &str,
+        kind: &str,
+        amount: &str,
+        address: &str,
+        deployment: &str,
+    ) -> TransactionRecord {
         serde_json::from_value(json!({
             "id": id, "walletId": "W", "walletName": "W", "kind": kind, "status": "confirmed",
+            "deploymentId": deployment,
             "chainId": "ethereum", "transactionHash": format!("hash-{id}"), "amount": amount,
             "symbol": "ETH", "assetDisplayName": "Ether", "address": address,
             "createdAtUnix": 1.0
@@ -310,13 +339,21 @@ mod paid_address_tests {
     /// Only an address the wallet paid counts as one it has sent to. A
     /// payment received from a lookalike address, and a transfer of nothing
     /// a token contract records from the wallet to one, are rows anyone can
-    /// put in a wallet's history: counted, they silenced the new-address
-    /// warning for exactly the address a poisoner wants paid.
+    /// put in a wallet's history, and so is a transfer of any amount from
+    /// the wallet that a contract of the poisoner's own records. Counted,
+    /// they silenced the new-address warning for exactly the address a
+    /// poisoner wants paid.
     #[tokio::test]
     async fn only_an_address_the_wallet_paid_is_one_it_has_sent_to() {
         let service = WalletService::new(vec![]).unwrap();
         let database = crate::test_support::temp_path("paid-addresses.sqlite");
         service.opened(database.string()).await.unwrap();
+        let usdc = crate::catalog::tokens::deployment_id_for(
+            crate::registry::Chain::Ethereum,
+            Some("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"),
+        )
+        .unwrap();
+        assert!(crate::catalog::tokens::deployment(&usdc).is_some());
         service
             .upsert_history_records(vec![
                 row("paid", "send", "0.5", "0xpaid"),
@@ -324,17 +361,26 @@ mod paid_address_tests {
                 row("zero-out", "send", "0", "0xspoofed"),
                 row("zero-out-decimal", "send", "0.000", "0xspoofed2"),
                 row("staked", "stake", "3", "0xvalidator"),
+                asset_row("listed", "send", "25", "0xpaidtoken", &usdc),
+                asset_row(
+                    "unlisted",
+                    "send",
+                    "25",
+                    "0xfaketoken",
+                    "ethereum:erc20:0x00000000000000000000000000000000000000aa",
+                ),
             ])
             .await
             .unwrap();
-        let paid: Vec<String> = service
+        let mut paid: Vec<String> = service
             .paid_addresses()
             .await
             .unwrap()
             .into_iter()
             .map(|entry| entry.address)
             .collect();
-        assert_eq!(paid, ["0xpaid"]);
+        paid.sort();
+        assert_eq!(paid, ["0xpaid", "0xpaidtoken"]);
     }
 }
 

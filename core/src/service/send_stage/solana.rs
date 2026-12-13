@@ -47,6 +47,16 @@ impl WalletService {
                             "The token's transfer fee or hook accounts changed; build and review again",
                         ));
                     }
+                } else if prepared.account_seed.is_none() && prepared.stake_rent.is_none() {
+                    // A SOL transfer: what its recipient is may have changed
+                    // since review.
+                    let client = SolanaClient::new(
+                        self.endpoints_for(chain, &[EndpointCapability::Verification])
+                            .await?,
+                    );
+                    let recipient =
+                        crate::derivation::solana::decode_b58_32(&stored.view.recipient)?;
+                    crate::send::solana::recipient_is_a_wallet(&client, &recipient).await?;
                 }
             }
             _ => {}

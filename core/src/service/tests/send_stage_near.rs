@@ -87,6 +87,13 @@ async fn near(account: Arc<Mutex<Account>>) -> wiremock::MockServer {
             "query" => match params["request_type"].as_str().unwrap() {
                 "view_access_key" => json!({"nonce": live.nonce, "permission":
                     if live.full_access { json!("FullAccess") } else { json!({"FunctionCall": {}}) }}),
+                // nearcore's answer for a name no account holds.
+                "view_account" if params["account_id"] == "nobody.near" => {
+                    return Some(json!({"jsonrpc": "2.0", "id": body["id"], "error": {
+                        "name": "HANDLER_ERROR", "cause": {"name": "UNKNOWN_ACCOUNT",
+                        "info": {"requested_account_id": "nobody.near"}}, "code": -32000,
+                        "message": "Server error"}}));
+                }
                 "view_account" => json!({"amount": live.balance.to_string(), "locked": "0",
                     "storage_usage": 1_000}),
                 "call_function" => {
@@ -283,6 +290,30 @@ async fn a_near_send_the_account_cannot_pay_or_sign_is_never_built() {
         assert!(error.contains(words), "{words}: {error}");
         assert!(wallet.built_nothing().await, "{words}");
     }
+}
+
+/// A token contract registers and credits whatever name it is given, so a
+/// name no account holds yet would be paid for its future creator. A named
+/// account that exists is paid, and so is an implicit one, which is its key
+/// holder's whether or not the network holds it yet.
+#[tokio::test]
+async fn a_token_is_not_sent_to_a_name_no_account_holds() {
+    let (wallet, _server, account) = wallet().await;
+    account.lock().unwrap().nep145 = Nep145::Unregistered;
+    let to = |name: &str| wallet.token_request(name, "123.456789", CONTRACT, 6);
+    let error = refusal(wallet.build(to("nobody.near")).await);
+    assert!(error.contains("does not exist"), "{error}");
+    assert!(wallet.built_nothing().await);
+    assert!(wallet.build(to("somebody.near")).await.is_ok());
+    assert!(wallet.build(token(&wallet)).await.is_ok());
+    // NEAR itself creates nothing at a name: the network refuses the
+    // transfer, so it is built as before.
+    assert!(
+        wallet
+            .build(wallet.request("nobody.near", "1"))
+            .await
+            .is_ok()
+    );
 }
 
 /// A recipient the token has not registered gets `storage_deposit` at the

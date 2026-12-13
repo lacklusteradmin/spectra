@@ -95,10 +95,12 @@ deposit address, a payment on the XRP Ledger, Stellar, TON, a Cosmos SDK
 network, Hedera, Cardano or Bitcoin carries its network's tag, memo or comment; each
 section gives its form and limit. It is reviewed with the transaction and bound
 into its review digest. A scanned code's tag or memo comes with its address
-(XRP's `dt`, SEP-7's `memo`, a `ton://transfer` code's `text`, a Cosmos SDK or
-Hedera code's `memo`); one Spectra cannot send refuses the code: a TON code's
-`bin` message body, a Solana Pay code's `reference` or `memo`, an ARC-26
-code's `xnote`.
+(XRP's `dt`, SEP-7's `memo`, a `ton://transfer` code's `text`, a Cosmos SDK,
+Hedera or Cardano code's `memo`); one Spectra cannot send refuses the code: a
+TON code's `bin` message body, a Solana Pay code's `reference` or `memo`, an
+ARC-26 code's `xnote`, a `monero:` code's `tx_payment_id`. So does a
+parameter whose percent-encoding does not decode, which may be the tag the
+payee credits the payment by.
 
 ### Send review
 
@@ -110,8 +112,10 @@ signed transaction that expired without being sent gives back the sequence,
 nonce or inputs it held when the next send needs them; one that carries no
 expiry holds them. A
 send to an address none of the user's wallets has paid warns of a new address:
-only a stored send of a non-zero amount counts as having paid one, not a
-payment received from the address nor a transfer of nothing to it.
+only a stored send of a non-zero amount of the network's coin or of a listed
+token counts as having paid one, not a payment received from the address, a
+transfer of nothing to it, nor a transfer an unlisted token's contract
+records.
 
 ### Tokens
 
@@ -1183,6 +1187,11 @@ keypair.
 
 **History.** Solana's JSON-RPC, native and token transfers together.
 
+**Transfers.** SOL is paid to a wallet's address alone, read by the rule a
+token's recipient is read by, before building and again before signing. A
+transfer that would open an account at an address with nothing at it is
+refused below an empty account's rent exemption, read from the network.
+
 **Payment codes.** A scanned Solana Pay code gives its recipient, `amount`
 and `spl-token`. One that asks for a `reference` or a `memo` on the payment
 is refused: a transfer here carries neither, and the payee finds the payment
@@ -1723,8 +1732,11 @@ deposit. A send reads the recipient's NEP-145 `storage_balance_of`; when the
 token has not registered it, the transaction calls `storage_deposit` with
 `registration_only` and `storage_balance_bounds().min` before `ft_transfer`,
 its budget covers both calls and the deposit is reviewed as part of the cost. A
-contract that answers neither query is refused. The recipient's registration
-is checked again before signing or submitting. A wallet lists the token
+contract that answers neither query is refused. A recipient named by an
+account that does not exist is refused: the contract would register and
+credit the name, for whoever creates it; an implicit account, named by its
+key, is paid whether or not the network holds it yet. The recipient's
+registration is checked again before signing or submitting. A wallet lists the token
 contracts its NearBlocks inventory, holdings and history name that hold a
 NEP-145 deposit while the account holds none of their token, and returns one
 deposit per transaction with `storage_unregister`: empty arguments, so never
@@ -1785,7 +1797,8 @@ junctions under its sr25519 root, as subkey and polkadot.js read a secret URI
 passphrase, entered as one, and salts the root composed (NFC) as polkadot.js
 reads a secret URI, without BIP-39's NFKD: subkey takes the bytes as typed,
 which are the same for a passphrase a keyboard composed. A junction the two read differently is refused:
-`0x` hex, which polkadot.js reads as bytes, and a number past 64 bits. On
+`0x` hex, which polkadot.js reads as bytes, a number past 64 bits, and a
+number written with a plus sign, which subkey reads as the number. On
 Polkadot and Westend the HMAC override takes `uniform` alone, which
 expands the root seed in schnorrkel's Uniform mode; the other networks take
 none. A key whose path has a soft junction has no seed, and nor has a Uniform
@@ -2041,6 +2054,12 @@ the Stark key alone, up to 64 hex digits below the curve order.
 
 **Accounts.** A Ready (Argent X) account of class 0.4.0 whose address is that
 class deployed with the wallet's Stark key.
+
+**Addresses.** Hex of at most 64 digits, with or without `0x` and its leading
+zeros, below the address bound; one in mixed case must carry starknet.js's
+checksum case. An address that fits in 20 bytes is refused: an account's
+address is a hash, so such a value is an Ethereum address, which would pad
+to an account no key controls.
 
 **Transfers.** STRK and ERC-20 tokens in v3 invoke
 transactions, hashed with Poseidon and signed with Stark ECDSA; an account not

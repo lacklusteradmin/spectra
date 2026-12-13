@@ -40,15 +40,15 @@
   {
    "id": "CORE-3",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "A Sui or Aptos recipient of 1 to 64 hex digits was padded with zeros and paid, so a 40-digit Ethereum address or one with digits missing named an account nobody holds; both now take the whole 64 digits, and Starknet still pads a short recipient.",
+   "finding": "A Sui or Aptos recipient of 1 to 64 hex digits was padded with zeros and paid, so a 40-digit Ethereum address or one with digits missing named an account nobody holds; both now take the whole 64 digits and Starknet refuses an address that fits in 20 bytes. (`core/src/validation/address.rs` `validate_sui_address`, `validate_aptos_address`; `core/src/derivation/starknet.rs` `decode_address`)",
    "where": [
     "core/src/validation/address.rs",
     "core/src/send/bcs.rs",
     "core/src/derivation/starknet.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Require a whole Starknet address",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -180,26 +180,26 @@
   {
    "id": "CORE-13",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "A scanned memo, tag or reference was dropped outside the XRP Ledger, Stellar and TON, so a deposit that needs one was not credited; a Cosmos SDK or Hedera memo is now read and a Solana Pay reference or ARC-26 `xnote` refused, while a parameter that does not decode and a Cardano `memo` are still dropped.",
+   "finding": "A scanned memo, tag or reference was dropped outside the XRP Ledger, Stellar and TON, so a deposit that needs one was not credited; a Cosmos SDK or Hedera memo is now read and a Solana Pay reference or ARC-26 `xnote` refused, a Cardano `memo` is read, and a code with a parameter that does not decode is refused. (`core/src/send/scanned_payment.rs`)",
    "where": [
     "core/src/send/scanned_payment.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Refuse a scanned code with a parameter that does not decode",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
    "id": "CORE-14",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "The new-address warning was cleared by any history row, an incoming transfer an attacker planted included; it now counts sends of a non-zero amount, which a token contract's forged `Transfer` from the wallet's address still supplies.",
+   "finding": "The new-address warning was cleared by any history row, an incoming transfer an attacker planted included; it now counts sends of a non-zero amount of the network's coin or a listed token, which no contract a stranger deploys supplies. (`core/src/service/send_preflight.rs` `paid_addresses`; `core/src/service/history_decode.rs`)",
    "where": [
     "core/src/service/send_preflight.rs",
     "core/src/service/history_decode.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Count only the wallet's own sends as paid addresses",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -219,15 +219,15 @@
   {
    "id": "CORE-16",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "A NEAR token transfer does not read whether the recipient account exists, so a mistyped named account is registered and paid, and whoever later owns that name owns the tokens.",
+   "finding": "A NEAR token transfer did not read whether the recipient account exists, so a mistyped named account was registered and paid, and whoever later owned that name owned the tokens; a name no account holds is now refused. (`core/src/service/send_stage/near.rs`; `core/src/validation/address.rs`)",
    "where": [
     "core/src/service/send_stage/near.rs",
     "core/src/validation/address.rs",
     "core/src/send/near.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Read a NEP-141 recipient",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -837,29 +837,29 @@
   {
    "id": "DEST-1",
    "area": "Destination validation, payment codes and the FFI surface",
-   "finding": "A Solana recipient was any 32 bytes and was never read from the network, so tokens sent to a pasted token account went to a nested account no key signs for (`PreparedSolanaTokenTransfer::plan` in `core/src/send/solana_token.rs`), and SOL sent to a mint or a program's address is lost (`prepare_transfer` in `core/src/send/solana.rs`); the token path now reads the recipient, the SOL path does not.",
+   "finding": "A Solana recipient was any 32 bytes and was never read from the network, so tokens sent to a pasted token account went to a nested account no key signs for (`PreparedSolanaTokenTransfer::plan` in `core/src/send/solana_token.rs`), and SOL sent to a mint or a program's address is lost (`prepare_transfer` in `core/src/send/solana.rs`); both paths now read the recipient.",
    "where": [
     "core/src/send/solana_token.rs",
     "core/src/send/solana.rs",
     "core/src/validation/address.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Read a native SOL recipient",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
    "id": "DEST-2",
    "area": "Destination validation, payment codes and the FFI surface",
-   "finding": "A Sui or Aptos recipient of 1 to 64 hex digits was padded with zeros, so a 40-digit Ethereum address or an address one digit short paid an account nobody holds (`validate_sui_address`, `validate_aptos_address` in `core/src/validation/address.rs`); Starknet still pads a short address (`decode_address` in `core/src/derivation/starknet.rs`).",
+   "finding": "A Sui or Aptos recipient of 1 to 64 hex digits was padded with zeros, so a 40-digit Ethereum address or an address one digit short paid an account nobody holds (`validate_sui_address`, `validate_aptos_address` in `core/src/validation/address.rs`); Starknet refuses an address that fits in 20 bytes (`decode_address` in `core/src/derivation/starknet.rs`).",
    "where": [
     "core/src/validation/address.rs",
     "core/src/send/bcs.rs",
     "core/src/derivation/starknet.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Require a whole Starknet address",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -889,14 +889,14 @@
   {
    "id": "DEST-3",
    "area": "Destination validation, payment codes and the FFI surface",
-   "finding": "The new-address warning was silenced by any history row, received and zero-amount transfers from a look-alike address included; `paid_addresses` in `core/src/service/send_preflight.rs` now counts non-zero sends, but a token contract's forged `Transfer` from the wallet's address is stored as one (`core/src/service/history_decode.rs`) and still clears the warning.",
+   "finding": "The new-address warning was silenced by any history row, received and zero-amount transfers from a look-alike address included; `paid_addresses` in `core/src/service/send_preflight.rs` now counts non-zero sends of the network's coin or a listed token, so a `Transfer` a stranger's contract records from the wallet's address (`core/src/service/history_decode.rs`) no longer clears the warning.",
    "where": [
     "core/src/service/send_preflight.rs",
     "core/src/service/history_decode.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Count only the wallet's own sends as paid addresses",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -915,27 +915,27 @@
   {
    "id": "DEST-5",
    "area": "Destination validation, payment codes and the FFI surface",
-   "finding": "A NEAR token transfer registers and pays any well-formed account name without reading whether the account exists, so a mistyped name receives tokens nobody holds (`core/src/service/send_stage/near.rs`, `nep141_transfer_calls` in `core/src/send/near.rs`, `validate_near_address` in `core/src/validation/address.rs`).",
+   "finding": "A NEAR token transfer registered and paid any well-formed account name without reading whether the account exists, so a mistyped name received tokens nobody held; a name no account holds is now refused (`core/src/service/send_stage/near.rs`, `nep141_transfer_calls` in `core/src/send/near.rs`, `validate_near_address` in `core/src/validation/address.rs`).",
    "where": [
     "core/src/service/send_stage/near.rs",
     "core/src/send/near.rs",
     "core/src/validation/address.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Read a NEP-141 recipient",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
    "id": "URI-3",
    "area": "Destination validation, payment codes and the FFI surface",
-   "finding": "A scanned code's memo or reference was dropped outside the XRP Ledger, Stellar and TON, so a deposit could arrive without the reference that credits it (`memo` in `core/src/send/scanned_payment.rs`); Cosmos SDK and Hedera memos are now read and Solana Pay's `reference` and `memo` refused, while a Cardano `memo` and any parameter whose percent-encoding is invalid are still dropped (`PaymentCode::parse`).",
+   "finding": "A scanned code's memo or reference was dropped outside the XRP Ledger, Stellar and TON, so a deposit could arrive without the reference that credits it (`memo` in `core/src/send/scanned_payment.rs`); Cosmos SDK and Hedera memos are now read and Solana Pay's `reference` and `memo` refused, a Cardano `memo` is read, and a code with a parameter whose percent-encoding is invalid is refused (`PaymentCode::parse`).",
    "where": [
     "core/src/send/scanned_payment.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Refuse a scanned code with a parameter that does not decode",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -1719,13 +1719,13 @@
   {
    "id": "PRIV-7",
    "area": "Monero and Zcash shielded",
-   "finding": "A monero: code's tx_payment_id is dropped without a word, so a deposit to a service that still attributes by payment id arrives unattributed.",
+   "finding": "A `monero:` code's `tx_payment_id` was dropped without a word, so a deposit to a service that still attributes by payment id arrived unattributed; such a code is now refused (`core/src/send/scanned_payment.rs`).",
    "where": [
     "core/src/send/scanned_payment.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Refuse a scanned code with a parameter that does not decode",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -1833,15 +1833,15 @@
   {
    "id": "EVM-2",
    "area": "EVM networks, Safe multisig and ENS",
-   "finding": "The new-address warning was cleared by any history row on the network, a received or zero-amount transfer from a look-alike address included; it now counts sends of a non-zero amount, which a token contract's forged `Transfer` from the wallet's address still supplies.",
+   "finding": "The new-address warning was cleared by any history row on the network, a received or zero-amount transfer from a look-alike address included; it now counts sends of a non-zero amount of the network's coin or a listed token, which no contract a stranger deploys supplies. (`core/src/service/send_preflight.rs` `paid_addresses`; `core/src/service/history_decode.rs`)",
    "where": [
     "core/src/service/send_preflight.rs",
     "core/src/service/history_decode.rs",
     "core/src/send/flow.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Count only the wallet's own sends as paid addresses",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2021,15 +2021,15 @@
   {
    "id": "ACCT-1",
    "area": "Solana, Sui, Aptos and NEAR",
-   "finding": "A Solana token send derived the associated account from any 32-byte recipient, so tokens sent to a token account, a mint or a program's address went to an account nobody can sign for; a native SOL send reads no recipient either.",
+   "finding": "A Solana token send derived the associated account from any 32-byte recipient, so tokens sent to a token account, a mint or a program's address went to an account nobody can sign for (`plan` in `core/src/send/solana_token.rs`); a native SOL send read no recipient either, and both now do (`recipient_is_a_wallet` in `core/src/send/solana.rs`).",
    "where": [
     "core/src/send/solana_token.rs",
     "core/src/send/solana.rs",
     "core/src/validation/address.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Read a native SOL recipient",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2101,13 +2101,13 @@
   {
    "id": "ACCT-7",
    "area": "Solana, Sui, Aptos and NEAR",
-   "finding": "A native SOL send runs no rent or balance check and no simulation, so a transfer the node rejects fails only after it is signed.",
+   "finding": "A native SOL send ran no rent check, so a transfer that opens an account below its rent failed only after it was signed; it is now refused at build (`native_recipient_can_be_paid` in `core/src/send/solana.rs`). One the sender's balance cannot pay is still rejected by the node at broadcast, where nothing is spent.",
    "where": [
     "core/src/send/solana.rs"
    ],
    "severity": "availability",
-   "state": "open",
-   "open_item": "Read a native SOL recipient",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2735,13 +2735,13 @@
   {
    "id": "SUBCOS-7",
    "area": "Substrate and Cosmos SDK networks",
-   "finding": "A junction written `+5` is read as text, as polkadot.js reads it, where subkey reads the number 5 and derives another account, and it is not refused (`chain_code` in `core/src/derivation/substrate_path.rs`).",
+   "finding": "A junction written `+5` was read as text, as polkadot.js reads it, where subkey reads the number 5 and derives another account; it is now refused (`chain_code` in `core/src/derivation/substrate_path.rs`).",
    "where": [
     "core/src/derivation/substrate_path.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Refuse a Substrate junction written `+5`",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {

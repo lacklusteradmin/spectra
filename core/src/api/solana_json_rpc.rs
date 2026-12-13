@@ -286,16 +286,20 @@ impl SolanaClient {
             .or_decode("Solana stake: missing minimum delegation")
     }
 
+    /// The rent exemption of a stake account, which holds 200 bytes.
     pub(crate) async fn fetch_stake_rent(&self) -> Result<u64, ApiError> {
+        self.fetch_rent_exemption(200).await
+    }
+
+    /// The lamports an account holding `space` bytes must keep to stay open.
+    pub(crate) async fn fetch_rent_exemption(&self, space: u64) -> Result<u64, ApiError> {
         let result = self
             .call(
                 "getMinimumBalanceForRentExemption",
-                json!([200,{"commitment":"confirmed"}]),
+                json!([space,{"commitment":"confirmed"}]),
             )
             .await?;
-        result
-            .as_u64()
-            .or_decode("Solana stake: missing account rent")
+        result.as_u64().or_decode("Solana: missing account rent")
     }
 
     pub(crate) async fn fetch_staking_message_fee(&self, message: &[u8]) -> Result<u64, ApiError> {

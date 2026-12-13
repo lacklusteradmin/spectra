@@ -303,6 +303,9 @@ pub(crate) async fn prepare_transfer(
         ),
         None => None,
     };
+    if token.is_none() {
+        native_recipient_can_be_paid(client, &recipient, amount).await?;
+    }
     let blockhash = client.fetch_recent_blockhash().await?;
     let message = match &token {
         Some(token) => token.message(&payer, &recipient, &blockhash)?,
@@ -334,6 +337,58 @@ pub(crate) async fn prepare_transfer(
         stake_rent: None,
         token,
     })
+}
+
+/// Refuse a recipient that is not a wallet, and say whether anything is at
+/// the address. A token transfer credits the associated account derived
+/// from the recipient's address, which only that address can sign for, and
+/// SOL sits at the address itself. A token account or a mint never signs:
+/// what is sent to one stays there, or waits on the account being closed.
+/// An account another program owns gives up what it holds only if that
+/// program was written to, which nothing here can tell. An address with
+/// nothing at it is a wallet not yet funded when a key can exist for it,
+/// and no one's when it is off the curve.
+pub(crate) async fn recipient_is_a_wallet(
+    client: &SolanaClient,
+    recipient: &[u8; 32],
+) -> Result<bool, SendError> {
+    const SYSTEM_PROGRAM: [u8; 32] = [0; 32];
+    match client
+        .fetch_account_owner(&bs58::encode(recipient).into_string())
+        .await?
+    {
+        Some(SYSTEM_PROGRAM) => Ok(true),
+        None if !is_off_curve(recipient) => Ok(false),
+        Some(owner) if TOKEN_PROGRAMS.contains(&bs58::encode(owner).into_string().as_str()) => {
+            Err(SendError::invalid(
+                "The recipient address is a token account or a mint, not a wallet; send to the wallet address that owns it",
+            ))
+        }
+        Some(_) => Err(SendError::invalid(
+            "The recipient address is an account a program owns, not a wallet; what is sent to it may be out of anyone's reach",
+        )),
+        None => Err(SendError::invalid(
+            "The recipient address has no key and no account on the network; what is sent to it may be out of anyone's reach",
+        )),
+    }
+}
+
+/// A SOL transfer's recipient: a wallet, and when nothing is at its address
+/// yet, an amount that opens the account. The network refuses a transfer
+/// that would leave an account below the rent exemption of an empty one.
+pub(crate) async fn native_recipient_can_be_paid(
+    client: &SolanaClient,
+    recipient: &[u8; 32],
+    amount: u64,
+) -> Result<(), SendError> {
+    if !recipient_is_a_wallet(client, recipient).await?
+        && amount < client.fetch_rent_exemption(0).await?
+    {
+        return Err(SendError::invalid(
+            "The recipient address is new, and this amount is below what the network keeps an account open with",
+        ));
+    }
+    Ok(())
 }
 
 /// `TransferChecked`, or on a mint with a transfer-fee extension

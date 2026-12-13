@@ -51,6 +51,13 @@ pub fn read_scanned_payment(
     if let Some(scanned) = zip321(chain, &code)? {
         return Ok(scanned);
     }
+    // A parameter that does not decode may be the tag or memo the payee
+    // credits the payment by; paying without it is not what the code asks.
+    if code.unreadable {
+        return Err(SpectraBridgeError::invalid(
+            "The scanned code has a parameter Spectra cannot read.",
+        ));
+    }
     let request = code.request(chain)?;
     let address = recipient(chain, &request)?;
     let selected = crate::catalog::tokens::normalize_token_identifier(token_contract, chain);
@@ -404,6 +411,9 @@ struct PaymentCode {
     target: String,
     /// The query's parameters, percent-decoded, in order.
     params: Vec<(String, String)>,
+    /// A parameter's name or value is not valid percent-encoding, so what
+    /// it asked for is unknown.
+    unreadable: bool,
 }
 
 /// What a code asks for once its scheme has been read.
@@ -441,17 +451,20 @@ impl PaymentCode {
             }
             _ => (None, head),
         };
-        let params = query
+        let decoded: Vec<Option<(String, String)>> = query
             .split('&')
             .filter_map(|pair| pair.split_once('='))
-            .filter_map(|(key, value)| Some((percent_decoded(key)?, percent_decoded(value)?)))
+            .map(|(key, value)| Some((percent_decoded(key)?, percent_decoded(value)?)))
             .collect();
+        let unreadable = decoded.iter().any(Option::is_none);
+        let params = decoded.into_iter().flatten().collect();
         let target = target.to_string();
         Self {
             whole,
             scheme,
             target,
             params,
+            unreadable,
         }
     }
 
@@ -752,9 +765,21 @@ fn memo(chain: Chain, code: &PaymentCode) -> Result<Option<PaymentMemo>, Spectra
             }
             None
         }
-        // A Cosmos SDK or Hedera transaction's memo, which an exchange
-        // reads to credit a deposit.
-        Chain::Hedera => text_memo(code),
+        // Monero's URI scheme names a payment ID to send beside the address.
+        // A transfer here carries none; an integrated address holds its
+        // own.
+        Chain::Monero => {
+            if code.param(&["tx_payment_id"]).is_some() {
+                return Err(SpectraBridgeError::invalid(
+                    "The scanned code asks for a payment ID, which Spectra cannot attach.",
+                ));
+            }
+            None
+        }
+        // A Cosmos SDK or Hedera transaction's memo and a Cardano
+        // transaction's message, which an exchange reads to credit a
+        // deposit.
+        Chain::Hedera | Chain::Cardano => text_memo(code),
         cosmos if cosmos.is_cosmos() => text_memo(code),
         _ => None,
     };
@@ -1043,6 +1068,37 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(error.contains("note on the payment"), "{error}");
+
+        let cardano = "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv";
+        let paid = read(Chain::Cardano, &format!("web+cardano:{cardano}?memo=7731")).unwrap();
+        assert_eq!(paid.memo.map(|memo| memo.value), Some("7731".into()));
+
+        let monero = "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A";
+        assert!(read(Chain::Monero, &format!("monero:{monero}?tx_amount=1")).is_ok());
+        let error = read(
+            Chain::Monero,
+            &format!("monero:{monero}?tx_payment_id={}", "ab".repeat(32)),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("payment ID"), "{error}");
+    }
+
+    /// A parameter that is not valid percent-encoding may be the tag the
+    /// payee credits the payment by. The code is refused, not paid without
+    /// it; a field that takes the address alone still reads it.
+    #[test]
+    fn a_parameter_that_does_not_decode_refuses_the_code() {
+        for payload in [
+            format!("ripple:{XRP}?dt=12%"),
+            format!("ripple:{XRP}?amount=1&d%zzt=12"),
+            format!("ripple:{XRP}?label=%ff"),
+        ] {
+            let error = read(Chain::Xrp, &payload).unwrap_err().to_string();
+            assert!(error.contains("cannot read"), "{payload}: {error}");
+            assert_eq!(read_scanned_address(Chain::Xrp, payload).unwrap(), XRP);
+        }
+        assert!(read(Chain::Xrp, &format!("ripple:{XRP}?dt=12&label=a%20b")).is_ok());
     }
 
     #[test]

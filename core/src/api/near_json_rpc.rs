@@ -128,6 +128,20 @@ impl NearClient {
     }
 }
 
+/// An account named by an Ed25519 key: 64 hex digits.
+fn is_near_implicit_account(account: &str) -> bool {
+    account.len() == 64 && account.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// An account a key holder owns before the network holds it: NEAR's, named
+/// by an Ed25519 key, or an Ethereum address's.
+fn is_implicit_account(account: &str) -> bool {
+    is_near_implicit_account(account)
+        || (account.len() == 42
+            && account.starts_with("0x")
+            && account[2..].bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 fn near_transaction_status(
     response: &Value,
     hash: &str,
@@ -489,6 +503,27 @@ impl NearClient {
         })
     }
 
+    /// Whether an account of this name exists. An implicit account, whose
+    /// name is its key, is its key holder's before the network holds it; a
+    /// named one belongs to no one until it is created. A missing account is
+    /// nearcore's `UNKNOWN_ACCOUNT`; any other failure is a failed read.
+    pub(crate) async fn named_account_exists(&self, account: &str) -> Result<bool, ApiError> {
+        if is_implicit_account(account) {
+            return Ok(true);
+        }
+        match self
+            .call(
+                "query",
+                json!({"request_type":"view_account","finality":"final","account_id":account}),
+            )
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(ApiError::Rejected(error)) if error.contains("UNKNOWN_ACCOUNT") => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) async fn fetch_spendable_balance(&self, owner: &str) -> Result<u128, ApiError> {
         let state = self.fetch_storage_state(owner).await?;
         Ok(state.amount.saturating_sub(state.storage_reserve()?))
@@ -739,14 +774,10 @@ fn near_transfer_fee(
     ];
     // nearcore transfer_send_fee/transfer_exec_fee charge the implicit
     // creation costs by account type even when that account already exists.
-    let near_implicit = receiver.len() == 64 && receiver.bytes().all(|b| b.is_ascii_hexdigit());
-    let eth_implicit = receiver.len() == 42
-        && receiver.starts_with("0x")
-        && receiver[2..].bytes().all(|b| b.is_ascii_hexdigit());
-    if near_implicit || eth_implicit {
+    if is_implicit_account(receiver) {
         parts.push(&actions["create_account_cost"]);
     }
-    if near_implicit {
+    if is_near_implicit_account(receiver) {
         parts.push(&actions["add_key_cost"]["full_access_cost"]);
     }
     let send = if sender_is_receiver {
