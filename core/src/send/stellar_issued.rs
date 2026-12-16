@@ -74,10 +74,7 @@ impl PreparedStellarAssetPayment {
                 "Insufficient token balance".into(),
             ));
         }
-        let spendable_xlm = holder
-            .native_stroops
-            .saturating_sub(holder.native_selling_liabilities)
-            .saturating_sub(holder.minimum_balance(state.base_reserve)?);
+        let spendable_xlm = holder.spendable_native(state.base_reserve)?;
         // A fee beyond an `i64` of stroops is more than any balance holds.
         if i64::try_from(fee_stroops)
             .ok()
@@ -152,10 +149,7 @@ impl PreparedStellarChangeTrust {
         let account = state
             .holder
             .ok_or_else(|| refused("This wallet's account does not exist on the network yet"))?;
-        let available = account
-            .native_stroops
-            .saturating_sub(account.native_selling_liabilities);
-        let minimum = account.minimum_balance(state.base_reserve)?;
+        let spendable_xlm = account.spendable_native(state.base_reserve)?;
         // A fee, or a reserve and fee, beyond an `i64` of stroops is more
         // than any balance holds.
         let fee = i64::try_from(fee_stroops).ok();
@@ -180,17 +174,16 @@ impl PreparedStellarChangeTrust {
             // One more subentry raises the minimum balance by a base reserve.
             let needed = i64::try_from(state.base_reserve)
                 .ok()
-                .and_then(|reserve| minimum.checked_add(reserve))
                 .zip(fee)
-                .and_then(|(minimum, fee)| minimum.checked_add(fee));
-            if needed.is_none_or(|needed| available < needed) {
+                .and_then(|(reserve, fee)| reserve.checked_add(fee));
+            if needed.is_none_or(|needed| spendable_xlm < needed) {
                 return Err(SendError::InsufficientFunds(
                     "Insufficient XLM for the trustline's reserve".into(),
                 ));
             }
             crate::send::stellar::MAX_TRUST_LIMIT
         };
-        if fee.is_none_or(|fee| available.saturating_sub(minimum) < fee) {
+        if fee.is_none_or(|fee| spendable_xlm < fee) {
             return Err(SendError::InsufficientFunds(
                 "Insufficient XLM for the network fee".into(),
             ));

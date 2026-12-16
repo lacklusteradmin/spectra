@@ -54,6 +54,7 @@
   "%@ is not on %@.": "%@ is not on %@.",
   "%@ is not on the account's signer list.": "%@ is not on the account's signer list.",
   "%@ is not on the network, and a payment does not create an account.": "%@ is not on the network, and a payment does not create an account.",
+  "%@ is not on the network yet: a payment of at least %@ %@ creates it.": "%@ is not on the network yet: a payment of at least %@ %@ creates it.",
   "%@ is not on the network. Close into an account that exists.": "%@ is not on the network. Close into an account that exists.",
   "%@ is not one of the Safe's owners.": "%@ is not one of the Safe's owners.",
   "%@ is not one of the account's signatories.": "%@ is not one of the account's signatories.",

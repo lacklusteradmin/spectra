@@ -31,14 +31,38 @@ pub struct PoolMember {
     pub unbonding_balance: u128,
     pub withdrawable_balance: u128,
     pub next_unlock_era: Option<u32>,
+    /// The eras its unbonding entries unlock at, withdrawable ones included.
+    pub unbonding_eras: Vec<u32>,
     pub needs_migration: bool,
     pub pool_needs_migration: bool,
     pub pending_slash: u128,
+}
+/// How far `unbond` lets a member unbond its own points, as
+/// pallet-nomination-pools' `ok_to_unbond_with` decides for the member
+/// signing for itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnbondLimit {
+    /// The least balance a partial unbond may leave bonded: `MinJoinBond`,
+    /// or the depositor's minimum bond for the pool's depositor.
+    pub minimum_remaining: u128,
+    /// Whether every point may be unbonded: always for an ordinary member,
+    /// and for the depositor only from a destroying pool it is the only
+    /// member of.
+    pub full_unbond: bool,
+    /// Whether the member's unbonding entries have room for the unbond
+    /// (`PoolMember::try_unbond`): it adds to the entry for the active era
+    /// plus the nominators' bonding duration, and a new entry fails with
+    /// `MaxUnbondingLimit` once there are `MaxUnbonding` of them. An
+    /// unlocked entry counts until it is withdrawn.
+    pub room: bool,
 }
 pub struct PoolsSnapshot {
     pub context: PolkadotContext,
     pub minimum_join: u128,
     pub member: Option<PoolMember>,
+    /// `Staking::ActiveEra`'s index, read with a member: the era `unbond`
+    /// counts the unbonding duration from.
+    active_era: Option<u32>,
     /// The metadata `context` pins, whose hash a pool call signs.
     metadata: metadata::Metadata,
 }
@@ -248,6 +272,7 @@ impl SubstrateClient {
                 context,
                 minimum_join,
                 member: None,
+                active_era: None,
                 metadata,
             });
         };
@@ -279,6 +304,7 @@ impl SubstrateClient {
         let mut unbonding_balance = 0u128;
         let mut withdrawable_balance = 0u128;
         let mut next_unlock_era = None;
+        let mut unbonding_eras = Vec::with_capacity(eras.len());
         if !eras.is_empty() {
             let subpools = self
                 .storage_value(
@@ -297,6 +323,7 @@ impl SubstrateClient {
                     .filter(|pair| pair.len() == 2)
                     .ok_or_else(invalid)?;
                 let unlock = u32_number(&pair[0])?;
+                unbonding_eras.push(unlock);
                 let pool = with_era
                     .iter()
                     .find(|p| {
@@ -334,10 +361,12 @@ impl SubstrateClient {
                 unbonding_balance,
                 withdrawable_balance,
                 next_unlock_era,
+                unbonding_eras,
                 needs_migration,
                 pool_needs_migration,
                 pending_slash,
             }),
+            active_era: Some(era),
             metadata,
         })
     }
@@ -358,6 +387,134 @@ impl SubstrateClient {
     ) -> Result<u128, ApiError> {
         self.pool_runtime("balance_to_points", &(pool, amount).encode(), at)
             .await
+    }
+    /// The balance `points` of pool `pool` stand for at `at`, as the pallet
+    /// values a member's active points.
+    pub async fn pool_balance_for_points(
+        &self,
+        pool: u32,
+        points: u128,
+        at: &str,
+    ) -> Result<u128, ApiError> {
+        self.pool_runtime("points_to_balance", &(pool, points).encode(), at)
+            .await
+    }
+    /// What `unbond` lets `account`, the member in `snapshot`, unbond from
+    /// its pool at `snapshot`'s block. The depositor's minimum bond is the
+    /// largest of `Staking::MinNominatorBond`, `MinCreateBond`, `MinJoinBond`
+    /// and the existential deposit (the pallet's `depositor_min_bond`).
+    pub async fn pool_unbond_limit(
+        &self,
+        snapshot: &PoolsSnapshot,
+        account: &[u8; 32],
+    ) -> Result<UnbondLimit, ApiError> {
+        let member = snapshot.member.as_ref().ok_or_else(invalid)?;
+        let at = &snapshot.context.block_hash;
+        let room = self.unbond_room(snapshot, member).await?;
+        let pool = self
+            .storage_value(
+                &snapshot.metadata,
+                "NominationPools",
+                "BondedPools",
+                &member.pool_id.encode(),
+                at,
+            )
+            .await?
+            .ok_or_else(invalid)?;
+        let depositor = pool["roles"]["depositor"]
+            .as_array()
+            .and_then(|bytes| {
+                bytes
+                    .iter()
+                    .map(|v| u8::try_from(number(v).ok()?).ok())
+                    .collect::<Option<Vec<_>>>()
+            })
+            .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+            .ok_or_else(invalid)?;
+        if depositor != *account {
+            return Ok(UnbondLimit {
+                minimum_remaining: snapshot.minimum_join,
+                full_unbond: true,
+                room,
+            });
+        }
+        let state = pool["state"].as_str().ok_or_else(invalid)?;
+        let only_member =
+            number(&pool["points"])? == member.points && u32_number(&pool["member_counter"])? == 1;
+        let mut minimum_remaining = snapshot
+            .minimum_join
+            .max(snapshot.context.runtime.existential_deposit);
+        for (pallet, item) in [
+            ("NominationPools", "MinCreateBond"),
+            ("Staking", "MinNominatorBond"),
+        ] {
+            let value = self
+                .plain_value_or_default(&snapshot.metadata, pallet, item, at)
+                .await?;
+            minimum_remaining = minimum_remaining.max(number(&value)?);
+        }
+        Ok(UnbondLimit {
+            minimum_remaining,
+            full_unbond: state == "Destroying" && only_member,
+            room,
+        })
+    }
+    /// Whether `member`'s unbonding entries have room for an unbond at
+    /// `snapshot`'s block. `unbond` puts the points in the entry for the
+    /// active era plus `StakeAdapter::bonding_duration`, which staking-async
+    /// gives nominators as `BondingDuration`, or `NominatorFastUnbondDuration`
+    /// while `AreNominatorsSlashable` is false.
+    async fn unbond_room(
+        &self,
+        snapshot: &PoolsSnapshot,
+        member: &PoolMember,
+    ) -> Result<bool, ApiError> {
+        let metadata = &snapshot.metadata;
+        let slashable = self
+            .plain_value_or_default(
+                metadata,
+                "Staking",
+                "AreNominatorsSlashable",
+                &snapshot.context.block_hash,
+            )
+            .await?
+            .as_bool()
+            .ok_or_else(invalid)?;
+        let duration = metadata.u32_constant(
+            "Staking",
+            if slashable {
+                "BondingDuration"
+            } else {
+                "NominatorFastUnbondDuration"
+            },
+        )?;
+        let era = snapshot
+            .active_era
+            .ok_or_else(invalid)?
+            .saturating_add(duration);
+        let limit = metadata.u32_constant("NominationPools", "MaxUnbonding")?;
+        Ok(member.unbonding_eras.contains(&era) || member.unbonding_eras.len() < limit as usize)
+    }
+    /// A plain storage value at `at`, or the default the runtime declares
+    /// for an item that reads as its default when empty.
+    async fn plain_value_or_default(
+        &self,
+        metadata: &metadata::Metadata,
+        pallet: &str,
+        item: &str,
+        at: &str,
+    ) -> Result<Value, ApiError> {
+        if let Some(value) = self.storage_value(metadata, pallet, item, &[], at).await? {
+            return Ok(value);
+        }
+        let entry = metadata.named_storage(pallet, item)?;
+        if !matches!(
+            entry.modifier,
+            frame_metadata::v15::StorageEntryModifier::Default
+        ) {
+            return Err(invalid());
+        }
+        metadata.decode_storage(pallet, item, &entry.default)
     }
 }
 

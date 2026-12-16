@@ -324,6 +324,33 @@ fn parse_fee_history(
     })
 }
 
+/// Refuses the fees a server suggests when their tip, or on a legacy
+/// network their one gas price, is above the network's ceiling
+/// ([`crate::registry::Chain::evm_max_priority_fee_wei`]). Fees a caller
+/// sets are not read here.
+fn within_ceiling(
+    chain: crate::registry::Chain,
+    fees: EvmFeeEstimate,
+) -> Result<EvmFeeEstimate, ApiError> {
+    let ceiling = chain.evm_max_priority_fee_wei();
+    if fees.priority_fee_wei <= ceiling {
+        return Ok(fees);
+    }
+    let gwei = |wei| crate::amount::decimal::from_units(wei, 9);
+    let (name, fee, most) = (
+        chain.chain_display_name(),
+        gwei(fees.priority_fee_wei),
+        gwei(ceiling),
+    );
+    Err(ApiError::Rejected(if chain.evm_legacy_transactions() {
+        format!("{name} asks a gas price of {fee} gwei, above the {most} gwei Spectra pays at most")
+    } else {
+        format!(
+            "{name} asks a priority fee of {fee} gwei a gas, above the {most} gwei Spectra tips at most"
+        )
+    }))
+}
+
 impl EvmClient {
     pub(crate) fn chain(&self) -> Result<crate::registry::Chain, ApiError> {
         crate::registry::Chain::from_evm_chain_id(self.chain_id)
@@ -488,25 +515,28 @@ impl EvmClient {
     /// The fees a transaction on this network is priced at. A legacy-only
     /// network has one gas price, `eth_gasPrice`, which fills both fields;
     /// the rest read the fee history, its block count a hex quantity as the
-    /// method defines it (XDC and Somnia nodes refuse a JSON number).
+    /// method defines it (XDC and Somnia nodes refuse a JSON number). Either
+    /// is refused above the network's ceiling.
     pub async fn fetch_fee_estimate(&self) -> Result<EvmFeeEstimate, ApiError> {
         let chain = self.chain()?;
-        if chain.evm_legacy_transactions() {
+        let fees = if chain.evm_legacy_transactions() {
             let result = self.call("eth_gasPrice", json!([])).await?;
             let price =
                 parse_hex_u128(result.as_str().or_decode("eth_gasPrice: expected string")?)?;
             if price == 0 {
                 return Err(ApiError::Decode("eth_gasPrice: zero gas price".into()));
             }
-            return Ok(EvmFeeEstimate {
+            EvmFeeEstimate {
                 priority_fee_wei: price,
                 max_fee_per_gas_wei: price,
-            });
-        }
-        let result = self
-            .call("eth_feeHistory", json!(["0x4", "latest", [25, 75]]))
-            .await?;
-        parse_fee_history(&result, chain.evm_min_priority_fee_wei())
+            }
+        } else {
+            let result = self
+                .call("eth_feeHistory", json!(["0x4", "latest", [25, 75]]))
+                .await?;
+            parse_fee_history(&result, chain.evm_min_priority_fee_wei())?
+        };
+        within_ceiling(chain, fees)
     }
 
     /// An ERC-20's raw balance and validated decimal count.
@@ -1315,6 +1345,92 @@ mod fee_history_tests {
                 None => assert!(fees.is_err()),
             }
         }
+    }
+
+    /// A node answering `method` with `result` once.
+    async fn fee_node(method: &str, result: Value) -> wiremock::MockServer {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::body_partial_json};
+        let server = MockServer::start().await;
+        Mock::given(body_partial_json(json!({"method": method})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "jsonrpc": "2.0", "id": 1, "result": result
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        server
+    }
+
+    async fn suggested(chain_id: u64, method: &str, result: Value) -> Result<u128, ApiError> {
+        let server = fee_node(method, result).await;
+        EvmClient::new(std::sync::Arc::new(vec![server.uri()]), chain_id)
+            .fetch_fee_estimate()
+            .await
+            .map(|fees| fees.priority_fee_wei)
+    }
+
+    /// A tip the fee history suggests above the network's ceiling is
+    /// refused, not priced; one at it is kept, and each network is held to
+    /// its own ceiling. (Any tip a server gave was priced.)
+    #[tokio::test]
+    async fn a_suggested_tip_above_the_networks_ceiling_is_refused() {
+        let gwei: u128 = 1_000_000_000;
+        let history = |tip: u128| json!({"baseFeePerGas": ["0x3b9aca00"], "reward": [[format!("0x{tip:x}")]]});
+        assert_eq!(
+            suggested(1, "eth_feeHistory", history(500 * gwei))
+                .await
+                .unwrap(),
+            500 * gwei
+        );
+        match suggested(1, "eth_feeHistory", history(500 * gwei + 1)).await {
+            Err(ApiError::Rejected(message)) => assert_eq!(
+                message,
+                "Ethereum asks a priority fee of 500.000000001 gwei a gas, above the 500 gwei Spectra tips at most"
+            ),
+            other => panic!("{other:?}"),
+        }
+        // Chiliz's own blocks tipped 80,000 gwei.
+        assert_eq!(
+            suggested(88888, "eth_feeHistory", history(80_000 * gwei))
+                .await
+                .unwrap(),
+            80_000 * gwei
+        );
+        assert!(matches!(
+            suggested(88888, "eth_feeHistory", history(1_000_000 * gwei + 1)).await,
+            Err(ApiError::Rejected(_))
+        ));
+    }
+
+    /// A legacy network's gas price is held to the same ceiling.
+    #[tokio::test]
+    async fn a_suggested_gas_price_above_the_networks_ceiling_is_refused() {
+        let gwei: u128 = 1_000_000_000;
+        let price = |wei: u128| json!(format!("0x{wei:x}"));
+        assert_eq!(
+            suggested(4200, "eth_gasPrice", price(500 * gwei))
+                .await
+                .unwrap(),
+            500 * gwei
+        );
+        match suggested(4200, "eth_gasPrice", price(500 * gwei + 1)).await {
+            Err(ApiError::Rejected(message)) => assert_eq!(
+                message,
+                "Merlin Chain asks a gas price of 500.000000001 gwei, above the 500 gwei Spectra pays at most"
+            ),
+            other => panic!("{other:?}"),
+        }
+        // Ten times the 260 gwei Kava EVM's blocks paid.
+        assert_eq!(
+            suggested(2222, "eth_gasPrice", price(2_600 * gwei))
+                .await
+                .unwrap(),
+            2_600 * gwei
+        );
+        assert!(matches!(
+            suggested(2222, "eth_gasPrice", price(5_000 * gwei + 1)).await,
+            Err(ApiError::Rejected(_))
+        ));
     }
 
     /// No `reward` array at all is a node that did not answer what was asked —

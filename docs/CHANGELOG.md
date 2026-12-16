@@ -1,5 +1,100 @@
 # Changelog
 
+## Beta Commit 294
+
+- **An XRP or XLM payment the ledger would fail is refused, and the reserve
+  is left out of what can be sent** (`service/send_stage/xrp.rs`,
+  `send_stage/stellar.rs`, `api/xrpl_json_rpc.rs`, `api/horizon.rs`,
+  `service/multisig/`, `service/wallet_network_account.rs`,
+  `send/stellar_issued.rs`)
+  - An XRP payment to an account that does not exist is refused unless it
+    delivers the base reserve, from a single key and from a signer-list
+    account (before: built and signed, and the ledger kept the fee).
+  - An XLM payment to an account that does not exist is refused from a
+    single key (before: only from a multisig account).
+  - A payment whose amount and fee reach into the sender's reserve is
+    refused before building and again before signing: on the XRP Ledger
+    the base reserve and the owner reserve per object, on Stellar the
+    minimum balance and what open offers sell.
+  - The send preview's spendable balance and maximum leave the reserve out
+    (before: the whole balance, and the balance less the fee), and an
+    account not on the network previews as zero.
+  - A Stellar multisig session and the Account page's spendable figure
+    leave out what open offers sell (before: the minimum balance alone).
+    `StellarReserveState` is gone: `StellarAccountState` is the one
+    account model.
+  - An XRP account root that carries the Sponsor amendment's fields is
+    refused wherever its reserve is read.
+- **A nomination-pool unbond the pallet would refuse is not signed**
+  (`service/staking_substrate.rs`, `api/substrate_json_rpc/pools.rs`,
+  `metadata/pools.rs`)
+  - A partial unbond that leaves less than `MinJoinBond` is refused
+    (before: only joining was held to the minimum).
+  - The pool's depositor must leave its minimum bond, and unbonds
+    everything only from a destroying pool it is the only member of
+    (before: not told apart from a member).
+  - An unbond that needs a new unbonding entry past `MaxUnbonding` is
+    refused.
+  - Unstake is offered only to a member that can unbond something (before:
+    on any active balance).
+- **Cardano change too small to stand takes further inputs before it joins
+  the fee** (`send/cardano.rs`): the next outputs in selection order are
+  added until the change stands, and that transaction is taken when its
+  fee is less than paying the change away (before: the first input set
+  that balanced paid it away).
+- **A fee a server states is refused above a ceiling on six more
+  networks** (`api/koios.rs`, `api/evm_json_rpc.rs`, `registry/evm.rs`,
+  `service/send_stage/algorand.rs`, `vechain.rs`, `hedera.rs`,
+  `service/staking_babylon.rs`)
+  - EVM: a suggested tip, or a legacy network's gas price, above
+    `Chain::evm_max_priority_fee_wei`: 500 gwei, more on 21 networks
+    ([CHAIN-SUPPORT.md](CHAIN-SUPPORT.md#evm-networks)). A custom fee and a
+    replacement's bump are not held to it.
+  - Cardano: `txFeePerByte` above 1,000, `txFeeFixed` above 10,000,000 or
+    `utxoCostPerByte` above 6,500 lovelace, the constitution's ceilings.
+  - Algorand: a payment fee above 1 ALGO, the reviewed fee included.
+  - VeChainThor: a base fee above 10^15 wei a gas, or a tip above the base
+    fee.
+  - Hedera: a fee bound above 1 HBAR, from the exchange rate or the
+    review.
+  - Babylon: a registration simulated at more than 10,000,000 gas.
+- **The fund-safety read's findings stand at 59 fixed, 32 fixed in part,
+  184 open and 6 not a defect of 281** (`audits/security/`,
+  [README](../audits/security/README.md)): nine changed state or what
+  remains of them, and eight are new.
+- Measured: 2026-12-15, read-only, each network's reference implementation
+  or governing document and its public endpoints: the figures behind each
+  ceiling and rule, and each EVM network's fee history
+  ([audits/networks](../audits/networks/notes.md)).
+- Tests: 33 new
+  - XRP Ledger 7: a payment that cannot create its destination, or that
+    reaches into the reserve, built from a single key or a signer list or
+    signed after the ledger changed; a preview that counts the reserve; a
+    sponsored reserve miscounted.
+  - Stellar 7: a payment or session to a missing account, or past the
+    available balance, built or signed after the ledger changed; a preview
+    or Account page that counts the minimum balance or what offers sell.
+  - Nomination pools 8: an unbond below the member's or the depositor's
+    minimum, or with no unbonding entry free, built, offered, or signed
+    after the minimum rose.
+  - Cardano 2: change paid away where the next input lets it stand, or
+    kept where standing it costs more.
+  - Fee ceilings 9: a server's or a review's figure above its ceiling
+    signed or quoted; an EVM network whose ceiling is below its floor.
+- Docs: `docs/CHAIN-SUPPORT.md` (EVM networks: Transfers, Overrides; XRP
+  Ledger and Stellar: Accounts, Stellar Multisig; Cardano wallets and
+  transfers; Substrate networks: Staking; Algorand, VeChainThor and
+  Hedera: Transfers; Bitcoin staking); `docs/OPEN-ITEMS.md` (Fees: five
+  items done, or rewritten to what remains of them; Availability: one
+  new); `audits/security/` and `audits/networks/` (README, `notes.md`;
+  `findings.json`, `evm-tips.json`); `AGENTS.md` (CHANGELOG: a
+  `Measured:` line gives the date alone and names the machine
+  generically).
+- Total: 34 .rs files changed (2 new), +2529 −357 lines; data files: the
+  three string tables (1 sentence new), `audits/security/findings.json`
+  and `audits/networks/evm-tips.json` (new); dependencies unchanged;
+  `cargo test` 1984 → 2017 passing.
+
 ## Beta Commit 293
 
 - **A CIP-30 review debits everything the wallet signs for**

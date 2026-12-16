@@ -276,6 +276,35 @@ async fn a_session_fixes_its_sequence_fee_memo_and_threshold_when_built() {
     );
 }
 
+/// A session pays only from the account's available balance: what is
+/// above its minimum balance and what its open offers sell (before, the
+/// offers' lumens counted as spendable, and the payment failed on chain
+/// with its fee charged).
+#[tokio::test]
+async fn a_session_the_available_balance_does_not_cover_is_refused() {
+    let (service, _server, live, _database) = wallets().await;
+    // 100 XLM, an offer beside the two extra signers: 2.5 XLM kept. The
+    // payment is 10 XLM and its fee 100 stroops.
+    for (selling, covered) in [("87.4999900", true), ("87.5000000", false)] {
+        {
+            let mut live = live.lock().unwrap();
+            live.account["subentry_count"] = json!(3);
+            live.account["balances"][0]["selling_liabilities"] = json!(selling);
+        }
+        let created = service.create_multisig("p0".into(), spend()).await;
+        if covered {
+            created.unwrap();
+        } else {
+            let refusal = created.unwrap_err().to_string();
+            assert!(refusal.contains("Insufficient funds"), "{refusal}");
+        }
+    }
+    assert_eq!(
+        service.multisig_sessions("p0".into()).await.unwrap().len(),
+        1
+    );
+}
+
 #[tokio::test]
 async fn a_submission_short_of_the_payment_threshold_is_refused() {
     let (service, _server, live, _database) = wallets().await;

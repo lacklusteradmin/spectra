@@ -16,6 +16,24 @@ impl Metadata {
         }
         Ok(())
     }
+    /// A `u32` constant the runtime declares, such as
+    /// `NominationPools::MaxUnbonding` or `Staking::BondingDuration`.
+    pub(crate) fn u32_constant(&self, pallet: &str, name: &str) -> Result<u32, ApiError> {
+        let constant = self
+            .pallet(pallet)?
+            .constants
+            .iter()
+            .find(|c| c.name == name)
+            .filter(|c| self.primitive(c.ty.id, TypeDefPrimitive::U32))
+            .ok_or_else(unsupported)?;
+        Ok(u32::from_le_bytes(
+            constant
+                .value
+                .as_slice()
+                .try_into()
+                .map_err(|_| unsupported())?,
+        ))
+    }
     pub(crate) fn named_storage(
         &self,
         pallet: &str,
@@ -403,5 +421,29 @@ mod tests {
                 .storage_key("NominationPools", "PoolMembers", &[7; 31])
                 .is_err()
         );
+    }
+    /// Polkadot Asset Hub's own values (`MaxUnbonding` is its staking
+    /// pallet's `MaxUnlockingChunks`).
+    #[test]
+    fn unbonding_constants_are_read_from_the_runtime() {
+        let metadata = metadata();
+        for (pallet, name, value) in [
+            ("NominationPools", "MaxUnbonding", 32),
+            ("Staking", "BondingDuration", 28),
+            ("Staking", "NominatorFastUnbondDuration", 2),
+        ] {
+            assert_eq!(
+                metadata.u32_constant(pallet, name).unwrap(),
+                value,
+                "{name}"
+            );
+        }
+        // `ExistentialDeposit` is a balance, not a `u32`.
+        assert!(
+            metadata
+                .u32_constant("Balances", "ExistentialDeposit")
+                .is_err()
+        );
+        assert!(metadata.u32_constant("Staking", "Missing").is_err());
     }
 }

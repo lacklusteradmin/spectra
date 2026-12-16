@@ -69,6 +69,29 @@ pub(crate) struct XrpReserveState {
     pub reserve_increment: u64,
 }
 
+impl XrpReserveState {
+    /// What the account must keep, in drops: the base reserve, and the
+    /// owner reserve for each object it owns.
+    pub fn reserve(&self) -> u128 {
+        u128::from(self.reserve_base)
+            + u128::from(self.owner_count) * u128::from(self.reserve_increment)
+    }
+
+    /// What the account holds above [`Self::reserve`], in drops: all it can
+    /// send and pay fees with.
+    pub fn spendable(&self) -> u128 {
+        u128::from(self.balance_drops).saturating_sub(self.reserve())
+    }
+}
+
+/// What a payment of XRP depends on, from one verified node's validated
+/// ledger: the sender's reserve, and whether the destination exists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct XrpPaymentState {
+    pub sender: XrpReserveState,
+    pub destination_exists: bool,
+}
+
 /// `lsfRequireDestTag`: payments to the account need a destination tag.
 pub(crate) const LSF_REQUIRE_DEST_TAG: u32 = 0x0002_0000;
 
@@ -497,28 +520,56 @@ impl XrplClient {
     ) -> Result<XrpReserveState, ApiError> {
         use crate::api::http::race;
         race(&self.endpoints, |endpoint| async move {
+            Self::new(std::sync::Arc::new(vec![endpoint.clone()]))
+                .reserve_state_at(&endpoint, address)
+                .await
+        })
+        .await
+    }
+
+    /// What paying XRP from `sender` to `destination` depends on, from one
+    /// verified node's validated ledger: the sender's reserve, and whether
+    /// the destination exists.
+    pub(crate) async fn fetch_payment_state(
+        &self,
+        sender: &str,
+        destination: &str,
+    ) -> Result<XrpPaymentState, ApiError> {
+        crate::api::http::race(&self.endpoints, |endpoint| async move {
             let node = Self::new(std::sync::Arc::new(vec![endpoint.clone()]));
-            let state = node.call("server_state", json!({})).await?;
-            let reserve = |field: &str| {
-                state
-                    .pointer(&format!("/state/validated_ledger/{field}"))
-                    .and_then(Value::as_u64)
-                    .or_decode("server_state: missing reserve")
-            };
-            let (exists, balance_drops, owner_count) =
-                match node.account_root(&endpoint, address).await? {
-                    None => (false, 0, 0),
-                    Some(root) => (true, balance_of(&root)?, owner_count_of(&root)?),
-                };
-            Ok(XrpReserveState {
-                exists,
-                balance_drops,
-                owner_count,
-                reserve_base: reserve("reserve_base")?,
-                reserve_increment: reserve("reserve_inc")?,
+            Ok(XrpPaymentState {
+                sender: node.reserve_state_at(&endpoint, sender).await?,
+                destination_exists: node.account_root(&endpoint, destination).await?.is_some(),
             })
         })
         .await
+    }
+
+    /// [`Self::fetch_reserve_state`] on `endpoint` alone.
+    async fn reserve_state_at(
+        &self,
+        endpoint: &str,
+        address: &str,
+    ) -> Result<XrpReserveState, ApiError> {
+        let state = self.call("server_state", json!({})).await?;
+        let reserve = |field: &str| {
+            state
+                .pointer(&format!("/state/validated_ledger/{field}"))
+                .and_then(Value::as_u64)
+                .or_decode("server_state: missing reserve")
+        };
+        let (exists, balance_drops, owner_count) =
+            match self.account_root(endpoint, address).await? {
+                None => (false, 0, 0),
+                Some(root) => (true, balance_of(&root)?, owner_count_of(&root)?),
+            };
+        Ok(XrpReserveState {
+            exists,
+            balance_drops,
+            owner_count,
+            reserve_base: reserve("reserve_base")?,
+            reserve_increment: reserve("reserve_inc")?,
+        })
     }
 
     /// What deleting `address` into `destination` depends on, from one
@@ -1134,7 +1185,28 @@ fn balance_of(root: &Value) -> Result<u64, ApiError> {
         .or_decode("account_info: missing Balance")
 }
 
+/// The fields the Sponsor amendment (XLS-68) adds to an account root: a
+/// sponsored root keeps no base reserve of its own, objects sponsored for it
+/// leave its owner reserve, and what it sponsors joins it.
+const SPONSORSHIP_FIELDS: [&str; 4] = [
+    "Sponsor",
+    "SponsoredOwnerCount",
+    "SponsoringOwnerCount",
+    "SponsoringAccountCount",
+];
+
+/// The objects an account's owner reserve counts. A root carrying
+/// sponsorship, whose reserve core does not count, is refused rather than
+/// read as an unsponsored one.
 fn owner_count_of(root: &Value) -> Result<u64, ApiError> {
+    if let Some(field) = SPONSORSHIP_FIELDS
+        .into_iter()
+        .find(|field| root.get(field).is_some())
+    {
+        return Err(ApiError::decode(format!(
+            "account_info: {field} changes the reserve, which is counted without sponsorship"
+        )));
+    }
     root.get("OwnerCount")
         .and_then(Value::as_u64)
         .or_decode("account_info: missing OwnerCount")

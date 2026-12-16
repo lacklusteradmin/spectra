@@ -22,6 +22,8 @@ struct Ledger {
     genesis: &'static str,
     best: u64,
     base_fee: Option<u128>,
+    /// The tip `/fees/priority` suggests.
+    tip: u128,
     vet: u128,
     vtho: u128,
     b3tr: u128,
@@ -36,6 +38,7 @@ impl Default for Ledger {
             genesis: "0x00000000851caf3cfdb6e899cf5958bfb1ac3413d346d43539627e6be7ec1b4a",
             best: 26_498_961,
             base_fee: Some(10_000_000_000_000),
+            tip: 500_000_000_000,
             vet: 2_000 * VTHO,
             vtho: 3 * VTHO,
             b3tr: 50,
@@ -107,7 +110,7 @@ async fn thor(ledger: Arc<Mutex<Ledger>>) -> wiremock::MockServer {
                 }
                 block
             }
-            "/fees/priority" => json!({"maxPriorityFeePerGas": "0x746a528800"}),
+            "/fees/priority" => json!({"maxPriorityFeePerGas": format!("0x{:x}", ledger.tip)}),
             "/accounts/*" | "/accounts/%2A" => {
                 let caller = body["caller"].as_str();
                 Value::Array(
@@ -340,6 +343,51 @@ async fn another_network_or_a_block_without_a_base_fee_is_refused() {
     let (wallet, _server) = imported(&ledger).await;
     assert!(refusal(wallet.build(wallet.request(RECIPIENT, "1")).await).contains("base fee"));
     assert!(wallet.built_nothing().await);
+}
+
+/// A transaction pays its tip in full and is signed for up to twice the
+/// base fee: a node's base fee above 10^15 wei a gas, or a tip above the
+/// base fee, is refused when a transfer is built and when it is quoted.
+#[tokio::test]
+async fn a_base_fee_or_tip_above_its_ceiling_is_refused() {
+    const CEILING: u128 = 1_000_000_000_000_000;
+    let ledger = Arc::new(Mutex::new(Ledger {
+        vtho: 1_000 * VTHO,
+        ..Ledger::default()
+    }));
+    let (wallet, _server) = imported(&ledger).await;
+    let quote = || {
+        wallet
+            .service
+            .preview_vechain_send(Chain::Vechain, SENDER, RECIPIENT, None, 1)
+    };
+
+    // At the ceilings, the transfer is priced at them.
+    ledger.lock().unwrap().base_fee = Some(CEILING);
+    ledger.lock().unwrap().tip = CEILING;
+    let built = wallet.build(wallet.request(RECIPIENT, "1")).await.unwrap();
+    let stored = wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(prepared(&stored).max_priority_fee_per_gas, CEILING);
+    assert_eq!(prepared(&stored).max_fee_per_gas, 3 * CEILING);
+    assert_eq!(quote().await.unwrap().estimated_network_fee, "42");
+
+    // A wei a gas past either.
+    ledger.lock().unwrap().base_fee = Some(CEILING + 1);
+    assert!(
+        refusal(wallet.build(wallet.request(RECIPIENT, "1")).await)
+            .contains("above the 1000000000000000 Spectra pays at most")
+    );
+    assert!(refusal(quote().await).contains("Spectra pays at most"));
+    ledger.lock().unwrap().base_fee = Some(10_000_000_000_000);
+    ledger.lock().unwrap().tip = 10_000_000_000_001;
+    assert!(
+        refusal(wallet.build(wallet.request(RECIPIENT, "1")).await).contains("above the base fee")
+    );
+    assert!(refusal(quote().await).contains("above the base fee"));
 }
 
 #[tokio::test]

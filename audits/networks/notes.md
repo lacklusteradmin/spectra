@@ -2,6 +2,27 @@
 
 What each network check found and the registry encodes, newest first. The per-network table is in [README.md](README.md); the data is in the JSON files beside it.
 
+## Fee ceilings and reserves, 2026-12-15
+
+Checked: 2026-12-15, read-only: each network's reference implementation or
+governing document, and one public endpoint of each for today's figures.
+Nothing was submitted.
+
+| Network | Source | Finding | Core's ceiling or rule |
+|---|---|---|---|
+| Cardano | The constitution's guardrails TFPB-02, TFF-02 and UCPB-02, enforced by the guardrails script; Koios `epoch_params` | `txFeePerByte` at most 1,000, `txFeeFixed` at most 10,000,000, `utxoCostPerByte` at most 6,500. Mainnet: 44 and 155,381 in every epoch since Shelley, 4,310 now | The three ceilings |
+| Algorand | go-algorand `config/consensus.go`, `data/pools/transactionPool.go` | `MinTxnFee` 1,000 microAlgos; no consensus maximum; the pool's fee per byte doubles each round two full blocks wait. A signed payment is 249 bytes | 1 ALGO a payment |
+| VeChainThor | thor `thor/params.go`, `consensus/upgrade/galactica`, `api/fees`; mainnet's last 1,000 blocks | Base fee floor 10^13 wei a gas, at most a twenty-fourth more each full block; a node suggests a tip of 5% of it. Every block sampled was at the floor | Base fee 10^15; tip at most the base fee |
+| Hedera | The mirror node's `/network/exchangerate` sampled from 2019-09 | Between 3.02 and 39.4 US cents an HBAR in the samples; 4.54 now | A fee bound of 1 HBAR, which $0.001 reaches at 0.1 cent |
+| Babylon Genesis | 200 recent `MsgCreateBTCDelegation` transactions; consensus parameters | 1.20 to 1.46 million gas each; block `max_gas` 300,000,000 | 10,000,000 gas simulated |
+| EVM networks | go-ethereum `eth/gasprice` (`DefaultMaxPrice` 500 gwei); `eth_feeHistory` in windows of 1,024 blocks back as far as each network's first working endpoint serves, up to a year ([evm-tips.json](evm-tips.json)) | The highest 25th-percentile tip, or gas price on a legacy network, per network. History could not be read for Ethereum Classic and ZKsync Era Sepolia, whose endpoints did not answer as their networks; Ethereum's reaches back a day, and nine more networks' a month or less | The larger of 500 gwei and ten times the highest suggestion seen, rounded up: 21 networks above 500 gwei, the rest at it |
+| XRP Ledger | rippled `Payment.cpp`, `Fees.h`; `server_state` | A payment creates its destination only when it delivers the base reserve, else `tecNO_DST_INSUF_XRP`; `tecUNFUNDED_PAYMENT` below amount + max(reserve, fee). Reserve 1 XRP and 0.2 XRP an object; the Sponsor amendment not enabled | Both refused; the reserve kept whole, a fee stricter than the ledger |
+| Stellar | stellar-core `TransactionUtils.cpp`, `PaymentOpFrame.cpp` | Available balance is the balance less (2 + subentries + sponsoring − sponsored) base reserves and selling liabilities; `PAYMENT_NO_DESTINATION` and `PAYMENT_UNDERFUNDED` charge the fee | Both refused |
+| XRP Ledger | rippled `features.macro`, `AccountRootHelpers.cpp`; `feature` on two mainnet servers | The Sponsor amendment is supported and not enabled; it would count sponsoring and sponsored objects and accounts in the reserve | An account root carrying its fields is refused |
+| VeChainThor, Babylon Genesis | thor `galactica.go` `CalcBaseFee`; Cosmos SDK `x/auth/ante/setup.go`, wasmd `x/wasm/keeper/ante.go` | A full block raises the base fee by a twenty-fourth, so twice the base fee covers 16 full blocks. A simulation's gas meter is the node's simulation limit or the block's 300,000,000, not the simulated transaction's limit | Unchanged |
+| Polkadot Asset Hub | pallet-nomination-pools `ok_to_unbond_with`, `depositor_min_bond`; storage | A partial unbond leaves `MinJoinBond`, the depositor its minimum bond, which may unbond everything only from a destroying pool it is alone in. `MinJoinBond` 1 DOT, `MinCreateBond` 500 DOT, `MinNominatorBond` 250 DOT | The same rule, read live |
+| Polkadot Asset Hub | pallet-nomination-pools `try_unbond`, staking-async `nominator_bonding_duration`; storage and constants | An unbond joins the entry for the active era plus the bonding duration, the fast-unbond duration while `AreNominatorsSlashable` is false, and needs a free entry of `MaxUnbonding` otherwise. `MaxUnbonding` 32, `BondingDuration` 28, `NominatorFastUnbondDuration` 2; nominators not slashable now | The same rule, read live |
+
 ## Substrate metadata hashes confirmed on each runtime, 2026-12-12
 
 Checked: 2026-12-12, read-only: each network's official endpoint in

@@ -30,7 +30,7 @@ mod ton;
 mod tron;
 pub(super) mod utxo;
 mod vechain;
-mod xrp;
+pub(super) mod xrp;
 
 #[cfg(test)]
 #[path = "../tests/send_stage.rs"]

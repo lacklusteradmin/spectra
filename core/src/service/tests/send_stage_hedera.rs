@@ -22,6 +22,8 @@ const NOW: u64 = 1_795_522_576;
 struct Ledger {
     genesis: &'static str,
     balance: AtomicU64,
+    /// The US cents 30,000 HBAR buy at the current exchange rate.
+    cents: AtomicU64,
     now: AtomicU64,
     /// The accounts the payer's key holds.
     holders: Mutex<Vec<&'static str>>,
@@ -38,6 +40,7 @@ impl Ledger {
         Arc::new(Self {
             genesis: Chain::Hedera.hedera_network().unwrap().genesis_block_hash,
             balance: AtomicU64::new(500_000_000),
+            cents: AtomicU64::new(153_925),
             now: AtomicU64::new(NOW),
             holders: Mutex::new(vec![SENDER]),
             key: Mutex::new(KEY.into()),
@@ -68,7 +71,7 @@ async fn mirror(state: Arc<Ledger>) -> wiremock::MockServer {
                     "to": format!("{}.931957752", state.now.load(Ordering::SeqCst))},
             }]}),
             "/api/v1/network/exchangerate" => json!({
-                "current_rate": {"cent_equivalent": 153925, "hbar_equivalent": 30000, "expiration_time": 1795525200u64},
+                "current_rate": {"cent_equivalent": state.cents.load(Ordering::SeqCst), "hbar_equivalent": 30000, "expiration_time": 1795525200u64},
                 "next_rate": {"cent_equivalent": 154411, "hbar_equivalent": 30000, "expiration_time": 1795528800u64},
             }),
             "/api/v1/network/nodes" => {
@@ -302,6 +305,71 @@ async fn what_the_network_would_refuse_is_refused_before_signing() {
         Ordering::SeqCst,
     );
     assert!(refusal(wallet.broadcast(&signed).await).contains("expired"));
+}
+
+/// The fee bound a transfer signs is $0.001 at the mirror node's exchange
+/// rate: a rate that prices it above 1 HBAR is refused when the transfer is
+/// built and when it is quoted.
+#[tokio::test]
+async fn a_fee_bound_above_the_ceiling_is_refused() {
+    let state = Ledger::new();
+    let (wallet, _server, _node) = wallet(&state, Secret::Phrase(PHRASE), 0).await;
+    let quote = || wallet.service.preview_hedera_send(Chain::Hedera, SENDER);
+
+    // 30,000 HBAR for 3,000 cents prices the bound at exactly 1 HBAR.
+    state.cents.store(3_000, Ordering::SeqCst);
+    assert_eq!(quote().await.unwrap().estimated_network_fee, "1");
+    let built = wallet.build(wallet.request(RECIPIENT, "1")).await.unwrap();
+    let stored = wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap();
+    let PreparedPayload::Hedera(prepared) = &stored.prepared else {
+        panic!("not a Hedera transfer");
+    };
+    assert_eq!(prepared.max_fee, 100_000_000);
+
+    // A cent fewer prices it past the ceiling.
+    state.cents.store(2_999, Ordering::SeqCst);
+    assert!(refusal(quote().await).contains("above the 100000000 Spectra pays at most"));
+    assert!(
+        refusal(wallet.build(wallet.request(RECIPIENT, "1")).await)
+            .contains("above the 100000000 Spectra pays at most")
+    );
+}
+
+/// A reviewed bound above the network's is signed, and held to the ceiling
+/// the network's is: one above 1 HBAR is refused rather than signed,
+/// whoever stated it.
+#[tokio::test]
+async fn a_reviewed_bound_above_the_ceiling_is_refused() {
+    let state = Ledger::new();
+    let (wallet, _server, _node) = wallet(&state, Secret::Phrase(PHRASE), 0).await;
+    let reviewed = |fee: &str| {
+        let mut request = wallet.request(RECIPIENT, "1");
+        request.fee_amount = Some(fee.into());
+        request
+    };
+
+    // A tinybar past it, over a network that bounds the fee at 0.01949002.
+    assert!(
+        refusal(wallet.build(reviewed("1.00000001")).await)
+            .contains("above the 100000000 Spectra pays at most")
+    );
+    assert!(wallet.built_nothing().await);
+
+    // At the ceiling, the transfer is bounded at it.
+    let built = wallet.build(reviewed("1")).await.unwrap();
+    let stored = wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap();
+    let PreparedPayload::Hedera(prepared) = &stored.prepared else {
+        panic!("not a Hedera transfer");
+    };
+    assert_eq!(prepared.max_fee, 100_000_000);
 }
 
 #[tokio::test]

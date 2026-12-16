@@ -67,21 +67,27 @@ impl WalletService {
             let client = SubstrateClient::new(Arc::new(vec![endpoint]));
             let account = crate::derivation::polkadot::decode_ss58(Chain::Polkadot, owner)
                 .map_err(SpectraBridgeError::invalid)?;
-            let Some(member) = client.nomination_pool_snapshot(&account).await?.member else {
+            let snapshot = client.nomination_pool_snapshot(&account).await?;
+            let Some(member) = snapshot.member.as_ref() else {
                 return Ok(Vec::new());
             };
-            let mut available_actions = Vec::new();
-            {
-                available_actions.push(StakingAction::Stake);
-                if member.active_balance > 0 {
+            let mut available_actions = vec![StakingAction::Stake];
+            if member.active_balance > 0 {
+                // The depositor at or below its minimum bond can unbond
+                // nothing until it may leave, nor can a member whose
+                // unbonding entries are full.
+                let limit = client.pool_unbond_limit(&snapshot, &account).await?;
+                if limit.room
+                    && (limit.full_unbond || member.active_balance > limit.minimum_remaining)
+                {
                     available_actions.push(StakingAction::Unstake);
                 }
-                if member.withdrawable_balance > 0 {
-                    available_actions.push(StakingAction::Withdraw);
-                }
-                if member.pending_rewards > 0 {
-                    available_actions.push(StakingAction::ClaimRewards);
-                }
+            }
+            if member.withdrawable_balance > 0 {
+                available_actions.push(StakingAction::Withdraw);
+            }
+            if member.pending_rewards > 0 {
+                available_actions.push(StakingAction::ClaimRewards);
             }
             Ok(vec![StakingPosition {
                 id: position_id(member.pool_id),
@@ -237,6 +243,29 @@ async fn prepare_pool_call(
             };
             if points == 0 || points > member.points {
                 return Err(refusal("Invalid nomination pool unbonding points"));
+            }
+            // `unbond` compares the balance the remaining points stand for
+            // with the member's minimum; a full unbond is a matter of points.
+            let limit = client.pool_unbond_limit(&snapshot, &account).await?;
+            let below_minimum = points < member.points
+                && client
+                    .pool_balance_for_points(member.pool_id, member.points - points, at)
+                    .await?
+                    < limit.minimum_remaining;
+            if !limit.full_unbond && (below_minimum || points == member.points) {
+                return Err(refusal(
+                    "A pool's depositor keeps its minimum bond until the pool is being destroyed and has no other member",
+                ));
+            }
+            if below_minimum {
+                return Err(refusal(
+                    "Unbond all of it, or leave at least the nomination pool minimum bonded",
+                ));
+            }
+            if !limit.room {
+                return Err(refusal(
+                    "Nomination pool unbonding requests are at their limit; withdraw unlocked funds before unbonding more",
+                ));
             }
             (
                 PoolCall::Unbond {
@@ -405,6 +434,169 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    async fn refused(service: &WalletService, request: StakingRequest) -> String {
+        let owner = crate::derivation::primitives::encode_ss58(&[7; 32], 0);
+        match service.prepare_substrate_staking(&request, &owner).await {
+            Ok(_) => panic!("{:?} {:?} was built", request.action, request.amount),
+            Err(error) => error.to_string(),
+        }
+    }
+    fn pool_service(server: &wiremock::MockServer) -> Arc<WalletService> {
+        WalletService::serving(vec![ChainEndpoints {
+            chain_id: Chain::Polkadot,
+            capabilities: vec![EndpointCapability::Staking],
+            endpoints: vec![server.uri()],
+        }])
+        .unwrap()
+    }
+    const BELOW_MINIMUM: &str =
+        "Unbond all of it, or leave at least the nomination pool minimum bonded";
+    const DEPOSITOR_BOND: &str = "A pool's depositor keeps its minimum bond";
+    const NO_ROOM: &str = "Nomination pool unbonding requests are at their limit";
+
+    /// Unbonding entries at `eras`, a DOT of points each.
+    fn entries(eras: impl IntoIterator<Item = u32>) -> Option<Vec<(u32, u128)>> {
+        Some(eras.into_iter().map(|era| (era, 10_000_000_000)).collect())
+    }
+    async fn actions(service: &WalletService) -> Vec<StakingAction> {
+        let owner = crate::derivation::primitives::encode_ss58(&[7; 32], 0);
+        let positions = service
+            .fetch_substrate_staking_positions(&owner)
+            .await
+            .unwrap();
+        assert_eq!(positions.len(), 1);
+        positions[0].available_actions.clone()
+    }
+
+    /// `MaxUnbonding` is 32 and an unbond in active era 10 goes to era 12:
+    /// with 32 entries and none for era 12 the pallet fails it with
+    /// `MaxUnbondingLimit`, unlocked entries included.
+    #[tokio::test]
+    async fn a_pool_unbond_needing_an_entry_past_max_unbonding_is_refused() {
+        let (_, state, server) = node().await;
+        let service = pool_service(&server);
+        state.lock().unwrap().unbonding_eras = entries((1..=10).chain(100..122));
+        let error = refused(&service, request(StakingAction::Unstake, Some("1"))).await;
+        assert!(error.contains(NO_ROOM), "{error}");
+        assert_eq!(
+            actions(&service).await,
+            [
+                StakingAction::Stake,
+                StakingAction::Withdraw,
+                StakingAction::ClaimRewards
+            ]
+        );
+        // An entry for era 12 takes the unbond without a new one.
+        state.lock().unwrap().unbonding_eras = entries((1..=10).chain(100..121).chain([12]));
+        prepare(&service, request(StakingAction::Unstake, Some("1"))).await;
+        assert!(actions(&service).await.contains(&StakingAction::Unstake));
+    }
+
+    /// The member holds 90 DOT. As the depositor it is offered Unstake only
+    /// above the depositor's minimum bond, or once it may leave a
+    /// destroying pool.
+    #[tokio::test]
+    async fn the_positions_list_offers_unstake_only_to_a_member_who_can_unbond() {
+        let (_, state, server) = node().await;
+        let service = pool_service(&server);
+        let unstake = async || actions(&service).await.contains(&StakingAction::Unstake);
+        assert!(unstake().await);
+        state.lock().unwrap().depositor = [7; 32];
+        assert!(unstake().await);
+        for minimum in [900_000_000_000, 1_000_000_000_000] {
+            state.lock().unwrap().min_create_bond = Some(minimum);
+            assert!(!unstake().await, "{minimum}");
+        }
+        {
+            let mut state = state.lock().unwrap();
+            state.pool_state = 2;
+            state.member_counter = 1;
+            state.pool_points = 1_000_000_000_000;
+        }
+        assert!(unstake().await);
+    }
+
+    /// The member holds 90 DOT in pool 7 and `MinJoinBond` is 1 DOT: an
+    /// unbond may leave 1 DOT or nothing, never less than 1 DOT.
+    #[tokio::test]
+    async fn a_member_unbond_leaving_less_than_min_join_bond_is_refused() {
+        let (client, _state, server) = node().await;
+        let service = pool_service(&server);
+        let leaves_minimum = prepare(&service, request(StakingAction::Unstake, Some("89"))).await;
+        let metadata = client
+            .nomination_pool_snapshot(&[7; 32])
+            .await
+            .unwrap()
+            .call_metadata()
+            .unwrap();
+        assert_eq!(
+            leaves_minimum.call_data,
+            encode_pool_call(
+                &metadata,
+                &PoolCall::Unbond {
+                    member: [7; 32],
+                    points: 988_888_888_888
+                }
+            )
+            .unwrap()
+        );
+        let error = refused(&service, request(StakingAction::Unstake, Some("89.5"))).await;
+        assert!(error.contains(BELOW_MINIMUM), "{error}");
+        prepare(&service, request(StakingAction::Unstake, Some("90"))).await;
+    }
+
+    /// As the pool's depositor the member must leave the depositor's minimum
+    /// bond, here `MinCreateBond`'s 50 DOT, and may leave nothing only from a
+    /// destroying pool it is alone in.
+    #[tokio::test]
+    async fn a_depositor_unbond_keeps_the_depositor_minimum_bond() {
+        let (_, state, server) = node().await;
+        let service = pool_service(&server);
+        state.lock().unwrap().depositor = [7; 32];
+        prepare(&service, request(StakingAction::Unstake, Some("40"))).await;
+        for amount in ["40.1", "90"] {
+            let error = refused(&service, request(StakingAction::Unstake, Some(amount))).await;
+            assert!(error.contains(DEPOSITOR_BOND), "{amount}: {error}");
+        }
+        // `Staking::MinNominatorBond` counts when it is the larger.
+        state.lock().unwrap().min_nominator_bond = Some(600_000_000_000);
+        let error = refused(&service, request(StakingAction::Unstake, Some("40"))).await;
+        assert!(error.contains(DEPOSITOR_BOND), "{error}");
+        {
+            let mut state = state.lock().unwrap();
+            state.min_nominator_bond = Some(250_000_000_000);
+            state.pool_state = 2;
+            state.member_counter = 1;
+            state.pool_points = 1_000_000_000_000;
+        }
+        prepare(&service, request(StakingAction::Unstake, Some("90"))).await;
+        let error = refused(&service, request(StakingAction::Unstake, Some("40.1"))).await;
+        assert!(error.contains(BELOW_MINIMUM), "{error}");
+        // Another member keeps the depositor's minimum in place.
+        state.lock().unwrap().member_counter = 2;
+        let error = refused(&service, request(StakingAction::Unstake, Some("90"))).await;
+        assert!(error.contains(DEPOSITOR_BOND), "{error}");
+    }
+
+    /// Signing builds the unbond again: a minimum raised after review
+    /// refuses it.
+    #[tokio::test]
+    async fn a_pool_minimum_raised_after_review_refuses_the_unbond_at_signing() {
+        let (_, state, server) = node().await;
+        let service = pool_service(&server);
+        let owner = crate::derivation::primitives::encode_ss58(&[7; 32], 0);
+        state.lock().unwrap().depositor = [7; 32];
+        let unbond = request(StakingAction::Unstake, Some("40"));
+        let stored = reviewed(unbond.clone(), prepare(&service, unbond).await, &owner);
+        state.lock().unwrap().min_create_bond = Some(600_000_000_000);
+        let error = service
+            .validate_substrate_staking_state(&stored)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(DEPOSITOR_BOND), "{error}");
     }
 
     /// `prepared`, reviewed as a stored staking send from `owner`.

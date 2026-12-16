@@ -19,6 +19,7 @@ use super::{
     MultisigSpend, SessionBody, SessionReview, StoredSession,
 };
 use crate::api::horizon::StellarAccountSigners;
+use crate::api::horizon::StellarPaymentState;
 use crate::api::horizon::StellarSigners;
 use crate::send::stellar_multisig::{self as stellar, OwnedMemo, StellarPayment};
 use crate::store::state::WalletState;
@@ -41,6 +42,43 @@ pub(crate) struct StellarSession {
 pub(in crate::service) enum StellarThreshold {
     Medium,
     High,
+}
+
+/// A payment of lumens does not create its destination (`CREATE_ACCOUNT`
+/// does, which core does not build): one to an account that is not on the
+/// network fails there with `PAYMENT_NO_DESTINATION` and pays its fee, so it
+/// is refused.
+pub(in crate::service) fn require_destination(
+    destination: &str,
+    exists: bool,
+) -> Result<(), SpectraBridgeError> {
+    if exists {
+        return Ok(());
+    }
+    Err(SpectraBridgeError::refused(
+        "%@ is not on the network, and a payment does not create an account.",
+        [destination],
+    ))
+}
+
+/// A payment of `amount_stroops` lumens with `fee_stroops` that the
+/// sender's available balance (above its minimum balance and what its open
+/// offers sell) does not cover is rejected (`txINSUFFICIENT_BALANCE`) or
+/// fails and pays its fee (`PAYMENT_UNDERFUNDED`), so it is refused. A
+/// sender not on the network has nothing to spend.
+pub(in crate::service) fn require_funds(
+    state: &StellarPaymentState,
+    amount_stroops: i64,
+    fee_stroops: u64,
+) -> Result<(), SpectraBridgeError> {
+    let spendable = match &state.sender {
+        Some(sender) => sender.spendable_native(state.base_reserve)?,
+        None => 0,
+    };
+    if i128::from(amount_stroops) + i128::from(fee_stroops) > i128::from(spendable) {
+        return Err(crate::send::error::SendError::insufficient_funds().into());
+    }
+    Ok(())
 }
 
 fn account_address(wallet: &WalletState) -> Result<String, SpectraBridgeError> {
@@ -241,18 +279,10 @@ impl WalletService {
             self.endpoints_for(chain, &[EndpointCapability::Verification])
                 .await?,
         );
-        if horizon.fetch_account_state(to).await?.is_none() {
-            return Err(SpectraBridgeError::refused(
-                "%@ is not on the network, and a payment does not create an account.",
-                [to],
-            ));
-        }
+        let state = horizon.fetch_payment_state(&address, Some(to)).await?;
+        require_destination(to, state.destination_exists.unwrap_or(false))?;
         let fee = horizon.fetch_base_fee().await?;
-        let reserve = horizon.fetch_reserve_state(&address).await?;
-        let held = u128::from(reserve.minimum_balance()?.unsigned_abs());
-        if u128::from(reserve.balance_stroops) < stroops as u128 + u128::from(fee) + held {
-            return Err(crate::send::error::SendError::insufficient_funds().into());
-        }
+        require_funds(&state, stroops, fee)?;
         let payment = StellarPayment {
             source: crate::derivation::stellar::decode_stellar_address(&address)?,
             fee: u32::try_from(fee).map_err(|_| SpectraBridgeError::invalid("Fee overflow"))?,

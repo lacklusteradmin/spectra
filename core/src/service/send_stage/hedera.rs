@@ -67,18 +67,43 @@ async fn check_recipient(
     Ok(())
 }
 
+/// The most a transfer's fee bound may be, in tinybars: 1 HBAR, which the
+/// $0.001 bound reaches only at a tenth of a US cent an HBAR, thirty times
+/// below the lowest the network's exchange rate has been (about 3 cents an
+/// HBAR, in late 2020). A mirror node's rate that prices the bound above it
+/// is refused rather than signed.
+const MAX_FEE_BOUND: u128 = 100_000_000;
+
+/// `bound`, in tinybars, refused above [`MAX_FEE_BOUND`].
+fn within_ceiling(bound: u128) -> Result<u128, SpectraBridgeError> {
+    if bound > MAX_FEE_BOUND {
+        return Err(SpectraBridgeError::failure(format!(
+            "Hedera's exchange rate puts the fee bound at {bound} tinybars, above the {MAX_FEE_BOUND} Spectra pays at most"
+        )));
+    }
+    Ok(bound)
+}
+
 /// The most a transfer may pay, in tinybars: the fee bound at the exchange
 /// rate that buys the most HBAR for it, of the current and the next.
 async fn fee_bound(client: &HederaMirrorClient) -> Result<u128, SpectraBridgeError> {
-    client
-        .fetch_exchange_rates()
-        .await?
-        .into_iter()
-        .filter_map(|rate| {
-            rate.tinybars_for_mills(crate::registry::HEDERA_TRANSFER_FEE_BOUND_MILLS)
-        })
-        .max()
-        .ok_or_else(|| SpectraBridgeError::failure("Fee overflow"))
+    bound_at(client.fetch_exchange_rates().await?)
+}
+
+/// The fee bound at the one of `rates` that buys the most HBAR for it,
+/// refused above [`MAX_FEE_BOUND`].
+fn bound_at(
+    rates: [crate::api::hedera_mirror::HederaExchangeRate; 2],
+) -> Result<u128, SpectraBridgeError> {
+    within_ceiling(
+        rates
+            .into_iter()
+            .filter_map(|rate| {
+                rate.tinybars_for_mills(crate::registry::HEDERA_TRANSFER_FEE_BOUND_MILLS)
+            })
+            .max()
+            .ok_or_else(|| SpectraBridgeError::failure("Fee overflow"))?,
+    )
 }
 
 /// `count` distinct nodes of `nodes`, starting at a random one: the load of
@@ -131,10 +156,16 @@ impl WalletService {
         let payer = HederaAccountId::parse(chain, sender)?;
         let recipient = HederaAccountId::parse(chain, &request.to_address)?;
         let memo = PaymentMemo::text(request.memo.as_ref(), chain)?.to_string();
+        // A reviewed bound higher than the network asks for is kept: it is
+        // what the person agreed to pay at most. It is held to the ceiling
+        // the network's bound is, so the bound signed is within it whichever
+        // of the two sets it.
         let reviewed = request
             .fee_amount
             .as_deref()
             .map(|fee| crate::send::payload::fee_units(fee, u32::from(chain.native_decimals())))
+            .transpose()?
+            .map(|fee| within_ceiling(u128::from(fee)))
             .transpose()?;
         let books = self
             .endpoints_for(chain, &[EndpointCapability::Broadcast])
@@ -150,11 +181,7 @@ impl WalletService {
                 let client = HederaMirrorClient::new(Arc::new(vec![endpoint]));
                 let key = single_key(chain, payer, client.fetch_account(payer).await?)?;
                 check_recipient(&client, chain, recipient).await?;
-                // A reviewed bound higher than the network asks for is kept:
-                // it is what the person agreed to pay at most.
-                let max_fee = fee_bound(&client)
-                    .await?
-                    .max(reviewed.map(u128::from).unwrap_or(0));
+                let max_fee = fee_bound(&client).await?.max(reviewed.unwrap_or(0));
                 let balance = client.fetch_balance(payer).await?;
                 let required = amount
                     .checked_add(max_fee)

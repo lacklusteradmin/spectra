@@ -30,6 +30,9 @@ const BIP39: &str =
 struct Ledger {
     genesis_id: &'static str,
     round: AtomicU64,
+    /// The fee per byte and the minimum fee the node asks.
+    fee_per_byte: AtomicU64,
+    min_fee: AtomicU64,
     sender: Mutex<String>,
     sender_amount: AtomicU64,
     recipient_amount: AtomicU64,
@@ -47,6 +50,8 @@ impl Ledger {
         Arc::new(Self {
             genesis_id: "mainnet-v1.0",
             round: AtomicU64::new(67_257_603),
+            fee_per_byte: AtomicU64::new(0),
+            min_fee: AtomicU64::new(1_000),
             sender: Mutex::new(sender.into()),
             sender_amount: AtomicU64::new(5_000_000),
             recipient_amount: AtomicU64::new(1_000_000),
@@ -106,7 +111,8 @@ async fn node(ledger: Arc<Ledger>) -> MockServer {
                     "genesis-hash": "wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=",
                 })),
                 "/v2/transactions/params" => reply(json!({
-                    "fee": 0, "min-fee": 1000,
+                    "fee": ledger.fee_per_byte.load(Ordering::SeqCst),
+                    "min-fee": ledger.min_fee.load(Ordering::SeqCst),
                     "genesis-id": ledger.genesis_id,
                     "genesis-hash": "wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=",
                     "last-round": ledger.round.load(Ordering::SeqCst),
@@ -307,6 +313,86 @@ async fn what_the_network_would_refuse_is_refused_before_signing() {
     // The network reaches its last valid round before signing.
     ledger.round.store(67_257_603 + 1_000, Ordering::SeqCst);
     assert!(refusal(wallet.sign(&built).await).contains("expired"));
+}
+
+/// A node's fee is paid as signed: one above 1 ALGO is refused, from the
+/// fee per byte a congested node asks or from its minimum, both when the
+/// payment is built and when it is quoted.
+#[tokio::test]
+async fn a_fee_above_the_ceiling_is_refused() {
+    let (phrase, address) = mnemonic(2);
+    let (_, recipient) = mnemonic(3);
+    let ledger = Ledger::new(&address);
+    let server = node(ledger.clone()).await;
+    let wallet = Wallet::import(Chain::Algorand, &server.uri(), Secret::Phrase(&phrase)).await;
+    let quote = || {
+        wallet
+            .service
+            .fetch_shared_send_preview(Chain::Algorand, address.clone())
+    };
+
+    // At the ceiling, the payment is priced at it.
+    ledger.min_fee.store(1_000_000, Ordering::SeqCst);
+    assert_eq!(quote().await.unwrap().estimated_network_fee, "1");
+    let built = wallet.build(wallet.request(&recipient, "1")).await.unwrap();
+    let PreparedPayload::Algorand(prepared) = &wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not an Algorand payment");
+    };
+    assert_eq!(prepared.fee, 1_000_000);
+
+    // A microAlgo past it, and a fee per byte that prices a payment past
+    // it.
+    ledger.min_fee.store(1_000_001, Ordering::SeqCst);
+    assert!(refusal(quote().await).contains("above the 1000000 Spectra pays at most"));
+    ledger.min_fee.store(1_000, Ordering::SeqCst);
+    ledger.fee_per_byte.store(10_000, Ordering::SeqCst);
+    assert!(refusal(quote().await).contains("above the 1000000 Spectra pays at most"));
+    assert!(
+        refusal(wallet.build(wallet.request(&recipient, "1")).await)
+            .contains("above the 1000000 Spectra pays at most")
+    );
+}
+
+/// A reviewed fee above the network's is paid, and held to the ceiling the
+/// network's is: one above 1 ALGO is refused rather than signed, whoever
+/// stated it.
+#[tokio::test]
+async fn a_reviewed_fee_above_the_ceiling_is_refused() {
+    let (phrase, address) = mnemonic(2);
+    let (_, recipient) = mnemonic(3);
+    let server = node(Ledger::new(&address)).await;
+    let wallet = Wallet::import(Chain::Algorand, &server.uri(), Secret::Phrase(&phrase)).await;
+    let reviewed = |fee: &str| {
+        let mut request = wallet.request(&recipient, "1");
+        request.fee_amount = Some(fee.into());
+        request
+    };
+
+    // A microAlgo past it, over a network that asks 0.001.
+    assert!(
+        refusal(wallet.build(reviewed("1.000001")).await)
+            .contains("above the 1000000 Spectra pays at most")
+    );
+    assert!(wallet.built_nothing().await);
+
+    // At the ceiling, the payment pays it.
+    let built = wallet.build(reviewed("1")).await.unwrap();
+    let PreparedPayload::Algorand(prepared) = &wallet
+        .service
+        .load_send_artifact(built.id.clone())
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not an Algorand payment");
+    };
+    assert_eq!(prepared.fee, 1_000_000);
 }
 
 #[tokio::test]

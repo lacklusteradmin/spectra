@@ -435,6 +435,9 @@ impl WalletService {
         match chain.mainnet_counterpart() {
             Chain::Near => return self.preview_near_send(chain, &address, "", 0, None).await,
             Chain::Algorand => return self.preview_algorand_send(chain, &address).await,
+            // The account's reserve stays: only what is above it is spendable.
+            Chain::Xrp => return self.preview_xrp_send(chain, &address).await,
+            Chain::Stellar => return self.preview_stellar_send(chain, &address).await,
             Chain::Filecoin => return self.preview_filecoin_send(chain, &address).await,
             // A smallest unit of VET to the address itself prices the clause.
             Chain::Vechain => {

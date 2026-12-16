@@ -80,6 +80,50 @@ pub(crate) struct CardanoProtocolParams {
     pub max_value_size: u64,
 }
 
+/// The most `txFeePerByte`, `txFeeFixed` and `utxoCostPerByte` may be, in
+/// lovelace: the ceilings Cardano's constitution sets on them (TFPB-02,
+/// TFF-02, UCPB-02), which its guardrails script holds every change of
+/// parameters to. Mainnet has asked 44 and 155,381 since Shelley and 4,310
+/// since Babbage. A transaction pays the fee it states, and a token's
+/// recipient receives the ADA its output must hold, so one server's figure
+/// above these is refused rather than signed.
+const MAX_FEE_PER_BYTE: u64 = 1_000;
+const MAX_FEE_FIXED: u64 = 10_000_000;
+const MAX_COINS_PER_UTXO_BYTE: u64 = 6_500;
+
+/// The parameters in an `epoch_params` row, each fee parameter refused
+/// above its ceiling.
+fn protocol_params(row: &serde_json::Value) -> Result<CardanoProtocolParams, ApiError> {
+    // Koios writes some of these as numbers and some as strings.
+    let field = |name: &str| {
+        let value = &row[name];
+        value
+            .as_u64()
+            .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+            .or_decode("Koios: missing protocol parameter")
+    };
+    let bounded = |name: &str, parameter: &str, ceiling: u64| {
+        let value = field(name)?;
+        if value > ceiling {
+            return Err(ApiError::Rejected(format!(
+                "Cardano asks a {parameter} of {value} lovelace, above the {ceiling} its constitution allows"
+            )));
+        }
+        Ok(value)
+    };
+    Ok(CardanoProtocolParams {
+        fee_per_byte: bounded("min_fee_a", "txFeePerByte", MAX_FEE_PER_BYTE)?,
+        fee_fixed: bounded("min_fee_b", "txFeeFixed", MAX_FEE_FIXED)?,
+        coins_per_utxo_byte: bounded(
+            "coins_per_utxo_size",
+            "utxoCostPerByte",
+            MAX_COINS_PER_UTXO_BYTE,
+        )?,
+        max_tx_size: field("max_tx_size")?,
+        max_value_size: field("max_val_size")?,
+    })
+}
+
 // ── Koios response types (shared within the chain module)
 
 #[derive(Debug, Deserialize)]
@@ -560,27 +604,13 @@ impl KoiosClient {
         Ok(())
     }
 
-    /// The latest epoch's fee, output and size parameters.
+    /// The latest epoch's fee, output and size parameters, refused above
+    /// the ceilings [`protocol_params`] holds them to.
     pub(crate) async fn fetch_protocol_params(&self) -> Result<CardanoProtocolParams, ApiError> {
         let rows: Vec<serde_json::Value> = self
             .get("/epoch_params?order=epoch_no.desc&limit=1")
             .await?;
-        let params = rows.first().or_decode("Koios: no epoch parameters")?;
-        // Koios writes some of these as numbers and some as strings.
-        let field = |name: &str| {
-            let value = &params[name];
-            value
-                .as_u64()
-                .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
-                .or_decode("Koios: missing protocol parameter")
-        };
-        Ok(CardanoProtocolParams {
-            fee_per_byte: field("min_fee_a")?,
-            fee_fixed: field("min_fee_b")?,
-            coins_per_utxo_byte: field("coins_per_utxo_size")?,
-            max_tx_size: field("max_tx_size")?,
-            max_value_size: field("max_val_size")?,
-        })
+        protocol_params(rows.first().or_decode("Koios: no epoch parameters")?)
     }
 
     /// The deposit a stake key's registration pays, in lovelace, from the
@@ -1793,5 +1823,54 @@ mod nft_tests {
         // NFT a script holds.
         assert_eq!(nft(json!({"total_supply": "1000"}), "0014df102d2d"), None);
         assert_eq!(nft(serde_json::Value::Null, "000643b02d2d"), None);
+    }
+}
+
+#[cfg(test)]
+mod protocol_params_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Mainnet's row for epoch 674, read from api.koios.rest.
+    fn mainnet() -> serde_json::Value {
+        json!({"epoch_no": 674, "min_fee_a": 44, "min_fee_b": 155381,
+            "coins_per_utxo_size": "4310", "max_tx_size": 16384, "max_val_size": 5000})
+    }
+
+    /// A fee parameter one server states is paid as written: each is read up
+    /// to the constitution's ceiling and refused past it, where any number
+    /// was signed.
+    #[test]
+    fn a_fee_parameter_above_the_constitution_is_refused() {
+        assert_eq!(
+            protocol_params(&mainnet()).unwrap(),
+            CardanoProtocolParams {
+                fee_per_byte: 44,
+                fee_fixed: 155_381,
+                coins_per_utxo_byte: 4_310,
+                max_tx_size: 16_384,
+                max_value_size: 5_000,
+            }
+        );
+        for (name, ceiling) in [
+            ("min_fee_a", MAX_FEE_PER_BYTE),
+            ("min_fee_b", MAX_FEE_FIXED),
+            ("coins_per_utxo_size", MAX_COINS_PER_UTXO_BYTE),
+        ] {
+            let mut row = mainnet();
+            row[name] = json!(ceiling);
+            protocol_params(&row).unwrap();
+            for above in [
+                json!(ceiling + 1),
+                json!((ceiling + 1).to_string()),
+                json!(u64::MAX),
+            ] {
+                row[name] = above;
+                assert!(
+                    matches!(protocol_params(&row), Err(ApiError::Rejected(_))),
+                    "{name}"
+                );
+            }
+        }
     }
 }

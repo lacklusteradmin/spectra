@@ -2,9 +2,37 @@
 //! transactions.
 use super::protocols::StagedAmount;
 use super::*;
+use crate::api::horizon::StellarPaymentState;
 use crate::send::payload::SignedPayload;
 use crate::send::payment_memo::PaymentMemo;
+use crate::send::preview_types::SendPreview;
 use base64::{Engine, engine::general_purpose::STANDARD};
+
+/// Refuse a payment of `amount_stroops` lumens with `fee_stroops` that
+/// stellar-core would fail or reject: one to an account that is not on the
+/// network (`PAYMENT_NO_DESTINATION`, which charges the fee), and one the
+/// sender's available balance (above its minimum balance and its offers'
+/// selling liabilities) does not cover with the fee (`txINSUFFICIENT_BALANCE`,
+/// or `PAYMENT_UNDERFUNDED`, which charges it).
+fn validate_stellar_payment(
+    state: &StellarPaymentState,
+    destination: &str,
+    amount_stroops: i64,
+    fee_stroops: u64,
+) -> Result<(), SpectraBridgeError> {
+    crate::service::multisig::stellar::require_destination(
+        destination,
+        state.destination_exists.unwrap_or(false),
+    )?;
+    let spendable = match &state.sender {
+        Some(sender) => sender.spendable_native(state.base_reserve)?,
+        None => 0,
+    };
+    if i128::from(amount_stroops) + i128::from(fee_stroops) > i128::from(spendable) {
+        return Err(crate::send::error::SendError::insufficient_funds().into());
+    }
+    Ok(())
+}
 
 /// A Stellar signer's 64-byte key and its public half, from a 32-byte seed
 /// or a 64-byte keypair.
@@ -28,6 +56,56 @@ fn stellar_signing_key(
 }
 
 impl WalletService {
+    /// A Stellar send's preview: the base fee, the account's available
+    /// balance (above its minimum balance and its offers' selling
+    /// liabilities, from the latest ledger) as spendable, and that less the
+    /// fee as the maximum.
+    pub(in crate::service) async fn preview_stellar_send(
+        &self,
+        chain: Chain,
+        address: &str,
+    ) -> Result<SendPreview, SpectraBridgeError> {
+        let fee = self.native_fee_estimate(chain).await?.units;
+        let state = HorizonClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_payment_state(address, None)
+        .await?;
+        let spendable = match &state.sender {
+            Some(sender) => sender.spendable_native(state.base_reserve)?.unsigned_abs(),
+            None => 0,
+        };
+        let units = |stroops: u128| {
+            crate::amount::decimal::from_units(stroops, u32::from(chain.native_decimals()))
+        };
+        Ok(SendPreview {
+            estimated_network_fee: units(fee),
+            spendable_balance: units(u128::from(spendable)),
+            max_sendable: units(u128::from(spendable).saturating_sub(fee)),
+            ..Default::default()
+        })
+    }
+
+    /// Refuse a payment of lumens the latest ledger, read now, would reject,
+    /// as [`validate_stellar_payment`].
+    async fn validate_stellar_payment_state(
+        &self,
+        chain: Chain,
+        sender: &str,
+        destination: &str,
+        amount_stroops: i64,
+        fee_stroops: u64,
+    ) -> Result<(), SpectraBridgeError> {
+        let state = HorizonClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_payment_state(sender, Some(destination))
+        .await?;
+        validate_stellar_payment(&state, destination, amount_stroops, fee_stroops)
+    }
+
     /// Recheck a prepared Stellar transaction against the chain.
     pub(super) async fn validate_stellar_state(
         &self,
@@ -51,6 +129,22 @@ impl WalletService {
                 .await?;
         }
         match &stored.prepared {
+            // The sender's balance or minimum balance, or whether the
+            // destination exists, may have changed since the review.
+            PreparedPayload::Stellar {
+                fee_stroops,
+                amount_stroops,
+                ..
+            } => {
+                self.validate_stellar_payment_state(
+                    chain,
+                    &stored.view.sender,
+                    &stored.view.recipient,
+                    *amount_stroops,
+                    *fee_stroops,
+                )
+                .await?;
+            }
             PreparedPayload::StellarAssetPayment(prepared) => {
                 let fresh = crate::send::stellar_issued::PreparedStellarAssetPayment::plan(
                     &HorizonClient::new(
@@ -151,20 +245,24 @@ impl WalletService {
                 )
                 .await?;
                 let client = HorizonClient::new(eps);
+                let fee_stroops = HorizonClient::new(
+                    self.endpoints_for(chain, &[EndpointCapability::Fee])
+                        .await?,
+                )
+                .fetch_base_fee()
+                .await?;
+                let amount_stroops = i64::try_from(amount)
+                    .map_err(|_| SpectraBridgeError::failure("Amount too large"))?;
+                self.validate_stellar_payment_state(chain, sender, to, amount_stroops, fee_stroops)
+                    .await?;
                 PreparedPayload::Stellar {
                     sequence: client
                         .fetch_sequence(sender)
                         .await?
                         .checked_add(1)
                         .ok_or_else(|| SpectraBridgeError::failure("Sequence exhausted"))?,
-                    fee_stroops: HorizonClient::new(
-                        self.endpoints_for(chain, &[EndpointCapability::Fee])
-                            .await?,
-                    )
-                    .fetch_base_fee()
-                    .await?,
-                    amount_stroops: i64::try_from(amount)
-                        .map_err(|_| SpectraBridgeError::failure("Amount too large"))?,
+                    fee_stroops,
+                    amount_stroops,
                 }
             }
             _ => {
@@ -314,3 +412,7 @@ impl WalletService {
         Ok(crate::store::now_unix() > crate::send::stellar::max_time(&envelope)? as f64)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/send_stage_stellar.rs"]
+mod tests;

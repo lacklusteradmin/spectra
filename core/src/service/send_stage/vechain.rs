@@ -24,11 +24,43 @@ fn gas_limit(intrinsic: u64, used: u64) -> Option<u64> {
 /// `transfer` used live to a new recipient, rounded up.
 const UNSIMULATED_TOKEN_TRANSFER_GAS: u64 = 30_000;
 
-/// The fee cap thor's own client signs: twice the base fee, which covers
-/// several blocks of its 12.5% rises, and the tip. A transaction pays the
-/// base fee and its tip, never more than this.
+/// The fee cap thor's own client signs: twice the base fee, and the tip. A
+/// block raises the base fee by a twenty-fourth at most (see
+/// [`MAX_BASE_FEE`]), so twice it stays above the base fee through sixteen
+/// full blocks in a row. A transaction pays the base fee and its tip, never
+/// more than this, and none lands once the base fee is above it.
 fn max_fee_per_gas(base_fee: u128, tip: u128) -> Option<u128> {
     base_fee.checked_mul(2)?.checked_add(tip)
+}
+
+/// The most a block's base fee may be, in wei a gas: 10^15, a hundred times
+/// the floor thor never lets it fall below (`InitialBaseFee`) and the base
+/// gas price before Galactica (`InitialBaseGasPrice`). A full
+/// block raises it by a twenty-fourth (an eighth of its excess over a
+/// target of three quarters), so it reaches this only after more than a
+/// hundred full blocks in a row.
+const MAX_BASE_FEE: u128 = 1_000_000_000_000_000;
+
+/// `block`'s base fee, refused above [`MAX_BASE_FEE`], and `tip`, refused
+/// above that base fee: twenty times the 5% of it thor's own nodes suggest
+/// (`api-priority-fees-percentage`). A transaction pays its tip in full and
+/// is signed for up to twice the base fee, so one node's figures above
+/// these are refused rather than signed.
+fn bounded_fees(block: &ThorBlock, tip: u128) -> Result<(u128, u128), SpectraBridgeError> {
+    let base_fee = block
+        .base_fee_per_gas
+        .ok_or_else(|| SpectraBridgeError::failure("VeChainThor block carries no base fee"))?;
+    if base_fee > MAX_BASE_FEE {
+        return Err(SpectraBridgeError::failure(format!(
+            "VeChainThor asks a base fee of {base_fee} wei a gas, above the {MAX_BASE_FEE} Spectra pays at most"
+        )));
+    }
+    if tip > base_fee {
+        return Err(SpectraBridgeError::failure(format!(
+            "VeChainThor asks a tip of {tip} wei a gas, above the base fee of {base_fee} Spectra tips at most"
+        )));
+    }
+    Ok((base_fee, tip))
 }
 
 /// What a transaction priced on `block` pays per unit of gas: the base fee
@@ -132,10 +164,7 @@ impl WalletService {
         }
         let client = ThorClient::new(Arc::clone(&staged.eps));
         let block = client.fetch_best_block().await?;
-        let tip = client.fetch_priority_fee().await?;
-        let base_fee = block
-            .base_fee_per_gas
-            .ok_or_else(|| SpectraBridgeError::failure("VeChainThor block carries no base fee"))?;
+        let (base_fee, tip) = bounded_fees(&block, client.fetch_priority_fee().await?)?;
         let max_fee = max_fee_per_gas(base_fee, tip)
             .ok_or_else(|| SpectraBridgeError::failure("Fee overflow"))?;
         let block_ref: [u8; 8] = block.id[..8].try_into().expect("8 bytes");
@@ -267,7 +296,7 @@ impl WalletService {
             )
             .await?;
         let block = client.fetch_best_block().await?;
-        let tip = client.fetch_priority_fee().await?;
+        let (_, tip) = bounded_fees(&block, client.fetch_priority_fee().await?)?;
         let account = client.fetch_account(address).await?;
         let (contract, held) = match token {
             None => (None, account.balance),

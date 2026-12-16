@@ -54,6 +54,7 @@
   "%@ is not on %@.": "%@ 不在 %@ 上。",
   "%@ is not on the account's signer list.": "%@ 不在該帳戶的簽署者清單中。",
   "%@ is not on the network, and a payment does not create an account.": "%@ 在網路上不存在，而付款不會建立帳戶。",
+  "%@ is not on the network yet: a payment of at least %@ %@ creates it.": "%@ 尚未出現在網路上：至少 %@ %@ 的付款才會建立它。",
   "%@ is not on the network. Close into an account that exists.": "%@ 不在網路上。請關閉並轉入一個已存在的帳戶。",
   "%@ is not one of the Safe's owners.": "%@ 不是該 Safe 的擁有者。",
   "%@ is not one of the account's signatories.": "%@ 不是該帳戶的簽署人。",

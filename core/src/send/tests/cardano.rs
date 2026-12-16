@@ -326,8 +326,8 @@ fn token_sends_carry_their_minimum_ada_and_conserve_assets() {
     assert!(matches!(error, SendError::InsufficientFunds(_)), "{error}");
 }
 
-/// Change too small to stand as an output joins the fee, and an ADA output
-/// below the protocol minimum is refused.
+/// Change too small to stand as an output, with no input left to add, joins
+/// the fee, and an ADA output below the protocol minimum is refused.
 #[test]
 fn dust_joins_the_fee_and_small_outputs_are_refused() {
     let utxos = [utxo(1, 2_500_000, &[])];
@@ -338,6 +338,94 @@ fn dust_joins_the_fee_and_small_outputs_are_refused() {
     let error = plan(&utxos, CardanoTransfer::Ada(800_000)).unwrap_err();
     assert!(error.to_string().contains("at least"), "{error}");
     assert!(plan(&utxos, CardanoTransfer::Ada(2_400_000)).is_err());
+}
+
+/// Change the first inputs leave too small to stand as an output takes the
+/// next input, and the assets it holds, rather than joining the fee; the fee
+/// is the larger transaction's minimum.
+#[test]
+fn change_too_small_to_stand_takes_the_next_input() {
+    // The first input alone would pay its 500,000 of change away.
+    for next in [utxo(2, 1_500_000, &[]), utxo(2, 1_500_000, &[("01", 5)])] {
+        let transaction = plan(
+            &[utxo(1, 2_500_000, &[]), next.clone()],
+            CardanoTransfer::Ada(2_000_000),
+        )
+        .unwrap();
+        assert_eq!(transaction.inputs.len(), 2);
+        let change = &transaction.outputs[1];
+        assert_eq!(
+            (change.address.as_str(), &change.assets),
+            (SENDER, &next.assets)
+        );
+        assert!(change.lovelace >= minimum_ada(SENDER, &change.assets, &params()).unwrap());
+        assert_eq!(transaction.fee, transaction.minimum_fee(&params()).unwrap());
+        transaction.within_limits(&params()).unwrap();
+    }
+    // A token send whose input holds too little ADA beside the tokens sent.
+    let transaction = plan(
+        &[utxo(1, 1_500_000, &[("01", 10)]), utxo(2, 3_000_000, &[])],
+        CardanoTransfer::Asset {
+            asset: CardanoAssetId::parse(&token("01")).unwrap(),
+            quantity: 10,
+        },
+    )
+    .unwrap();
+    assert_eq!(transaction.inputs.len(), 2);
+    assert_eq!(transaction.outputs.len(), 2);
+    assert!(transaction.outputs[1].assets.is_empty());
+    assert_eq!(transaction.fee, transaction.minimum_fee(&params()).unwrap());
+    transaction.within_limits(&params()).unwrap();
+    // Every input spent and the change still too small: all of it is fee.
+    let transaction = plan(
+        &[utxo(1, 2_500_000, &[]), utxo(2, 1_000_000, &[])],
+        CardanoTransfer::Ada(3_200_000),
+    )
+    .unwrap();
+    assert_eq!(
+        (transaction.inputs.len(), transaction.outputs.len()),
+        (2, 1)
+    );
+    assert_eq!(transaction.fee, 300_000);
+    transaction.within_limits(&params()).unwrap();
+}
+
+/// Change too small to stand is paid away only where standing it would add
+/// more to the fee than it holds.
+#[test]
+fn change_is_paid_away_only_where_standing_it_costs_more() {
+    let least = PreparedCardanoTransaction {
+        inputs: vec![utxo(1, 2_200_000, &[])],
+        outputs: vec![CardanoOutput {
+            address: recipient(),
+            lovelace: 2_000_000,
+            assets: Vec::new(),
+        }],
+        fee: 200_000,
+        ttl: 100,
+        script: None,
+        message: Vec::new(),
+        staking: None,
+    }
+    .minimum_fee(&params())
+    .unwrap();
+    let send = |change| {
+        plan(
+            &[
+                utxo(1, 2_000_000 + least + change, &[]),
+                utxo(2, 1_500_000, &[]),
+            ],
+            CardanoTransfer::Ada(2_000_000),
+        )
+        .unwrap()
+    };
+    let kept = send(10_000);
+    assert_eq!((kept.inputs.len(), kept.outputs.len()), (2, 2));
+    assert!(kept.fee < least + 10_000, "{}", kept.fee);
+    let paid = send(1_000);
+    assert_eq!((paid.inputs.len(), paid.outputs.len()), (1, 1));
+    assert_eq!(paid.fee, least + 1_000);
+    assert!(paid.fee < kept.fee);
 }
 
 /// A changed value no longer balances: what signing refuses.

@@ -500,10 +500,11 @@ them, and a BIP-322 proof of possession binding the Bitcoin key to a Babylon
 Genesis address. That address is one of the user's own Babylon Genesis
 wallets, chosen for the stake: it signs the registration, pays its fee in BABY
 (the gas a node's simulation of the registration uses, with two fifths more,
-at the network's gas price) and receives the stake's rewards. Signing opens
-both wallets, each with its own password; the review shows the staking and
-unbonding times, the unbonding fee, the slashing rate, the registering address
-and the registration's fee.
+at the network's gas price; a simulation of more than 10,000,000 gas is
+refused) and receives the stake's rewards. Signing opens both wallets, each
+with its own password; the review shows the staking and unbonding times, the
+unbonding fee, the slashing rate, the registering address and the
+registration's fee.
 
 **Broadcast.** A stake's first broadcast sends its registration to Babylon
 Genesis and goes no further; once Babylon's covenant committee has signed the
@@ -1038,19 +1039,27 @@ comes back from either.
 **Transfers.** An EIP-1559 transaction priced from `eth_feeHistory` over the
 last four blocks, its block count asked for as a hex quantity, which XDC and
 Somnia nodes require: the tip is the latest block's 25th-percentile reward (0
-where it sampled none), raised to the network's floor where it has one, and the
-max fee is twice the next base fee plus that tip. A gas estimate is padded by a
-fifth (7.5% on Monad, which charges the whole gas limit); a plain 21,000-gas
-transfer is not padded. A network that takes only legacy transactions gets an
-EIP-155 transaction at the node's `eth_gasPrice`, which fills both reviewed
-fee fields, with no access list; a zero gas price is refused. A rollup's data
-fee is read from its oracle and added to the reviewed maximum; an oracle
-method a network lacks fails the send rather than counting as zero.
+where it sampled none), raised to the network's floor where it has one and
+refused above the network's ceiling, and the max fee is twice the next base
+fee plus that tip. A gas estimate is padded by a fifth (7.5% on Monad, which
+charges the whole gas limit); a plain 21,000-gas transfer is not padded. A
+network that takes only legacy transactions gets an EIP-155 transaction at the
+node's `eth_gasPrice`, which fills both reviewed fee fields, with no access
+list; a zero gas price, or one above the network's ceiling, is refused. The
+ceiling on a suggested tip or gas price is 500 gwei, the most go-ethereum's
+own oracle suggests, except where a network's history asks more: Chiliz Chain
+and Flare 1,000,000 gwei; XDC 500,000; peaq 200,000; Avalanche C-Chain
+100,000; Kaia, Mantle, Sei and 0G Galileo 50,000; Celo 20,000; Berachain, Arc,
+BNB testnet and Polygon Amoy 10,000; Polygon PoS, Cronos EVM, Kava EVM and
+Mordor 5,000; 0G 2,000; Monad and Cronos EVM Testnet 1,000
+([audits/networks](../audits/networks/evm-tips.json)). A rollup's data fee is
+read from its oracle and added to the reviewed maximum; an oracle method a
+network lacks fails the send rather than counting as zero.
 
 **Overrides.** A send may set its nonce, fees, gas limit, calldata and access
 list. Calldata or an access list needs an explicit gas limit, custom fees skip
-the network's tip floor, and on a legacy network the two fees must be equal and
-an access list is refused.
+the network's tip floor and ceiling, and on a legacy network the two fees must
+be equal and an access list is refused.
 
 **Messages.** EIP-191 `personal_sign`; EIP-712 typed data and a message of
 exactly 32 bytes are refused.
@@ -1300,10 +1309,18 @@ offered.
 
 **Keys.** `m/44'/144'/{account}'/0/0`.
 
-**Accounts.** An account exists only once it holds the network's reserve, which
-the receive screen reads from the network while a wallet is empty.
-Destinations are classic `r…` accounts; X-addresses, which carry the tag in the
-address, are not accepted.
+**Accounts.** An account exists only once it holds the network's reserve,
+which the receive screen reads from the network while a wallet is empty.
+Destinations are classic `r…` accounts; X-addresses, which carry the tag in
+the address, are not accepted. An account keeps its reserve (the base reserve
+and an owner reserve per object it owns, read from the validated ledger): the
+send screen's spendable balance and maximum leave it out, and an XRP payment
+whose amount and fee reach into it is refused before building and again before
+signing. An XRP payment to an account that does not exist creates it, and is
+refused, from a signer-list account too, unless it delivers at least the base
+reserve. An account root that carries the Sponsor amendment's sponsorship
+fields (not enabled on mainnet) is refused wherever its reserve is read,
+rather than counted without them.
 
 **Fees.** A transaction pays the open ledger fee a node reports. One above
 2 XRP, the ceiling xrpl.js signs under by default, is refused.
@@ -1360,10 +1377,16 @@ signing when the master key is disabled. `SignerListSet` is not offered.
 stand in for `ed25519 seed`. A private key is also read as an `S…` secret
 seed.
 
-**Accounts.** An account exists only once it holds the network's reserve, which
-the receive screen reads from the network while a wallet is empty.
-Destinations are `G…` accounts; muxed `M…` accounts, which carry the memo in the
-address, are not accepted.
+**Accounts.** An account exists only once it holds the network's reserve,
+which the receive screen reads from the network while a wallet is empty.
+Destinations are `G…` accounts; muxed `M…` accounts, which carry the memo in
+the address, are not accepted. An account keeps its minimum balance, and what
+its open offers sell is not available: the send screen's spendable balance and
+maximum and the Account page's spendable figure leave both out, and an XLM
+payment whose amount and fee reach into them is refused before building and
+again before signing, a multisig payment when its session is built. A payment
+does not create an account (`CREATE_ACCOUNT` is not built), so one to an
+account that does not exist is refused.
 
 **Fees.** A transaction bids, per operation, the fee Horizon reports most
 recent transactions were charged. A read that states none, or more than
@@ -1404,8 +1427,10 @@ and merges are not listed.
 **Multisig.** An account's signers, their weights and its low, medium and high
 thresholds are read from the network; signer keys' wallets sign, and the
 envelope carries every signature and time bounds. An ordinary send is refused
-before signing when the wallet's key weight is below the operation's threshold.
-`SetOptions` is not offered.
+before signing when the wallet's key weight is below the operation's
+threshold. `SetOptions` is not offered. A session whose amount and fee the
+account's available balance does not cover is refused when it is built; funds
+are not checked again before a signature or the submission.
 
 **Messages.** SEP-53.
 
@@ -1447,14 +1472,18 @@ included, and its change returns every asset the inputs held that the transfer
 does not send: outputs of the sent asset first, then ADA alone, then other
 token-bearing outputs, each largest first. Every output holds the protocol's
 minimum ADA for its size, the fee is the protocol's linear fee for the signed
-size, both from the latest epoch's parameters, and change too small to stand as
-an output joins the fee. The most-sendable amount keeps back the minimum ADA
-the change holding native assets needs. A transaction, a staking or NFT one
-included, is valid for 7,200 slots; before signing it is refused once expired,
-when any input changed, or when it no longer meets the protocol's limits
-(minimum ADA, value and transaction size, fee). A Koios endpoint is asked its
-genesis network magic (764824073 on mainnet, 1 on Preprod) before anything is
-sent to it.
+size, both from the latest epoch's parameters, which are refused above the
+ceilings Cardano's constitution sets (1,000 lovelace a byte and 10 ADA fixed
+for the fee, 6,500 lovelace a byte for minimum ADA). Change too small to stand
+as an output takes the next outputs in that order until it stands, and joins
+the fee, which the review states whole, only when no more outputs let it stand
+or standing it would cost more fee than it holds. The most-sendable amount
+keeps back the minimum ADA the change holding native assets needs. A
+transaction, a staking or NFT one included, is valid for 7,200 slots; before
+signing it is refused once expired, when any input changed, or when it no
+longer meets the protocol's limits (minimum ADA, value and transaction size,
+fee). A Koios endpoint is asked its genesis network magic (764824073 on
+mainnet, 1 on Preprod) before anything is sent to it.
 
 A transfer, a native-script spend's included, may carry a CIP-20 message of up
 to 256 bytes, written under metadata label 674 as lines of at most 64 bytes
@@ -1929,8 +1958,18 @@ withdraw and claim, using live runtime metadata, pool points, migration and
 slashing state; required prerequisites execute atomically. The pool directory
 is read live. A member stays in one pool: another is refused until the
 membership is withdrawn. Joining needs an open pool and at least the live
-minimum join; an unbond is converted to pool points; withdrawal is offered only
-for matured funds and a claim only for pending rewards, which are claimed
+minimum join; an unbond is converted to pool points, and one that would leave
+less than the live minimum join bonded is refused unless it unbonds
+everything. The pool's depositor must leave its minimum bond (the largest of
+the minimum nominator bond, the minimum create bond, the minimum join and the
+existential deposit) and may unbond everything only from a destroying pool it
+is the only member of, and is not offered Unstake while at or below that bond.
+An unbond joins the member's unbonding entry for the active era plus the
+nominators' bonding duration (the fast-unbond duration while nominators are
+not slashable); one that needs a new entry when the member already holds the
+runtime's `MaxUnbonding` of them, unlocked ones counted until withdrawn, is
+refused, and Unstake is not offered then; withdrawal is offered only for
+matured funds and a claim only for pending rewards, which are claimed
 explicitly. Before signing the call, nonce and runtime are built again, and a
 higher fee is refused. Staking is not offered on the other networks.
 
@@ -2024,14 +2063,15 @@ wallet exports only its phrase.
 
 **Transfers.** One `pay` transaction in canonical msgpack, signed with Ed25519
 over `TX` and its bytes. Its fee is the network's minimum or its per-byte fee
-for the signed size, whichever is more, and it is valid for 1,000 rounds from
+for the signed size, whichever is more, or the reviewed fee where that is
+higher; either above 1 ALGO is refused, and it is valid for 1,000 rounds from
 the node's last round; the network's genesis id and hash, which the node must
 name beside that round, are bound in. Refused before signing: a rekeyed
 sender, an amount and fee more than the balance above the account's minimum
-balance, and a recipient left below its own minimum balance as the node reports
-it (0.1 ALGO for an account that has opted into nothing). A scanned ARC-26
-`algorand://` code's `amount` is read in microAlgos; one naming an `asset`,
-or an `xnote` the payment would have to carry, is refused.
+balance, and a recipient left below its own minimum balance as the node
+reports it (0.1 ALGO for an account that has opted into nothing). A scanned
+ARC-26 `algorand://` code's `amount` is read in microAlgos; one naming an
+`asset`, or an `xnote` the payment would have to carry, is refused.
 
 **History.** The indexer's payments and close-outs, inner transactions
 included, each known by its genesis hash and by its genesis id where it names
@@ -2046,14 +2086,15 @@ one (a transaction may leave it out), fees aside; no failed transfer is listed.
 **Keys.** `m/44'/818'/0'/0/{account}`.
 
 **Transfers.** VET, VTHO or a tracked VIP-180 token moves in one clause of a
-dynamic-fee transaction (type `0x51`), signed over BLAKE2b-256. Its fee is paid
-in VTHO, a VET transfer's too. The gas is the clause's intrinsic gas and what a
-node's simulation at the next block uses, a fifth more (at least 15,000) when
-code runs; the max fee is twice the base fee plus the node's priority fee, and
-the VTHO balance must cover the gas at the base fee and that tip, as nodes
-require. A transfer whose simulation reverts is refused. A transaction refers
-to the best block and expires 60 blocks later. A mixed-case address needs its
-EIP-55 checksum.
+dynamic-fee transaction (type `0x51`), signed over BLAKE2b-256. Its fee is
+paid in VTHO, a VET transfer's too. The gas is the clause's intrinsic gas and
+what a node's simulation at the next block uses, a fifth more (at least
+15,000) when code runs; the max fee is twice the base fee plus the node's
+priority fee; a base fee above 10^15 wei a gas (a hundred times the network's
+floor) or a priority fee above the base fee is refused, and the VTHO balance
+must cover the gas at the base fee and that tip, as nodes require. A transfer
+whose simulation reverts is refused. A transaction refers to the best block
+and expires 60 blocks later. A mixed-case address needs its EIP-55 checksum.
 
 **History.** The node's transfer logs for VET and `Transfer` events for VTHO and
 tracked tokens, fees aside; no failed transfer is listed.
@@ -2164,11 +2205,13 @@ the network.
 
 **Transfers.** A `CryptoTransfer` of HBAR whose fee bound is ten times the
 $0.0001 base fee, in tinybars at the better of the current and next exchange
-rates. It is valid for 120 seconds from a start set at signing, signed for
-three nodes of the address book and sent over gRPC TLS pinned to each node's
-certificate hash. Refused at build and again before signing: a recipient that
-does not exist, is deleted or requires its own signature, a payment to the
-sender itself, and a balance below the amount and the fee bound.
+rates; or the reviewed bound where that is higher; a bound above 1 HBAR, from
+the rate or the review, is refused. It is valid for 120 seconds from a start
+set at signing, signed for three nodes of the address book and sent over gRPC
+TLS pinned to each node's certificate hash. Refused at build and again before
+signing: a recipient that does not exist, is deleted or requires its own
+signature, a payment to the sender itself, and a balance below the amount and
+the fee bound.
 
 **Memos.** A memo of up to 100 bytes, with no zero byte. Hedera has no flag
 that requires one. A scanned code's `memo` comes with its address.

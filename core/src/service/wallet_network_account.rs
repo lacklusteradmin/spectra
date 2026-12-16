@@ -59,8 +59,11 @@ pub enum NetworkAccount {
         /// sponsorships (Stellar) add.
         owned_objects: u64,
         object_reserve: String,
-        /// Base plus objects: what the account cannot spend.
+        /// Base plus objects: what the account must keep.
         total_reserve: String,
+        /// What a send can move and pay fees with: the balance above the
+        /// total reserve, less on Stellar what the account's open offers
+        /// sell.
         spendable: String,
     },
     /// A TON wallet's contract and state.
@@ -228,25 +231,18 @@ impl WalletService {
                         )),
                     }
                 }
-                Chain::Xrp => {
-                    let state = XrplClient::new(endpoints)
-                        .fetch_reserve_state(&address)
-                        .await?;
-                    reserve_account(
-                        state.exists,
-                        state.balance_drops,
-                        u128::from(state.reserve_base),
-                        state.owner_count,
-                        state.reserve_increment,
-                        decimals,
-                    )
-                }
-                Chain::Stellar => stellar_reserve_account(
-                    &HorizonClient::new(endpoints)
+                Chain::Xrp => xrp_reserve_account(
+                    &XrplClient::new(endpoints)
                         .fetch_reserve_state(&address)
                         .await?,
                     decimals,
-                )?,
+                ),
+                Chain::Stellar => {
+                    let state = HorizonClient::new(endpoints)
+                        .fetch_payment_state(&address, None)
+                        .await?;
+                    stellar_reserve_account(state.sender.as_ref(), state.base_reserve, decimals)?
+                }
                 Chain::Ton => {
                     let (state, wallet_type) = ToncenterV2Client::new(endpoints)
                         .fetch_wallet_state(&address)
@@ -324,44 +320,80 @@ impl WalletService {
 }
 
 /// An XRP or Stellar account's reserve: the base every account holds, and
-/// what each object the account owns adds. Amounts in the coin's smallest
-/// unit.
+/// what each object the account owns adds, with what the account can spend.
+/// Amounts in the coin's smallest unit.
 fn reserve_account(
     exists: bool,
     balance: u64,
     base_reserve: u128,
     owned_objects: u64,
     per_object: u64,
+    spendable: u128,
     decimals: u32,
 ) -> NetworkAccount {
     let coin = |units: u128| crate::amount::decimal::from_units(units, decimals);
     let object_reserve = u128::from(owned_objects) * u128::from(per_object);
-    let total = base_reserve + object_reserve;
     NetworkAccount::Reserve {
         exists,
         balance: coin(u128::from(balance)),
         base_reserve: coin(base_reserve),
         owned_objects,
         object_reserve: coin(object_reserve),
-        total_reserve: coin(total),
-        spendable: coin(u128::from(balance).saturating_sub(total)),
+        total_reserve: coin(base_reserve + object_reserve),
+        spendable: coin(spendable),
     }
+}
+
+/// An XRP account's reserve: the base reserve and an owner reserve per
+/// object; what is above both is spendable.
+fn xrp_reserve_account(
+    state: &crate::api::xrpl_json_rpc::XrpReserveState,
+    decimals: u32,
+) -> NetworkAccount {
+    reserve_account(
+        state.exists,
+        state.balance_drops,
+        u128::from(state.reserve_base),
+        state.owner_count,
+        state.reserve_increment,
+        state.spendable(),
+        decimals,
+    )
 }
 
 /// A Stellar account's reserve (CAP-33): its own entry's two base reserves,
 /// or none when another account sponsors it, then one per subentry and per
-/// sponsoring, less one per other entry sponsored for it.
+/// sponsoring, less one per other entry sponsored for it. What it can spend
+/// is its available balance, which also keeps what its open offers sell.
+/// `None`, an account not on the network, holds nothing and would keep two
+/// base reserves.
 fn stellar_reserve_account(
-    state: &crate::api::horizon::StellarReserveState,
+    account: Option<&crate::api::horizon::StellarAccountState>,
+    base_reserve: u64,
     decimals: u32,
 ) -> Result<NetworkAccount, crate::api::error::ApiError> {
-    let (entry, objects) = state.reserves()?;
+    let Some(account) = account else {
+        return Ok(reserve_account(
+            false,
+            0,
+            2 * u128::from(base_reserve),
+            0,
+            base_reserve,
+            0,
+            decimals,
+        ));
+    };
+    let (entry, objects) = account.reserves()?;
     Ok(reserve_account(
-        state.exists,
-        state.balance_stroops,
-        u128::from(entry) * u128::from(state.base_reserve),
+        true,
+        account.native_stroops.unsigned_abs(),
+        u128::from(entry) * u128::from(base_reserve),
         objects,
-        state.base_reserve,
+        base_reserve,
+        account
+            .spendable_native(base_reserve)?
+            .unsigned_abs()
+            .into(),
         decimals,
     ))
 }

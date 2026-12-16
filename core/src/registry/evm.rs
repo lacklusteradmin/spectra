@@ -115,6 +115,33 @@ impl Chain {
         }
     }
 
+    /// The most a server's suggested priority fee may be, in wei, and on a
+    /// legacy network the most its `eth_gasPrice` may be: a suggestion above
+    /// it is refused rather than priced into a transaction. 500 gwei, the most
+    /// go-ethereum's own oracle suggests (`DefaultMaxPrice`), or, where more,
+    /// ten times the highest suggestion the network's fee history showed,
+    /// rounded up to 1, 2 or 5 times a power of ten
+    /// (audits/networks/evm-tips.json). A block holding one transaction
+    /// suggests that transaction's tip: on Chiliz, Flare and XDC such blocks
+    /// suggested 47,000 to 80,000 gwei. A fee the caller sets is not held to
+    /// it. A ceiling is a fact of one concrete network.
+    pub(crate) fn evm_max_priority_fee_wei(self) -> u128 {
+        const GWEI: u128 = 1_000_000_000;
+        GWEI * match self {
+            Self::Chiliz | Self::Flare => 1_000_000,
+            Self::Xdc => 500_000,
+            Self::Peaq => 200_000,
+            Self::Avalanche => 100_000,
+            Self::Kaia | Self::Mantle | Self::Sei | Self::ZeroGGalileo => 50_000,
+            Self::Celo => 20_000,
+            Self::Berachain | Self::Arc | Self::BnbChainTestnet | Self::PolygonAmoy => 10_000,
+            Self::Polygon | Self::Cronos | Self::KavaEvm | Self::EthereumClassicMordor => 5_000,
+            Self::ZeroG => 2_000,
+            Self::Monad | Self::CronosTestnet => 1_000,
+            _ => 500,
+        }
+    }
+
     /// The ERC-20 interface a network gives its own coin: the same balance
     /// `eth_getBalance` reads, so an indexer that lists it as a token, or
     /// its transfers as token transfers, would count the coin twice. Celo's

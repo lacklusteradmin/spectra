@@ -60,54 +60,6 @@ impl StellarHistoryEntry {
 
 // ── Horizon API response types
 
-/// A Stellar account's reserve inputs, in stroops and counts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StellarReserveState {
-    pub exists: bool,
-    pub balance_stroops: u64,
-    pub subentries: u64,
-    pub sponsoring: u64,
-    pub sponsored: u64,
-    /// Another account sponsors the account's own entry, whose two base
-    /// reserves `sponsored` then counts.
-    pub account_sponsored: bool,
-    pub base_reserve: u64,
-}
-
-impl StellarReserveState {
-    /// The XLM the account must keep, in stroops, as [`minimum_balance`].
-    pub fn minimum_balance(&self) -> Result<i64, ApiError> {
-        minimum_balance(
-            self.subentries,
-            self.sponsoring,
-            self.sponsored,
-            self.base_reserve,
-        )
-    }
-
-    /// The minimum balance in base reserves, split as `(the account's own
-    /// entry's, its subentries' and sponsorships' net of those sponsored for
-    /// it)`: the first two, or none when its entry is sponsored. A sponsored
-    /// entry whose two reserves are not among the sponsored ones, or an
-    /// account with more sponsored entries than it has, is refused as
-    /// undecodable.
-    pub fn reserves(&self) -> Result<(u64, u64), ApiError> {
-        let entry: u64 = if !self.account_sponsored {
-            2
-        } else if self.sponsored >= 2 {
-            0
-        } else {
-            return Err(ApiError::decode(
-                "Stellar account sponsored without its entry's reserves",
-            ));
-        };
-        let objects = reserve_count(self.subentries, self.sponsoring, self.sponsored)?
-            .checked_sub(u128::from(entry))
-            .or_decode("Stellar account sponsored for more entries than it has")?;
-        Ok((entry, u64::try_from(objects).map_err(ApiError::decode)?))
-    }
-}
-
 /// What merging an account depends on, from one node's latest ledger.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StellarMergeState {
@@ -181,7 +133,8 @@ pub(crate) struct StellarTrustline {
     pub authorized: bool,
 }
 
-/// An account as a credit-asset payment or trustline depends on it.
+/// An account's balances, trustlines and reserve counts, as the latest
+/// ledger holds them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StellarAccountState {
     pub native_stroops: i64,
@@ -190,6 +143,9 @@ pub(crate) struct StellarAccountState {
     pub subentries: u64,
     pub sponsoring: u64,
     pub sponsored: u64,
+    /// Another account sponsors the account's own entry, whose two base
+    /// reserves `sponsored` then counts.
+    pub account_sponsored: bool,
     pub trustlines: Vec<StellarTrustline>,
 }
 
@@ -210,6 +166,50 @@ impl StellarAccountState {
             base_reserve,
         )
     }
+
+    /// The minimum balance in base reserves, split as `(the account's own
+    /// entry's, its subentries' and sponsorships' net of those sponsored for
+    /// it)`: the first two, or none when its entry is sponsored. A sponsored
+    /// entry whose two reserves are not among the sponsored ones, or an
+    /// account with more sponsored entries than it has, is refused as
+    /// undecodable.
+    pub fn reserves(&self) -> Result<(u64, u64), ApiError> {
+        let entry: u64 = if !self.account_sponsored {
+            2
+        } else if self.sponsored >= 2 {
+            0
+        } else {
+            return Err(ApiError::decode(
+                "Stellar account sponsored without its entry's reserves",
+            ));
+        };
+        let objects = reserve_count(self.subentries, self.sponsoring, self.sponsored)?
+            .checked_sub(u128::from(entry))
+            .or_decode("Stellar account sponsored for more entries than it has")?;
+        Ok((entry, u64::try_from(objects).map_err(ApiError::decode)?))
+    }
+
+    /// The XLM the account can send and pay fees with, in stroops: its
+    /// balance less its minimum balance and what its open offers sell
+    /// (stellar-core's available balance), or zero.
+    pub fn spendable_native(&self, base_reserve: u64) -> Result<i64, ApiError> {
+        Ok(self
+            .native_stroops
+            .saturating_sub(self.native_selling_liabilities)
+            .saturating_sub(self.minimum_balance(base_reserve)?)
+            .max(0))
+    }
+}
+
+/// What a payment of lumens depends on, from one verified node's latest
+/// ledger.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StellarPaymentState {
+    /// `None` when the account does not exist.
+    pub sender: Option<StellarAccountState>,
+    /// Whether the destination exists, when one was asked about.
+    pub destination_exists: Option<bool>,
+    pub base_reserve: u64,
 }
 
 /// The base reserves a Stellar account must keep (CAP-33): two, one more for
@@ -270,6 +270,9 @@ struct HorizonAccountState {
     num_sponsoring: u32,
     #[serde(default)]
     num_sponsored: u32,
+    /// The account sponsoring this one's entry, when one does.
+    #[serde(default)]
+    sponsor: Option<String>,
 }
 
 impl HorizonAccountState {
@@ -323,6 +326,7 @@ impl HorizonAccountState {
             subentries: u64::from(self.subentry_count),
             sponsoring: u64::from(self.num_sponsoring),
             sponsored: u64::from(self.num_sponsored),
+            account_sponsored: self.sponsor.is_some(),
             trustlines,
         })
     }
@@ -605,66 +609,6 @@ impl HorizonClient {
         base_reserve_of(&page["_embedded"]["records"][0])
     }
 
-    /// An account's reserve as the latest ledger holds it, from one verified
-    /// node: whether it exists, its native balance, the subentries and
-    /// sponsorships its minimum balance counts, whether another account
-    /// sponsors its entry, and the base reserve.
-    pub(crate) async fn fetch_reserve_state(
-        &self,
-        address: &str,
-    ) -> Result<StellarReserveState, ApiError> {
-        #[derive(Deserialize)]
-        struct Account {
-            balances: Vec<HorizonBalance>,
-            // UInt32 on the ledger, as the reserve's counts are.
-            subentry_count: u32,
-            #[serde(default)]
-            num_sponsoring: u32,
-            #[serde(default)]
-            num_sponsored: u32,
-            /// The account sponsoring this one's entry, when one does.
-            #[serde(default)]
-            sponsor: Option<String>,
-        }
-        crate::api::http::race(&self.endpoints, |endpoint| async move {
-            let node = Self::new(std::sync::Arc::new(vec![endpoint]));
-            let base_reserve = node.fetch_base_reserve().await?;
-            let account = match node.get::<Account>(&format!("/accounts/{address}")).await {
-                Err(ApiError::Status { status: 404, .. }) => None,
-                read => Some(read?),
-            };
-            Ok(match account {
-                None => StellarReserveState {
-                    exists: false,
-                    balance_stroops: 0,
-                    subentries: 0,
-                    sponsoring: 0,
-                    sponsored: 0,
-                    account_sponsored: false,
-                    base_reserve,
-                },
-                Some(account) => StellarReserveState {
-                    exists: true,
-                    balance_stroops: u64::try_from(parse_stellar_amount(
-                        &account
-                            .balances
-                            .iter()
-                            .find(|balance| balance.asset_type == "native")
-                            .or_decode("no native balance")?
-                            .balance,
-                    )?)
-                    .map_err(|_| ApiError::decode("negative native balance"))?,
-                    subentries: u64::from(account.subentry_count),
-                    sponsoring: u64::from(account.num_sponsoring),
-                    sponsored: u64::from(account.num_sponsored),
-                    account_sponsored: account.sponsor.is_some(),
-                    base_reserve,
-                },
-            })
-        })
-        .await
-    }
-
     /// An account's signers, thresholds and sequence, from one verified
     /// node; `None` when the account is not on the network. An answer
     /// without signers is an account that never set any: its master key
@@ -796,6 +740,30 @@ impl HorizonClient {
             Err(ApiError::Status { status: 404, .. }) => Ok(None),
             read => read?.state().map(Some),
         }
+    }
+
+    /// What paying lumens from `sender` depends on: the sender, whether
+    /// `destination` exists when one is named, and the base reserve, all
+    /// from one verified node.
+    pub(crate) async fn fetch_payment_state(
+        &self,
+        sender: &str,
+        destination: Option<&str>,
+    ) -> Result<StellarPaymentState, ApiError> {
+        crate::api::http::race(&self.endpoints, |endpoint| async move {
+            let node = Self::new(std::sync::Arc::new(vec![endpoint]));
+            let base_reserve = node.fetch_base_reserve().await?;
+            let destination_exists = match destination {
+                None => None,
+                Some(destination) => Some(node.fetch_account_state(destination).await?.is_some()),
+            };
+            Ok(StellarPaymentState {
+                sender: node.fetch_account_state(sender).await?,
+                destination_exists,
+                base_reserve,
+            })
+        })
+        .await
     }
 
     /// What paying `asset` from `holder`, or trusting it, depends on: the
@@ -1026,34 +994,26 @@ mod reserve_tests {
 
     const BASE: u64 = 5_000_000;
 
-    fn reserve_state(
+    fn account(
         subentries: u64,
         sponsoring: u64,
         sponsored: u64,
         account_sponsored: bool,
-    ) -> StellarReserveState {
-        StellarReserveState {
-            exists: true,
-            balance_stroops: 0,
-            subentries,
-            sponsoring,
-            sponsored,
-            account_sponsored,
-            base_reserve: BASE,
-        }
-    }
-
-    /// Every account state's minimum balance, from one count.
-    fn minimums(subentries: u64, sponsoring: u64, sponsored: u64) -> [Result<i64, ApiError>; 3] {
-        let account = StellarAccountState {
+    ) -> StellarAccountState {
+        StellarAccountState {
             native_stroops: 0,
             native_selling_liabilities: 0,
             sequence: 1,
             subentries,
             sponsoring,
             sponsored,
+            account_sponsored,
             trustlines: Vec::new(),
-        };
+        }
+    }
+
+    /// Every account state's minimum balance, from one count.
+    fn minimums(subentries: u64, sponsoring: u64, sponsored: u64) -> [Result<i64, ApiError>; 2] {
         let mergeable = StellarMergeableAccount {
             balance_stroops: 0,
             sequence: 1,
@@ -1063,14 +1023,13 @@ mod reserve_tests {
             auth_immutable: false,
         };
         [
-            account.minimum_balance(BASE),
+            account(subentries, sponsoring, sponsored, false).minimum_balance(BASE),
             mergeable.minimum_balance(BASE),
-            reserve_state(subentries, sponsoring, sponsored, false).minimum_balance(),
         ]
     }
 
     /// CAP-33's minimum, down to zero for an account whose every entry is
-    /// sponsored, for a payment, a merge and the account page alike; a node
+    /// sponsored, for a payment, the account page and a merge alike; a node
     /// claiming more sponsored entries than the account has is not believed
     /// to have freed its reserve.
     #[test]
@@ -1100,33 +1059,65 @@ mod reserve_tests {
     fn a_sponsored_entry_holds_no_base_reserve_of_its_own() {
         for (state, split) in [
             // Two trust lines, sponsoring one entry, one sponsored for it.
-            (reserve_state(2, 1, 1, false), (2, 2)),
+            (account(2, 1, 1, false), (2, 2)),
             // A sponsored account, nothing else.
-            (reserve_state(0, 0, 2, true), (0, 0)),
+            (account(0, 0, 2, true), (0, 0)),
             // A sponsored account paying for its own two trust lines.
-            (reserve_state(2, 0, 2, true), (0, 2)),
+            (account(2, 0, 2, true), (0, 2)),
             // A sponsored account whose trust line is sponsored too.
-            (reserve_state(1, 0, 3, true), (0, 0)),
+            (account(1, 0, 3, true), (0, 0)),
         ] {
             let (entry, objects) = state.reserves().unwrap();
             assert_eq!((entry, objects), split, "{state:?}");
             assert_eq!(
                 i64::try_from((entry + objects) * BASE).unwrap(),
-                state.minimum_balance().unwrap()
+                state.minimum_balance(BASE).unwrap()
             );
         }
         // An entry sponsored without its two reserves counted, and more
         // sponsored entries than the account has.
         for state in [
-            reserve_state(0, 0, 1, true),
-            reserve_state(0, 0, 1, false),
-            reserve_state(0, 0, 3, false),
+            account(0, 0, 1, true),
+            account(0, 0, 1, false),
+            account(0, 0, 3, false),
         ] {
             assert!(
                 matches!(state.reserves(), Err(ApiError::Decode(_))),
                 "{state:?}"
             );
         }
+    }
+
+    /// Horizon's account as every Stellar balance check reads it: what its
+    /// offers sell from the native balance, and whether another account
+    /// sponsors its entry (before, only the account page's own read took
+    /// the sponsor, and it took no offers).
+    #[test]
+    fn an_account_reads_its_offers_and_its_entry_sponsor() {
+        let read = |sponsor: Option<&str>| {
+            let mut account = serde_json::json!({
+                "sequence": "7", "subentry_count": 1, "num_sponsored": 2,
+                "balances": [{"balance": "10.0000000", "asset_type": "native",
+                    "buying_liabilities": "0.0000000", "selling_liabilities": "4.0000000"}],
+            });
+            if let Some(sponsor) = sponsor {
+                account["sponsor"] = serde_json::json!(sponsor);
+            }
+            serde_json::from_value::<HorizonAccountState>(account)
+                .unwrap()
+                .state()
+                .unwrap()
+        };
+        let sponsored = read(Some(
+            "GBUXQE5RNV267EEVS6COJSHRKIE52GFVVA66TMM7UNAYLAOZP36PZ7YX",
+        ));
+        assert!(sponsored.account_sponsored);
+        assert_eq!(sponsored.native_selling_liabilities, 40_000_000);
+        // Its entry sponsored, one subentry of its own: 0.5 XLM kept, and
+        // 4 XLM sold by its offers.
+        assert_eq!(sponsored.reserves().unwrap(), (0, 1));
+        assert_eq!(sponsored.spendable_native(BASE).unwrap(), 55_000_000);
+        assert!(!read(None).account_sponsored);
     }
 }
 

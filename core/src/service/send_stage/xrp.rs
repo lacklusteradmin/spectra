@@ -2,10 +2,105 @@
 //! transactions.
 use super::protocols::{StagedAmount, protocol_u64};
 use super::*;
+use crate::api::xrpl_json_rpc::XrpPaymentState;
 use crate::send::payload::SignedPayload;
 use crate::send::payment_memo::PaymentMemo;
+use crate::send::preview_types::SendPreview;
+
+/// Refuse a payment of `amount_drops` XRP to a `destination` that is not on
+/// the network unless it delivers the base reserve, which creates the
+/// account (`tecNO_DST_INSUF_XRP` otherwise, which charges the fee).
+pub(in crate::service) fn require_creatable(
+    chain: Chain,
+    state: &XrpPaymentState,
+    destination: &str,
+    amount_drops: u64,
+) -> Result<(), SpectraBridgeError> {
+    let base_reserve = state.sender.reserve_base;
+    if !state.destination_exists && amount_drops < base_reserve {
+        return Err(SpectraBridgeError::refused(
+            "%@ is not on the network yet: a payment of at least %@ %@ creates it.",
+            [
+                destination.to_string(),
+                crate::amount::decimal::from_units(
+                    u128::from(base_reserve),
+                    u32::from(chain.native_decimals()),
+                ),
+                chain.coin_symbol().to_string(),
+            ],
+        ));
+    }
+    Ok(())
+}
+
+/// Refuse a payment of `amount_drops` XRP with `fee_drops` that rippled's
+/// `Payment` would fail while charging the fee: one that creates its
+/// destination with less than the base reserve (`tecNO_DST_INSUF_XRP`), and
+/// one the sender's balance above its reserve does not cover with the fee
+/// (`tecUNFUNDED_PAYMENT`). The ledger lets the fee alone dip into the
+/// reserve; this keeps the reserve whole, as a signer-list payment does.
+fn validate_xrp_payment(
+    chain: Chain,
+    state: &XrpPaymentState,
+    destination: &str,
+    amount_drops: u64,
+    fee_drops: u64,
+) -> Result<(), SpectraBridgeError> {
+    require_creatable(chain, state, destination, amount_drops)?;
+    if u128::from(amount_drops) + u128::from(fee_drops) > state.sender.spendable() {
+        return Err(crate::send::error::SendError::insufficient_funds().into());
+    }
+    Ok(())
+}
 
 impl WalletService {
+    /// An XRP send's preview: the open ledger's fee, what the account holds
+    /// above its reserve (the base reserve and an owner reserve per object
+    /// it owns, from the validated ledger) as spendable, and that less the
+    /// fee as the maximum.
+    pub(in crate::service) async fn preview_xrp_send(
+        &self,
+        chain: Chain,
+        address: &str,
+    ) -> Result<SendPreview, SpectraBridgeError> {
+        let fee = self.native_fee_estimate(chain).await?.units;
+        let spendable = XrplClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_reserve_state(address)
+        .await?
+        .spendable();
+        let units = |drops: u128| {
+            crate::amount::decimal::from_units(drops, u32::from(chain.native_decimals()))
+        };
+        Ok(SendPreview {
+            estimated_network_fee: units(fee),
+            spendable_balance: units(spendable),
+            max_sendable: units(spendable.saturating_sub(fee)),
+            ..Default::default()
+        })
+    }
+
+    /// Refuse a payment of XRP the validated ledger, read now, would reject,
+    /// as [`validate_xrp_payment`].
+    async fn validate_xrp_payment_state(
+        &self,
+        chain: Chain,
+        sender: &str,
+        destination: &str,
+        amount_drops: u64,
+        fee_drops: u64,
+    ) -> Result<(), SpectraBridgeError> {
+        let state = XrplClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_payment_state(sender, destination)
+        .await?;
+        validate_xrp_payment(chain, &state, destination, amount_drops, fee_drops)
+    }
+
     /// Recheck a prepared XRP Ledger transaction against the chain.
     pub(super) async fn validate_xrp_state(
         &self,
@@ -24,6 +119,22 @@ impl WalletService {
                 .await?;
         }
         match &stored.prepared {
+            // The sender's balance or reserve, or whether the destination
+            // exists, may have changed since the review.
+            PreparedPayload::Xrp {
+                fee_drops,
+                amount_drops,
+                ..
+            } => {
+                self.validate_xrp_payment_state(
+                    chain,
+                    &stored.view.sender,
+                    &stored.view.recipient,
+                    *amount_drops,
+                    *fee_drops,
+                )
+                .await?;
+            }
             // Every prerequisite again, from the ledger as it is now: a
             // trust line, a freeze, an authorization or an issuer's rate may
             // have changed since the review.
@@ -116,11 +227,16 @@ impl WalletService {
                         )
                         .await?,
                     ),
-                    None => PreparedPayload::Xrp {
-                        sequence: client.fetch_sequence(sender).await?,
-                        fee_drops,
-                        amount_drops: protocol_u64(amount)?,
-                    },
+                    None => {
+                        let amount_drops = protocol_u64(amount)?;
+                        self.validate_xrp_payment_state(chain, sender, to, amount_drops, fee_drops)
+                            .await?;
+                        PreparedPayload::Xrp {
+                            sequence: client.fetch_sequence(sender).await?,
+                            fee_drops,
+                            amount_drops,
+                        }
+                    }
                 }
             }
             _ => {
@@ -272,3 +388,7 @@ impl WalletService {
             >= last)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/send_stage_xrp.rs"]
+mod tests;

@@ -30,15 +30,21 @@ marks one the second pass could not settle from the code alone.
   both is caught only by the person reading the figure, and the UTXO
   ceiling of 10,000 per virtual byte still admits a fee of many times a
   small payment.
-- [ ] **Bound the fees that have no ceiling.** A fee a server states is
-  refused above a ceiling on the XRP Ledger, Stellar, Monero, the UTXO
-  networks and the Cosmos SDK networks only. Without one: Algorand's
-  `min-fee` and `fee` (`core/src/api/algod.rs`), VeChainThor's tip, Hedera's
-  fee bound, Cardano's Koios fee parameters (`fetch_protocol_params` in
-  `core/src/api/koios.rs`), an EVM priority fee, which is the newest block's
-  25th-percentile reward from one endpoint (`core/src/api/evm_json_rpc.rs`),
-  and the gas a Babylon registration's simulation reports
-  (`core/src/service/staking_babylon.rs`; its price is bounded).
+- [ ] **Bound the fees a ceiling still misses.** An EVM base fee has no
+  ceiling, and the max fee is twice it plus the tip; the tip is one sample,
+  the newest block's 25th-percentile reward from one endpoint
+  (`core/src/api/evm_json_rpc.rs`). Some tip ceilings are loose: on Chiliz,
+  Flare, XDC, Avalanche, peaq and Kaia the highest tip sampled was one
+  transaction's, and Ethereum's rests on a day of history
+  (`audits/networks/evm-tips.json` holds each network's 99.9th
+  percentile). A UTXO send's fixed fee (`fee_sat`) is taken above the
+  policy minimum without being held to the fee-rate ceiling × size
+  (`select` in `core/src/service/send_stage/utxo.rs`). An XRP signer-list
+  payment's fee, the open-ledger fee for each signer and one more, can pass
+  the single payment's ceiling (`core/src/service/multisig/xrp.rs`). A
+  Babylon registration simulated above about 7.1 million gas is given a
+  limit above the 10 million a node's mempool admits
+  (`core/src/service/staking_babylon.rs`).
 - [ ] **Review and bound the fee of a Safe execution.** Executing a Safe
   transaction signs the executing owner's own transaction in the same call,
   at a fee the session's review shows as zero
@@ -61,31 +67,34 @@ marks one the second pass could not settle from the code alone.
   transfer of another shape than the one built: Tezos on an amount of 1
   (`core/src/service/send_stage/tezos.rs`), Filecoin on a transfer to the
   sender itself (`send_stage/filecoin.rs`), a Cosmos SDK network on one unit
-  with no memo (`send_stage/cosmos.rs`), VeChainThor's VTHO likewise. On the
-  XRP Ledger and Stellar the maximum and the spendable balance ignore the
-  account's reserve (`core/src/service/send_preview.rs`,
-  `core/src/api/xrpl_json_rpc.rs`, `core/src/api/horizon.rs`), so the ledger
-  rejects the payment and keeps the fee.
-- [ ] **Refuse a payment the ledger will reject for its recipient.** Native
-  XLM to an account that does not exist, and XRP below the base reserve to a
-  new account, are built and signed
-  (`core/src/service/send_stage/stellar.rs`, `send_stage/xrp.rs`); the
-  transaction is included, fails and pays its fee. Core has no
-  `CREATE_ACCOUNT`, so a new Stellar account cannot be funded. The multisig
-  paths refuse both.
-- [ ] **Keep Cardano change out of the fee.** Coin selection stops at the
-  first input set that balances, and change too small to stand as an output
-  joins the fee (`core/src/send/cardano.rs`), where one more input would
-  have let it stand: up to about one minimum output is paid away.
+  with no memo (`send_stage/cosmos.rs`), VeChainThor's VTHO likewise.
+- [ ] **Check a Stellar multisig session's funds again before it is
+  signed.** A session is held to the available balance when it is built
+  and not at a signature or the submission
+  (`core/src/service/multisig/stellar.rs`), and an XRP signer-list session
+  compares a balance from one read with a reserve from another
+  (`core/src/service/multisig/xrp.rs`). The Account page shows no line for
+  what open offers sell, so its spendable figure can be less than balance
+  less reserve with no reason on screen; the line is an FFI field and a
+  row in both apps. Under the XRP Ledger's Sponsor amendment, not enabled,
+  the reserve is (OwnerCount + SponsoringOwnerCount − SponsoredOwnerCount)
+  × increment + ((no `Sponsor` ? 1 : 0) + SponsoringAccountCount) × base;
+  core refuses an account root that carries those fields
+  (`owner_count_of` in `core/src/api/xrpl_json_rpc.rs`).
 - [ ] **Simulate an Aptos transfer.** A transfer is not simulated, and its
   maximum gas is fixed at 10,000 units (`core/src/registry/networks.rs`,
   `core/src/service/send_stage/aptos.rs`); one that aborts or runs out of
   gas is charged. Reported.
-- [ ] **Refuse a pool unbond that leaves less than the minimum.** A partial
-  unbond from a Substrate nomination pool that leaves less than
-  `MinJoinBond` is signed and fails on chain
-  (`core/src/service/staking_substrate.rs` checks the minimum on joining
-  only).
+- [ ] **Refuse the pool unbonds that still fail.** `unbond` fails with
+  `InsufficientBond` when the pool's remaining stake would fall below
+  `MinNominatorBond` while it nominates, and when its reward account
+  cannot pay out; core reads neither
+  (`core/src/service/staking_substrate.rs`). An era that turns between
+  signing and inclusion moves the unbond era, so an entry counted as
+  reused may not be. Withdraw is refused at a withdrawable balance of
+  zero, so entries slashed to nothing cannot be cleared to make room. The
+  most that can be unbonded is not shown: it is a `StakingPosition` field
+  and a row in both apps.
 - [ ] **Count a replaced transaction's descendants in a fee bump.** A
   replacement's minimum fee ignores the fees of the replaced transaction's
   unconfirmed children, BIP-125's rule 3
@@ -408,6 +417,10 @@ marks one the second pass could not settle from the code alone.
 
 ### Availability
 
+- [ ] **Replace the built-in endpoints that do not answer.** Reported on
+  2026-12-15: Ethereum Classic's one built-in endpoint answers
+  `eth_chainId` with a backend error, and ZKsync Era Sepolia's answers
+  chain id 312, not 300 (`core/data/endpoints.toml`).
 - [ ] **Survive a Tezos protocol change.** Tezos's constants sit behind one
   protocol hash (`core/src/registry/tezos.rs`): the next protocol disables
   every Tezos send until a release, as 026 did.

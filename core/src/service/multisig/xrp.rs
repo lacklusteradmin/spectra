@@ -234,16 +234,15 @@ impl WalletService {
             .unwrap_or_default()
             .checked_mul(list.entries.len() as u64 + 1)
             .ok_or_else(|| SpectraBridgeError::invalid("Fee overflow"))?;
-        let reserve = XrplClient::new(
+        let state = XrplClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
                 .await?,
         )
-        .fetch_reserve_state(&address)
+        .fetch_payment_state(&address, to)
         .await?;
-        let held = u128::from(reserve.reserve_base)
-            + u128::from(reserve.owner_count) * u128::from(reserve.reserve_increment);
+        crate::service::send_stage::xrp::require_creatable(chain, &state, to, amount_drops)?;
         if u128::from(policy.balance_drops.unwrap_or(0))
-            < u128::from(amount_drops) + u128::from(fee_drops) + held
+            < u128::from(amount_drops) + u128::from(fee_drops) + state.sender.reserve()
         {
             return Err(crate::send::error::SendError::insufficient_funds().into());
         }

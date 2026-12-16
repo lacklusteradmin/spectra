@@ -385,7 +385,8 @@ impl PreparedCardanoTransaction {
     /// Inputs that hold the sent asset come first, largest first; then
     /// outputs of ADA alone, then outputs holding other assets, each largest
     /// first, until the outputs, their minimum ADA and the fee are covered.
-    /// Change too small to stand as an output joins the fee.
+    /// Change too small to stand as an output takes more inputs until it
+    /// stands, and joins the fee only where none let it stand for less fee.
     pub(crate) fn plan(
         utxos: &[CardanoInput],
         params: &CardanoProtocolParams,
@@ -472,7 +473,10 @@ impl PreparedCardanoTransaction {
 
     /// Inputs that hold the sent asset first, largest first; then outputs of
     /// ADA alone, then outputs holding other assets, each largest first,
-    /// until the transaction balances.
+    /// until the transaction balances. Where the first inputs that balance
+    /// can only pay their change into the fee, the next ones in that order
+    /// are added until the change stands as an output, and that transaction
+    /// is taken if its fee is less than paying the change away costs.
     fn select(
         utxos: &[CardanoInput],
         params: &CardanoProtocolParams,
@@ -510,23 +514,43 @@ impl PreparedCardanoTransaction {
                 input.tx_index,
             )
         });
+        let balance = |selected: &[CardanoInput]| {
+            Self::balance(
+                selected, recipient, sender, params, ttl, script, message, staking,
+            )
+        };
+        let mut candidates = candidates.into_iter();
         let mut selected: Vec<CardanoInput> = Vec::new();
         let mut last_shortfall = None;
-        for candidate in candidates {
+        let paid_away = loop {
+            let Some(candidate) = candidates.next() else {
+                return Err(match last_shortfall {
+                    Some(Shortfall::Asset) | None if sent_asset.is_some() => {
+                        SendError::InsufficientFunds("Insufficient token balance".into())
+                    }
+                    _ => SendError::insufficient_funds(),
+                });
+            };
             selected.push(candidate.clone());
-            match Self::balance(
-                &selected, recipient, sender, params, ttl, script, message, staking,
-            )? {
-                Ok(transaction) => return transaction.within_limits(params),
+            match balance(&selected)? {
+                Ok(Balanced::Kept(transaction)) => return transaction.within_limits(params),
+                Ok(Balanced::PaidAway(transaction)) => break transaction.within_limits(params)?,
                 Err(shortfall) => last_shortfall = Some(shortfall),
             }
-        }
-        Err(match last_shortfall {
-            Some(Shortfall::Asset) | None if sent_asset.is_some() => {
-                SendError::InsufficientFunds("Insufficient token balance".into())
+        };
+        // Each further input only adds to the fee and to the size: the first
+        // set that lets the change stand pays the least fee of any that do,
+        // and where it is past a limit, so is every larger one.
+        for candidate in candidates {
+            selected.push(candidate.clone());
+            if let Ok(Ok(Balanced::Kept(transaction))) = balance(&selected) {
+                return Ok(match transaction.within_limits(params) {
+                    Ok(transaction) if transaction.fee < paid_away.fee => transaction,
+                    _ => paid_away,
+                });
             }
-            _ => SendError::insufficient_funds(),
-        })
+        }
+        Ok(paid_away)
     }
 
     /// The transaction these inputs make, or what they lack.
@@ -539,7 +563,7 @@ impl PreparedCardanoTransaction {
         script: Option<&CardanoScriptSpend>,
         message: &[String],
         staking: Option<&CardanoStaking>,
-    ) -> Result<Result<Self, Shortfall>, SendError> {
+    ) -> Result<Result<Balanced, Shortfall>, SendError> {
         let overflow = || refused("Cardano input value overflow");
         let held = tally(inputs.iter().flat_map(|input| input.assets.clone()))?;
         let mut change_assets = held.clone();
@@ -607,7 +631,11 @@ impl PreparedCardanoTransaction {
             };
             let required = transaction.minimum_fee(params)?;
             if transaction.fee >= required {
-                return Ok(Ok(transaction));
+                return Ok(Ok(if stands {
+                    Balanced::Kept(transaction)
+                } else {
+                    Balanced::PaidAway(transaction)
+                }));
             }
             if !stands {
                 return Ok(Err(Shortfall::Ada));
@@ -987,6 +1015,14 @@ pub(crate) fn token_send_ada(
 enum Shortfall {
     Asset,
     Ada,
+}
+
+/// The transaction a selection of inputs makes.
+enum Balanced {
+    /// Its change, if any, stands as an output.
+    Kept(PreparedCardanoTransaction),
+    /// Its change, too small to stand as an output, is in the fee.
+    PaidAway(PreparedCardanoTransaction),
 }
 
 /// The set of vkey witnesses, `[[vkey, signature], …]` under tag 258.

@@ -2,13 +2,26 @@
 
 use super::*;
 
+fn xrp(exists: bool, balance_drops: u64, owner_count: u64) -> NetworkAccount {
+    xrp_reserve_account(
+        &crate::api::xrpl_json_rpc::XrpReserveState {
+            exists,
+            balance_drops,
+            owner_count,
+            reserve_base: 1_000_000,
+            reserve_increment: 200_000,
+        },
+        6,
+    )
+}
+
 /// XRP: one base reserve and an increment per owned object; what is above
 /// both is spendable.
 #[test]
 fn an_xrp_reserve_is_its_base_and_an_increment_per_object() {
     // 25 XRP held, 1 XRP base, 3 objects at 0.2 XRP.
     assert_eq!(
-        reserve_account(true, 25_000_000, 1_000_000, 3, 200_000, 6),
+        xrp(true, 25_000_000, 3),
         NetworkAccount::Reserve {
             exists: true,
             balance: "25".into(),
@@ -21,24 +34,32 @@ fn an_xrp_reserve_is_its_base_and_an_increment_per_object() {
     );
 }
 
-/// Stellar: two base reserves, then one per subentry and sponsoring, less
-/// one per sponsored entry (CAP-33); an account below its reserve spends
-/// nothing rather than a negative amount, and a sponsored account's own
-/// entry holds none of its reserve.
-#[test]
-fn a_stellar_reserve_counts_sponsorships() {
-    let state = |balance_stroops, subentries, sponsoring, sponsored, account_sponsored| {
-        crate::api::horizon::StellarReserveState {
-            exists: true,
-            balance_stroops,
+/// A Stellar account as Horizon holds it, with 0.5 XLM base reserves.
+fn stellar(
+    native_stroops: i64,
+    native_selling_liabilities: i64,
+    (subentries, sponsoring, sponsored): (u64, u64, u64),
+    account_sponsored: bool,
+) -> Result<NetworkAccount, crate::api::error::ApiError> {
+    stellar_reserve_account(
+        Some(&crate::api::horizon::StellarAccountState {
+            native_stroops,
+            native_selling_liabilities,
+            sequence: 1,
             subentries,
             sponsoring,
             sponsored,
             account_sponsored,
-            base_reserve: 5_000_000, // 0.5 XLM
-        }
-    };
-    let reserve = |state| match stellar_reserve_account(&state, 7).unwrap() {
+            trustlines: Vec::new(),
+        }),
+        5_000_000,
+        7,
+    )
+}
+
+/// The reserve and spendable lines the page shows.
+fn reserve(account: NetworkAccount) -> (String, u64, String, String) {
+    match account {
         NetworkAccount::Reserve {
             base_reserve,
             owned_objects,
@@ -47,41 +68,71 @@ fn a_stellar_reserve_counts_sponsorships() {
             ..
         } => (base_reserve, owned_objects, total_reserve, spendable),
         _ => unreachable!(),
-    };
+    }
+}
+
+/// Stellar: two base reserves, then one per subentry and sponsoring, less
+/// one per sponsored entry (CAP-33); an account below its reserve spends
+/// nothing rather than a negative amount, and a sponsored account's own
+/// entry holds none of its reserve.
+#[test]
+fn a_stellar_reserve_counts_sponsorships() {
     // Two trust lines, sponsoring one entry, one sponsored for it.
     assert_eq!(
-        reserve(state(15_000_000, 2, 1, 1, false)),
+        reserve(stellar(15_000_000, 0, (2, 1, 1), false).unwrap()),
         ("1".into(), 2, "2".into(), "0".into())
     );
     // A sponsored account with nothing else spends all it holds.
     assert_eq!(
-        reserve(state(15_000_000, 0, 0, 2, true)),
+        reserve(stellar(15_000_000, 0, (0, 0, 2), true).unwrap()),
         ("0".into(), 0, "0".into(), "1.5".into())
     );
     // A node claiming more sponsored entries than the account has is
     // refused rather than read as a smaller reserve.
     assert!(matches!(
-        stellar_reserve_account(&state(15_000_000, 0, 0, 3, true), 7),
+        stellar(15_000_000, 0, (0, 0, 3), true),
         Err(crate::api::error::ApiError::Decode(_))
     ));
+}
+
+/// Stellar: what the account's open offers sell from its lumens is not
+/// spendable either, as stellar-core's available balance keeps it (before,
+/// the page showed the balance above the reserve alone).
+#[test]
+fn a_stellar_account_spends_nothing_its_offers_sell() {
+    // 20 XLM, an offer among its three subentries selling 12.5 of them.
+    assert_eq!(
+        reserve(stellar(200_000_000, 125_000_000, (3, 0, 0), false).unwrap()),
+        ("1".into(), 3, "2.5".into(), "5".into())
+    );
+    // Offers selling all above the reserve leave nothing.
+    assert_eq!(
+        reserve(stellar(200_000_000, 175_000_000, (3, 0, 0), false).unwrap()),
+        ("1".into(), 3, "2.5".into(), "0".into())
+    );
 }
 
 /// An account the network has not created holds nothing and is still told
 /// what creates it.
 #[test]
 fn a_missing_account_reports_its_base_reserve() {
-    let NetworkAccount::Reserve {
-        exists,
-        base_reserve,
-        spendable,
-        ..
-    } = reserve_account(false, 0, 1_000_000, 0, 200_000, 6)
-    else {
-        unreachable!()
-    };
-    assert!(!exists);
-    assert_eq!(base_reserve, "1");
-    assert_eq!(spendable, "0");
+    for (account, base) in [
+        (xrp(false, 0, 0), "1"),
+        (stellar_reserve_account(None, 5_000_000, 7).unwrap(), "1"),
+    ] {
+        let NetworkAccount::Reserve {
+            exists,
+            base_reserve,
+            spendable,
+            ..
+        } = account
+        else {
+            unreachable!()
+        };
+        assert!(!exists);
+        assert_eq!(base_reserve, base);
+        assert_eq!(spendable, "0");
+    }
 }
 
 #[test]

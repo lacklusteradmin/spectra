@@ -37,6 +37,7 @@ struct Ledger {
     ledger: u64,
     quorum: u64,
     signer_flags: HashMap<String, u64>,
+    recipient_absent: bool,
     methods: Vec<String>,
 }
 
@@ -70,6 +71,7 @@ async fn node(v2: bool) -> (MockServer, Arc<Mutex<Ledger>>) {
         ledger: 94_999_990,
         quorum: 2,
         signer_flags: HashMap::new(),
+        recipient_absent: false,
         methods: Vec::new(),
     }));
     let state = live.clone();
@@ -87,6 +89,11 @@ async fn node(v2: bool) -> (MockServer, Arc<Mutex<Ledger>>) {
                 "server_state" => json!({"state": {"validated_ledger": {
                     "seq": live.ledger - 1, "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
                 "account_info" if params["account"] == account.as_str() => account_info(&live),
+                "account_info"
+                    if live.recipient_absent && params["account"] == recipient().as_str() =>
+                {
+                    json!({"error": "actNotFound", "status": "error"})
+                }
                 "account_info" => {
                     let address = params["account"].as_str().unwrap();
                     json!({"account_data": {"Account": address, "Balance": "30000000",
@@ -307,6 +314,33 @@ async fn a_session_fixes_its_sequence_fee_tag_and_last_ledger_when_built() {
         service.multisig_sessions("p0".into()).await.unwrap(),
         [created]
     );
+}
+
+/// The ledger fails a payment that would create its destination with less
+/// than the base reserve, and keeps the fee: such a session is not built,
+/// and one that delivers the reserve is.
+#[tokio::test]
+async fn a_session_that_cannot_create_its_destination_is_refused() {
+    let (service, _server, live, _database) = wallets(false).await;
+    live.lock().unwrap().recipient_absent = true;
+    let below = MultisigSpend {
+        amount: "0.999999".into(),
+        ..spend()
+    };
+    let error = service
+        .create_multisig("p0".into(), below)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("is not on the network yet"), "{error}");
+    assert!(
+        service
+            .multisig_sessions("p0".into())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    service.create_multisig("p0".into(), spend()).await.unwrap();
 }
 
 #[tokio::test]

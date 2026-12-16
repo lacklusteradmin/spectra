@@ -35,7 +35,10 @@ use zeroize::Zeroizing;
 /// Bitcoin's decimals, in which a stake's amounts are written.
 const BTC_DECIMALS: u32 = 8;
 
-/// The gas a registration is simulated with: any limit above what it uses.
+/// The gas a registration is simulated with, and the most a node's
+/// simulation may say it uses: registrations on Babylon Genesis used 1.2 to
+/// 1.5 million from October to December 2026, and a figure above about
+/// seven times that is refused rather than paid for.
 const SIMULATION_GAS: u64 = 10_000_000;
 
 /// How many of the wallet's newest outgoing transactions Babylon is asked
@@ -379,6 +382,11 @@ impl WalletService {
         let used = fees
             .simulate(&stake.registration_transaction(message)?.simulation_bytes())
             .await?;
+        if used > SIMULATION_GAS {
+            return Err(SpectraBridgeError::failure(format!(
+                "The node says a registration uses {used} gas, above the {SIMULATION_GAS} Spectra pays for at most"
+            )));
+        }
         let limit = gas_limit(used).ok_or_else(|| SpectraBridgeError::failure("Gas overflow"))?;
         let fee = gas_price(&fees, Chain::Babylon)
             .await?

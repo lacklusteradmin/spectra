@@ -93,7 +93,7 @@
   {
    "id": "CORE-7",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee (\"Refuse a built fee above the reviewed one outside EVM\").",
+   "finding": "A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee (\"Refuse a built fee above the reviewed one outside EVM\"); Algorand, VeChainThor, Hedera, Cardano and a Babylon registration's gas now have ceilings too; a suggested EVM tip or gas price now has a per-network ceiling.",
    "where": [
     "core/src/service/send_stage/xrp.rs",
     "core/src/api/xrpl_json_rpc.rs",
@@ -105,7 +105,7 @@
    ],
    "severity": "funds",
    "state": "fixed-in-part",
-   "open_item": "Bound the fees that have no ceiling",
+   "open_item": "Bound the fees a ceiling still misses",
    "checked": "2026-12-12"
   },
   {
@@ -487,6 +487,18 @@
    "state": "open",
    "open_item": "Decide what core checks at the FFI for secrets",
    "checked": "2026-12-12"
+  },
+  {
+   "id": "CORE-36",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "A UTXO send's fixed fee (`fee_sat`) is taken above the policy minimum without being held to the fee-rate ceiling × size.",
+   "where": [
+    "core/src/service/send_stage/utxo.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Bound the fees a ceiling still misses",
+   "checked": "2026-12-15"
   },
   {
    "id": "CORE-TD1",
@@ -1253,6 +1265,18 @@
    "checked": "2026-12-12"
   },
   {
+   "id": "NET-10",
+   "area": "Network trust and dependencies",
+   "finding": "Reported: Ethereum Classic's one built-in endpoint answers `eth_chainId` with a backend error, and ZKsync Era Sepolia's answers chain id 312.",
+   "where": [
+    "core/data/endpoints.toml"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Replace the built-in endpoints that do not answer",
+   "checked": "2026-12-15"
+  },
+  {
    "id": "NET-I1",
    "area": "Network trust and dependencies",
    "finding": "HTTPS is not enforced by the client, and the built-in catalog held `http://` Monero daemons (`core/data/endpoints.toml`), whose answers anyone on the path can read and alter; mainnet's daemon is now read over HTTPS, Stagenet's three are still `http://`. Litecoin's `tcp://` peers are the peer protocol's own transport.",
@@ -1417,6 +1441,18 @@
    "state": "fixed-in-part",
    "open_item": "Comments the code does not keep",
    "checked": "2026-12-12"
+  },
+  {
+   "id": "BTC-7",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "A Babylon registration simulated above about 7.1 million gas is given a limit above the 10 million a node's mempool admits, so it is refused at submission with no fee charged.",
+   "where": [
+    "core/src/service/staking_babylon.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Bound the fees a ceiling still misses",
+   "checked": "2026-12-15"
   },
   {
    "id": "BTC-TD1, BTC-TD2, BTC-TD3, BTC-TD4, BTC-TD5",
@@ -1948,13 +1984,13 @@
   {
    "id": "EVM-TD5",
    "area": "EVM networks, Safe multisig and ENS",
-   "finding": "`eth_feeHistory` is asked for four blocks and two percentiles and one sample is used, the newest block's 25th percentile, with no upper bound.",
+   "finding": "`eth_feeHistory` is asked for four blocks and two percentiles and one sample is used, the newest block's 25th percentile, with no upper bound; the suggestion is now refused above a per-network ceiling, and is still one sample.",
    "where": [
     "core/src/api/evm_json_rpc.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Bound the fees that have no ceiling",
+   "state": "fixed-in-part",
+   "open_item": "Bound the fees a ceiling still misses",
    "checked": "2026-12-12"
   },
   {
@@ -2262,15 +2298,15 @@
   {
    "id": "MISC-2",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "Algorand's signed fee is whatever one node states as min-fee and fee, with no ceiling, and the review showed the earlier quote; the review now states the built fee.",
+   "finding": "Algorand's signed fee is whatever one node states as min-fee and fee, with no ceiling, and the review showed the earlier quote; the review now states the built fee; a payment's fee is now refused above 1 ALGO, and a reviewed fee the caller states above the network's is not held to it; a reviewed fee above 1 ALGO is now refused too.",
    "where": [
     "core/src/api/algod.rs",
     "core/src/service/send_stage/algorand.rs",
     "core/src/service/send_stage/mod.rs"
    ],
    "severity": "funds",
-   "state": "fixed-in-part",
-   "open_item": "Bound the fees that have no ceiling",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2324,21 +2360,21 @@
   {
    "id": "MISC-8",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "Native XLM to an account that does not exist, and XRP below the base reserve to a new account, are built and signed; the transaction is included, fails and pays its fee, and a new Stellar account cannot be funded at all.",
+   "finding": "Native XLM to an account that does not exist, and XRP below the base reserve to a new account, are built and signed; the transaction is included, fails and pays its fee, and a new Stellar account cannot be funded at all; both are now refused before building and again before signing, from a signer-list account too.",
    "where": [
     "core/src/service/send_stage/stellar.rs",
     "core/src/service/send_stage/xrp.rs",
     "core/src/send/stellar.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Refuse a payment the ledger will reject for its recipient",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
    "id": "MISC-9",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "The XRP Ledger's and Stellar's maximum and affordability check ignore the account's reserve, so the spendable figure is overstated and a maximum send is rejected by the ledger with its fee kept.",
+   "finding": "The XRP Ledger's and Stellar's maximum and affordability check ignore the account's reserve, so the spendable figure is overstated and a maximum send is rejected by the ledger with its fee kept; the spendable balance and the maximum now leave the reserve out, and Stellar's what open offers sell.",
    "where": [
     "core/src/service/send_preview.rs",
     "core/src/api/xrpl_json_rpc.rs",
@@ -2346,8 +2382,8 @@
     "core/src/send/mod.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "Quote a maximum that can be sent",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2469,15 +2505,53 @@
   {
    "id": "MISC-TD10",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "Reserve and destination state are read for wallet pages and multisig sessions and not for an ordinary XRP Ledger or Stellar send.",
+   "finding": "Reserve and destination state are read for wallet pages and multisig sessions and not for an ordinary XRP Ledger or Stellar send; an ordinary send now reads both before building and before signing.",
    "where": [
     "core/src/service/send_stage/xrp.rs",
     "core/src/service/send_stage/stellar.rs"
    ],
    "severity": "debt",
-   "state": "open",
-   "open_item": "Quote a maximum that can be sent",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
+  },
+  {
+   "id": "MISC-19",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A Stellar multisig session checks funds against the minimum balance without what the account's open offers sell, and the account page's spendable figure leaves it out too; the XRP Ledger's Sponsor amendment, not enabled, would change the reserve core counts; both now use the available balance, and an account root with sponsorship fields is refused.",
+   "where": [
+    "core/src/service/multisig/stellar.rs",
+    "core/src/service/wallet_network_account.rs"
+   ],
+   "severity": "information",
+   "state": "fixed-in-part",
+   "open_item": "Check a Stellar multisig session's funds again before it is signed",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "MISC-20",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "An XRP signer-list payment's fee is the open-ledger fee for each signer and one more, which can pass the single payment's ceiling.",
+   "where": [
+    "core/src/service/multisig/xrp.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Bound the fees a ceiling still misses",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "MISC-21",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A Stellar multisig session's funds are checked when it is built and not at a signature or the submission, and the Account page shows no line for what open offers sell.",
+   "where": [
+    "core/src/service/multisig/stellar.rs",
+    "core/src/service/wallet_network_account.rs"
+   ],
+   "severity": "information",
+   "state": "open",
+   "open_item": "Check a Stellar multisig session's funds again before it is signed",
+   "checked": "2026-12-15"
   },
   {
    "id": "CTIS-1",
@@ -2508,14 +2582,14 @@
   {
    "id": "CTIS-3",
    "area": "Cardano, TON, Internet Computer and Starknet",
-   "finding": "Cardano's fee and minimum-ADA parameters are Koios's answer with no bounds, and change that cannot stand joins the fee at the first input set that balances, so a wrong answer turns change into fee and an honest one can cost up to about one minimum output; the change rule is also the open item \"Keep Cardano change out of the fee\".",
+   "finding": "Cardano's fee and minimum-ADA parameters are Koios's answer with no bounds, and change that cannot stand joins the fee at the first input set that balances, so a wrong answer turns change into fee and an honest one can cost up to about one minimum output; the change rule is also the open item \"Keep Cardano change out of the fee\"; the three parameters are now refused above the constitution's ceilings, and change takes further inputs before it joins the fee.",
    "where": [
     "core/src/api/koios.rs",
     "core/src/send/cardano.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Bound the fees that have no ceiling",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2761,13 +2835,13 @@
   {
    "id": "SUBCOS-5",
    "area": "Substrate and Cosmos SDK networks",
-   "finding": "A partial nomination-pool unbond that leaves less than `MinJoinBond` is signed, fails on chain and spends its fee (`prepare_pool_call` in `core/src/service/staking_substrate.rs`).",
+   "finding": "A partial nomination-pool unbond that leaves less than `MinJoinBond` is signed, fails on chain and spends its fee; it is now refused by the pallet's own rule, the depositor's minimum included (`prepare_pool_call` in `core/src/service/staking_substrate.rs`).",
    "where": [
     "core/src/service/staking_substrate.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Refuse a pool unbond that leaves less than the minimum",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-12"
   },
   {
@@ -2843,6 +2917,30 @@
    "state": "open",
    "open_item": "Hold a Substrate runtime's version to its metadata",
    "checked": "2026-12-12"
+  },
+  {
+   "id": "SUBCOS-12",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A nomination-pool unbond past the member's `MaxUnbonding` eras is signed and fails on chain, and Unstake is offered to a depositor that can unbond nothing; both are now refused or not offered.",
+   "where": [
+    "core/src/service/staking_substrate.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Refuse the pool unbonds that still fail",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "SUBCOS-13",
+   "area": "Substrate and Cosmos SDK networks",
+   "finding": "A nomination-pool unbond that fails with `InsufficientBond` or on its reward payout is still signed, and entries slashed to nothing cannot be withdrawn to make room.",
+   "where": [
+    "core/src/service/staking_substrate.rs"
+   ],
+   "severity": "funds",
+   "state": "open",
+   "open_item": "Refuse the pool unbonds that still fail",
+   "checked": "2026-12-15"
   },
   {
    "id": "SUBCOS-TD1",
@@ -3128,14 +3226,14 @@
   {
    "id": "ALH-F3",
    "area": "Algorand and Hedera",
-   "finding": "Hedera's fee bound comes from the mirror's exchange rate with no ceiling and was raised above the reviewed bound while the review kept the quote's figure, which made the review and the maximum wrong; the review now states the built bound, and a bound above the quote is not refused (`fee_bound`, `prepare_hedera` in `core/src/service/send_stage/hedera.rs`, `tinybars_for_mills` in `core/src/api/hedera_mirror.rs`).",
+   "finding": "Hedera's fee bound comes from the mirror's exchange rate with no ceiling and was raised above the reviewed bound while the review kept the quote's figure, which made the review and the maximum wrong; the review now states the built bound, and a bound above the quote is not refused; a rate that puts the bound above 1 HBAR is now refused (`fee_bound`, `prepare_hedera` in `core/src/service/send_stage/hedera.rs`, `tinybars_for_mills` in `core/src/api/hedera_mirror.rs`).",
    "where": [
     "core/src/service/send_stage/hedera.rs",
     "core/src/api/hedera_mirror.rs"
    ],
    "severity": "information",
    "state": "fixed-in-part",
-   "open_item": "Bound the fees that have no ceiling",
+   "open_item": "Refuse a built fee above the reviewed one outside EVM",
    "checked": "2026-12-12"
   },
   {

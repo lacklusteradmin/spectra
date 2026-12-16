@@ -120,6 +120,52 @@ async fn an_nftoken_sequence_outside_the_ledgers_range_is_refused() {
     }
 }
 
+/// An account root carrying the Sponsor amendment's fields (XLS-68), whose
+/// reserve core does not count, is refused rather than read as an
+/// unsponsored account's reserve.
+#[tokio::test]
+async fn a_sponsored_reserve_is_refused_rather_than_miscounted() {
+    use wiremock::{Request, matchers::any};
+    const HOLDER: &str = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh";
+    for sponsorship in [
+        None,
+        Some(("Sponsor", json!("rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq"))),
+        Some(("SponsoredOwnerCount", json!(1))),
+        Some(("SponsoringOwnerCount", json!(1))),
+        Some(("SponsoringAccountCount", json!(1))),
+    ] {
+        let mut root = json!({"Balance": "50000000", "Sequence": 5, "OwnerCount": 2, "Flags": 0});
+        if let Some((field, value)) = &sponsorship {
+            root[*field] = value.clone();
+        }
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(move |request: &Request| {
+                let body: Value = request.body_json().unwrap();
+                let result = match body["method"].as_str().unwrap() {
+                    "server_state" => json!({"state": {"validated_ledger": {
+                        "seq": 100_000, "reserve_base": 1_000_000, "reserve_inc": 200_000
+                    }}}),
+                    "account_info" => json!({"account_data": root.clone()}),
+                    other => panic!("unexpected XRPL call {other}"),
+                };
+                ResponseTemplate::new(200).set_body_json(json!({"result": result}))
+            })
+            .mount(&server)
+            .await;
+        let state = XrplClient::new(Arc::new(vec![server.uri()]))
+            .fetch_reserve_state(HOLDER)
+            .await;
+        match sponsorship {
+            None => assert_eq!(state.unwrap().reserve(), 1_400_000),
+            Some((field, _)) => assert!(
+                matches!(&state, Err(ApiError::Decode(reason)) if reason.contains(field)),
+                "{field}: {state:?}"
+            ),
+        }
+    }
+}
+
 #[tokio::test]
 async fn submit_distinguishes_accepted_payments_from_refusal_and_malformed_responses() {
     for (result, expected) in [

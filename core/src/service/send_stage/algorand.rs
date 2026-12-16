@@ -4,12 +4,45 @@ use std::sync::Arc;
 
 use super::protocols::StagedAmount;
 use super::*;
-use crate::api::algod::{AlgodClient, AlgorandAccount};
+use crate::api::algod::{AlgodClient, AlgorandAccount, AlgorandParams};
 use crate::api::algorand_indexer::AlgorandIndexerClient;
 use crate::api::transaction_status::TransactionStatus;
 use crate::send::algorand::{AlgorandKey, AlgorandPaymentTerms};
 use crate::send::payload::SignedPayload;
 use crate::send::preview_types::SendPreview;
+
+/// The most a payment's fee may be, in microAlgos: 1 ALGO, a thousand
+/// times the consensus minimum (`MinTxnFee`). A node's fee per byte is zero
+/// until the network is congested, then doubles each round that two or
+/// more full blocks wait in its pool, without limit; a payment pays this
+/// only after about a dozen such rounds, and one node's figure above it is
+/// refused rather than signed.
+const MAX_FEE: u64 = 1_000_000;
+
+/// `fee`, in microAlgos, refused above [`MAX_FEE`].
+fn within_ceiling(fee: u64) -> Result<u64, SpectraBridgeError> {
+    if fee > MAX_FEE {
+        return Err(SpectraBridgeError::failure(format!(
+            "Algorand asks a fee of {fee} microAlgos, above the {MAX_FEE} Spectra pays at most"
+        )));
+    }
+    Ok(fee)
+}
+
+/// The fee a payment of `terms` pays at `params`, refused above
+/// [`MAX_FEE`].
+fn network_fee(
+    chain: Chain,
+    terms: AlgorandPaymentTerms<'_>,
+    params: &AlgorandParams,
+) -> Result<u64, SpectraBridgeError> {
+    within_ceiling(crate::send::algorand::fee_for(
+        chain,
+        terms,
+        params.fee_per_byte,
+        params.min_fee,
+    )?)
+}
 
 /// Refuse an account that has been rekeyed: the network takes only its
 /// authorized address's signature, which the wallet's key is not.
@@ -106,6 +139,17 @@ impl WalletService {
                 "An Algorand payment carries no memo",
             ));
         }
+        // A reviewed fee higher than the network asks is kept: it is what
+        // the person agreed to pay. It is held to the ceiling the network's
+        // fee is, so the fee signed is within it whichever of the two sets
+        // it.
+        let reviewed = request
+            .fee_amount
+            .as_deref()
+            .map(|fee| crate::send::payload::fee_units(fee, u32::from(chain.native_decimals())))
+            .transpose()?
+            .map(within_ceiling)
+            .transpose()?;
         let client = AlgodClient::new(Arc::clone(&staged.eps));
         let params = client.fetch_params(chain).await?;
         let account = client.fetch_account(sender).await?;
@@ -119,15 +163,7 @@ impl WalletService {
             first_valid: params.last_round,
             last_valid: params.last_round + crate::registry::ALGORAND_MAX_TXN_LIFE,
         };
-        let mut fee =
-            crate::send::algorand::fee_for(chain, terms(1), params.fee_per_byte, params.min_fee)?;
-        // A reviewed fee higher than the network asks is kept: it is what
-        // the person agreed to pay.
-        if let Some(reviewed) = request.fee_amount.as_deref() {
-            let reviewed =
-                crate::send::payload::fee_units(reviewed, u32::from(chain.native_decimals()))?;
-            fee = fee.max(reviewed);
-        }
+        let fee = network_fee(chain, terms(1), &params)?.max(reviewed.unwrap_or(0));
         let prepared = crate::send::algorand::prepare_payment(chain, terms(fee))?;
         if prepared.receiver != prepared.sender {
             require_receiver_minimum(
@@ -277,7 +313,7 @@ impl WalletService {
             .await?;
         let params = client.fetch_params(chain).await?;
         let account = client.fetch_account(address).await?;
-        let fee = crate::send::algorand::fee_for(
+        let fee = network_fee(
             chain,
             AlgorandPaymentTerms {
                 sender: address,
@@ -287,8 +323,7 @@ impl WalletService {
                 first_valid: params.last_round,
                 last_valid: params.last_round + crate::registry::ALGORAND_MAX_TXN_LIFE,
             },
-            params.fee_per_byte,
-            params.min_fee,
+            &params,
         )?;
         let units = |value: u64| {
             crate::amount::decimal::from_units(

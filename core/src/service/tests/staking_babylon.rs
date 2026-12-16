@@ -96,6 +96,8 @@ struct Ledger {
     sequence: u64,
     balance: u128,
     provider_jailed: bool,
+    /// The gas a simulated registration uses.
+    gas_used: u64,
     registrations: usize,
     /// The registered stake, where it stands and whether the committee
     /// has signed it.
@@ -356,9 +358,9 @@ impl Ledger {
             ["cosmos", "bank", "v1beta1", _, _, "by_denom"] => {
                 json(json!({"balance": {"denom": "ubbn", "amount": self.balance.to_string()}}))
             }
-            ["cosmos", "tx", "v1beta1", "simulate"] => {
-                json(json!({"gas_info": {"gas_wanted": "0", "gas_used": "1000000"}}))
-            }
+            ["cosmos", "tx", "v1beta1", "simulate"] => json(
+                json!({"gas_info": {"gas_wanted": "0", "gas_used": self.gas_used.to_string()}}),
+            ),
             ["cosmos", "tx", "v1beta1", "txs"] => {
                 use base64::Engine as _;
                 use prost::Message as _;
@@ -442,6 +444,7 @@ impl Staking {
             sequence: 3,
             balance: 1_000_000,
             provider_jailed: false,
+            gas_used: 1_000_000,
             registrations: 0,
             delegation: None,
         }));
@@ -806,6 +809,11 @@ async fn a_stake_neither_network_would_take_is_refused_before_signing() {
     staking.ledger.lock().unwrap().balance = 10;
     refused("needs 0.0098 BABY")(staking.build(staking.stake()).await);
     staking.ledger.lock().unwrap().balance = 1_000_000;
+    // A simulation that says the registration uses more gas than Spectra
+    // pays for: the fee would follow the node's figure.
+    staking.ledger.lock().unwrap().gas_used = 10_000_001;
+    refused("above the 10000000 Spectra pays for at most")(staking.build(staking.stake()).await);
+    staking.ledger.lock().unwrap().gas_used = 1_000_000;
     refused("Babylon holds no such stake")(
         staking
             .build(staking.on(&"cc".repeat(32), StakingAction::Unstake))
