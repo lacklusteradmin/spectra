@@ -12,9 +12,12 @@ use sha2::{Digest, Sha256};
 /// The most energy a TRC-20 transfer may burn, in sun: the `fee_limit` every
 /// token transfer is signed with.
 pub(crate) const TRC20_FEE_LIMIT_SUN: u64 = 100_000_000;
-/// What a TRC-20 transfer usually burns when the account has no energy, in
-/// sun: the Account page's static figure, under the limit above.
-pub(crate) const TRC20_TYPICAL_FEE_SUN: u64 = 15_000_000;
+/// The energy a TRC-20 transfer usually uses: a USDT transfer to an address
+/// that holds USDT, which TRON's developer documentation puts at about
+/// 64,000 ("Smart contract errors") and a mainnet node's constant call gave
+/// as 64,285 (`audits/security/notes.md`). The Account page states it at the
+/// network's energy price as what a token transfer burns without energy.
+pub(crate) const TRC20_TYPICAL_ENERGY: u64 = 64_285;
 /// A Tron address no key is known for, twenty bytes of a SHA-256 digest:
 /// one holding none of any token, which a TRC-20 transfer is priced to
 /// where no recipient is named yet.
@@ -28,8 +31,15 @@ fn fee_overflow() -> SendError {
 /// that creates no account: nothing when the sender's staked bandwidth, or
 /// else its free bandwidth, covers all of it, and otherwise every point at
 /// the network's price. One source pays for the whole transaction
-/// (java-tron's `BandwidthProcessor.consume`). Free bandwidth counts while
-/// the network's shared pool of it lasts.
+/// (java-tron's `BandwidthProcessor.consume`).
+///
+/// Free bandwidth pays only while the network's shared pool of it,
+/// `publicNetLimit` less `publicNetUsage`, covers the transaction too
+/// (`BandwidthProcessor.useFreeNet`), and no node answer carries that pool:
+/// `getaccountresource` answers an `AccountResourceMessage`, which has no
+/// field for it, and `getchainparameters` does not list it. Where free
+/// bandwidth is counted, [`bandwidth_burn_if_pool_spent`] is what the
+/// transaction burns once the pool is spent, which its quote states.
 pub(crate) fn bandwidth_burn(costs: &TronTransferCosts, bytes: u64) -> Result<u64, SendError> {
     let resources = &costs.resources;
     let staked = resources
@@ -45,6 +55,48 @@ pub(crate) fn bandwidth_burn(costs: &TronTransferCosts, bytes: u64) -> Result<u6
         .bandwidth_price_sun
         .checked_mul(bytes)
         .ok_or_else(fee_overflow)
+}
+
+/// What a transaction of `bytes` bandwidth points burns for them when the
+/// network's shared pool of free bandwidth is spent as it lands, where
+/// [`bandwidth_burn`] counts the sender's free bandwidth paying for them:
+/// every point at the network's price. `None` where staked bandwidth pays
+/// for them, or free bandwidth does not cover them and they are burned
+/// anyway.
+pub(crate) fn bandwidth_burn_if_pool_spent(
+    costs: &TronTransferCosts,
+    bytes: u64,
+) -> Result<Option<u64>, SendError> {
+    let resources = &costs.resources;
+    let staked = resources
+        .staked_bandwidth_limit
+        .saturating_sub(resources.staked_bandwidth_used);
+    let free = resources
+        .free_bandwidth_limit
+        .saturating_sub(resources.free_bandwidth_used);
+    if bytes <= staked || bytes > free {
+        return Ok(None);
+    }
+    bandwidth_at_full_price(costs, bytes).map(Some)
+}
+
+/// [`bandwidth_burn_if_pool_spent`] for a TRX transfer of `bytes`, and
+/// `None` too where what [`native_burn`] prices does not rest on free
+/// bandwidth: a transfer creating its recipient, which free bandwidth never
+/// pays for, and one with no recipient named, priced as creating one,
+/// unless its bandwidth would then burn more.
+pub(crate) fn native_burn_if_pool_spent(
+    costs: &TronTransferCosts,
+    bytes: u64,
+) -> Result<Option<u64>, SendError> {
+    let Some(burn) = bandwidth_burn_if_pool_spent(costs, bytes)? else {
+        return Ok(None);
+    };
+    Ok(match costs.recipient_activated {
+        Some(true) => Some(burn),
+        Some(false) => None,
+        None => (burn > native_burn(costs, bytes)?).then_some(burn),
+    })
 }
 
 /// What a TRX transfer of `bytes` burns besides its amount. To an account on
@@ -144,9 +196,17 @@ pub(crate) fn native_maximum(
 
 /// The energy the token call in `costs` uses, refused when the call fails
 /// or the energy is worth more than `fee_limit` lets the transfer burn: the
-/// network stops the call there and burns the fee all the same. Staked
-/// energy is held to the limit too (java-tron's
-/// `getAccountEnergyLimitWithFixRatio`).
+/// network stops the call there and burns the fee all the same.
+///
+/// java-tron gives a call the caller's staked energy left and what its
+/// balance buys, together held to `fee_limit` at the network's price
+/// (`VMActuator.getAccountEnergyLimitWithFixRatio`), plus the deployer's
+/// share where the contract's `consume_user_resource_percent` is under 100:
+/// the least of that share, the contract's `origin_energy_limit` and the
+/// deployer's staked energy left (`getTotalEnergyLimitWithFixRatio`). That
+/// staked energy is spent by every call of the deployer's contracts, so it
+/// may be none when the transfer lands, and the limit is applied as if the
+/// caller paid for all of the energy.
 pub(crate) fn token_energy(
     chain: crate::registry::Chain,
     costs: &TronTransferCosts,
@@ -186,7 +246,9 @@ pub(crate) fn token_energy(
 /// What a TRC-20 transfer of `bytes` whose call uses `energy` burns: its
 /// bandwidth, and the energy beyond what the account's staked and delegated
 /// energy covers, at the network's price. The sender is taken to pay for
-/// all of the energy, as it does unless the contract's deployer shares it.
+/// all of the energy: a deployer's share comes from its staked energy left
+/// when the transfer lands ([`token_energy`]), which nothing reserves. What
+/// its balance must hold is [`token_funds_required`].
 pub(crate) fn token_burn(
     costs: &TronTransferCosts,
     bytes: u64,
@@ -198,6 +260,31 @@ pub(crate) fn token_burn(
         .saturating_sub(held)
         .checked_mul(resources.energy_price_sun)
         .and_then(|burn| burn.checked_add(bandwidth_burn(costs, bytes).ok()?))
+        .ok_or_else(fee_overflow)
+}
+
+/// The TRX a TRC-20 transfer of `bytes` whose call uses `energy` must hold
+/// to land as priced: what it burns ([`token_burn`]) and, where free
+/// bandwidth alone pays for its bandwidth, that bandwidth at full price too
+/// ([`bandwidth_burn_if_pool_spent`]), which it burns once the network's
+/// shared pool of free bandwidth is spent.
+///
+/// java-tron burns a transaction's bandwidth, and a multi-signature fee,
+/// before its call runs (`Manager.processTransaction`), and `VMActuator`
+/// gives the call the staked energy left and what the balance left after
+/// those buys (`getAccountEnergyLimitWithFixRatio`). A balance that pays
+/// the bandwidth but not then the energy lands a call that runs out of
+/// energy and burns what is left, the tokens unmoved. A TRX transfer needs
+/// no such reserve: one whose balance then falls short of its amount is
+/// dropped unsent, and nothing is burned.
+pub(crate) fn token_funds_required(
+    costs: &TronTransferCosts,
+    bytes: u64,
+    energy: u64,
+) -> Result<u64, SendError> {
+    let reserve = bandwidth_burn_if_pool_spent(costs, bytes)?.unwrap_or(0);
+    token_burn(costs, bytes, energy)?
+        .checked_add(reserve)
         .ok_or_else(fee_overflow)
 }
 

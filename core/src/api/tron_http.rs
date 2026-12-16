@@ -186,6 +186,11 @@ pub struct TronHttpClient {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TronAccountResources {
     pub activated: bool,
+    /// The account's daily free bandwidth and what of it is used, recovered
+    /// to the head block. A send counts it as paying, though it pays only
+    /// while the network's shared pool of free bandwidth lasts, which no
+    /// node reports; the quote states what the send burns once that is
+    /// spent ([`crate::send::tron::bandwidth_burn_if_pool_spent`]).
     pub free_bandwidth_limit: u64,
     pub free_bandwidth_used: u64,
     pub staked_bandwidth_limit: u64,

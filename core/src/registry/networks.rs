@@ -122,7 +122,9 @@ impl Chain {
         }
     }
 
-    /// Gas units reserved by Aptos previews and committed into its builders.
+    /// Gas units a MultiKey account's transfer is signed for, and the
+    /// maximum a staking action's first simulation carries. A single-key
+    /// transfer is signed for the gas its simulation measures instead.
     pub fn aptos_max_gas_amount(self) -> Result<u64, RegistryError> {
         match self.mainnet_counterpart() {
             Self::Aptos => Ok(10_000),

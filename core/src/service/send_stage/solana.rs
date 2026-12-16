@@ -75,6 +75,34 @@ impl WalletService {
                     .await?;
                 }
             }
+            PreparedPayload::SolanaAccountClosure(closure) => {
+                // The owner's SOL may have changed since review: the fee is
+                // taken, and what it leaves checked, before the closed
+                // accounts' rent comes back.
+                let client = SolanaClient::new(
+                    self.endpoints_for(chain, &[EndpointCapability::Verification])
+                        .await?,
+                );
+                let fee = client
+                    .fetch_staking_message_fee(&closure.transaction.message)
+                    .await?;
+                if closure.transaction.network_fee != Some(fee) {
+                    return Err(SpectraBridgeError::failure(
+                        "Network fee changed; build and review again",
+                    ));
+                }
+                let rent = protocol_u64(crate::amount::input::parse_raw_amount(
+                    &stored.view.amount,
+                    u32::from(chain.native_decimals()),
+                )?)?;
+                crate::send::solana::sender_pays_fee(
+                    &client,
+                    &closure.transaction.payer,
+                    fee,
+                    crate::send::solana::SolDebit::Credit(rent),
+                )
+                .await?;
+            }
             _ => {}
         }
         Ok(())

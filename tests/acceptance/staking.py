@@ -116,8 +116,8 @@ class Node(JsonRpc):
         if method == 'getStakeMinimumDelegation':
             return {'value': 1000000000}
         if method == 'getMinimumBalanceForRentExemption':
-            assert params[0] == 200
-            return 2282880
+            # A stake account's 200 bytes, and the payer's none.
+            return {200: 2282880, 0: 890880}[params[0]]
         if method == 'getBalance':
             return {'value': s['balance']}
         if method == 'getFeeForMessage':

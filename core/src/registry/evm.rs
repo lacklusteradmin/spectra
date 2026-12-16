@@ -121,23 +121,63 @@ impl Chain {
     /// go-ethereum's own oracle suggests (`DefaultMaxPrice`), or, where more,
     /// ten times the highest suggestion the network's fee history showed,
     /// rounded up to 1, 2 or 5 times a power of ten
-    /// (audits/networks/evm-tips.json). A block holding one transaction
-    /// suggests that transaction's tip: on Chiliz, Flare and XDC such blocks
-    /// suggested 47,000 to 80,000 gwei. A fee the caller sets is not held to
-    /// it. A ceiling is a fact of one concrete network.
+    /// (audits/networks/evm-tips.json). Chiliz's, Flare's, XDC's,
+    /// Avalanche's, peaq's and Kaia's rest on the median of four blocks'
+    /// rewards the tip now is (one block, whose few transactions set its
+    /// percentile, had suggested up to 114,901 gwei on Kaia); the others'
+    /// on one block's suggestion, which no median exceeds. A fee the caller
+    /// sets is not held to it. A ceiling is a fact of one concrete network.
     pub(crate) fn evm_max_priority_fee_wei(self) -> u128 {
         const GWEI: u128 = 1_000_000_000;
         GWEI * match self {
-            Self::Chiliz | Self::Flare => 1_000_000,
-            Self::Xdc => 500_000,
-            Self::Peaq => 200_000,
-            Self::Avalanche => 100_000,
-            Self::Kaia | Self::Mantle | Self::Sei | Self::ZeroGGalileo => 50_000,
-            Self::Celo => 20_000,
-            Self::Berachain | Self::Arc | Self::BnbChainTestnet | Self::PolygonAmoy => 10_000,
-            Self::Polygon | Self::Cronos | Self::KavaEvm | Self::EthereumClassicMordor => 5_000,
+            Self::Peaq => 100_000,
+            Self::Chiliz | Self::Mantle | Self::Sei | Self::ZeroGGalileo => 50_000,
+            Self::Flare | Self::Celo => 20_000,
+            Self::Xdc | Self::Berachain | Self::Arc | Self::BnbChainTestnet | Self::PolygonAmoy => {
+                10_000
+            }
+            Self::Kaia
+            | Self::Polygon
+            | Self::Cronos
+            | Self::KavaEvm
+            | Self::EthereumClassicMordor => 5_000,
             Self::ZeroG => 2_000,
-            Self::Monad | Self::CronosTestnet => 1_000,
+            Self::Avalanche | Self::Monad | Self::CronosTestnet => 1_000,
+            _ => 500,
+        }
+    }
+
+    /// The most the base fee a server's fee history reports may be, in wei:
+    /// a higher one is refused rather than doubled into a transaction's max
+    /// fee. 500 gwei, or, where more, ten times the highest base fee the
+    /// network's blocks show, at most its protocol's own upper bound,
+    /// rounded up to 1, 2 or 5 times a power of ten
+    /// (audits/networks/evm-base-fees.json). Base fees spike far above their
+    /// usual figure: Ethereum's reached 8,629 gwei in May 2022, Cronos's
+    /// 118,249 gwei in December 2023 and HyperEVM's 9,929 gwei in February
+    /// 2025, while Kaia's governance holds its to 750 gwei. A legacy
+    /// network's one gas price is held to [`Chain::evm_max_priority_fee_wei`]
+    /// instead. A fee the caller sets is not held to it. A ceiling is a fact
+    /// of one concrete network.
+    pub(crate) fn evm_max_base_fee_wei(self) -> u128 {
+        const GWEI: u128 = 1_000_000_000;
+        GWEI * match self {
+            Self::Cronos => 2_000_000,
+            Self::Flare => 500_000,
+            Self::EthereumSepolia => 200_000,
+            Self::Ethereum
+            | Self::Avalanche
+            | Self::Hyperliquid
+            | Self::Polygon
+            | Self::CronosTestnet => 100_000,
+            Self::Chiliz | Self::PolygonAmoy => 50_000,
+            Self::Celo | Self::Arc | Self::EthereumHoodi => 5_000,
+            Self::Monad
+            | Self::Peaq
+            | Self::ZeroG
+            | Self::ArbitrumSepolia
+            | Self::OptimismSepolia => 2_000,
+            Self::Sei | Self::Sonic | Self::Kaia => 1_000,
             _ => 500,
         }
     }

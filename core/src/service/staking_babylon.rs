@@ -35,11 +35,14 @@ use zeroize::Zeroizing;
 /// Bitcoin's decimals, in which a stake's amounts are written.
 const BTC_DECIMALS: u32 = 8;
 
-/// The gas a registration is simulated with, and the most a node's
-/// simulation may say it uses: registrations on Babylon Genesis used 1.2 to
-/// 1.5 million from October to December 2026, and a figure above about
-/// seven times that is refused rather than paid for.
-const SIMULATION_GAS: u64 = 10_000_000;
+/// The most gas a Babylon Genesis node's mempool admits a transaction
+/// asking for (`DefaultMaxGasWantedPerTx`, which `GasLimitDecorator`
+/// checks in `CheckTx`). A registration is simulated with it and its gas
+/// limit capped at it: a limit above it never reaches a block, so a
+/// simulation saying a registration uses more is refused rather than paid
+/// for. Registrations on Babylon Genesis used 1.2 to 1.5 million from
+/// October to December 2026.
+const MAX_GAS_WANTED: u64 = 10_000_000;
 
 /// How many of the wallet's newest outgoing transactions Babylon is asked
 /// about when its stakes are read, and how many of those questions are in
@@ -362,7 +365,7 @@ impl WalletService {
                 chain_id: network.chain_id.into(),
                 account_number: account.account_number,
                 sequence: account.sequence,
-                gas_limit: SIMULATION_GAS,
+                gas_limit: MAX_GAS_WANTED,
                 fee: 0,
             },
         };
@@ -382,12 +385,14 @@ impl WalletService {
         let used = fees
             .simulate(&stake.registration_transaction(message)?.simulation_bytes())
             .await?;
-        if used > SIMULATION_GAS {
+        if used > MAX_GAS_WANTED {
             return Err(SpectraBridgeError::failure(format!(
-                "The node says a registration uses {used} gas, above the {SIMULATION_GAS} Spectra pays for at most"
+                "The node says a registration uses {used} gas, above the {MAX_GAS_WANTED} Spectra pays for at most"
             )));
         }
-        let limit = gas_limit(used).ok_or_else(|| SpectraBridgeError::failure("Gas overflow"))?;
+        let limit = gas_limit(used)
+            .ok_or_else(|| SpectraBridgeError::failure("Gas overflow"))?
+            .min(MAX_GAS_WANTED);
         let fee = gas_price(&fees, Chain::Babylon)
             .await?
             .fee_for(limit)

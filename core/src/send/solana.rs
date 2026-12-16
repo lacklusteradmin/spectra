@@ -415,7 +415,7 @@ async fn native_recipient_can_be_paid(
     Ok(())
 }
 
-/// What a transaction takes from the sender's SOL besides its fee.
+/// What a transaction does to the sender's SOL besides taking its fee.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SolDebit {
     /// SOL paid to the recipient.
@@ -423,6 +423,13 @@ pub(crate) enum SolDebit {
     /// A token payment, depositing the rent of the recipient's token account
     /// when it opens one.
     TokenAccountRent(Option<u64>),
+    /// A new stake account: the stake, and the rent-exempt minimum of the
+    /// account's size, which the account keeps.
+    Stake { amount: u64, rent: u64 },
+    /// SOL the transaction returns to the sender after its fee is taken: a
+    /// stake withdrawn to it, or the rent of the token accounts it closes.
+    /// Nothing for one that moves no SOL of the sender's, a deactivation.
+    Credit(u64),
 }
 
 /// `lamports` as an exact decimal of SOL.
@@ -459,21 +466,36 @@ pub(crate) fn native_maximum(balance: u64, fee: u64, kept: u64) -> u64 {
 
 /// Refuse a sender whose SOL does not pay a one-signature transaction's fee
 /// (it sets no compute-unit price) and `debit`, or that the network would
-/// refuse for what it leaves. The runtime takes the fee before the
-/// transaction runs and checks the account then, and checks it again after:
-/// each time it may hold only what [`may_hold`] allows.
+/// refuse for what it leaves, as [`sender_pays_fee`] reads it.
 pub(crate) async fn sender_pays(
     client: &SolanaClient,
     owner: &[u8; 32],
     debit: SolDebit,
 ) -> Result<(), SendError> {
+    sender_pays_fee(client, owner, lamports_per_signature()?, debit).await
+}
+
+/// Refuse a sender whose SOL does not pay `fee` and `debit`, or that the
+/// network would refuse for what it leaves. The runtime takes the fee before
+/// the transaction runs and checks the account then, before anything the
+/// transaction returns to it comes back (agave's `validate_fee_payer`), and
+/// checks it again after (its rent-state check of each writable account):
+/// each time it may hold only what [`may_hold`] allows.
+pub(crate) async fn sender_pays_fee(
+    client: &SolanaClient,
+    owner: &[u8; 32],
+    fee: u64,
+    debit: SolDebit,
+) -> Result<(), SendError> {
     let symbol = crate::registry::Chain::Solana.coin_symbol();
-    let fee = u128::from(lamports_per_signature()?);
-    let cost = fee
-        + u128::from(match debit {
-            SolDebit::Payment(amount) => amount,
-            SolDebit::TokenAccountRent(rent) => rent.unwrap_or(0),
-        });
+    let fee = u128::from(fee);
+    let (taken, returned) = match debit {
+        SolDebit::Payment(amount) => (u128::from(amount), 0),
+        SolDebit::TokenAccountRent(rent) => (u128::from(rent.unwrap_or(0)), 0),
+        SolDebit::Stake { amount, rent } => (u128::from(amount) + u128::from(rent), 0),
+        SolDebit::Credit(lamports) => (0, u128::from(lamports)),
+    };
+    let cost = fee + taken;
     let balance = u128::from(
         client
             .fetch_balance(&bs58::encode(owner).into_string())
@@ -486,7 +508,9 @@ pub(crate) async fn sender_pays(
                 "Insufficient %@ for the amount plus the network fee (requires %@ %@).",
                 [symbol, sol(cost).as_str(), symbol],
             ),
-            SolDebit::TokenAccountRent(None) => "Insufficient SOL for the network fee".into(),
+            SolDebit::TokenAccountRent(None) | SolDebit::Credit(_) => {
+                "Insufficient SOL for the network fee".into()
+            }
             SolDebit::TokenAccountRent(Some(rent)) => crate::error::LocalizableMessage::new(
                 "Insufficient %@ for the network fee and the %@ %@ that opens the recipient's token account (requires %@ %@).",
                 [
@@ -497,10 +521,14 @@ pub(crate) async fn sender_pays(
                     symbol,
                 ],
             ),
+            SolDebit::Stake { .. } => {
+                "Insufficient native balance for staking and network fee".into()
+            }
         }));
     };
     let after_fee = balance - fee;
-    if after_fee > 0 {
+    let left = left + returned;
+    if after_fee > 0 || left > 0 {
         let kept = u128::from(client.fetch_rent_exemption(0).await?);
         if !may_hold(after_fee, kept) || !may_hold(left, kept) {
             return Err(SendError::InsufficientFunds(

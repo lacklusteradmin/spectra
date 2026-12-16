@@ -266,14 +266,25 @@ pub(crate) const MAX_BATCH_CALLS: usize = 10;
 // receipts, tx nonce by hash, ENS resolution, ERC-20 balance + metadata,
 // Keyless explorer history + token transfers.
 
-/// `min_priority_fee_wei` is the network's floor on the tip: a sample below
+/// What a fee history says a transaction pays a gas: the next block's base
+/// fee, and the tip Spectra suggests from the blocks it covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SuggestedFees {
+    base_fee_wei: u128,
+    priority_fee_wei: u128,
+}
+
+/// The next block's base fee is the last entry of `baseFeePerGas`. The tip
+/// is the median of the blocks' rewards at the first requested percentile,
+/// the lower middle one of an even count, as MetaMask's fee-history estimate
+/// took it, so one block's odd reward does not set it.
+/// `min_priority_fee_wei` is the network's floor on the tip: a median below
 /// it, zero included, is raised to it rather than priced into a transaction
 /// the network's nodes would not include.
 fn parse_fee_history(
     result: &Value,
     min_priority_fee_wei: u128,
-) -> Result<EvmFeeEstimate, ApiError> {
-    // Base fee of the *next* block is the last entry in baseFeePerGas.
+) -> Result<SuggestedFees, ApiError> {
     let base_fees = result
         .get("baseFeePerGas")
         .and_then(|v| v.as_array())
@@ -284,71 +295,93 @@ fn parse_fee_history(
         .or_decode("feeHistory: empty baseFeePerGas")?;
     let base_fee_wei = parse_hex_u128(base_fee_hex)?;
 
-    // 25th-percentile reward from the most recent block as priority fee.
-    //
     // Two different things look alike here and only one of them is a failure.
-    // A node that answers without a `reward` array did not answer the question
-    // this call asked — the request always names percentiles — and there is
-    // nothing to infer from that, so it is an error. A node that answers with
-    // an *empty* sample list for the block did answer: no transaction in it
-    // paid a priority fee, which is the normal state of a quiet L2 or testnet.
-    // The priority fee there is zero, not a number picked to stand in for one:
-    // `max_fee` still covers the base fee, so the transaction lands, and a
-    // fabricated gwei would only overpay. Refusing that case instead left the
-    // send screen unable to quote a fee at all on those chains.
-    let samples = result
+    // A node that answers without a `reward` entry for any block did not
+    // answer the question this call asked — the request always names
+    // percentiles — and there is nothing to infer from that, so it is an
+    // error. A node that answers with an *empty* sample list for a block did
+    // answer: no transaction in it paid a priority fee, which is the normal
+    // state of a quiet L2 or testnet. That block's reward is zero, not a
+    // number picked to stand in for one: `max_fee` still covers the base fee,
+    // so the transaction lands, and a fabricated gwei would only overpay.
+    let blocks = result
         .get("reward")
         .and_then(|r| r.as_array())
-        .and_then(|blocks| blocks.last())
-        .and_then(|block| block.as_array())
+        .filter(|blocks| !blocks.is_empty())
         .or_decode("feeHistory: missing reward")?;
-    let priority_fee_wei: u128 = match samples.first() {
-        Some(sample) => parse_hex_u128(
-            sample
-                .as_str()
-                .or_decode("feeHistory: reward sample is not a hex string")?,
-        )?,
-        None => 0,
-    }
-    .max(min_priority_fee_wei);
+    let mut rewards = blocks
+        .iter()
+        .map(|block| {
+            let samples = block
+                .as_array()
+                .or_decode("feeHistory: a block's reward is not a list")?;
+            match samples.first() {
+                Some(sample) => parse_hex_u128(
+                    sample
+                        .as_str()
+                        .or_decode("feeHistory: reward sample is not a hex string")?,
+                ),
+                None => Ok(0),
+            }
+        })
+        .collect::<Result<Vec<u128>, ApiError>>()?;
+    rewards.sort_unstable();
+    let priority_fee_wei = rewards[(rewards.len() - 1) / 2].max(min_priority_fee_wei);
 
+    Ok(SuggestedFees {
+        base_fee_wei,
+        priority_fee_wei,
+    })
+}
+
+/// The fees to sign from what a server suggests: its tip, or on a legacy
+/// network its one gas price (`base_fee_wei` none), refused above the
+/// network's tip ceiling ([`crate::registry::Chain::evm_max_priority_fee_wei`]),
+/// and its base fee refused above the network's base-fee ceiling
+/// ([`crate::registry::Chain::evm_max_base_fee_wei`]); the max fee is then
+/// twice the base fee and the tip. Fees a caller sets are not read here.
+fn within_ceiling(
+    chain: crate::registry::Chain,
+    base_fee_wei: Option<u128>,
+    priority_fee_wei: u128,
+) -> Result<EvmFeeEstimate, ApiError> {
+    let gwei = |wei| crate::amount::decimal::from_units(wei, 9);
+    let name = chain.chain_display_name();
+    let ceiling = chain.evm_max_priority_fee_wei();
+    if priority_fee_wei > ceiling {
+        let (fee, most) = (gwei(priority_fee_wei), gwei(ceiling));
+        return Err(ApiError::Rejected(if chain.evm_legacy_transactions() {
+            format!(
+                "{name} asks a gas price of {fee} gwei, above the {most} gwei Spectra pays at most"
+            )
+        } else {
+            format!(
+                "{name} asks a priority fee of {fee} gwei a gas, above the {most} gwei Spectra tips at most"
+            )
+        }));
+    }
+    let Some(base_fee_wei) = base_fee_wei else {
+        return Ok(EvmFeeEstimate {
+            priority_fee_wei,
+            max_fee_per_gas_wei: priority_fee_wei,
+        });
+    };
+    let ceiling = chain.evm_max_base_fee_wei();
+    if base_fee_wei > ceiling {
+        let (fee, most) = (gwei(base_fee_wei), gwei(ceiling));
+        return Err(ApiError::Rejected(format!(
+            "{name} asks a base fee of {fee} gwei a gas, above the {most} gwei Spectra pays at most"
+        )));
+    }
     // maxFeePerGas = 2 * baseFee + priorityFee (EIP-1559 recommended).
     let max_fee_per_gas_wei = base_fee_wei
         .checked_mul(2)
         .and_then(|base| base.checked_add(priority_fee_wei))
         .or_decode("feeHistory: fee exceeds u128")?;
-
     Ok(EvmFeeEstimate {
         priority_fee_wei,
         max_fee_per_gas_wei,
     })
-}
-
-/// Refuses the fees a server suggests when their tip, or on a legacy
-/// network their one gas price, is above the network's ceiling
-/// ([`crate::registry::Chain::evm_max_priority_fee_wei`]). Fees a caller
-/// sets are not read here.
-fn within_ceiling(
-    chain: crate::registry::Chain,
-    fees: EvmFeeEstimate,
-) -> Result<EvmFeeEstimate, ApiError> {
-    let ceiling = chain.evm_max_priority_fee_wei();
-    if fees.priority_fee_wei <= ceiling {
-        return Ok(fees);
-    }
-    let gwei = |wei| crate::amount::decimal::from_units(wei, 9);
-    let (name, fee, most) = (
-        chain.chain_display_name(),
-        gwei(fees.priority_fee_wei),
-        gwei(ceiling),
-    );
-    Err(ApiError::Rejected(if chain.evm_legacy_transactions() {
-        format!("{name} asks a gas price of {fee} gwei, above the {most} gwei Spectra pays at most")
-    } else {
-        format!(
-            "{name} asks a priority fee of {fee} gwei a gas, above the {most} gwei Spectra tips at most"
-        )
-    }))
 }
 
 impl EvmClient {
@@ -514,29 +547,25 @@ impl EvmClient {
 
     /// The fees a transaction on this network is priced at. A legacy-only
     /// network has one gas price, `eth_gasPrice`, which fills both fields;
-    /// the rest read the fee history, its block count a hex quantity as the
-    /// method defines it (XDC and Somnia nodes refuse a JSON number). Either
-    /// is refused above the network's ceiling.
+    /// the rest read the fee history of the last four blocks, its block
+    /// count a hex quantity as the method defines it (XDC and Somnia nodes
+    /// refuse a JSON number). Each is refused above the network's ceiling.
     pub async fn fetch_fee_estimate(&self) -> Result<EvmFeeEstimate, ApiError> {
         let chain = self.chain()?;
-        let fees = if chain.evm_legacy_transactions() {
+        if chain.evm_legacy_transactions() {
             let result = self.call("eth_gasPrice", json!([])).await?;
             let price =
                 parse_hex_u128(result.as_str().or_decode("eth_gasPrice: expected string")?)?;
             if price == 0 {
                 return Err(ApiError::Decode("eth_gasPrice: zero gas price".into()));
             }
-            EvmFeeEstimate {
-                priority_fee_wei: price,
-                max_fee_per_gas_wei: price,
-            }
-        } else {
-            let result = self
-                .call("eth_feeHistory", json!(["0x4", "latest", [25, 75]]))
-                .await?;
-            parse_fee_history(&result, chain.evm_min_priority_fee_wei())?
-        };
-        within_ceiling(chain, fees)
+            return within_ceiling(chain, None, price);
+        }
+        let result = self
+            .call("eth_feeHistory", json!(["0x4", "latest", [25, 75]]))
+            .await?;
+        let fees = parse_fee_history(&result, chain.evm_min_priority_fee_wei())?;
+        within_ceiling(chain, Some(fees.base_fee_wei), fees.priority_fee_wei)
     }
 
     /// An ERC-20's raw balance and validated decimal count.
@@ -1232,24 +1261,42 @@ mod fee_history_tests {
     use super::*;
 
     /// The reward array is per block, and each block's entry is one sample per
-    /// requested percentile. The last block's 25th percentile is the one this
-    /// reads.
+    /// requested percentile. The tip is the median of the blocks' 25th
+    /// percentiles, the lower middle one of four, so one block whose few
+    /// transactions tipped high does not set it; the base fee is the next
+    /// block's, the last entry. (The newest block's sample alone was the tip.)
     #[test]
-    fn the_last_blocks_lowest_percentile_is_the_priority_fee() {
+    fn the_tip_is_the_median_of_the_blocks_lowest_percentile() {
+        let history = |rewards: [&str; 4]| {
+            json!({
+                "baseFeePerGas": ["0x1", "0x2", "0x3", "0x4", "0x77359400"],
+                "reward": rewards.map(|tip| [tip, "0xffffffffff"]),
+            })
+        };
+        let fees = parse_fee_history(&history(["0x5", "0x7", "0x6", "0xe8d4a51000"]), 0).unwrap();
+        assert_eq!(
+            fees,
+            SuggestedFees {
+                base_fee_wei: 0x7735_9400,
+                priority_fee_wei: 6
+            }
+        );
+        // Two high blocks of four still do not; the median is the lower of
+        // the middle two.
+        let fees =
+            parse_fee_history(&history(["0xe8d4a51000", "0x5", "0xe8d4a51000", "0x7"]), 0).unwrap();
+        assert_eq!(fees.priority_fee_wei, 7);
+        // A node that serves fewer blocks is read the same way.
         let fees = parse_fee_history(
-            &json!({
-                "baseFeePerGas": ["0x3b9aca00", "0x77359400"],
-                "reward": [["0x1", "0x2"], ["0x5f5e100", "0xbebc200"]],
-            }),
+            &json!({"baseFeePerGas": ["0x1", "0x2", "0x3"], "reward": [["0x9"], ["0x4"]]}),
             0,
         )
         .unwrap();
-        assert_eq!(fees.priority_fee_wei, 0x5f5_e100);
-        assert_eq!(fees.max_fee_per_gas_wei, 0x7735_9400 * 2 + 0x5f5_e100);
+        assert_eq!(fees.priority_fee_wei, 4);
     }
 
-    /// A block nobody transacted in reports no sample, and the honest priority
-    /// fee for it is zero — `max_fee` still covers the base fee, so the
+    /// A block nobody transacted in reports no sample, and the honest
+    /// reward for it is zero — `max_fee` still covers the base fee, so the
     /// transaction lands. Refusing this case left the send screen unable to
     /// quote a fee at all on a quiet L2 or testnet.
     #[test]
@@ -1263,11 +1310,17 @@ mod fee_history_tests {
         )
         .unwrap();
         assert_eq!(fees.priority_fee_wei, 0);
-        assert_eq!(fees.max_fee_per_gas_wei, 0x3b9a_ca00 * 2);
+        assert_eq!(fees.base_fee_wei, 0x3b9a_ca00);
+        let fees = parse_fee_history(
+            &json!({"baseFeePerGas": ["0x1"], "reward": [[], ["0x5"], [], ["0x6"]]}),
+            0,
+        )
+        .unwrap();
+        assert_eq!(fees.priority_fee_wei, 0);
     }
 
-    /// A network's tip floor lifts a zero or low sample, and the max fee
-    /// covers it; a sample above the floor is kept.
+    /// A network's tip floor lifts a zero or low median; one above the floor
+    /// is kept.
     #[test]
     fn a_tip_below_the_networks_floor_is_raised_to_it() {
         let gwei = 1_000_000_000;
@@ -1278,7 +1331,7 @@ mod fee_history_tests {
             )
             .unwrap();
             assert_eq!(fees.priority_fee_wei, tip);
-            assert_eq!(fees.max_fee_per_gas_wei, 2 * 2_500 * gwei + tip);
+            assert_eq!(fees.base_fee_wei, 2_500 * gwei);
         }
         assert_eq!(
             crate::registry::Chain::Chiliz.evm_min_priority_fee_wei(),
@@ -1389,15 +1442,58 @@ mod fee_history_tests {
             ),
             other => panic!("{other:?}"),
         }
-        // Chiliz's own blocks tipped 80,000 gwei.
+        // Ten times the 2,503 gwei Chiliz's median tip reached, rounded up.
         assert_eq!(
-            suggested(88888, "eth_feeHistory", history(80_000 * gwei))
+            suggested(88888, "eth_feeHistory", history(50_000 * gwei))
                 .await
                 .unwrap(),
-            80_000 * gwei
+            50_000 * gwei
         );
         assert!(matches!(
-            suggested(88888, "eth_feeHistory", history(1_000_000 * gwei + 1)).await,
+            suggested(88888, "eth_feeHistory", history(50_000 * gwei + 1)).await,
+            Err(ApiError::Rejected(_))
+        ));
+    }
+
+    /// The fees one fee history prices on the network `chain_id` names.
+    async fn priced(chain_id: u64, history: Value) -> Result<EvmFeeEstimate, ApiError> {
+        let server = fee_node("eth_feeHistory", history).await;
+        EvmClient::new(std::sync::Arc::new(vec![server.uri()]), chain_id)
+            .fetch_fee_estimate()
+            .await
+    }
+
+    /// A base fee the fee history reports above the network's base-fee
+    /// ceiling is refused rather than doubled into the max fee; one at it is
+    /// priced, and each network is held to its own. (Any base fee a server
+    /// gave was priced.)
+    #[tokio::test]
+    async fn a_reported_base_fee_above_the_networks_ceiling_is_refused() {
+        let gwei: u128 = 1_000_000_000;
+        let history =
+            |base: u128| json!({"baseFeePerGas": [format!("0x{base:x}")], "reward": [["0x1"]]});
+        // Ten times the 8,629 gwei Ethereum's base fee reached, rounded up.
+        let fees = priced(1, history(100_000 * gwei)).await.unwrap();
+        assert_eq!(fees.max_fee_per_gas_wei, 200_000 * gwei + 1);
+        match priced(1, history(100_000 * gwei + 1)).await {
+            Err(ApiError::Rejected(message)) => assert_eq!(
+                message,
+                "Ethereum asks a base fee of 100000.000000001 gwei a gas, above the 100000 gwei Spectra pays at most"
+            ),
+            other => panic!("{other:?}"),
+        }
+        // Arbitrum One is held to the default.
+        assert!(priced(42161, history(500 * gwei)).await.is_ok());
+        match priced(42161, history(500 * gwei + 1)).await {
+            Err(ApiError::Rejected(message)) => assert_eq!(
+                message,
+                "Arbitrum One asks a base fee of 500.000000001 gwei a gas, above the 500 gwei Spectra pays at most"
+            ),
+            other => panic!("{other:?}"),
+        }
+        // u128's largest base fee was doubled only to fail as an overflow.
+        assert!(matches!(
+            priced(42161, history(u128::MAX)).await,
             Err(ApiError::Rejected(_))
         ));
     }

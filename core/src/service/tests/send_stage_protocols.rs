@@ -139,6 +139,8 @@ async fn nodes(contract: String, live: Arc<Mutex<Live>>) -> wiremock::MockServer
                 json!([live.native.to_string()])
             }
             "/view" => json!([live.token.to_string()]),
+            "/transactions/simulate" => json!([{"success": true,
+                "vm_status": "Executed successfully", "gas_used": "107"}]),
             "/getAddressBalance" => json!({"ok": true, "result": live.native.to_string()}),
             "/getMasterchainInfo" => {
                 let (root, file) = Chain::Ton.ton_zero_state().unwrap();

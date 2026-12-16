@@ -94,10 +94,7 @@ impl WalletService {
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Fee])
             .await?;
-        let native = |units: u128| NativeFeeEstimate {
-            units,
-            gas_unit_price_octas: None,
-        };
+        let native = |units: u128| NativeFeeEstimate { units };
         match chain.mainnet_counterpart() {
             // Chains with live RPC fee fetches.
             Chain::Near => {
@@ -113,17 +110,6 @@ impl WalletService {
             Chain::Stellar => {
                 let stroops = HorizonClient::new(endpoints).fetch_base_fee().await?;
                 Ok(native(stroops as u128))
-            }
-            Chain::Aptos => {
-                let price = AptosClient::new(endpoints).fetch_gas_price().await?;
-                let max_gas = chain.aptos_max_gas_amount()?;
-                let budget = price
-                    .checked_mul(max_gas)
-                    .filter(|budget| *budget > 0)
-                    .ok_or_else(|| SpectraBridgeError::failure("Invalid fee"))?;
-                let mut fee = native(u128::from(budget));
-                fee.gas_unit_price_octas = Some(price);
-                Ok(fee)
             }
             // Every remaining supported chain gets its estimate from the registry.
             _ => match chain.static_fee_units() {
@@ -365,15 +351,26 @@ impl WalletService {
                 )
             };
             let maximum = crate::send::tron::native_maximum(&costs, size)?;
-            let fee = crate::send::tron::native_burn(&costs, size(maximum.max(1))?)?;
+            let bytes = size(maximum.max(1))?;
+            let fee = crate::send::tron::native_burn(&costs, bytes)?;
             let spendable = trx(u128::from(maximum));
+            // Where free bandwidth pays, what the transfer burns once the
+            // network's shared pool of it is spent, which no node reports:
+            // the network then drops one whose balance does not pay that too.
+            let fee_basis = match crate::send::tron::native_burn_if_pool_spent(&costs, bytes)? {
+                Some(burn) => crate::error::LocalizableMessage::new(
+                    "Free bandwidth pays for this transfer; if the network's shared pool of free bandwidth is spent it burns %@ %@, or is not sent where the balance does not pay that too",
+                    [trx(u128::from(burn)), chain.coin_symbol().to_string()],
+                ),
+                None => crate::error::LocalizableMessage::sentence(
+                    "Bandwidth the account lacks, or activating a recipient not yet on the network",
+                ),
+            };
             return Ok(SendPreview {
                 estimated_network_fee: trx(u128::from(fee)),
                 max_sendable: spendable.clone(),
                 spendable_balance: spendable,
-                fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                    "Bandwidth the account lacks, or activating a recipient not yet on the network",
-                )),
+                fee_basis: Some(fee_basis),
                 ..Default::default()
             });
         }
@@ -425,17 +422,33 @@ impl WalletService {
             now_ms,
         )?;
         let fee = crate::send::tron::token_burn(&costs, bytes, energy)?;
+        // Where free bandwidth pays, what the bandwidth burns once the
+        // network's shared pool of it is spent, which no node reports: the
+        // build holds that much more (`token_funds_required`).
+        let fee_basis = match (
+            crate::send::tron::bandwidth_burn_if_pool_spent(&costs, bytes)?,
+            recipient.is_some(),
+        ) {
+            (Some(burn), named) => crate::error::LocalizableMessage::new(
+                if named {
+                    "Energy the account lacks for this transfer; free bandwidth pays for its bandwidth, which burns %@ %@ more if the network's shared pool of free bandwidth is spent"
+                } else {
+                    "Energy the account lacks, for a recipient new to the token; free bandwidth pays for its bandwidth, which burns %@ %@ more if the network's shared pool of free bandwidth is spent"
+                },
+                [trx(u128::from(burn)), chain.coin_symbol().to_string()],
+            ),
+            (None, true) => crate::error::LocalizableMessage::sentence(
+                "Energy and bandwidth the account lacks for this transfer",
+            ),
+            (None, false) => crate::error::LocalizableMessage::sentence(
+                "Energy and bandwidth the account lacks, for a recipient new to the token",
+            ),
+        };
         Ok(SendPreview {
             estimated_network_fee: trx(u128::from(fee)),
             max_sendable: token_balance.clone(),
             spendable_balance: token_balance,
-            fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                if recipient.is_some() {
-                    "Energy and bandwidth the account lacks for this transfer"
-                } else {
-                    "Energy and bandwidth the account lacks, for a recipient new to the token"
-                },
-            )),
+            fee_basis: Some(fee_basis),
             ..Default::default()
         })
     }
@@ -525,6 +538,7 @@ impl WalletService {
             Chain::Starknet => return self.preview_starknet_send(chain, &address).await,
             Chain::Hedera => return self.preview_hedera_send(chain, &address).await,
             Chain::Solana => return self.preview_solana_send(chain, &address).await,
+            Chain::Aptos => return self.preview_aptos_send(chain, &address).await,
             _ if chain.is_substrate() => {
                 let endpoints = self
                     .endpoints_for(
@@ -599,9 +613,6 @@ impl WalletService {
             estimated_network_fee: fee_display,
             spendable_balance: balance_display,
             max_sendable,
-            fee_basis: fee
-                .gas_unit_price_octas
-                .map(|price| crate::error::LocalizableMessage::new("%@ octas/unit", [price])),
             ..Default::default()
         })
     }
@@ -612,8 +623,6 @@ impl WalletService {
 pub(crate) struct NativeFeeEstimate {
     /// Smallest units; some chains' fees do not fit u64.
     pub units: u128,
-    /// Aptos's quoted unit price, distinct from the total reserved fee.
-    pub gas_unit_price_octas: Option<u64>,
 }
 
 #[cfg(test)]

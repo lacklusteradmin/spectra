@@ -112,11 +112,13 @@ transaction that expired without being sent gives back the sequence, nonce or
 inputs it held when the next send needs them; one that carries no expiry holds
 them. A quote for a recipient the person entered prices the transfer to it
 where the recipient changes the cost (Tron, Filecoin, a Cosmos SDK network,
-Tezos, VeChainThor's VTHO and a Solana token payment), and a Cosmos SDK quote
-the memo entered; with none entered, or one it cannot price, the quote is the
-costliest transfer, and the build prices or refuses the recipient. A send to an
-address none of the user's wallets has paid warns of a new address: only a
-stored send of a non-zero amount of the network's coin or of a listed token
+Tezos, VeChainThor's VTHO and a Solana token payment); with none entered, or
+one it cannot price, the quote is the costliest transfer, and the build prices
+or refuses the recipient. A Cosmos SDK quote prices the memo entered and a
+Bitcoin quote the `OP_RETURN` output it adds, none when no memo is entered; a
+memo the build would refuse is priced as the longest the network takes. A send
+to an address none of the user's wallets has paid warns of a new address: only
+a stored send of a non-zero amount of the network's coin or of a listed token
 counts as having paid one, not a payment received from the address, a transfer
 of nothing to it, nor a transfer an unlisted token's contract records.
 
@@ -319,7 +321,11 @@ virtual byte, the ceiling Bitcoin Core itself sends under, is refused from
 either source, as is any fee that comes to more over the size it was priced at,
 whether set by a rate, a reviewed fee or a child's package; change below the
 dust threshold that joins the fee is not counted. A recipient amount below the
-network's dust threshold is refused, and change below it joins the fee.
+network's dust threshold is refused, and change below it joins the fee. A spend
+is priced with a change output whether or not its change stands, and a quote's
+maximum is the balance less the fee of spending every coin so, with a Bitcoin
+memo's `OP_RETURN` output when one is entered: a send of the maximum spends
+every coin and leaves no change.
 
 | Network | Built-in indexers | Account keys | Fee | Dust |
 |---|---|---|---|---|
@@ -509,16 +515,16 @@ has passed, an unbonding path that also needs a quorum of the covenant
 committee, and a slashing path that needs the finality provider and that
 quorum. Babylon Genesis registers it before Bitcoin sees it:
 `MsgCreateBTCDelegation` carries the staking transaction, the unbonding
-transaction, both slashing transactions with the wallet's signatures over
-them, and a BIP-322 proof of possession binding the Bitcoin key to a Babylon
-Genesis address. That address is one of the user's own Babylon Genesis
-wallets, chosen for the stake: it signs the registration, pays its fee in BABY
-(the gas a node's simulation of the registration uses, with two fifths more,
-at the network's gas price; a simulation of more than 10,000,000 gas is
-refused) and receives the stake's rewards. Signing opens both wallets, each
-with its own password; the review shows the staking and unbonding times, the
-unbonding fee, the slashing rate, the registering address and the
-registration's fee.
+transaction, both slashing transactions with the wallet's signatures over them,
+and a BIP-322 proof of possession binding the Bitcoin key to a Babylon Genesis
+address. That address is one of the user's own Babylon Genesis wallets, chosen
+for the stake: it signs the registration, pays its fee in BABY (the gas a
+node's simulation of the registration uses, with two fifths more but no more
+than the 10,000,000 a node's mempool admits, at the network's gas price; a
+simulation of more than 10,000,000 gas is refused) and receives the stake's
+rewards. Signing opens both wallets, each with its own password; the review
+shows the staking and unbonding times, the unbonding fee, the slashing rate,
+the registering address and the registration's fee.
 
 **Broadcast.** A stake's first broadcast sends its registration to Babylon
 Genesis and goes no further; once Babylon's covenant committee has signed the
@@ -1052,28 +1058,36 @@ comes back from either.
 
 **Transfers.** An EIP-1559 transaction priced from `eth_feeHistory` over the
 last four blocks, its block count asked for as a hex quantity, which XDC and
-Somnia nodes require: the tip is the latest block's 25th-percentile reward (0
-where it sampled none), raised to the network's floor where it has one and
-refused above the network's ceiling, and the max fee is twice the next base
-fee plus that tip. A gas estimate is padded by a fifth (7.5% on Monad, which
-charges the whole gas limit); a plain 21,000-gas transfer is not padded. A
-network that takes only legacy transactions gets an EIP-155 transaction at the
-node's `eth_gasPrice`, which fills both reviewed fee fields, with no access
-list; a zero gas price, or one above the network's ceiling, is refused. The
-ceiling on a suggested tip or gas price is 500 gwei, the most go-ethereum's
-own oracle suggests, except where a network's history asks more: Chiliz Chain
-and Flare 1,000,000 gwei; XDC 500,000; peaq 200,000; Avalanche C-Chain
-100,000; Kaia, Mantle, Sei and 0G Galileo 50,000; Celo 20,000; Berachain, Arc,
-BNB testnet and Polygon Amoy 10,000; Polygon PoS, Cronos EVM, Kava EVM and
-Mordor 5,000; 0G 2,000; Monad and Cronos EVM Testnet 1,000
-([audits/networks](../audits/networks/evm-tips.json)). A rollup's data fee is
-read from its oracle and added to the reviewed maximum; an oracle method a
+Somnia nodes require: the tip is the median of the four blocks' 25th-percentile
+rewards, the lower of the middle two (0 for a block that sampled none), raised
+to the network's floor where it has one and refused above the network's tip
+ceiling; the next base fee is refused above the network's base-fee ceiling, and
+the max fee is twice it plus the tip. A gas estimate is padded by a fifth (7.5%
+on Monad, which charges the whole gas limit); a plain 21,000-gas transfer is
+not padded. A network that takes only legacy transactions gets an EIP-155
+transaction at the node's `eth_gasPrice`, which fills both reviewed fee fields,
+with no access list; a zero gas price, or one above the network's ceiling, is
+refused. The ceiling on a suggested tip or gas price is 500 gwei, the most
+go-ethereum's own oracle suggests, except where a network's history asks more:
+peaq 100,000 gwei; Chiliz Chain, Mantle, Sei and 0G Galileo 50,000; Flare and
+Celo 20,000; XDC, Berachain, Arc, BNB testnet and Polygon Amoy 10,000; Kaia,
+Polygon PoS, Cronos EVM, Kava EVM and Mordor 5,000; 0G 2,000; Avalanche
+C-Chain, Monad and Cronos EVM Testnet 1,000
+([audits/networks](../audits/networks/evm-tips.json)). The ceiling on a base
+fee is ten times the highest the network's blocks have shown and at least 500
+gwei: Cronos EVM 2,000,000 gwei; Flare 500,000; Ethereum Sepolia 200,000;
+Ethereum, Avalanche C-Chain, HyperEVM, Polygon PoS and Cronos EVM Testnet
+100,000; Chiliz Chain and Polygon Amoy 50,000; Celo, Arc and Ethereum Hoodi
+5,000; Monad, peaq, 0G, Arbitrum Sepolia and OP Sepolia 2,000; Sei, Sonic and
+Kaia, whose governance bounds it at 750, 1,000; every other network 500
+([audits/networks](../audits/networks/evm-base-fees.json)). A rollup's data fee
+is read from its oracle and added to the reviewed maximum; an oracle method a
 network lacks fails the send rather than counting as zero.
 
 **Overrides.** A send may set its nonce, fees, gas limit, calldata and access
 list. Calldata or an access list needs an explicit gas limit, custom fees skip
-the network's tip floor and ceiling, and on a legacy network the two fees must
-be equal and an access list is refused.
+the network's tip floor and both ceilings, and on a legacy network the two fees
+must be equal and an access list is refused.
 
 **Messages.** EIP-191 `personal_sign`; EIP-712 typed data and a message of
 exactly 32 bytes are refused.
@@ -1293,15 +1307,26 @@ transfer fee, a transfer hook, a default account state and a pause that is not
 on.
 
 **Token accounts.** An empty token account can be closed for its rent, up to
-twenty a transaction; one that holds tokens, has another owner or close
-authority, is frozen or holds withheld transfer fees is refused.
+twenty a transaction, which pays one signature's fee; one that holds tokens,
+has another owner or close authority, is frozen or holds withheld transfer fees
+is refused. The network takes the fee, and checks what it leaves the owner,
+before the closed accounts' rent comes back, so a closure is refused when it is
+built and again before it is signed when the owner's SOL does not pay the fee,
+or when what the fee leaves, or what the whole transaction leaves, is above
+nothing and below an empty account's rent-exempt minimum.
 
 **Staking.** Wallet-controlled stake account creation and delegation, full
 deactivation, unlocked withdrawal and simulated excess-lamport withdrawal. The
 staker and withdrawer authorities are checked, and a lockup by the simulation
-refusing. The review includes the stake account's rent. Rewards compound in the
-stake account; there is no separate claim. Dated mainnet simulations validate current instruction layouts
-with zero signatures and no broadcast.
+refusing. The review includes the stake account's rent. The payer's SOL is read
+before building and again before signing, ahead of the simulation: it must pay
+the network fee and, for a stake, the amount and the stake account's
+rent-exempt minimum, read from the network for its 200 bytes; and what the fee
+leaves, and what the whole transaction leaves (a withdrawal returns its amount
+to the payer), must each be nothing or at least an empty account's rent-exempt
+minimum. Rewards compound in the stake account; there is no separate claim.
+Dated mainnet simulations validate current instruction layouts with zero
+signatures and no broadcast.
 
 **Messages.** Ed25519 over the message bytes; a message that reads as a Solana
 transaction is refused.
@@ -1313,23 +1338,33 @@ transaction is refused.
 **Transfers.** An ordinary send signs under the owner permission, or else an
 active permission covering its contract. A TRX or TRC-20 transfer is priced
 from the sender's resources and the network's parameters when it is built, and
-again before signing and before broadcast. Bandwidth that staked or free
-bandwidth does not pay whole is burned at `getTransactionFee` a point. A TRX
-transfer to an account not yet on the network burns
-`getCreateNewAccountFeeInSystemContract` and, unless staked bandwidth pays for
-the creation, `getCreateAccountFee`. A TRC-20 transfer's energy is a node's
-constant call of that transfer to that recipient; energy that staked energy
-does not cover is burned at `getEnergyFee`. A TRC-20 transfer is signed with a
-100 TRX `fee_limit` and is refused when its call fails or needs energy worth
-more than that. A transfer whose TRX does not pay its amount and burn is
-refused, and its review states the burn. A quote prices the recipient entered;
-with none, the costlier one: a TRX maximum that an account not yet on the
-network can receive, a TRC-20 transfer to an address holding none of the token,
-and a TRC-10 transfer that activates its recipient. A TRC-10 transfer's fee
-budget is its bandwidth burned at `getTransactionFee`, or both activation fees
-for a recipient not yet on the network, and one to a contract is refused where
-the network forbids it. A wallet's network account shows its bandwidth and
-energy with their burn prices.
+again before signing and before broadcast. Bandwidth that staked bandwidth, or
+else free bandwidth, does not pay whole is burned at `getTransactionFee` a
+point. Free bandwidth pays only while the network's shared pool of it lasts,
+which no node reports: a quote whose bandwidth free bandwidth alone pays for
+states what the transfer burns once that pool is spent. A TRC-20 transfer whose
+bandwidth free bandwidth alone pays for must hold that bandwidth at
+`getTransactionFee` as well as what it burns, since once the pool is spent the
+bandwidth is burned before the call runs and a balance then short of the energy
+lands a call that runs out of it; a TRX transfer needs no such reserve, as the
+network drops one its balance then cannot pay, unsent. A TRX transfer to an
+account not yet on the network burns `getCreateNewAccountFeeInSystemContract`
+and, unless staked bandwidth pays for the creation, `getCreateAccountFee`. A
+TRC-20 transfer's energy is a node's constant call of that transfer to that
+recipient; energy that staked energy does not cover is burned at
+`getEnergyFee`. A TRC-20 transfer is signed with a 100 TRX `fee_limit` and is
+refused when its call fails or needs energy worth more than that. The sender is
+priced as paying all of the energy: a contract's deployer shares it only from
+its staked energy left when the transfer lands. A transfer whose TRX does not
+pay its amount and burn is refused, and its review states the burn. A quote
+prices the recipient entered; with none, the costlier one: a TRX maximum that
+an account not yet on the network can receive, a TRC-20 transfer to an address
+holding none of the token, and a TRC-10 transfer that activates its recipient.
+A TRC-10 transfer's fee budget is its bandwidth burned at `getTransactionFee`,
+or both activation fees for a recipient not yet on the network, and one to a
+contract is refused where the network forbids it. A wallet's network account
+shows its bandwidth and energy with their burn prices, and what a TRC-20
+transfer usually burns: 64,285 energy at `getEnergyFee`.
 
 **Tokens.** TRC-10 asset IDs and TRC-20 contracts. A TRC-10 token is a
 canonical numeric asset ID, whose on-chain precision and balance are validated
@@ -1795,6 +1830,21 @@ type or metadata address may be short, as `0x1::aptos_coin::AptosCoin` and
 **Tokens.** Legacy Move coins and AIP-21 fungible assets in the primary
 fungible store.
 
+**Fees.** A transfer of APT or a token is simulated on a node before it is
+built for review, with no account paying its gas (fee payer `0x0`) and at most
+20,000 gas units; one that does not execute is refused with the node's VM
+status. It is signed for half as much gas again as the simulation used, as the
+Aptos CLI signs, and at most 20,000 units, at the node's gas unit price; a
+price of zero or above 10,000 octas (a hundred times the network's minimum) is
+refused. The review states the most it pays, that gas times the price, and the
+APT balance must hold it, and for APT the amount too. The transfer as signed is
+simulated again, paying its own gas without the sender's key, when it is built
+and before it is signed or first broadcast. APT's quoted maximum is the balance
+less the fee of the costliest transfer, all of it to an address holding no APT,
+whose store the transfer opens; an empty account is quoted the 20,000-unit
+ceiling. A MultiKey account's transfer is signed for 10,000 units at the node's
+price, unsimulated.
+
 **History.** The public address Indexer for received, submitted and orderless
 transactions, with fullnode network verification.
 
@@ -2030,19 +2080,26 @@ slashing state; required prerequisites execute atomically. The pool directory
 is read live. A member stays in one pool: another is refused until the
 membership is withdrawn. Joining needs an open pool and at least the live
 minimum join; an unbond is converted to pool points, and one that would leave
-less than the live minimum join bonded is refused unless it unbonds
-everything. The pool's depositor must leave its minimum bond (the largest of
-the minimum nominator bond, the minimum create bond, the minimum join and the
-existential deposit) and may unbond everything only from a destroying pool it
-is the only member of, and is not offered Unstake while at or below that bond.
-An unbond joins the member's unbonding entry for the active era plus the
-nominators' bonding duration (the fast-unbond duration while nominators are
-not slashable); one that needs a new entry when the member already holds the
-runtime's `MaxUnbonding` of them, unlocked ones counted until withdrawn, is
-refused, and Unstake is not offered then; withdrawal is offered only for
-matured funds and a claim only for pending rewards, which are claimed
-explicitly. Before signing the call, nonce and runtime are built again, and a
-higher fee is refused. Staking is not offered on the other networks.
+less than the live minimum join bonded is refused unless it unbonds everything.
+The pool's depositor must leave its minimum bond (the largest of the minimum
+nominator bond, the minimum create bond, the minimum join and the existential
+deposit) and may unbond everything only from a destroying pool it is the only
+member of, and is not offered Unstake while at or below that bond. An unbond is
+refused while the member holds the runtime's `MaxUnbonding` unbonding entries,
+unlocked ones counted until withdrawn: the extrinsic is immortal, so the era it
+unbonds to is fixed only at inclusion, and an entry for the current unbond era
+is not counted as room. A top-up, an unbond and a claim each pay out the
+member's pending rewards first, and are refused, and not offered, when the
+pool's reward account could not pay them and keep its existential deposit and
+freezes; joining pays nothing out. While the pool nominates, an unbond that
+would leave the pool's bonded stake below staking's minimum nominator bond (at
+least the existential deposit), short of all of it, is refused. Unstake is
+offered only where some unbond passes these checks. Withdrawal is offered once
+an unbonding entry has unlocked, even one a slash left worth nothing, and is
+refused for a position worth nothing at all; a claim is offered only for
+pending rewards, which are claimed explicitly. Before signing the call, nonce
+and runtime are built again, and a higher fee is refused. Staking is not
+offered on the other networks.
 
 ## Cosmos SDK networks
 

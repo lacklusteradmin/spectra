@@ -30,17 +30,20 @@ marks one the second pass could not settle from the code alone.
   both is caught only by the person reading the figure, and the UTXO
   ceiling of 10,000 per virtual byte still admits a fee of many times a
   small payment.
-- [ ] **Bound the fees a ceiling still misses.** An EVM base fee has no
-  ceiling, and the max fee is twice it plus the tip; the tip is one sample,
-  the newest block's 25th-percentile reward from one endpoint
-  (`core/src/api/evm_json_rpc.rs`). Some tip ceilings are loose: on Chiliz,
-  Flare, XDC, Avalanche, peaq and Kaia the highest tip sampled was one
-  transaction's, and Ethereum's rests on a day of history
-  (`audits/networks/evm-tips.json` holds each network's 99.9th
-  percentile). A
-  Babylon registration simulated above about 7.1 million gas is given a
-  limit above the 10 million a node's mempool admits
-  (`core/src/service/staking_babylon.rs`).
+- [ ] **Bound the fees a ceiling still misses.** An EVM fee history is one
+  endpoint's answer, held only by the tip and base-fee ceilings
+  (`core/src/api/evm_json_rpc.rs`). A fee bump raises the fees
+  `eth_getTransactionByHash` reports and signs them as custom fees, which no
+  ceiling holds (`core/src/service/owned_send.rs`). The tip ceilings of the
+  networks not re-sampled on 2026-12-16 still rest on one block's samples, not
+  the four-block median the tip now is: the median would tighten Mantle, Sei,
+  Celo, Cronos EVM, Berachain, Arc, Polygon Amoy, BNB testnet, Cronos EVM
+  Testnet and 0G Galileo and raise Polygon PoS and Monad
+  (`audits/networks/evm-tips.json`). Avalanche, Flare and peaq serve little
+  fee history, so their ceilings rest on thin data. An Aptos MultiKey transfer
+  is signed for a fixed 10,000 gas units, unsimulated, at a gas unit price
+  with no ceiling (`core/src/service/multisig/aptos.rs`), and Aptos staking's
+  gas unit price has none either (`core/src/service/staking_protocols.rs`).
 - [ ] **Review and bound the fee of a Safe execution.** Executing a Safe
   transaction signs the executing owner's own transaction in the same call,
   at a fee the session's review shows as zero
@@ -49,29 +52,42 @@ marks one the second pass could not settle from the code alone.
   refuses above the quote, shown in both apps. The executing transaction is
   not stored as a pending send of the executor either, so nothing tracks its
   nonce or polls its status.
-- [ ] **Read Tron's shared free-bandwidth pool.** A send priced at no burn
-  burns its bandwidth when the network's shared pool of free bandwidth is
-  spent (`publicNetLimit`, `publicNetUsage`), which core does not read
-  (`bandwidth_burn` in `core/src/send/tron.rs`). A contract deployer's
-  share of the energy is not counted, so a TRC-20 burn is stated high and
-  a call the deployer would have covered past the `fee_limit` is refused.
-  Whether a node's `energy_used` can fall short of the least `fee_limit`
-  that succeeds was not established; it matters only near 100 TRX. The
-  Account page states a TRC-20 burn from a fixed figure whatever the
-  energy price (`core/src/service/wallet_network_account.rs`).
-- [ ] **Count a Bitcoin memo's output in the quoted maximum.** A quote does
-  not count the `OP_RETURN` output a memo adds
-  (`preview_account_send` in `core/src/service/send_stage/utxo.rs`), so a
-  maximum sent with a memo can be refused as insufficient.
-- [ ] **Hold Solana staking and token-account closure to the rent rule.** A
-  stake is checked for balance covering amount, rent and fee, and a
-  closure for the fee, not for what the fee or the whole transaction
-  leaves the payer: nothing or an empty account's rent-exempt minimum
-  (`core/src/service/staking_protocols.rs`,
-  `core/src/service/wallet_token_accounts.rs`). A stake's simulation
-  refuses it with a sentence that does not say why, and signing has no
-  check. Sui's quote states its gas budget as the fee
-  (`Chain::static_fee_units` in `core/src/registry/send.rs`).
+- [ ] **State on a Tron review what a spent bandwidth pool burns.** No node
+  answer carries the network's shared pool of free bandwidth, so a send whose
+  bandwidth free bandwidth alone pays for is priced at no bandwidth burn, and
+  its quote states what it burns once the pool is spent
+  (`bandwidth_burn_if_pool_spent` in `core/src/send/tron.rs`). The built
+  send's review does not: it has no place for a note (`SendArtifactReview` in
+  `core/src/send/stages.rs`), which is an FFI field and a row in both apps. A
+  TRC-20 transfer short of the bandwidth it holds in reserve is refused with a
+  sentence that names the sum as the network fee. A contract's dynamic energy
+  factor can rise between the check before signing and inclusion, so a TRC-20
+  call can need more energy than was reserved; an endpoint that serves
+  `estimateenergy` would bound a call that forwards or reads its remaining
+  energy, and neither built-in endpoint does.
+- [ ] **Price a changeless spend without its change output.** `select`
+  (`core/src/service/send_stage/utxo.rs`) prices every spend with a change
+  output, so a spend whose change does not stand, a maximum among them, pays
+  that output's weight too (31 vB for P2WPKH, 43 for P2TR); changing it also
+  changes fee bumps and CPFP (`core/src/service/send_stage/fee_bump.rs`).
+- [ ] **State the fee a Sui transfer is charged.** A Sui quote and review
+  state the transfer's gas budget, 0.01 SUI, as its fee
+  (`Chain::static_fee_units` in `core/src/registry/send.rs`); the transfer is
+  not dry-run, so what it is charged (computation and storage less the rebate)
+  is not stated. It needs a dry-run in the quote and the build, and the budget
+  stated beside the fee as the signed ceiling: an FFI field and a row in both
+  apps.
+- [ ] **Read Solana stakes for a payer short of SOL.** The positions read
+  simulates a withdrawal from each stake account
+  (`core/src/service/staking_protocols.rs`); when the payer cannot pay the fee
+  or would be left below the rent-exempt minimum the simulation fails and the
+  read ends with "Unable to determine Solana staking execution", so a wallet
+  with little SOL cannot see its stakes. A token-account closure reads the
+  owner's SOL again before signing but not whether each account can still be
+  closed (`core/src/service/send_stage/solana.rs`). A stake account's 200-byte
+  size is written twice (`fetch_stake_rent`, the `CreateAccountWithSeed`
+  space), and a position's rent reserve is read from the account's `Meta`,
+  which the stake program no longer uses.
 - [ ] **Show what open offers sell on the Account page.** The Account page
   shows no line for
   what open offers sell, so its spendable figure can be less than balance
@@ -81,20 +97,13 @@ marks one the second pass could not settle from the code alone.
   × increment + ((no `Sponsor` ? 1 : 0) + SponsoringAccountCount) × base;
   core refuses an account root that carries those fields
   (`owner_count_of` in `core/src/api/xrpl_json_rpc.rs`).
-- [ ] **Simulate an Aptos transfer.** A transfer is not simulated, and its
-  maximum gas is fixed at 10,000 units (`core/src/registry/networks.rs`,
-  `core/src/service/send_stage/aptos.rs`); one that aborts or runs out of
-  gas is charged. Reported.
-- [ ] **Refuse the pool unbonds that still fail.** `unbond` fails with
-  `InsufficientBond` when the pool's remaining stake would fall below
-  `MinNominatorBond` while it nominates, and when its reward account
-  cannot pay out; core reads neither
-  (`core/src/service/staking_substrate.rs`). An era that turns between
-  signing and inclusion moves the unbond era, so an entry counted as
-  reused may not be. Withdraw is refused at a withdrawable balance of
-  zero, so entries slashed to nothing cannot be cleared to make room. The
-  most that can be unbonded is not shown: it is a `StakingPosition` field
-  and a row in both apps.
+- [ ] **Refuse the pool calls that still fail.** A member who unbonded
+  everything and has not withdrawn is offered a top-up, which fails with
+  `FullyUnbonding` (`core/src/service/staking_substrate.rs`). An unbond also
+  fails when the pool's own staking ledger is at `MaxUnlockingChunks` or has
+  unapplied slashes from an earlier era, which core does not read. The most
+  that can be unbonded is not shown: it is a `StakingPosition` field and a row
+  in both apps.
 - [ ] **Read a fee bump's evicted set from more than the indexer's word.**
   The fee and weight of each transaction spending the replaced send are
   Esplora's (`fetch_descendants` in `core/src/api/utxo.rs`), and with only
@@ -404,9 +413,6 @@ marks one the second pass could not settle from the code alone.
 
 ### What a wallet shows
 
-- [ ] **Print a failed send's reason in `txs show`.** The CLI prints an
-  empty `failure` field for every reason: it takes the serde name of an
-  internally tagged enum (`cli/src/cmd/txs.rs`).
 - [ ] **Show a Solana token balance that can be sent.** The balance sums
   every token account of a mint (`core/src/api/solana_json_rpc.rs`); a send
   spends the associated one alone, so tokens in another or a frozen account

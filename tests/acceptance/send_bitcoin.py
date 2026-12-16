@@ -5,13 +5,14 @@ by the next, as is one the Ordinals indexer leaves out; a send spends the
 coin it chose, pays two recipients and an OP_RETURN memo, is signed without
 being broadcast and broadcast once as signed. A later process replaces it
 at a higher rate from what it signed: the replacement spends its coin
-again, and its record is marked replaced.
+again, and its record is marked replaced, which `txs show` says in words.
 
 Core's tests own the rules: selection, outputs, fees, BIP-125's floor and
 child-pays-for-parent (core/src/service/tests/send_stage_utxo.rs)."""
+import subprocess
 from urllib.parse import unquote, urlsplit
 
-from harness import Handler, Spectra, fixture, scratch, segwit_script, serve, unisat_available
+from harness import BINARY, Handler, Spectra, fixture, scratch, segwit_script, serve, unisat_available
 from multisig_psbt import BLOCK_ONE, NETWORK, PHRASES, txid
 
 RECIPIENT = NETWORK['psbt']['recipient']['address']
@@ -87,6 +88,15 @@ def output_count(raw):
     return count(at)[0]
 
 
+def text(spectra, *args):
+    """A command's formatted report, as a person reads it without `--json`."""
+    env = {key: value for key, value in spectra.env.items() if key != 'CLICOLOR_FORCE'}
+    result = subprocess.run([str(BINARY), '--data-dir', str(spectra.directory), *args], capture_output=True,
+                            text=True, timeout=spectra.timeout, env=env | {'NO_COLOR': '1'})
+    assert result.returncode == 0, (args, result.returncode, result.stdout, result.stderr)
+    return result.stdout
+
+
 def output(script, value):
     """An output as a transaction serializes it."""
     return value.to_bytes(8, 'little').hex() + f'{len(script) // 2:02x}' + script
@@ -139,8 +149,11 @@ if __name__ == '__main__':
         original = spectra.run('txs', 'show', signed['id'])['record']
         assert original['status'] == 'failed' and original['failureReason'] == {
             'kind': 'replaced', 'transactionHash': resigned['transaction_hash']}, original
+        shown = text(spectra, 'txs', 'show', signed['id'])
+        reason = f"replaced · Replaced by transaction {resigned['transaction_hash']}, which pays a higher fee."
+        assert reason in shown, shown
         [pending] = spectra.run('txs', 'replaceable')['replaceable']
         assert pending['transaction'] == resigned['id'], pending
     print('PASS bitcoin: a frozen coin refused across processes and an inscribed one never spent; a chosen coin '
           'paying two recipients and a memo, signed then broadcast once; replaced at a higher rate from what was '
-          'signed, the original marked replaced')
+          'signed, the original marked replaced and shown so')

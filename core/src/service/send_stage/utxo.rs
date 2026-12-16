@@ -271,6 +271,25 @@ pub(in crate::service) fn change_dust(chain: Chain) -> Result<u64, SpectraBridge
     Ok(chain.relay_dust_threshold()?)
 }
 
+/// The `OP_RETURN` output's script a send's `memo` adds on `chain`, as the
+/// build writes it: none without a memo or where payments carry none, and
+/// the longest the network takes for a memo the build would refuse.
+fn memo_output(
+    chain: Chain,
+    memo: Option<&crate::send::payment_memo::PaymentMemo>,
+) -> Option<Vec<u8>> {
+    let memo = memo?;
+    crate::send::bitcoin::op_return_script(chain, memo)
+        .ok()
+        .or_else(|| {
+            let longest = crate::send::payment_memo::PaymentMemo {
+                kind: crate::registry::PaymentMemoKind::MemoText,
+                value: "m".repeat(chain.memo_text_limit()?),
+            };
+            crate::send::bitcoin::op_return_script(chain, &longest).ok()
+        })
+}
+
 /// The selected inputs, the fee and the change of a spend of `amount`.
 pub(in crate::service) struct Selection {
     pub(in crate::service) inputs: Vec<UtxoPreparedInput>,
@@ -777,13 +796,17 @@ impl WalletService {
 
     /// What a send of `amount` from the wallet's account would spend and
     /// cost, and the most it can send: the outputs it would select, their
-    /// fee, whether change stands, and the size it is sized at.
+    /// fee, whether change stands, and the size it is sized at. The fee and
+    /// the maximum are priced as [`select`] prices the build: with the
+    /// output `memo` adds ([`memo_output`]) and with a change output, which
+    /// a spend pays for whether or not its change stands.
     pub(in crate::service) async fn preview_account_send(
         &self,
         chain: Chain,
         wallet_id: &str,
         amount: &str,
         destination: &str,
+        memo: Option<&crate::send::payment_memo::PaymentMemo>,
     ) -> Result<crate::send::preview_types::SendPreview, SpectraBridgeError> {
         let decimals = u32::from(chain.native_decimals());
         let amount = u64::try_from(crate::amount::input::parse_raw_amount(amount, decimals)?)
@@ -808,24 +831,37 @@ impl WalletService {
             .try_fold(0u64, |sum, input| sum.checked_add(input.utxo.value))
             .ok_or_else(|| SpectraBridgeError::invalid("input total overflow"))?;
         let units = |raw: u64| crate::amount::decimal::from_units(u128::from(raw), decimals);
-        let all = Shape {
-            inputs: inputs
+        let payments: Vec<(Vec<u8>, u64)> = std::iter::once((recipient_script, amount))
+            .chain(memo_output(chain, memo).map(|script| (script, 0)))
+            .collect();
+        let paid: Vec<usize> = payments.iter().map(|(script, _)| script.len()).collect();
+        let all_inputs = || {
+            inputs
                 .iter()
                 .map(|input| input.utxo.script_pubkey.as_slice())
-                .collect(),
-            outputs: vec![recipient_script.len()],
+                .collect()
+        };
+        let all = Shape {
+            inputs: all_inputs(),
+            outputs: paid.clone(),
+        };
+        // Everything spent, priced with the change output the build prices
+        // every spend with.
+        let all_priced = Shape {
+            inputs: all_inputs(),
+            outputs: paid.iter().copied().chain([change_script.len()]).collect(),
         };
         let max_sendable = if inputs.is_empty() {
             0
         } else {
-            total.saturating_sub(policy.fee(&all)?)
+            total.saturating_sub(policy.fee(&all_priced)?)
         };
         let selection = (amount > 0)
             .then(|| {
                 select(
                     Vec::new(),
                     inputs.clone(),
-                    &[(recipient_script.clone(), amount)],
+                    &payments,
                     &policy,
                     &change_script,
                     dust,
@@ -837,7 +873,7 @@ impl WalletService {
             .flatten();
         let (count, fee, change, size) = match &selection {
             Some(selection) => {
-                let mut outputs = vec![recipient_script.len()];
+                let mut outputs = paid.clone();
                 if selection.change > 0 {
                     outputs.push(change_script.len());
                 }
@@ -859,9 +895,12 @@ impl WalletService {
             // Nothing selected yet, or not enough to send the amount: the
             // fee of spending everything, which the affordability check
             // then refuses rather than this preview guessing.
-            None if !inputs.is_empty() => {
-                (inputs.len(), policy.fee(&all)?, false, policy.size(&all)?)
-            }
+            None if !inputs.is_empty() => (
+                inputs.len(),
+                policy.fee(&all_priced)?,
+                false,
+                policy.size(&all)?,
+            ),
             None => (0, 0, false, 0),
         };
         let (rate, fee_basis) = match &policy {

@@ -186,33 +186,7 @@ impl WalletService {
                         .await?;
                     let transfer_bytes =
                         tron_transfer_bytes(&address, (crate::store::now_unix() * 1000.0) as u64)?;
-                    let free = resources
-                        .free_bandwidth_limit
-                        .saturating_sub(resources.free_bandwidth_used);
-                    let staked = resources
-                        .staked_bandwidth_limit
-                        .saturating_sub(resources.staked_bandwidth_used);
-                    NetworkAccount::Tron {
-                        activated: resources.activated,
-                        bandwidth_available: free + staked,
-                        bandwidth_limit: resources.free_bandwidth_limit
-                            + resources.staked_bandwidth_limit,
-                        energy_available: resources
-                            .energy_limit
-                            .saturating_sub(resources.energy_used),
-                        energy_limit: resources.energy_limit,
-                        bandwidth_price: coin(u128::from(resources.bandwidth_price_sun)),
-                        energy_price: coin(u128::from(resources.energy_price_sun)),
-                        transfer_burn: coin(
-                            u128::from(transfer_bytes) * u128::from(resources.bandwidth_price_sun),
-                        ),
-                        token_transfer_burn: coin(u128::from(
-                            crate::send::tron::TRC20_TYPICAL_FEE_SUN,
-                        )),
-                        token_transfer_ceiling: coin(u128::from(
-                            crate::send::tron::TRC20_FEE_LIMIT_SUN,
-                        )),
-                    }
+                    tron_account(&resources, transfer_bytes, decimals)
                 }
                 Chain::Xrp => xrp_reserve_account(
                     &XrplClient::new(endpoints)
@@ -299,6 +273,39 @@ impl WalletService {
             })
         })
         .await
+    }
+}
+
+/// A Tron account's resources and what a transfer burns without them: a TRX
+/// transfer's `transfer_bytes` at the bandwidth price, a TRC-20 transfer's
+/// [`crate::send::tron::TRC20_TYPICAL_ENERGY`] at the energy price, and the
+/// most a TRC-20 transfer's `fee_limit` lets it burn.
+fn tron_account(
+    resources: &crate::api::tron_http::TronAccountResources,
+    transfer_bytes: u64,
+    decimals: u32,
+) -> NetworkAccount {
+    let coin = |units: u128| crate::amount::decimal::from_units(units, decimals);
+    let free = resources
+        .free_bandwidth_limit
+        .saturating_sub(resources.free_bandwidth_used);
+    let staked = resources
+        .staked_bandwidth_limit
+        .saturating_sub(resources.staked_bandwidth_used);
+    NetworkAccount::Tron {
+        activated: resources.activated,
+        bandwidth_available: free + staked,
+        bandwidth_limit: resources.free_bandwidth_limit + resources.staked_bandwidth_limit,
+        energy_available: resources.energy_limit.saturating_sub(resources.energy_used),
+        energy_limit: resources.energy_limit,
+        bandwidth_price: coin(u128::from(resources.bandwidth_price_sun)),
+        energy_price: coin(u128::from(resources.energy_price_sun)),
+        transfer_burn: coin(u128::from(transfer_bytes) * u128::from(resources.bandwidth_price_sun)),
+        token_transfer_burn: coin(
+            u128::from(crate::send::tron::TRC20_TYPICAL_ENERGY)
+                * u128::from(resources.energy_price_sun),
+        ),
+        token_transfer_ceiling: coin(u128::from(crate::send::tron::TRC20_FEE_LIMIT_SUN)),
     }
 }
 

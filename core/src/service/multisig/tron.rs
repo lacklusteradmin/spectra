@@ -244,8 +244,10 @@ impl WalletService {
     /// [`crate::send::tron::native_burn_at_full_price`]. A TRC-20 transfer
     /// is refused when its call fails or needs energy worth more than its
     /// `fee_limit` ([`crate::send::tron::token_energy`]), or when the
-    /// balance does not cover the multi-signature fee and the bandwidth and
-    /// energy it burns now; its fee is the multi-signature fee, its
+    /// balance does not cover the multi-signature fee and what the transfer
+    /// must hold ([`crate::send::tron::token_funds_required`]): the
+    /// bandwidth and energy it burns now, and its bandwidth where free
+    /// bandwidth alone pays for it; its fee is the multi-signature fee, its
     /// bandwidth at full price and the whole `fee_limit` for energy. A TRC-10
     /// transfer is refused when the account holds less of the token than it
     /// sends, the recipient's balance would pass int64, or the balance does
@@ -259,8 +261,8 @@ impl WalletService {
         signatures: usize,
     ) -> Result<u64, SpectraBridgeError> {
         use crate::send::tron::{
-            bandwidth_at_full_price, native_burn, native_burn_at_full_price, token_burn,
-            token_energy,
+            bandwidth_at_full_price, native_burn, native_burn_at_full_price, token_energy,
+            token_funds_required,
         };
         let chain = wallet.chain_id;
         let decoded = tron::decode(raw)?;
@@ -324,11 +326,11 @@ impl WalletService {
                     )
                     .await?;
                 let energy = token_energy(chain, &costs, fee_limit)?;
-                let burn = token_burn(&costs, bytes, energy)?
+                let required = token_funds_required(&costs, bytes, energy)?
                     .checked_add(multi_sign)
                     .ok_or_else(overflow)?;
-                if costs.balance_sun < burn {
-                    return Err(short(burn));
+                if costs.balance_sun < required {
+                    return Err(short(required));
                 }
                 bandwidth_at_full_price(&costs, bytes)?
                     .checked_add(multi_sign)

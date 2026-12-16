@@ -107,24 +107,37 @@ async fn prepare_solana_staking(
     )?;
     let fee = client.fetch_staking_message_fee(&prepared.message).await?;
     prepared.network_fee = Some(fee);
-    let debit = if request.action == StakingAction::Stake {
-        amount
-            .checked_add(rent)
-            .ok_or_else(|| SpectraBridgeError::invalid("Solana stake rent overflow"))?
-    } else {
-        0
-    };
-    require_balance(
-        u128::from(client.fetch_balance(owner).await?.lamports),
-        u128::from(debit),
-        u128::from(fee),
-    )?;
+    // Before the simulation, whose refusal would not say the SOL is short.
+    crate::send::solana::sender_pays_fee(
+        &client,
+        &prepared.payer,
+        fee,
+        solana_staking_debit(request.action, amount, rent),
+    )
+    .await?;
     if !client.simulate_staking_message(&prepared.message).await? {
         return Err(SpectraBridgeError::invalid(
             "Solana staking simulation refused this authority, amount or unlock state",
         ));
     }
     Ok(PreparedPayload::Solana(prepared))
+}
+
+/// What a Solana staking action does to the payer's SOL besides its fee: a
+/// stake moves the amount and its new account's rent into that account, a
+/// withdrawal returns the amount to the payer, its recipient, and a
+/// deactivation moves none.
+fn solana_staking_debit(
+    action: StakingAction,
+    amount: u64,
+    rent: u64,
+) -> crate::send::solana::SolDebit {
+    use crate::send::solana::SolDebit;
+    match action {
+        StakingAction::Stake => SolDebit::Stake { amount, rent },
+        StakingAction::Withdraw => SolDebit::Credit(amount),
+        _ => SolDebit::Credit(0),
+    }
 }
 
 async fn prepare_sui_staking(
@@ -754,15 +767,13 @@ impl WalletService {
                             "Solana fee or rent exceeds reviewed amount",
                         ));
                     }
-                    require_balance(
-                        u128::from(client.fetch_balance(owner).await?.lamports),
-                        if request.action == StakingAction::Stake {
-                            u128::from(amount) + u128::from(rent)
-                        } else {
-                            0
-                        },
-                        u128::from(fee),
-                    )?;
+                    crate::send::solana::sender_pays_fee(
+                        &client,
+                        &crate::derivation::solana::decode_b58_32(owner)?,
+                        fee,
+                        solana_staking_debit(request.action, amount, rent),
+                    )
+                    .await?;
                     if !client.simulate_staking_message(&prepared.message).await? {
                         return Err(SpectraBridgeError::invalid(
                             "Solana staking authority or withdrawal is no longer valid",

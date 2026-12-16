@@ -164,6 +164,37 @@ fn a_tron_transfer_is_sized_as_one_built_now() {
     );
 }
 
+/// Tron: what the page says a token transfer usually burns follows the
+/// network's energy price, a typical transfer's 64,285 energy at it; the
+/// most it may burn is its fee limit whatever the price.
+#[test]
+fn a_tron_token_transfer_burn_follows_the_energy_price() {
+    let burns = |energy_price_sun: u64| {
+        let resources = crate::api::tron_http::TronAccountResources {
+            activated: true,
+            free_bandwidth_limit: 600,
+            free_bandwidth_used: 0,
+            staked_bandwidth_limit: 0,
+            staked_bandwidth_used: 0,
+            energy_limit: 0,
+            energy_used: 0,
+            bandwidth_price_sun: 1_000,
+            energy_price_sun,
+        };
+        let NetworkAccount::Tron {
+            token_transfer_burn,
+            token_transfer_ceiling,
+            ..
+        } = tron_account(&resources, 268, 6)
+        else {
+            unreachable!()
+        };
+        (token_transfer_burn, token_transfer_ceiling)
+    };
+    assert_eq!(burns(100), ("6.4285".to_string(), "100".to_string()));
+    assert_eq!(burns(210), ("13.49985".to_string(), "100".to_string()));
+}
+
 #[test]
 fn ton_states_and_contracts_take_their_wallet_names() {
     assert_eq!(ton_account_state("active"), Some(TonAccountState::Active));

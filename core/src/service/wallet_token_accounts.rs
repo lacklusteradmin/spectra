@@ -10,7 +10,7 @@
 //! [`WalletOperation::CloseTokenAccounts`].
 
 use super::*;
-use crate::send::solana::{MAX_CLOSED_ACCOUNTS, PreparedSolanaAccountClosure};
+use crate::send::solana::{MAX_CLOSED_ACCOUNTS, PreparedSolanaAccountClosure, SolDebit};
 use crate::send::stages::{PreparedPayload, SendArtifact, SendArtifactReview, WalletOperation};
 
 const NOT_SOLANA: &str = "Only a Solana wallet holds token accounts.";
@@ -194,12 +194,15 @@ impl WalletService {
             let fee = client
                 .fetch_staking_message_fee(&trial.transaction.message)
                 .await?;
-            // The fee is paid before any rent comes back.
-            if client.fetch_balance(&owner).await?.lamports < fee {
-                return Err(SpectraBridgeError::invalid(
-                    "Insufficient SOL for the network fee",
-                ));
-            }
+            // The fee is taken, and what it leaves checked, before any rent
+            // comes back.
+            crate::send::solana::sender_pays_fee(
+                &client,
+                &trial.transaction.payer,
+                fee,
+                SolDebit::Credit(u64::try_from(rent).map_err(SpectraBridgeError::invalid)?),
+            )
+            .await?;
             let prepared = PreparedSolanaAccountClosure::prepare(&owner, pairs, &blockhash, fee)?;
             let decimals = u32::from(chain.native_decimals());
             let network_fee = crate::amount::decimal::from_units(u128::from(fee), decimals);
@@ -341,9 +344,10 @@ mod tests {
     }
 
     /// A Solana wallet whose node holds, under each token program, the
-    /// accounts `accounts(owner)` gives.
+    /// accounts `accounts(owner)` gives, and `balance` lamports of SOL.
     async fn wallet(
         accounts: fn(&str) -> Vec<(&'static str, serde_json::Value)>,
+        balance: u64,
     ) -> (
         crate::service::loopback_service::OpenService,
         wiremock::MockServer,
@@ -377,6 +381,18 @@ mod tests {
                             .filter(|(p, _)| *p == program)
                             .map(|(_, account)| account.clone())
                             .collect::<Vec<_>>()})
+                    }
+                    "getLatestBlockhash" => {
+                        json!({"value": {"blockhash": address(0x77), "lastValidBlockHeight": 1000}})
+                    }
+                    // One signature.
+                    "getFeeForMessage" => json!({"value": 5_000}),
+                    "getBalance" => json!({"value": balance}),
+                    "isBlockhashValid" => json!({"value": true}),
+                    // An empty account's, the owner's.
+                    "getMinimumBalanceForRentExemption" => {
+                        assert_eq!(params[0], 0);
+                        json!(890_880)
                     }
                     other => panic!("unexpected Solana call {other}"),
                 };
@@ -458,7 +474,7 @@ mod tests {
     /// the network closing it; only the closable ones' rent is reclaimable.
     #[tokio::test]
     async fn empty_token_accounts_are_listed_with_their_rent_and_blocks() {
-        let (service, _server, wallet, _owner) = wallet(held).await;
+        let (service, _server, wallet, _owner) = wallet(held, 1_000_000).await;
         let empty = service.wallet_empty_token_accounts(wallet).await.unwrap();
         let listed: Vec<_> = empty
             .accounts
@@ -500,7 +516,7 @@ mod tests {
     /// refused, and nothing is stored.
     #[tokio::test]
     async fn closing_what_is_no_token_account_of_the_wallet_is_refused() {
-        let (service, _server, wallet, _owner) = wallet(held).await;
+        let (service, _server, wallet, _owner) = wallet(held, 1_000_000).await;
         let refusal = service
             .build_token_account_closure(wallet, vec![address(0x66)])
             .await
@@ -511,5 +527,73 @@ mod tests {
             "{refusal}"
         );
         assert!(service.list_sends().await.unwrap().is_empty());
+    }
+
+    /// The fee is taken, and what it leaves the owner checked, before the
+    /// closed accounts' rent comes back: SOL the fee leaves above nothing
+    /// and below an empty account's rent-exempt minimum is refused, as is
+    /// SOL short of the fee, and nothing is stored. SOL the fee empties, or
+    /// leaves at the minimum, closes them.
+    #[tokio::test]
+    async fn a_closure_whose_fee_leaves_the_owner_below_rent_exemption_is_refused() {
+        for (balance, words) in [
+            (
+                5_001,
+                "Insufficient SOL to leave the 0.00089088 SOL the account must keep after this send (requires 0.00089588 SOL).",
+            ),
+            (4_999, "Insufficient SOL for the network fee"),
+        ] {
+            let (service, _server, wallet, _owner) = wallet(held, balance).await;
+            let refusal = service
+                .build_token_account_closure(wallet, vec![])
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(refusal.contains(words), "{balance}: {refusal}");
+            assert!(service.list_sends().await.unwrap().is_empty());
+        }
+        for balance in [5_000, 5_000 + 890_880] {
+            let (service, _server, wallet, _owner) = wallet(held, balance).await;
+            let built = service
+                .build_token_account_closure(wallet, vec![])
+                .await
+                .unwrap();
+            assert_eq!(built.review.network_fee.unwrap().amount, "0.000005");
+        }
+    }
+
+    /// SOL spent after the review is read again before signing: a closure
+    /// whose fee would now leave the owner below an empty account's
+    /// rent-exempt minimum is refused, and one whose fee still empties the
+    /// owner or leaves the minimum is signed.
+    #[tokio::test]
+    async fn a_reviewed_closure_is_refused_when_the_owners_sol_changed_before_signing() {
+        use wiremock::{Mock, ResponseTemplate, matchers::body_string_contains};
+        for (balance, refused) in [(5_001u64, true), (5_000, false)] {
+            let (service, server, wallet, _owner) = wallet(held, 1_000_000).await;
+            let built = service
+                .build_token_account_closure(wallet, vec![])
+                .await
+                .unwrap();
+            Mock::given(body_string_contains("getBalance"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "jsonrpc": "2.0", "id": 1, "result": {"value": balance}
+                })))
+                .with_priority(1)
+                .mount(&server)
+                .await;
+            let signed = service
+                .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
+                .await;
+            if refused {
+                let refusal = signed.unwrap_err().to_string();
+                assert!(
+                    refusal.contains("the account must keep after this send"),
+                    "{refusal}"
+                );
+            } else {
+                signed.unwrap();
+            }
+        }
     }
 }

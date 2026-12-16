@@ -1,5 +1,122 @@
 # Changelog
 
+## Beta Commit 296
+
+- **A quoted UTXO maximum is one the build accepts, with a Bitcoin memo's
+  output counted** (`service/send_stage/utxo.rs`, `service/owned_send.rs`)
+  - A quote's maximum and its fee for an amount the coins cannot pay are
+    priced with the change output every built spend is priced with (before:
+    without it, so a send of the maximum was refused on Bitcoin, Decred,
+    Kaspa, Qtum and Fractal Bitcoin).
+  - A Bitcoin quote counts the `OP_RETURN` output of the memo entered, and
+    prices a memo the build would refuse as the longest the network takes
+    (before: no memo output).
+- **`txs show` prints why a send failed** (`cli/src/cmd/txs.rs`,
+  `cli/src/out.rs`): the reason's kind and its sentence (before: an empty
+  field).
+- **A Solana stake, deactivation, withdrawal and token-account closure are
+  held to the rent rule a payment is** (`send/solana.rs`,
+  `service/staking_protocols.rs`, `service/wallet_token_accounts.rs`,
+  `service/send_stage/solana.rs`)
+  - Each is refused when built and before signing unless what the fee
+    leaves the payer, and what the whole transaction leaves it, is nothing
+    or at least an empty account's rent-exempt minimum (before: the balance
+    covering what is paid, and for a closure the fee alone when built).
+  - A staking action's check uses the fee read for its message and runs
+    before the simulation, so a payer short of SOL reads that and not the
+    simulation's refusal.
+  - A deactivation or withdrawal short of the fee is refused with
+    "Insufficient SOL for the network fee".
+- **A Tron send resting on free bandwidth says what a spent pool costs**
+  (`send/tron.rs`, `service/send_preview.rs`, `service/send_stage/tron.rs`,
+  `service/multisig/tron.rs`)
+  - A TRX or TRC-20 quote whose bandwidth free bandwidth alone pays for
+    states what the transfer burns once the network's shared pool of free
+    bandwidth, which no node reports, is spent.
+  - A TRC-20 transfer or multisig session in that case must hold that
+    bandwidth beside its energy burn, when built and before signing and
+    broadcast (before: the energy burn alone, so a spent pool could land a
+    failed call that burned the balance).
+- **The Account page states a TRC-20 burn at the network's energy price**
+  (`service/wallet_network_account.rs`, `send/tron.rs`): 64,285 energy at
+  `getEnergyFee` (before: a fixed 15 TRX).
+- **An Aptos transfer is simulated and signed for the gas it used**
+  (`service/send_stage/aptos.rs`, `send/aptos.rs`, `api/aptos_rest.rs`,
+  `service/send_preview.rs`)
+  - A transfer of APT or a token is refused before review when a node's
+    simulation of it does not execute, and the transfer as signed is
+    simulated again when built and before signing or first broadcast
+    (before: not simulated).
+  - It is signed for half again the gas the simulation used, at most 20,000
+    units (before: a fixed 10,000), and the review states that gas at the
+    node's price whatever the quote said.
+  - A gas unit price above 10,000 octas is refused (before: no ceiling).
+  - A build is refused unless the APT pays that fee, and for APT the amount
+    (before: checked before signing only).
+  - An APT quote prices the whole balance sent to an address holding none.
+- **An EVM fee history's base fee has a per-network ceiling and its tip is a
+  median** (`api/evm_json_rpc.rs`, `registry/evm.rs`)
+  - The next base fee is refused above `Chain::evm_max_base_fee_wei`: 500
+    gwei, or more on the 21 networks whose blocks have shown over a tenth of
+    that (before: no ceiling).
+  - The tip is the median of the four blocks' 25th-percentile rewards, the
+    lower middle one (before: the newest block's).
+  - Six tip ceilings fall: Chiliz to 50,000 gwei, Flare 20,000, XDC 10,000,
+    peaq 100,000, Avalanche C-Chain 1,000 and Kaia 5,000.
+- **A Babylon registration's gas limit stops at 10,000,000**
+  (`service/staking_babylon.rs`): what a node's mempool admits (before: two
+  fifths over the simulation, past it for one above about 7.1 million).
+- **A nomination-pool call that would fail is refused**
+  (`service/staking_substrate.rs`, `api/substrate_json_rpc/pools.rs`,
+  `api/substrate_json_rpc/metadata/pools.rs`)
+  - An unbond that would leave a nominating pool's bonded stake under the
+    minimum nominator bond, short of all of it, is refused.
+  - A top-up, an unbond and a claim are refused, and not offered, while the
+    pool's reward account cannot pay the member's pending rewards and keep
+    its existential deposit and freezes.
+  - An unbond needs a free unbonding entry: one for the current unbond era
+    is not counted as room (before: counted, though the era is fixed only
+    at inclusion).
+  - A withdrawal is offered and built once an entry has unlocked, even one
+    worth nothing (before: only at a withdrawable balance above zero), and
+    refused for a position worth nothing at all.
+- **The string tables gain five sentences and lose two** (`strings/`): an
+  Aptos simulation's refusal and gas unit price ceiling, in place of the two
+  about a fixed gas budget, and the three Tron fee notes.
+
+Measured: 2026-12-16, read-only against each network's built-in endpoints:
+base fees and tips of the EVM networks, Tron's resource answers, an Aptos
+node's simulations and a Polkadot Asset Hub pool's accounts
+([audits/networks](../audits/networks/notes.md)).
+
+Tests: 28 new
+- Aptos 8: a transfer signed unsimulated, for too little gas, at an
+  unbounded price or without the APT, and a simulation body the node reads
+  differently.
+- Nomination pools 8: an unbond, top-up, claim or withdrawal that fails on
+  chain being signed or offered, and a pool account derived wrongly.
+- Solana 3: a stake or closure that leaves its payer between nothing and
+  the rent-exempt minimum, when built or after the review.
+- UTXO 2: a quoted maximum the build refuses, with or without a memo.
+- EVM fees 1: a base fee one endpoint states being doubled into the max
+  fee.
+- Babylon 1: a gas limit above what a mempool admits.
+- Tron 5: a quote silent about a spent bandwidth pool, a TRC-20 transfer
+  or session that pool would leave short of its energy, and a fixed TRC-20
+  burn figure.
+
+Docs: `CHAIN-SUPPORT.md` (Send review; UTXO fees and dust; Babylon; EVM
+transfers and overrides; Solana token accounts and staking; Tron transfers;
+Aptos fees; Substrate staking); `OPEN-ITEMS.md` (Fees, What a wallet
+shows); `audits/security` and `audits/networks` (the entries of
+2026-12-16).
+
+Total: 38 .rs files changed (1 new), +2736 −747 lines, and 3 acceptance
+files; data files: `audits/networks/evm-base-fees.json` (new),
+`audits/networks/evm-tips.json`, `audits/security/findings.json` and the
+three `strings/RuntimeStrings` tables; dependencies unchanged; `cargo test`
+passing 2076 → 2101.
+
 ## Beta Commit 295
 
 - **A TRX or TRC-20 transfer is priced from the sender's resources and

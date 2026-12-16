@@ -88,7 +88,12 @@ fn solana(node: &Node, method: &str, params: &Value) -> Value {
         "getVoteAccounts" => json!({"current": [{"votePubkey": target(Chain::Solana),
             "commission": 5, "activatedStake": 2_000_000_000u64}], "delinquent": []}),
         "getStakeMinimumDelegation" => json!({"value": 1_000_000_000u64}),
-        "getMinimumBalanceForRentExemption" => json!(2_282_880),
+        // A stake account's 200 bytes, and an empty account's none.
+        "getMinimumBalanceForRentExemption" => match params[0].as_u64() {
+            Some(200) => json!(2_282_880),
+            Some(0) => json!(890_880),
+            other => panic!("unexpected Solana account size {other:?}"),
+        },
         "getBalance" => json!({"value": node.balance}),
         "getFeeForMessage" => json!({"value": node.fee}),
         "simulateTransaction" => {
@@ -545,6 +550,67 @@ async fn a_stake_the_balance_cannot_cover_is_refused() {
     }
 }
 
+/// What a Solana staking action leaves its payer, after the fee and after
+/// the whole transaction, is nothing or at least an empty account's
+/// rent-exempt minimum, read before the simulation, whose refusal would not
+/// say why: a stake leaving a lamport, a deactivation whose fee leaves a
+/// lamport, and a withdrawal to a payer the fee empties that returns less
+/// than the minimum are refused, and nothing is stored. A stake that empties
+/// the payer or leaves it the minimum, and a withdrawal that returns the
+/// minimum, are built.
+#[tokio::test]
+async fn a_solana_staking_action_that_leaves_its_payer_below_rent_exemption_is_refused() {
+    const FEE: u128 = 5_000;
+    const KEPT: u128 = 890_880;
+    // Two SOL, the stake account's rent and the fee.
+    const STAKE: u128 = 2_000_000_000 + 2_282_880 + FEE;
+    let staking = Staking::new(Chain::Solana).await;
+    staking.set(|node| {
+        node.balance = STAKE + 1;
+        node.simulation = false;
+    });
+    staking
+        .refused(
+            StakingAction::Stake,
+            "2",
+            "Insufficient SOL to leave the 0.00089088 SOL the account must keep after this send (requires 2.00317876 SOL).",
+        )
+        .await;
+    staking.set(|node| node.balance = FEE + 1);
+    staking
+        .refused(
+            StakingAction::Unstake,
+            "2",
+            "Insufficient SOL to leave the 0.00089088 SOL the account must keep after this send (requires 0.00089588 SOL).",
+        )
+        .await;
+    staking.set(|node| {
+        node.balance = FEE;
+        node.surplus = 500_000;
+        node.simulation = true;
+    });
+    staking
+        .refused(
+            StakingAction::Withdraw,
+            "0.0005",
+            "Insufficient SOL to leave the 0.00089088 SOL the account must keep after this send (requires 0.00089588 SOL).",
+        )
+        .await;
+    for balance in [STAKE, STAKE + KEPT] {
+        staking.set(|node| node.balance = balance);
+        staking.build(StakingAction::Stake, "2").await.unwrap();
+    }
+    let staking = Staking::new(Chain::Solana).await;
+    staking.set(|node| {
+        node.balance = FEE;
+        node.surplus = 890_880;
+    });
+    staking
+        .build(StakingAction::Withdraw, "0.00089088")
+        .await
+        .unwrap();
+}
+
 /// Solana's live minimum delegation and Sui's protocol minimum.
 #[tokio::test]
 async fn a_stake_below_the_networks_minimum_is_refused() {
@@ -635,10 +701,17 @@ async fn signing_refuses_a_stake_the_network_no_longer_allows_as_reviewed() {
         (
             Chain::Solana,
             "2",
-            &[(
-                |node| node.fee = 10_000,
-                "Solana fee or rent exceeds reviewed amount",
-            )],
+            &[
+                (
+                    |node| node.fee = 10_000,
+                    "Solana fee or rent exceeds reviewed amount",
+                ),
+                // The stake, its account's rent and the fee, and a lamport.
+                (
+                    |node| node.balance = 2_002_287_881,
+                    "Insufficient SOL to leave the 0.00089088 SOL the account must keep",
+                ),
+            ],
         ),
         (
             Chain::Sui,

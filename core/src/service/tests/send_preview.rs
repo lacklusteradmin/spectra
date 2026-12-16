@@ -88,13 +88,6 @@ mod fee_estimates_are_typed {
                 json!({"fee_charged":{"mode":"137"}}),
                 137,
             ),
-            (
-                Chain::AptosTestnet,
-                "GET",
-                "/estimate_gas_price",
-                json!({"gas_estimate":173}),
-                1730000,
-            ),
         ] {
             let server = MockServer::start().await;
             Mock::given(method(verb))
@@ -114,82 +107,6 @@ mod fee_estimates_are_typed {
                 .await
                 .expect("live testnet fee");
             assert_eq!(fee.units, units);
-        }
-    }
-
-    #[tokio::test]
-    async fn aptos_preview_reserves_the_entire_signed_gas_budget() {
-        use crate::service::{ChainEndpoints, EndpointCapability};
-        use serde_json::json;
-        use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{body_json, method, path},
-        };
-
-        let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/estimate_gas_price"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"gas_estimate":100})))
-            .expect(1)
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
-            .and(path("/view"))
-            .and(body_json(json!({
-                "function":"0x1::coin::balance",
-                "type_arguments":["0x1::aptos_coin::AptosCoin"],
-                "arguments":["0x1"]
-            })))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!(["200000000"])))
-            .expect(1)
-            .mount(&server)
-            .await;
-        let service = WalletService::serving(vec![ChainEndpoints {
-            chain_id: Chain::AptosTestnet,
-            capabilities: vec![EndpointCapability::Fee, EndpointCapability::Balance],
-            endpoints: vec![server.uri()],
-        }])
-        .expect("service");
-        let preview = service
-            .fetch_shared_send_preview(Chain::AptosTestnet, "0x1".into())
-            .await
-            .expect("preview");
-        // 100 octas for each of the 10,000 gas units the transaction reserves.
-        assert_eq!(
-            preview.fee_basis.map(|note| note.to_string()).as_deref(),
-            Some("100 octas/unit")
-        );
-        assert_eq!(preview.estimated_network_fee, "0.01");
-        assert_eq!(preview.spendable_balance, "2");
-        assert_eq!(preview.max_sendable, "1.99");
-    }
-
-    #[tokio::test]
-    async fn aptos_refuses_zero_or_unrepresentable_gas_budgets() {
-        use crate::service::{ChainEndpoints, EndpointCapability};
-        use serde_json::json;
-        use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{method, path},
-        };
-
-        for price in [0, u64::MAX] {
-            let server = MockServer::start().await;
-            Mock::given(method("GET"))
-                .and(path("/estimate_gas_price"))
-                .respond_with(
-                    ResponseTemplate::new(200).set_body_json(json!({"gas_estimate":price})),
-                )
-                .expect(1)
-                .mount(&server)
-                .await;
-            let service = WalletService::serving(vec![ChainEndpoints {
-                chain_id: Chain::Aptos,
-                capabilities: vec![EndpointCapability::Fee],
-                endpoints: vec![server.uri()],
-            }])
-            .expect("service");
-            assert!(service.native_fee_estimate(Chain::Aptos).await.is_err());
         }
     }
 

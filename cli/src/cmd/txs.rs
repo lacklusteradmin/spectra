@@ -362,7 +362,10 @@ impl Report for RecordReport {
             out::field("confirms", &confirmations.to_string());
         }
         if let Some(failure) = &record.failure_reason {
-            out::field("failure", &out::serde_name(failure));
+            out::field(
+                "failure",
+                &format!("{} · {}", out::serde_name(failure), failure.english()),
+            );
         }
         out::field("id", &out::hint(&record.id).to_string());
     }

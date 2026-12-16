@@ -65,9 +65,9 @@ impl WalletService {
 
     /// What `prepared`, a TRX or TRC-20 transfer from `sender`, burns, read
     /// from a verified node. Refused where the network would fail it: a TRX
-    /// balance short of the amount and the burn, or of a token transfer's
-    /// burn, a token call that fails, or one needing more energy than its
-    /// `fee_limit` pays for.
+    /// balance short of the amount and the burn, or of what a token transfer
+    /// must hold ([`crate::send::tron::token_funds_required`]), a token call
+    /// that fails, or one needing more energy than its `fee_limit` pays for.
     async fn require_tron_funds(
         &self,
         chain: Chain,
@@ -116,13 +116,14 @@ impl WalletService {
                     .await?;
                 let energy = crate::send::tron::token_energy(chain, &costs, fee_limit)?;
                 let burn = crate::send::tron::token_burn(&costs, bytes, energy)?;
-                if costs.balance_sun < burn {
+                let required = crate::send::tron::token_funds_required(&costs, bytes, energy)?;
+                if costs.balance_sun < required {
                     return Err(SpectraBridgeError::failed(
                         "Insufficient %@ for the %@ network fee (%@ %@).",
                         [
                             symbol,
                             chain.chain_display_name(),
-                            coin(burn).as_str(),
+                            coin(required).as_str(),
                             symbol,
                         ],
                     ));

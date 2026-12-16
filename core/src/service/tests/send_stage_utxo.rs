@@ -3503,3 +3503,184 @@ async fn an_inscription_is_not_sent_where_its_postage_is_dust() {
     let terms = built.review.transfer_terms.unwrap();
     assert_eq!(terms.carried_native.as_deref(), Some("0.0000033"));
 }
+
+/// A quote's maximum is what the build sends: every coin, the rest paying
+/// the fee, with no change. The build prices a spend with its change output
+/// whether or not change stands, and so does the maximum; one unit more is
+/// refused.
+#[tokio::test]
+async fn a_quoted_maximum_builds_on_every_account_network() {
+    for (chain, scale) in account_networks() {
+        let account = Account::new(chain).await;
+        account.fund(&account.root, 1, 100_000 * scale);
+        account.fund(&account.receive.0, 2, 50_000 * scale);
+        let decimals = u32::from(chain.native_decimals());
+        let units = |raw: u64| crate::amount::decimal::from_units(u128::from(raw), decimals);
+        let request = account.request(chain, 1);
+        let quote = account
+            .service
+            .preview_account_send(chain, "w", &units(1), &request.to_address, None)
+            .await
+            .unwrap();
+        let maximum = crate::amount::decimal::to_units(&quote.max_sendable, decimals)
+            .and_then(|units| u64::try_from(units).ok())
+            .unwrap();
+        let built = account
+            .service
+            .build_send(SendExecutionRequest {
+                amount_str: units(maximum),
+                ..request.clone()
+            })
+            .await
+            .unwrap_or_else(|error| panic!("{chain}: {error}"));
+        let PreparedPayload::AccountTransfer(prepared) = account
+            .service
+            .load_send_artifact(built.id)
+            .await
+            .unwrap()
+            .prepared
+        else {
+            panic!("{chain}: not an account transfer")
+        };
+        assert_eq!(prepared.inputs.len(), 2, "{chain}");
+        assert_eq!(
+            prepared.outputs,
+            [(
+                crate::send::account_utxo::recipient_script(chain, &request.to_address).unwrap(),
+                maximum
+            )],
+            "{chain}"
+        );
+        assert_eq!(prepared.fee, 150_000 * scale - maximum, "{chain}");
+        let refused = account
+            .service
+            .build_send(SendExecutionRequest {
+                amount_str: units(maximum + 1),
+                ..request
+            })
+            .await
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("Insufficient"),
+            "{chain}: {refused}"
+        );
+    }
+}
+
+/// A Bitcoin quote counts the `OP_RETURN` output the memo entered adds, so
+/// its maximum builds with that memo, which the maximum without one does
+/// not; a memo the build refuses is quoted as the longest it takes.
+#[tokio::test]
+async fn a_bitcoin_maximum_is_quoted_for_the_memo_it_carries() {
+    use crate::send::payment_memo::PaymentMemo;
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 100_000);
+    account.fund(&account.receive.0, 2, 50_000);
+    let holding = crate::store::wallet_domain::AssetHolding {
+        name: "Bitcoin Testnet".into(),
+        symbol: "tBTC".into(),
+        chain_id: chain,
+        token_standard: None,
+        amount: "0.0015".into(),
+        id: String::new(),
+        coingecko_id: String::new(),
+        contract_address: None,
+    };
+    let key = holding.deployment_id();
+    account
+        .service
+        .wallet_state
+        .write()
+        .await
+        .wallets
+        .iter_mut()
+        .find(|wallet| wallet.id == "w")
+        .unwrap()
+        .holdings
+        .push(holding);
+    let memo = |value: &str| PaymentMemo {
+        kind: crate::registry::PaymentMemoKind::MemoText,
+        value: value.into(),
+    };
+    // No destination is quoted as a payment to the wallet's own address,
+    // whose script is as long as the recipient's.
+    let quote = |memo: Option<PaymentMemo>| {
+        let key = key.clone();
+        let service = account.service.clone();
+        async move {
+            let quote = service
+                .preview_owned_send(
+                    "w".into(),
+                    key,
+                    "0.0001".into(),
+                    "".into(),
+                    None,
+                    None,
+                    memo,
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            let crate::send::preview_types::SendFeeTerms::Utxo {
+                fee_rate_sat_vb, ..
+            } = quote.preview.terms
+            else {
+                panic!("not a UTXO quote")
+            };
+            let maximum = crate::amount::decimal::to_units(&quote.preview.max_sendable, 8)
+                .and_then(|units| u64::try_from(units).ok())
+                .unwrap();
+            (maximum, fee_rate_sat_vb.to_string())
+        }
+    };
+    let build = |amount: u64, rate: String, memo: PaymentMemo| {
+        let mut request = account.request(chain, amount);
+        request.fee_rate_svb = Some(rate);
+        request.memo = Some(memo);
+        let service = account.service.clone();
+        async move { service.build_send(request).await }
+    };
+    let (plain, rate) = quote(None).await;
+    let (rent, _) = quote(Some(memo("rent"))).await;
+    assert!(rent < plain, "{rent} {plain}");
+    let built = build(rent, rate.clone(), memo("rent")).await.unwrap();
+    let PreparedPayload::AccountTransfer(prepared) = account
+        .service
+        .load_send_artifact(built.id)
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not an account transfer")
+    };
+    assert_eq!(prepared.inputs.len(), 2);
+    assert_eq!(
+        prepared.outputs,
+        [
+            (
+                crate::send::account_utxo::recipient_script(
+                    chain,
+                    &account.request(chain, 1).to_address
+                )
+                .unwrap(),
+                rent
+            ),
+            (
+                crate::send::bitcoin::op_return_script(chain, &memo("rent")).unwrap(),
+                0
+            ),
+        ]
+    );
+    assert_eq!(prepared.fee, 150_000 - rent);
+    let refused = build(plain, rate.clone(), memo("rent")).await.unwrap_err();
+    assert!(refused.to_string().contains("Insufficient"), "{refused}");
+
+    // 81 bytes, one more than an `OP_RETURN` memo carries: quoted as 80.
+    let longest = "m".repeat(80);
+    let (over, _) = quote(Some(memo(&"m".repeat(81)))).await;
+    let (most, _) = quote(Some(memo(&longest))).await;
+    assert_eq!(over, most);
+    assert!(most < rent, "{most} {rent}");
+    build(most, rate, memo(&longest)).await.unwrap();
+}

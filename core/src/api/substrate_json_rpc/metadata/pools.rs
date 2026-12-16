@@ -34,6 +34,20 @@ impl Metadata {
                 .map_err(|_| unsupported())?,
         ))
     }
+    /// A `PalletId` constant the runtime declares, such as
+    /// `NominationPools::PalletId`: eight bytes.
+    pub(crate) fn pallet_id_constant(&self, pallet: &str, name: &str) -> Result<[u8; 8], ApiError> {
+        self.pallet(pallet)?
+            .constants
+            .iter()
+            .find(|c| c.name == name)
+            .filter(|c| self.bytes(c.ty.id, 8))
+            .ok_or_else(unsupported)?
+            .value
+            .as_slice()
+            .try_into()
+            .map_err(|_| unsupported())
+    }
     pub(crate) fn named_storage(
         &self,
         pallet: &str,
@@ -445,5 +459,16 @@ mod tests {
                 .is_err()
         );
         assert!(metadata.u32_constant("Staking", "Missing").is_err());
+        assert_eq!(
+            &metadata
+                .pallet_id_constant("NominationPools", "PalletId")
+                .unwrap(),
+            b"py/nopls"
+        );
+        assert!(
+            metadata
+                .pallet_id_constant("NominationPools", "MaxUnbonding")
+                .is_err()
+        );
     }
 }

@@ -593,7 +593,7 @@ impl WalletService {
                     .await?
             }
             _ if chain.uses_account_utxo() => {
-                self.preview_account_send(chain, &wallet_id, &amount, &destination)
+                self.preview_account_send(chain, &wallet_id, &amount, &destination, memo.as_ref())
                     .await?
             }
             Chain::Monero => {

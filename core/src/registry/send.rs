@@ -204,6 +204,9 @@ impl Chain {
             // storage at most, from a node's simulation.
             // VeChainThor's is the VTHO a simulation's gas costs at the
             // block's base fee and the suggested tip.
+            // Aptos's is the most the transaction pays: the gas it is
+            // signed for, half as much again as a simulation used, at the
+            // node's gas unit price.
             Chain::Cardano
             | Chain::Aptos
             | Chain::Near

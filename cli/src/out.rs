@@ -179,11 +179,19 @@ pub fn fiat(value: Option<f64>, currency: FiatCurrency) -> String {
     value.map_or_else(|| "—".into(), |value| format!("{value:.places$}"))
 }
 
-/// A serde unit variant's name, as `--json` spells it.
+/// A serde unit variant's name, or the `kind` an internally tagged variant
+/// carries, as `--json` spells it.
 pub fn serde_name(value: &impl Serialize) -> String {
     serde_json::to_value(value)
         .ok()
-        .and_then(|value| value.as_str().map(str::to_string))
+        .and_then(|value| match value {
+            serde_json::Value::String(name) => Some(name),
+            serde_json::Value::Object(mut fields) => match fields.remove("kind")? {
+                serde_json::Value::String(kind) => Some(kind),
+                _ => None,
+            },
+            _ => None,
+        })
         .unwrap_or_default()
 }
 

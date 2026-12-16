@@ -66,6 +66,47 @@ fn bandwidth_is_paid_whole_by_one_source_or_burned() {
     assert_eq!(with(0, 0), BYTES * 1_000);
 }
 
+/// What a transaction burns once the network's shared pool of free
+/// bandwidth is spent is told exactly where free bandwidth alone pays for
+/// it: not where staked bandwidth does, nor where every point is burned
+/// anyway. A TRX transfer priced as creating its recipient rests on no free
+/// bandwidth, nor does one with none named whose creation costs more than
+/// the bandwidth.
+#[test]
+fn the_burn_once_the_shared_free_bandwidth_is_spent_is_told_where_free_bandwidth_pays() {
+    let with = |free_left: u64, staked_left: u64| {
+        let mut costs = costs(0);
+        costs.resources.free_bandwidth_used = 600 - free_left;
+        costs.resources.staked_bandwidth_limit = staked_left;
+        (
+            bandwidth_burn(&costs, BYTES).unwrap(),
+            bandwidth_burn_if_pool_spent(&costs, BYTES).unwrap(),
+        )
+    };
+    assert_eq!(with(BYTES, 0), (0, Some(BYTES * 1_000)));
+    assert_eq!(with(BYTES, BYTES), (0, None));
+    assert_eq!(with(0, BYTES), (0, None));
+    assert_eq!(with(BYTES - 1, BYTES - 1), (BYTES * 1_000, None));
+
+    let mut free = costs(0);
+    free.resources.free_bandwidth_used = 0;
+    assert_eq!(
+        native_burn_if_pool_spent(&free, BYTES).unwrap(),
+        Some(BYTES * 1_000)
+    );
+    free.recipient_activated = Some(false);
+    assert_eq!(native_burn_if_pool_spent(&free, BYTES).unwrap(), None);
+    free.recipient_activated = None;
+    assert_eq!(native_burn_if_pool_spent(&free, BYTES).unwrap(), None);
+    // Bandwidth dearer than creating an account: with none named, the
+    // recipient on the network would be the costlier once the pool is spent.
+    free.resources.bandwidth_price_sun = 10_000;
+    assert_eq!(
+        native_burn_if_pool_spent(&free, BYTES).unwrap(),
+        Some(BYTES * 10_000)
+    );
+}
+
 /// A transfer that creates its recipient's account burns the activation fee
 /// and, unless staked bandwidth pays for the creation, the account-creation
 /// fee in place of its bandwidth; free bandwidth pays for neither. With no

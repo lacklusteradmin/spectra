@@ -33,6 +33,10 @@ pub struct PoolMember {
     pub next_unlock_era: Option<u32>,
     /// The eras its unbonding entries unlock at, withdrawable ones included.
     pub unbonding_eras: Vec<u32>,
+    /// Whether an unbonding entry has unlocked at the active era:
+    /// `withdraw_unbonded` clears every such entry, whatever it is still
+    /// worth, and fails with `CannotWithdrawAny` without one.
+    pub unlocked_entry: bool,
     pub needs_migration: bool,
     pub pool_needs_migration: bool,
     pub pending_slash: u128,
@@ -49,20 +53,66 @@ pub struct UnbondLimit {
     /// and for the depositor only from a destroying pool it is the only
     /// member of.
     pub full_unbond: bool,
-    /// Whether the member's unbonding entries have room for the unbond
-    /// (`PoolMember::try_unbond`): it adds to the entry for the active era
-    /// plus the nominators' bonding duration, and a new entry fails with
-    /// `MaxUnbondingLimit` once there are `MaxUnbonding` of them. An
-    /// unlocked entry counts until it is withdrawn.
+    /// Whether the member holds fewer than `MaxUnbonding` unbonding entries,
+    /// unlocked ones counted until withdrawn. `PoolMember::try_unbond` adds
+    /// to the entry for the active era at inclusion plus the bonding
+    /// duration, and a new entry fails with `MaxUnbondingLimit` once there
+    /// are `MaxUnbonding` of them. The extrinsic is immortal, so it may land
+    /// in any later era: an existing entry for the current unbond era is not
+    /// room.
     pub room: bool,
+    /// The pool's active stake: its bonded account's `Staking::Ledger`
+    /// `active`, which `unbond` lowers by the balance the points stand for.
+    pub pool_active: u128,
+    /// The least a partial unbond may leave the pool's stake at: staking's
+    /// minimum nominator bond (`MinNominatorBond`, at least the existential
+    /// deposit) while the pool nominates, nothing while it is chilled.
+    pub pool_minimum: u128,
+}
+
+impl UnbondLimit {
+    /// Whether staking's `unbond` takes `balance` out of the pool's stake:
+    /// unbonding all of it chills the pool, and a partial unbond that leaves
+    /// less than `pool_minimum` fails with `InsufficientBond`.
+    pub fn pool_allows(&self, balance: u128) -> bool {
+        balance >= self.pool_active || self.pool_active - balance >= self.pool_minimum
+    }
+}
+
+/// `AccountType::Bonded` and `AccountType::Reward`, the first byte after the
+/// pallet id in a pool's accounts.
+const BONDED_ACCOUNT: u8 = 0;
+const REWARD_ACCOUNT: u8 = 1;
+
+/// Pool `id`'s account of `kind`, as `PalletId::into_sub_account_truncating`
+/// derives it from `(kind, id)`: `modl`, the pallet id, the SCALE-encoded
+/// pair, then zeros to 32 bytes.
+fn pool_account(pallet_id: [u8; 8], kind: u8, id: u32) -> [u8; 32] {
+    let mut account = [0; 32];
+    account[..4].copy_from_slice(b"modl");
+    account[4..12].copy_from_slice(&pallet_id);
+    account[12] = kind;
+    account[13..17].copy_from_slice(&id.to_le_bytes());
+    account
+}
+
+/// A 32-byte account id as the metadata decoder lays it out.
+fn account_id(value: &Value) -> Result<[u8; 32], ApiError> {
+    value
+        .as_array()
+        .and_then(|bytes| {
+            bytes
+                .iter()
+                .map(|v| u8::try_from(number(v).ok()?).ok())
+                .collect::<Option<Vec<_>>>()
+        })
+        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+        .ok_or_else(invalid)
 }
 pub struct PoolsSnapshot {
     pub context: PolkadotContext,
     pub minimum_join: u128,
     pub member: Option<PoolMember>,
-    /// `Staking::ActiveEra`'s index, read with a member: the era `unbond`
-    /// counts the unbonding duration from.
-    active_era: Option<u32>,
     /// The metadata `context` pins, whose hash a pool call signs.
     metadata: metadata::Metadata,
 }
@@ -71,6 +121,17 @@ impl PoolsSnapshot {
     /// The pool and batch calls as the pinned runtime lays them out.
     pub fn call_metadata(&self) -> Result<PoolCallMetadata, ApiError> {
         self.metadata.pool_call_metadata()
+    }
+    /// The account of `kind` of the member's pool, its pallet id read from
+    /// the pinned runtime.
+    fn member_pool_account(&self, kind: u8) -> Result<[u8; 32], ApiError> {
+        let member = self.member.as_ref().ok_or_else(invalid)?;
+        Ok(pool_account(
+            self.metadata
+                .pallet_id_constant("NominationPools", "PalletId")?,
+            kind,
+            member.pool_id,
+        ))
     }
 }
 
@@ -272,7 +333,6 @@ impl SubstrateClient {
                 context,
                 minimum_join,
                 member: None,
-                active_era: None,
                 metadata,
             });
         };
@@ -305,6 +365,7 @@ impl SubstrateClient {
         let mut withdrawable_balance = 0u128;
         let mut next_unlock_era = None;
         let mut unbonding_eras = Vec::with_capacity(eras.len());
+        let mut unlocked_entry = false;
         if !eras.is_empty() {
             let subpools = self
                 .storage_value(
@@ -340,6 +401,7 @@ impl SubstrateClient {
                     number(&pool["points"])?,
                 )?;
                 if unlock <= era {
+                    unlocked_entry = true;
                     withdrawable_balance = withdrawable_balance
                         .checked_add(value)
                         .ok_or_else(invalid)?;
@@ -362,11 +424,11 @@ impl SubstrateClient {
                 withdrawable_balance,
                 next_unlock_era,
                 unbonding_eras,
+                unlocked_entry,
                 needs_migration,
                 pool_needs_migration,
                 pending_slash,
             }),
-            active_era: Some(era),
             metadata,
         })
     }
@@ -400,20 +462,57 @@ impl SubstrateClient {
             .await
     }
     /// What `unbond` lets `account`, the member in `snapshot`, unbond from
-    /// its pool at `snapshot`'s block. The depositor's minimum bond is the
-    /// largest of `Staking::MinNominatorBond`, `MinCreateBond`, `MinJoinBond`
-    /// and the existential deposit (the pallet's `depositor_min_bond`).
+    /// its pool at `snapshot`'s block, as nomination-pools and staking-async
+    /// check it. The depositor's minimum bond is the largest of staking's
+    /// minimum nominator bond, `MinCreateBond`, `MinJoinBond` and the
+    /// existential deposit (the pallet's `depositor_min_bond`).
     pub async fn pool_unbond_limit(
         &self,
         snapshot: &PoolsSnapshot,
         account: &[u8; 32],
     ) -> Result<UnbondLimit, ApiError> {
         let member = snapshot.member.as_ref().ok_or_else(invalid)?;
+        let metadata = &snapshot.metadata;
         let at = &snapshot.context.block_hash;
-        let room = self.unbond_room(snapshot, member).await?;
+        let existential_deposit = snapshot.context.runtime.existential_deposit;
+        let room = member.unbonding_eras.len()
+            < metadata.u32_constant("NominationPools", "MaxUnbonding")? as usize;
+        let bonded = snapshot.member_pool_account(BONDED_ACCOUNT)?;
+        // staking-async's `min_nominator_bond`.
+        let minimum_nominator_bond = number(
+            &self
+                .plain_value_or_default(metadata, "Staking", "MinNominatorBond", at)
+                .await?,
+        )?
+        .max(existential_deposit);
+        // A pool's bonded account is its own controller.
+        let ledger = self
+            .storage_value(metadata, "Staking", "Ledger", &bonded, at)
+            .await?
+            .ok_or_else(invalid)?;
+        if account_id(&ledger["stash"])? != bonded {
+            return Err(invalid());
+        }
+        let pool_active = number(&ledger["active"])?;
+        // A pool's bonded account nominates or is chilled; it never validates.
+        let nominating = self
+            .storage_value(metadata, "Staking", "Nominators", &bonded, at)
+            .await?
+            .is_some();
+        let limit = UnbondLimit {
+            minimum_remaining: snapshot.minimum_join,
+            full_unbond: true,
+            room,
+            pool_active,
+            pool_minimum: if nominating {
+                minimum_nominator_bond
+            } else {
+                0
+            },
+        };
         let pool = self
             .storage_value(
-                &snapshot.metadata,
+                metadata,
                 "NominationPools",
                 "BondedPools",
                 &member.pool_id.encode(),
@@ -421,79 +520,42 @@ impl SubstrateClient {
             )
             .await?
             .ok_or_else(invalid)?;
-        let depositor = pool["roles"]["depositor"]
-            .as_array()
-            .and_then(|bytes| {
-                bytes
-                    .iter()
-                    .map(|v| u8::try_from(number(v).ok()?).ok())
-                    .collect::<Option<Vec<_>>>()
-            })
-            .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-            .ok_or_else(invalid)?;
-        if depositor != *account {
-            return Ok(UnbondLimit {
-                minimum_remaining: snapshot.minimum_join,
-                full_unbond: true,
-                room,
-            });
+        if account_id(&pool["roles"]["depositor"])? != *account {
+            return Ok(limit);
         }
         let state = pool["state"].as_str().ok_or_else(invalid)?;
         let only_member =
             number(&pool["points"])? == member.points && u32_number(&pool["member_counter"])? == 1;
-        let mut minimum_remaining = snapshot
-            .minimum_join
-            .max(snapshot.context.runtime.existential_deposit);
-        for (pallet, item) in [
-            ("NominationPools", "MinCreateBond"),
-            ("Staking", "MinNominatorBond"),
-        ] {
-            let value = self
-                .plain_value_or_default(&snapshot.metadata, pallet, item, at)
-                .await?;
-            minimum_remaining = minimum_remaining.max(number(&value)?);
-        }
+        let minimum_create_bond = number(
+            &self
+                .plain_value_or_default(metadata, "NominationPools", "MinCreateBond", at)
+                .await?,
+        )?;
         Ok(UnbondLimit {
-            minimum_remaining,
+            minimum_remaining: snapshot
+                .minimum_join
+                .max(minimum_nominator_bond)
+                .max(minimum_create_bond),
             full_unbond: state == "Destroying" && only_member,
-            room,
+            ..limit
         })
     }
-    /// Whether `member`'s unbonding entries have room for an unbond at
-    /// `snapshot`'s block. `unbond` puts the points in the entry for the
-    /// active era plus `StakeAdapter::bonding_duration`, which staking-async
-    /// gives nominators as `BondingDuration`, or `NominatorFastUnbondDuration`
-    /// while `AreNominatorsSlashable` is false.
-    async fn unbond_room(
-        &self,
-        snapshot: &PoolsSnapshot,
-        member: &PoolMember,
-    ) -> Result<bool, ApiError> {
-        let metadata = &snapshot.metadata;
-        let slashable = self
-            .plain_value_or_default(
-                metadata,
-                "Staking",
-                "AreNominatorsSlashable",
-                &snapshot.context.block_hash,
-            )
-            .await?
-            .as_bool()
-            .ok_or_else(invalid)?;
-        let duration = metadata.u32_constant(
-            "Staking",
-            if slashable {
-                "BondingDuration"
-            } else {
-                "NominatorFastUnbondDuration"
-            },
-        )?;
-        let era = snapshot
-            .active_era
-            .ok_or_else(invalid)?
-            .saturating_add(duration);
-        let limit = metadata.u32_constant("NominationPools", "MaxUnbonding")?;
-        Ok(member.unbonding_eras.contains(&era) || member.unbonding_eras.len() < limit as usize)
+    /// Whether the pool's reward account can pay the member in `snapshot` its
+    /// pending rewards, as `do_reward_payout` does in `unbond`, `bond_extra`
+    /// and `claim_payout`: a transfer that keeps the account's existential
+    /// deposit and freezes (`Preservation::Preserve`). Nothing pending is no
+    /// transfer.
+    pub async fn pool_rewards_payable(&self, snapshot: &PoolsSnapshot) -> Result<bool, ApiError> {
+        let member = snapshot.member.as_ref().ok_or_else(invalid)?;
+        if member.pending_rewards == 0 {
+            return Ok(true);
+        }
+        let reward = snapshot.member_pool_account(REWARD_ACCOUNT)?;
+        Ok(member.pending_rewards
+            <= self
+                .fetch_balance_at(Chain::Polkadot, &reward, &snapshot.context.block_hash)
+                .await?
+                .keep_alive_spendable(snapshot.context.runtime.existential_deposit))
     }
     /// A plain storage value at `at`, or the default the runtime declares
     /// for an item that reads as its default when empty.

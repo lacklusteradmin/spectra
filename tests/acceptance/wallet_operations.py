@@ -128,6 +128,9 @@ class Node(Handler):
             return {'value': 5000}
         if method == 'getBalance':
             return {'value': 1000000}
+        if method == 'getMinimumBalanceForRentExemption':
+            assert params[0] == 0, params
+            return 890880
         if method == 'isBlockhashValid':
             return {'value': True}
         if method == 'sendTransaction':

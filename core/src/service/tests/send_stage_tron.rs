@@ -32,15 +32,16 @@ fn hex_address(address: &str) -> String {
 
 /// The ledger the node reads from: the token's precision, what the owner
 /// holds of it and of TRX, and what the recipient holds of it; the owner's
-/// free bandwidth used today of its 600 and its staked energy left; whether
-/// the recipient is on the network; and the energy a TRC-20 transfer to it
-/// uses, `None` where the contract reverts it.
+/// free bandwidth used today of its 600, its staked bandwidth and its staked
+/// energy left; whether the recipient is on the network; and the energy a
+/// TRC-20 transfer to it uses, `None` where the contract reverts it.
 struct Ledger {
     decimals: u8,
     balance: u64,
     native: u64,
     recipient_balance: u64,
     free_bandwidth_used: u64,
+    staked_bandwidth: u64,
     energy: u64,
     recipient_on_network: bool,
     transfer_energy: Option<u64>,
@@ -54,6 +55,7 @@ impl Default for Ledger {
             native: 10_000_000,
             recipient_balance: 0,
             free_bandwidth_used: 0,
+            staked_bandwidth: 0,
             energy: 0,
             recipient_on_network: true,
             transfer_energy: Some(64_285),
@@ -125,7 +127,7 @@ async fn tron(ledger: Arc<Mutex<Ledger>>) -> wiremock::MockServer {
                 "assetV2": [{"key": TOKEN, "value": ledger.recipient_balance}]}),
             "/wallet/getaccountresource" if body["address"] == owner.as_str() => {
                 json!({"freeNetLimit": 600, "freeNetUsed": ledger.free_bandwidth_used,
-                    "EnergyLimit": ledger.energy})
+                    "NetLimit": ledger.staked_bandwidth, "EnergyLimit": ledger.energy})
             }
             "/wallet/getchainparameters" => json!({"chainParameter": [
                 {"key": "getTransactionFee", "value": 1000},
@@ -447,7 +449,7 @@ async fn a_trc20_send_burns_the_energy_it_lacks_and_one_the_network_would_fail_i
         ),
         (
             |l| l.native = 6_428_499,
-            "Insufficient TRX for the TRON network fee (6.4285 TRX).",
+            "Insufficient TRX for the TRON network fee (6.7735 TRX).",
             "",
         ),
     ];
@@ -476,6 +478,48 @@ async fn a_trc20_send_burns_the_energy_it_lacks_and_one_the_network_would_fail_i
             assert_eq!(refusal(preview), previewed);
         }
     }
+}
+
+/// A TRC-20 transfer whose bandwidth free bandwidth alone pays for must hold
+/// that bandwidth at full price, 0.345 TRX, beside the 6.4285 TRX it burns:
+/// once the network's shared pool of free bandwidth is spent, the bandwidth
+/// is burned before the call runs, and a balance then short of the energy
+/// lands a call that runs out of it. A balance from the burn up to that much
+/// more is refused at build, and at signing and broadcast once it falls
+/// there; with staked bandwidth paying it builds, as does a balance holding
+/// both. Its review states the burn alone.
+#[tokio::test]
+async fn a_trc20_send_on_free_bandwidth_alone_holds_its_bandwidth_beside_its_burn() {
+    let (wallet, server, ledger) = wallet().await;
+    let send = || wallet.token_request(&receiver(), "0.01", TRC20, 6);
+    let short = "Insufficient TRX for the TRON network fee (6.7735 TRX).";
+    for native in [6_428_500, 6_773_499] {
+        ledger.lock().unwrap().native = native;
+        assert_eq!(refusal(wallet.build(send()).await), short, "{native}");
+    }
+    ledger.lock().unwrap().staked_bandwidth = 1_000;
+    let staked = wallet.build(send()).await.unwrap();
+    assert_eq!(fee(&wallet, &staked).await, "6.4285");
+
+    ledger.lock().unwrap().staked_bandwidth = 0;
+    ledger.lock().unwrap().native = 6_773_500;
+    let built = wallet.build(send()).await.unwrap();
+    assert_eq!(fee(&wallet, &built).await, "6.4285");
+    ledger.lock().unwrap().native = 6_773_499;
+    assert_eq!(refusal(wallet.sign(&built).await), short);
+    assert_eq!(wallet.stored(&built).await.stage, SendStage::Prepared);
+    ledger.lock().unwrap().native = 6_773_500;
+    let signed = wallet.sign(&built).await.unwrap();
+    ledger.lock().unwrap().native = 6_773_499;
+    assert_eq!(refusal(wallet.broadcast(&signed).await), short);
+    assert!(
+        server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .all(|request| request.url.path() != "/wallet/broadcasthex")
+    );
 }
 
 /// A reviewed TRC-20 transfer is refused at signing once its call would
@@ -625,6 +669,87 @@ async fn a_trc20_quote_prices_the_call_to_the_recipient_named() {
     );
     let unnamed = quote(&wallet, &holding, "0.01", "").await;
     assert_eq!(unnamed.estimated_network_fee, "13.0285");
+}
+
+/// A quote whose bandwidth free bandwidth alone pays for says what the
+/// transfer burns once the network's shared pool of free bandwidth is
+/// spent: its bandwidth points at 1,000 sun, 268 for a TRX transfer and 345
+/// for a TRC-20 transfer. Not where staked bandwidth pays, where the free
+/// bandwidth is spent and the points are burned anyway, nor for a TRX
+/// transfer priced as creating its recipient.
+#[tokio::test]
+async fn a_quote_resting_on_free_bandwidth_states_its_burn_once_the_shared_pool_is_spent() {
+    let (wallet, _server, ledger) = wallet().await;
+    let usdt = wallet.hold_token("TRC-20", TRC20, 6, "0.022345").await;
+    let mut state = wallet.service.stored_wallet(&wallet.id).await.unwrap();
+    let mut coin = Chain::Tron.native_holding_template();
+    coin.amount = "10".into();
+    let trx = coin.deployment_id();
+    state.holdings.push(coin);
+    wallet.service.upsert_wallet(state).await.unwrap();
+    let told = |quote: crate::send::preview_types::SendPreview| {
+        (
+            quote.estimated_network_fee,
+            quote.fee_basis.unwrap().to_string(),
+        )
+    };
+    let pair = |fee: &str, basis: &str| (fee.to_string(), basis.to_string());
+    let trx_lacks = "Bandwidth the account lacks, or activating a recipient not yet on the network";
+    let usdt_lacks = "Energy and bandwidth the account lacks for this transfer";
+
+    assert_eq!(
+        told(quote(&wallet, &trx, "1", &receiver()).await),
+        pair(
+            "0",
+            "Free bandwidth pays for this transfer; if the network's shared pool of free bandwidth is spent it burns 0.268 TRX, or is not sent where the balance does not pay that too"
+        )
+    );
+    assert_eq!(
+        told(quote(&wallet, &usdt, "0.01", &receiver()).await),
+        pair(
+            "6.4285",
+            "Energy the account lacks for this transfer; free bandwidth pays for its bandwidth, which burns 0.345 TRX more if the network's shared pool of free bandwidth is spent"
+        )
+    );
+    assert_eq!(
+        told(quote(&wallet, &usdt, "0.01", "").await),
+        pair(
+            "13.0285",
+            "Energy the account lacks, for a recipient new to the token; free bandwidth pays for its bandwidth, which burns 0.345 TRX more if the network's shared pool of free bandwidth is spent"
+        )
+    );
+    // Creating the recipient, named or the costlier with none named.
+    assert_eq!(
+        told(quote(&wallet, &trx, "1", "").await),
+        pair("1.1", trx_lacks)
+    );
+    ledger.lock().unwrap().recipient_on_network = false;
+    assert_eq!(
+        told(quote(&wallet, &trx, "1", &receiver()).await),
+        pair("1.1", trx_lacks)
+    );
+    ledger.lock().unwrap().recipient_on_network = true;
+
+    ledger.lock().unwrap().staked_bandwidth = 1_000;
+    assert_eq!(
+        told(quote(&wallet, &trx, "1", &receiver()).await),
+        pair("0", trx_lacks)
+    );
+    assert_eq!(
+        told(quote(&wallet, &usdt, "0.01", &receiver()).await),
+        pair("6.4285", usdt_lacks)
+    );
+
+    ledger.lock().unwrap().staked_bandwidth = 0;
+    ledger.lock().unwrap().free_bandwidth_used = 600;
+    assert_eq!(
+        told(quote(&wallet, &trx, "1", &receiver()).await),
+        pair("0.268", trx_lacks)
+    );
+    assert_eq!(
+        told(quote(&wallet, &usdt, "0.01", &receiver()).await),
+        pair("6.7735", usdt_lacks)
+    );
 }
 
 /// A TRC-10 quote prices the recipient named, as the build does: to an

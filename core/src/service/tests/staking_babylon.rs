@@ -856,6 +856,26 @@ async fn a_stake_neither_network_would_take_is_refused_before_signing() {
     assert!(staking.sent().is_empty());
 }
 
+/// A registration's gas limit is the simulation's figure and two fifths
+/// more only up to the 10,000,000 a node's mempool admits: above about 7.1
+/// million simulated, the limit is that cap, not one no node would take.
+#[tokio::test]
+async fn a_registrations_gas_limit_stops_at_what_a_mempool_admits() {
+    let staking = Staking::new().await;
+    // At 0.007 ubbn a gas: 7,000,000 × 1.4 is 9,800,000 gas, under the cap;
+    // 8,000,000 × 1.4 would be 11,200,000, and 10,000,000 leaves no room.
+    for (used, fee) in [
+        (7_000_000, "0.0686"),
+        (8_000_000, "0.07"),
+        (10_000_000, "0.07"),
+    ] {
+        staking.ledger.lock().unwrap().gas_used = used;
+        let built = staking.build(staking.stake()).await.unwrap();
+        let terms = built.review.staking.unwrap().bitcoin_stake.unwrap();
+        assert_eq!(terms.registration_fee, fee, "{used}");
+    }
+}
+
 #[tokio::test]
 async fn a_sealed_registering_wallet_signs_only_with_its_own_password() {
     let staking = Staking::new().await;

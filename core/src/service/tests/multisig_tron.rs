@@ -686,6 +686,37 @@ async fn a_token_transfer_read_in_is_priced_by_a_call_of_it() {
     wallets.import(&raw).await.unwrap();
 }
 
+/// A token transfer read in whose bandwidth free bandwidth alone pays for
+/// must hold that bandwidth at full price beside the multi-signature fee
+/// and the energy it burns: once the network's shared pool of free
+/// bandwidth is spent, both fees are burned before the call runs. With
+/// staked bandwidth paying, it need not.
+#[tokio::test]
+async fn a_token_transfer_read_in_on_free_bandwidth_alone_holds_its_bandwidth() {
+    let (server, node) = node().await;
+    let wallets = wallets(&server).await;
+    let raw = fixture()["transactions"][2]["raw_data_hex"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    set_balance(&node, 50_000_000);
+    let probe = wallets.import(&raw).await.unwrap();
+    let bandwidth = bandwidth(&probe, 2) * BANDWIDTH_PRICE;
+    wallets.service.discard_multisig(probe.id).await.unwrap();
+    let held = MULTI_SIGN_FEE + 64_285 * ENERGY_PRICE + bandwidth;
+    set_balance(&node, held - 1);
+    assert_eq!(
+        wallets.import(&raw).await.unwrap_err(),
+        format!(
+            "Insufficient TRX for the {} network fee ({} TRX).",
+            Chain::Tron.chain_display_name(),
+            trx(held)
+        )
+    );
+    node.lock().unwrap().resources = json!({"freeNetLimit": 600, "NetLimit": 1_000});
+    wallets.import(&raw).await.unwrap();
+}
+
 /// A TRC-10 transfer read from another signer is held to what the account
 /// holds: less of the token than it sends, or TRX short of the
 /// multi-signature fee and its bandwidth at full price, is refused. Its

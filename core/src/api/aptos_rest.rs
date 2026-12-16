@@ -16,6 +16,19 @@ pub struct AptosBalance {
     pub octas: u64,
 }
 
+/// What a node's simulation of a transaction answers.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AptosSimulation {
+    /// Whether it executes. An abort, running out of gas and a refusal of
+    /// its terms before it runs (its gas, sequence number or expiration)
+    /// are each `false`.
+    pub success: bool,
+    /// The VM's status: `Executed successfully`, or why it did not.
+    pub vm_status: String,
+    /// The gas units it used, its storage fees included.
+    pub gas_used: u64,
+}
+
 /// What an Aptos token identifier names.
 ///
 /// A fungible asset (AIP-21), which every catalog token is, is named by the
@@ -328,6 +341,43 @@ impl AptosClient {
         .await
     }
 
+    /// Run `body`, a transaction in one of the forms a node simulates (see
+    /// [`crate::send::aptos::PreparedAptosTransfer`]), at the node's current
+    /// ledger state, with the gas terms it carries: no estimate replaces its
+    /// maximum gas, `max_gas`, or its unit price. An answer that used more
+    /// than `max_gas` is not this transaction's.
+    pub(crate) async fn simulate(
+        &self,
+        body: &[u8],
+        max_gas: u64,
+    ) -> Result<AptosSimulation, ApiError> {
+        let result = self.post_signed_bcs("/transactions/simulate", body).await?;
+        let tx = result
+            .as_array()
+            .filter(|v| v.len() == 1)
+            .and_then(|v| v.first())
+            .or_decode("Aptos simulation: invalid response")?;
+        let gas_used = tx["gas_used"]
+            .as_str()
+            .and_then(|s| s.parse::<u64>().ok())
+            .or_decode("Aptos simulation: invalid gas")?;
+        if gas_used > max_gas {
+            return Err(ApiError::decode(
+                "Aptos simulation: more gas used than the transaction carries",
+            ));
+        }
+        Ok(AptosSimulation {
+            success: tx["success"]
+                .as_bool()
+                .or_decode("Aptos simulation: missing execution result")?,
+            vm_status: tx["vm_status"]
+                .as_str()
+                .or_decode("Aptos simulation: missing VM status")?
+                .to_string(),
+            gas_used,
+        })
+    }
+
     /// Submit a signed transaction's BCS; the hash the node answers.
     pub(crate) async fn submit_signed_bcs(&self, signed: &[u8]) -> Result<String, ApiError> {
         let response = self.post_signed_bcs("/transactions", signed).await?;
@@ -573,6 +623,81 @@ impl AptosClient {
             .get("/accounts/0x1/resource/0x1::stake::ValidatorSet")
             .await?;
         Ok(response.data.active_validators)
+    }
+}
+
+#[cfg(test)]
+mod simulation_tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{body_bytes, header, method, path},
+    };
+
+    /// The node's answer to `body`: `answer` for a BCS transaction posted
+    /// to the simulation endpoint with no estimate asked.
+    async fn simulated(answer: Value) -> Result<AptosSimulation, ApiError> {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/transactions/simulate"))
+            .and(header(
+                "content-type",
+                "application/x.aptos.signed_transaction+bcs",
+            ))
+            .and(body_bytes(vec![1, 2, 3]))
+            .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+            .mount(&server)
+            .await;
+        let client = AptosClient::new(std::sync::Arc::new(vec![server.uri()]));
+        let simulation = client.simulate(&[1, 2, 3], 160).await;
+        let asked = server.received_requests().await.unwrap();
+        assert!(asked.iter().all(|request| request.url.query().is_none()));
+        simulation
+    }
+
+    /// A simulation answers one transaction, its execution, its status
+    /// and gas used no more than its maximum; any other answer is not this
+    /// transaction's.
+    #[tokio::test]
+    async fn a_simulation_answers_one_transaction_within_its_gas() {
+        let tx = |success: bool, status: &str, used: &str| {
+            json!({"success": success, "vm_status": status, "gas_used": used,
+                "max_gas_amount": "160", "gas_unit_price": "100"})
+        };
+        assert_eq!(
+            simulated(json!([tx(true, "Executed successfully", "107")])).await,
+            Ok(AptosSimulation {
+                success: true,
+                vm_status: "Executed successfully".into(),
+                gas_used: 107,
+            })
+        );
+        assert_eq!(
+            simulated(json!([tx(false, "Out of gas", "160")])).await,
+            Ok(AptosSimulation {
+                success: false,
+                vm_status: "Out of gas".into(),
+                gas_used: 160,
+            })
+        );
+        for answer in [
+            json!([tx(true, "Executed successfully", "161")]),
+            json!([
+                tx(true, "Executed successfully", "107"),
+                tx(true, "Executed successfully", "107")
+            ]),
+            json!([]),
+            json!(tx(true, "Executed successfully", "107")),
+            json!([{"success": true, "gas_used": "107"}]),
+            json!([{"vm_status": "Executed successfully", "gas_used": "107"}]),
+            json!([tx(true, "Executed successfully", "-1")]),
+        ] {
+            assert!(
+                matches!(simulated(answer.clone()).await, Err(ApiError::Decode(_))),
+                "{answer}"
+            );
+        }
     }
 }
 

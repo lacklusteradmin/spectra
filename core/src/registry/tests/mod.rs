@@ -596,8 +596,8 @@ fn rollup_fees_follow_deployed_oracle_methods() {
 /// Four networks' nodes decode no typed envelope; four need a tip the fee
 /// history's lowest sample does not show, BNB testnet's its own rather than
 /// BNB Chain's; twenty-one take a tip ceiling above the default from their
-/// own fee history; five give their coin an ERC-20 face over the same
-/// balance.
+/// own fee history, and twenty-one a base-fee ceiling from their own blocks;
+/// five give their coin an ERC-20 face over the same balance.
 #[test]
 fn per_network_evm_transaction_rules() {
     let legacy: Vec<_> = Chain::all()
@@ -635,7 +635,7 @@ fn per_network_evm_transaction_rules() {
     assert_eq!(
         ceilings,
         [
-            (Chain::Avalanche, 100_000),
+            (Chain::Avalanche, 1_000),
             (Chain::Polygon, 5_000),
             (Chain::Mantle, 50_000),
             (Chain::Sei, 50_000),
@@ -643,19 +643,49 @@ fn per_network_evm_transaction_rules() {
             (Chain::Cronos, 5_000),
             (Chain::Berachain, 10_000),
             (Chain::Monad, 1_000),
-            (Chain::Kaia, 50_000),
-            (Chain::Xdc, 500_000),
+            (Chain::Kaia, 5_000),
+            (Chain::Xdc, 10_000),
             (Chain::KavaEvm, 5_000),
-            (Chain::Chiliz, 1_000_000),
+            (Chain::Chiliz, 50_000),
             (Chain::Arc, 10_000),
-            (Chain::Flare, 1_000_000),
-            (Chain::Peaq, 200_000),
+            (Chain::Flare, 20_000),
+            (Chain::Peaq, 100_000),
             (Chain::ZeroG, 2_000),
             (Chain::BnbChainTestnet, 10_000),
             (Chain::PolygonAmoy, 10_000),
             (Chain::CronosTestnet, 1_000),
             (Chain::EthereumClassicMordor, 5_000),
             (Chain::ZeroGGalileo, 50_000)
+        ]
+    );
+    let base_fee_ceilings: Vec<_> = Chain::all()
+        .filter(|c| c.is_evm() && c.evm_max_base_fee_wei() != 500 * gwei)
+        .map(|c| (c, c.evm_max_base_fee_wei() / gwei))
+        .collect();
+    assert_eq!(
+        base_fee_ceilings,
+        [
+            (Chain::Ethereum, 100_000),
+            (Chain::Avalanche, 100_000),
+            (Chain::Hyperliquid, 100_000),
+            (Chain::Polygon, 100_000),
+            (Chain::Sei, 1_000),
+            (Chain::Celo, 5_000),
+            (Chain::Cronos, 2_000_000),
+            (Chain::Sonic, 1_000),
+            (Chain::Monad, 2_000),
+            (Chain::Kaia, 1_000),
+            (Chain::Chiliz, 50_000),
+            (Chain::Arc, 5_000),
+            (Chain::Flare, 500_000),
+            (Chain::Peaq, 2_000),
+            (Chain::ZeroG, 2_000),
+            (Chain::EthereumSepolia, 200_000),
+            (Chain::EthereumHoodi, 5_000),
+            (Chain::ArbitrumSepolia, 2_000),
+            (Chain::OptimismSepolia, 2_000),
+            (Chain::PolygonAmoy, 50_000),
+            (Chain::CronosTestnet, 100_000)
         ]
     );
     for chain in Chain::all().filter(|c| c.evm_native_coin_contract().is_some()) {
@@ -684,13 +714,15 @@ fn per_network_evm_transaction_rules() {
 
 /// Every EVM network's tip ceiling is at least the 500 gwei go-ethereum's
 /// own oracle suggests at most, and above the network's tip floor: a tip
-/// raised to the floor is never refused.
+/// raised to the floor is never refused. Its base-fee ceiling is at least
+/// 500 gwei too.
 #[test]
 fn every_evm_tip_ceiling_admits_the_default_and_the_floor() {
     for chain in Chain::all().filter(|c| c.is_evm()) {
         let ceiling = chain.evm_max_priority_fee_wei();
         assert!(ceiling >= 500_000_000_000, "{chain}");
         assert!(ceiling > chain.evm_min_priority_fee_wei(), "{chain}");
+        assert!(chain.evm_max_base_fee_wei() >= 500_000_000_000, "{chain}");
     }
 }
 

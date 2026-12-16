@@ -132,15 +132,18 @@ impl PreparedAptosTransfer {
         self.message.last().copied()
     }
 
+    /// The RawTransaction BCS the message signs.
+    fn raw(&self) -> Result<&[u8], SendError> {
+        self.message
+            .get(32..)
+            .filter(|_| self.message[..32] == Sha3_256::digest(b"APTOS::RawTransaction")[..])
+            .ok_or_else(|| SendError::invalid("Invalid Aptos signing message"))
+    }
+
     /// The SignedTransaction BCS: the RawTransaction the message signs, then
     /// an Ed25519 authenticator (0) with its public key and signature.
     fn signed_transaction(&self, public: &[u8], signature: &[u8]) -> Result<Vec<u8>, SendError> {
-        let raw = self
-            .message
-            .get(32..)
-            .filter(|_| self.message[..32] == Sha3_256::digest(b"APTOS::RawTransaction")[..])
-            .ok_or_else(|| SendError::invalid("Invalid Aptos signing message"))?;
-        let mut signed = raw.to_vec();
+        let mut signed = self.raw()?.to_vec();
         signed.push(0);
         bcs::bytes(public, &mut signed);
         bcs::bytes(signature, &mut signed);
@@ -151,6 +154,30 @@ impl PreparedAptosTransfer {
     /// all-zero signature, which a node executes without checking.
     pub(crate) fn simulation(&self, public: &[u8; 32]) -> Result<Vec<u8>, SendError> {
         self.signed_transaction(public, &[0; 64])
+    }
+
+    /// The transaction as a simulation takes it without its signer's key:
+    /// a `SingleSender` authenticator (4) holding no account authenticator
+    /// (4). A node simulates it as the sender would send it, paying its own
+    /// gas, and skips only the authentication key check.
+    pub(crate) fn unsigned_simulation(&self) -> Result<Vec<u8>, SendError> {
+        let mut body = self.raw()?.to_vec();
+        body.extend([4, 4]);
+        Ok(body)
+    }
+
+    /// The transaction as a simulation takes it with its gas paid by
+    /// nobody: a `FeePayer` authenticator (3), the sender's and the fee
+    /// payer's holding no account authenticator (4), no secondary signers,
+    /// and fee payer `0x0`. A node skips the gas payment of a simulation
+    /// whose fee payer is `0x0`, so what the sender holds does not limit
+    /// the gas it measures.
+    pub(crate) fn sponsored_simulation(&self) -> Result<Vec<u8>, SendError> {
+        let mut body = self.raw()?.to_vec();
+        body.extend([3, 4, 0, 0]);
+        body.extend([0; 32]);
+        body.push(4);
+        Ok(body)
     }
 
     /// The SignedTransaction BCS a node takes, and the hash it lands under:
@@ -245,12 +272,18 @@ pub(crate) fn prepare_delegation(
 #[derive(Debug)]
 pub(crate) struct DecodedAptosTransaction {
     pub sender: [u8; 32],
+    pub sequence: u64,
     pub function: String,
+    /// Each struct type argument, as `0x<address>::<module>::<name>`.
+    pub type_arguments: Vec<String>,
     pub arguments: Vec<Vec<u8>>,
     pub max_gas: u64,
     pub gas_price: u64,
+    pub expiration: u64,
     /// The Ed25519 public key and signature of a signed transaction.
     pub authenticator: Option<([u8; 32], Vec<u8>)>,
+    /// The fee payer of a simulation whose gas another account pays.
+    pub fee_payer: Option<[u8; 32]>,
 }
 
 #[cfg(test)]
@@ -289,34 +322,58 @@ pub(crate) fn decode(bytes: &[u8]) -> DecodedAptosTransaction {
     }
     let mut r = Reader(bytes);
     let sender: [u8; 32] = r.take(32).try_into().unwrap();
-    r.u64(); // sequence
+    let sequence = r.u64();
     assert_eq!(r.byte(), 2, "an entry function");
     let address = hex::encode(r.take(32));
     let address = address.trim_start_matches('0');
     let function = format!("0x{address}::{}::{}", r.text(), r.text());
-    for _ in 0..r.uleb() {
-        assert_eq!(r.byte(), 7, "a struct type argument");
-        r.take(32);
-        r.vector();
-        r.vector();
-        assert_eq!(r.uleb(), 0, "no type parameters");
-    }
+    let type_arguments = (0..r.uleb())
+        .map(|_| {
+            assert_eq!(r.byte(), 7, "a struct type argument");
+            let address = hex::encode(r.take(32));
+            let name = format!(
+                "0x{}::{}::{}",
+                address.trim_start_matches('0'),
+                r.text(),
+                r.text()
+            );
+            assert_eq!(r.uleb(), 0, "no type parameters");
+            name
+        })
+        .collect();
     let arguments = (0..r.uleb()).map(|_| r.vector().to_vec()).collect();
     let max_gas = r.u64();
     let gas_price = r.u64();
-    r.take(9); // expiration, chain id
-    let authenticator = (!r.0.is_empty()).then(|| {
-        assert_eq!(r.byte(), 0, "an Ed25519 authenticator");
-        let public: [u8; 32] = r.vector().try_into().unwrap();
-        (public, r.vector().to_vec())
-    });
+    let expiration = r.u64();
+    r.byte(); // chain id
+    let (mut authenticator, mut fee_payer) = (None, None);
+    if !r.0.is_empty() {
+        match r.byte() {
+            0 => {
+                let public: [u8; 32] = r.vector().try_into().unwrap();
+                authenticator = Some((public, r.vector().to_vec()));
+            }
+            4 => assert_eq!(r.byte(), 4, "no account authenticator"),
+            3 => {
+                assert_eq!(r.take(3), [4, 0, 0], "a sender alone, unauthenticated");
+                fee_payer = Some(r.take(32).try_into().unwrap());
+                assert_eq!(r.byte(), 4, "an unauthenticated fee payer");
+            }
+            other => panic!("authenticator {other}"),
+        }
+        assert!(r.0.is_empty(), "one authenticator");
+    }
     DecodedAptosTransaction {
         sender,
+        sequence,
         function,
+        type_arguments,
         arguments,
         max_gas,
         gas_price,
+        expiration,
         authenticator,
+        fee_payer,
     }
 }
 
@@ -353,6 +410,46 @@ mod token_tests {
                 hex::encode(&signed[signed.len() - 64..]),
                 vector["signature"].as_str().unwrap()
             );
+        }
+    }
+
+    /// Each simulation form is the RawTransaction followed by the
+    /// authenticator `generateSignedTransactionForSimulation` of
+    /// @aptos-labs/ts-sdk 5.1.1 writes for it: with no public key, with fee
+    /// payer `0x0` and no keys, and with the signer's public key.
+    #[test]
+    fn simulation_bodies_match_the_official_sdk() {
+        let fixtures: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/token-send-vectors.json"))
+                .unwrap();
+        let vector = &fixtures["aptos"][0];
+        let key = Ed25519Seed::from_hex(&hex::encode([1u8; 32])).unwrap();
+        let prepared = prepare_token_transfer(
+            vector["sender"].as_str().unwrap(),
+            &format!("0x{}", "22".repeat(32)),
+            123456789,
+            7,
+            100,
+            10000,
+            1800000000,
+            1,
+            vector["asset"].as_str().unwrap(),
+        )
+        .unwrap();
+        let raw = hex::encode(&prepared.message[32..]);
+        let public = hex::encode(key.public_key());
+        for (body, authenticator) in [
+            (prepared.unsigned_simulation().unwrap(), "0404".to_string()),
+            (
+                prepared.sponsored_simulation().unwrap(),
+                format!("03040000{}04", "00".repeat(32)),
+            ),
+            (
+                prepared.simulation(&key.public_key()).unwrap(),
+                format!("0020{public}40{}", "00".repeat(64)),
+            ),
+        ] {
+            assert_eq!(hex::encode(body), format!("{raw}{authenticator}"));
         }
     }
 }
