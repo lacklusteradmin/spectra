@@ -4,11 +4,9 @@ use std::sync::Arc;
 
 use super::protocols::StagedAmount;
 use super::*;
-use crate::api::lotus_json_rpc::LotusClient;
+use crate::api::lotus_json_rpc::{FilecoinGas, LotusClient};
 use crate::derivation::filecoin::FilecoinProtocol;
-use crate::send::filecoin::{
-    FilecoinTransferTerms, MAX_FEE, METHOD_SEND, estimate_message, transfer_method,
-};
+use crate::send::filecoin::{FilecoinTransferTerms, MAX_FEE, estimate_message, transfer_method};
 use crate::send::payload::SignedPayload;
 use crate::send::preview_types::SendPreview;
 
@@ -36,6 +34,27 @@ async fn recipient_method(
         _ => false,
     };
     Ok(transfer_method(protocol, ethereum_actor))
+}
+
+/// The nonce a transfer of `value` from `sender` to `recipient` with
+/// `method` is sent at, the sender's next, and the gas a node estimates for
+/// that very message. A node estimates by running it at no gas price, so
+/// the sender needs only the value.
+async fn price_transfer(
+    client: &LotusClient,
+    sender: &str,
+    recipient: &str,
+    value: u128,
+    method: u64,
+) -> Result<(u64, FilecoinGas), SpectraBridgeError> {
+    let nonce = client.fetch_next_nonce(sender).await?;
+    let gas = client
+        .estimate_gas(
+            &estimate_message(sender, recipient, value, method, nonce),
+            MAX_FEE,
+        )
+        .await?;
+    Ok((nonce, gas))
 }
 
 fn insufficient(chain: Chain, required: u128) -> SpectraBridgeError {
@@ -74,13 +93,8 @@ impl WalletService {
         if balance < staged.amount {
             return Err(insufficient(chain, staged.amount));
         }
-        let nonce = client.fetch_next_nonce(sender).await?;
-        let gas = client
-            .estimate_gas(
-                &estimate_message(sender, &request.to_address, staged.amount, method, nonce),
-                MAX_FEE,
-            )
-            .await?;
+        let (nonce, gas) =
+            price_transfer(&client, sender, &request.to_address, staged.amount, method).await?;
         let prepared = crate::send::filecoin::prepare_transfer(
             chain,
             FilecoinTransferTerms {
@@ -182,14 +196,20 @@ impl WalletService {
             .is_some_and(|actor| actor.nonce > prepared.nonce))
     }
 
-    /// A Filecoin send's quote: the most a transfer from `address` to itself
-    /// can cost in gas, as a node estimates it, and the FIL to pay it. A node
-    /// estimates by running the message, which an address holding no FIL
-    /// cannot send; it is quoted the most any message may pay.
+    /// A Filecoin send's quote: the most the transfer of all of `address`'s
+    /// FIL to `destination` can cost in gas, as a node estimates it, and what
+    /// is left to send after it. A message's gas grows with its bytes, so the
+    /// whole balance is priced: no maximum is longer. A node estimates by
+    /// running the message, which an address holding no FIL cannot send, and
+    /// what a recipient costs depends on what it is (an account that does not
+    /// exist yet, an EVM actor): with no FIL, no recipient named, or one the
+    /// quote cannot price (one the build refuses, or a read about it that
+    /// fails), the quote is the most any message may pay, and says which.
     pub(in crate::service) async fn preview_filecoin_send(
         &self,
         chain: Chain,
         address: &str,
+        destination: Option<&str>,
     ) -> Result<SendPreview, SpectraBridgeError> {
         let client = self
             .lotus_client(
@@ -202,35 +222,45 @@ impl WalletService {
             )
             .await?;
         let balance = client.fetch_balance(address).await?;
-        let actor = match balance {
-            0 => None,
-            _ => client.fetch_actor(address).await?,
-        };
-        let (fee, fee_basis) = match actor {
-            Some(actor) => {
-                let gas = client
-                    .estimate_gas(
-                        &estimate_message(address, address, 1, METHOD_SEND, actor.nonce),
-                        MAX_FEE,
-                    )
-                    .await?;
-                let fee = u128::from(gas.limit)
-                    .checked_mul(gas.fee_cap)
-                    .filter(|fee| *fee <= MAX_FEE)
-                    .ok_or_else(|| {
-                        SpectraBridgeError::failure("Filecoin gas estimate is out of range")
-                    })?;
-                (
-                    fee,
-                    crate::error::LocalizableMessage::sentence(
-                        "Gas limit at the fee cap: the most a transfer can cost",
+        let recipient = destination.map(str::trim).filter(|d| !d.is_empty());
+        let (fee, fee_basis) = match recipient {
+            Some(recipient) if balance > 0 => {
+                let priced = async {
+                    let method = recipient_method(&client, chain, recipient).await?;
+                    let (_, gas) =
+                        price_transfer(&client, address, recipient, balance, method).await?;
+                    u128::from(gas.limit)
+                        .checked_mul(gas.fee_cap)
+                        .filter(|fee| *fee <= MAX_FEE)
+                        .ok_or_else(|| {
+                            SpectraBridgeError::failure("Filecoin gas estimate is out of range")
+                        })
+                };
+                match priced.await {
+                    Ok(fee) => (
+                        fee,
+                        crate::error::LocalizableMessage::sentence(
+                            "Gas limit at the fee cap: the most a transfer can cost",
+                        ),
                     ),
-                )
+                    Err(_) => (
+                        MAX_FEE,
+                        crate::error::LocalizableMessage::sentence(
+                            "This recipient could not be priced: the most any message may pay",
+                        ),
+                    ),
+                }
             }
-            None => (
+            Some(_) => (
                 MAX_FEE,
                 crate::error::LocalizableMessage::sentence(
                     "No FIL to send: the most any message may pay",
+                ),
+            ),
+            None => (
+                MAX_FEE,
+                crate::error::LocalizableMessage::sentence(
+                    "No recipient yet: the most any message may pay",
                 ),
             ),
         };

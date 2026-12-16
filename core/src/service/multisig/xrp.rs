@@ -4,11 +4,14 @@
 //! the account's master key, so it is refused before signing, saying why,
 //! once that key is disabled. A session is a payment of XRP every field of
 //! which is fixed before the first signature: its sequence the account's
-//! next, its fee the base fee for every signer the list holds, and its
-//! `LastLedgerSequence` the deadline for gathering signatures. The list is
-//! read again before every signature and the submission; a session built
-//! under another list, past its ledger, or whose sequence was used is
-//! refused. Setting a signer list (`SignerListSet`) is not done here.
+//! next, its fee the open ledger's for the transaction and for every signer
+//! the list holds, and its `LastLedgerSequence` the deadline for gathering
+//! signatures. The list is read again before every signature and the
+//! submission; a session built under another list, past its ledger, or
+//! whose sequence was used is refused, and so is one whose fee passes the
+//! ceiling or whose payment the ledger, read again, would fail (when built,
+//! imported, signed and submitted). Setting a signer list (`SignerListSet`)
+//! is not done here.
 use super::*;
 use super::{
     MultisigAccount, MultisigOutput, MultisigPermission, MultisigScheme, MultisigSigner,
@@ -16,6 +19,7 @@ use super::{
 };
 use crate::api::xrpl_json_rpc::XrpAccountPolicy;
 use crate::api::xrpl_json_rpc::XrpSignerList;
+use crate::api::xrpl_json_rpc::{MAX_FEE_DROPS, XrpPaymentState};
 use crate::send::xrp_multisig::{self as xrp, XrpPayment};
 use crate::store::state::WalletState;
 
@@ -71,6 +75,43 @@ fn decoded(session: &XrpSession) -> Result<(XrpPayment, Vec<xrp::XrpSigner>), Sp
     Ok(xrp::decode(&hex::decode(&session.blob)?)?)
 }
 
+/// A session's whole fee, refused above [`MAX_FEE_DROPS`], the most one
+/// transaction pays whether one key signs it or a list. rippled charges a
+/// multi-signed transaction one base fee and one more for each signature it
+/// carries (`Transactor::calculateBaseFee`), scaled to the open ledger's
+/// level, and destroys it whatever the payment does. A list of 32 at the
+/// reference fee of 10 drops costs 330 drops, so the ceiling is passed only
+/// above about 60,000 drops a signature. A blob another signer wrote carries
+/// a fee of its own and is held to the same ceiling.
+fn require_fee(fee_drops: u64) -> Result<(), SpectraBridgeError> {
+    if fee_drops > MAX_FEE_DROPS {
+        return Err(SpectraBridgeError::refused(
+            "The payment's fee is %@ drops, above the %@ drops Spectra pays at most.",
+            [fee_drops, MAX_FEE_DROPS],
+        ));
+    }
+    Ok(())
+}
+
+/// Refuse a payment of `amount_drops` XRP with `fee_drops` to
+/// `destination` that rippled would fail while charging the fee, from one
+/// read of the validated ledger: one that cannot create its destination
+/// (`tecNO_DST_INSUF_XRP`), and one the account's balance above its reserve
+/// does not cover with the fee (`tecUNFUNDED_PAYMENT`).
+fn require_funds(
+    chain: Chain,
+    state: &XrpPaymentState,
+    destination: &str,
+    amount_drops: u64,
+    fee_drops: u64,
+) -> Result<(), SpectraBridgeError> {
+    crate::service::send_stage::xrp::require_creatable(chain, state, destination, amount_drops)?;
+    if u128::from(amount_drops) + u128::from(fee_drops) > state.sender.spendable() {
+        return Err(crate::send::error::SendError::insufficient_funds().into());
+    }
+    Ok(())
+}
+
 pub(super) fn review(
     wallet: &WalletState,
     session: &XrpSession,
@@ -118,6 +159,31 @@ impl WalletService {
         Ok(XrplClient::new(endpoints)
             .fetch_account_policy(address, false)
             .await?)
+    }
+
+    /// Refuse a session's payment as the ledger holds the account now: its
+    /// fee above the ceiling, its destination asking for a tag the payment
+    /// lacks, or what [`require_funds`] refuses. A session built under one
+    /// balance can be signed and submitted under another, and a blob another
+    /// signer wrote was checked by nobody here.
+    async fn xrp_payable(
+        &self,
+        wallet: &WalletState,
+        payment: &XrpPayment,
+    ) -> Result<(), SpectraBridgeError> {
+        require_fee(payment.fee_drops)?;
+        let chain = wallet.chain_id;
+        let to = crate::derivation::xrp::address_of_account_id(&payment.destination)?;
+        if payment.destination_tag.is_none() {
+            self.require_payment_memo(chain, &to, None).await?;
+        }
+        let state = XrplClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_payment_state(&account_address(wallet)?, &to)
+        .await?;
+        require_funds(chain, &state, &to, payment.amount_drops, payment.fee_drops)
     }
 
     /// Before an ordinary send builds or signs: the account's master key,
@@ -227,25 +293,24 @@ impl WalletService {
                 "This account has no signer list: its own key signs for it alone.",
             )
         })?;
-        // One base fee for the transaction and one for each signature it
-        // can carry.
+        // One open-ledger fee for the transaction and one for each signature
+        // it carries. Every signer on the list may sign, each valid
+        // signature is submitted, and the fee is fixed before the first, so
+        // it pays for the whole list: one paid for fewer is refused
+        // (`telINSUF_FEE_P`) once more signatures than that are gathered.
         let fee_drops = policy
             .fee_drops
-            .unwrap_or_default()
+            .ok_or_else(|| SpectraBridgeError::failure("No fee available for this chain"))?
             .checked_mul(list.entries.len() as u64 + 1)
             .ok_or_else(|| SpectraBridgeError::invalid("Fee overflow"))?;
+        require_fee(fee_drops)?;
         let state = XrplClient::new(
             self.endpoints_for(chain, &[EndpointCapability::Verification])
                 .await?,
         )
         .fetch_payment_state(&address, to)
         .await?;
-        crate::service::send_stage::xrp::require_creatable(chain, &state, to, amount_drops)?;
-        if u128::from(policy.balance_drops.unwrap_or(0))
-            < u128::from(amount_drops) + u128::from(fee_drops) + state.sender.reserve()
-        {
-            return Err(crate::send::error::SendError::insufficient_funds().into());
-        }
+        require_funds(chain, &state, to, amount_drops, fee_drops)?;
         let last_ledger_sequence =
             u32::try_from(u64::from(ledger(&policy)?) + lifetime.div_ceil(LEDGER_SECONDS))
                 .map_err(|_| {
@@ -269,8 +334,9 @@ impl WalletService {
     }
 
     /// A blob another signer wrote: refused unless it pays from this
-    /// account, each signature its list's as the list is now. A copy of a
-    /// payment an open session holds joins it.
+    /// account, each signature its list's as the list is now, and the
+    /// ledger now would take its payment ([`Self::xrp_payable`]). A copy of
+    /// a payment an open session holds joins it.
     pub(super) async fn import_xrp(
         &self,
         wallet: &WalletState,
@@ -293,6 +359,7 @@ impl WalletService {
             blob: hex::encode_upper(&blob),
         };
         review(wallet, &incoming)?;
+        self.xrp_payable(wallet, &payment).await?;
         for mut stored in open {
             let SessionBody::Xrp(held) = &stored.body else {
                 continue;
@@ -347,7 +414,7 @@ impl WalletService {
     }
 
     /// Sign the session as `signer_wallet_id`, an account on the list,
-    /// with its master key.
+    /// with its master key, once the ledger now would take its payment.
     pub(super) async fn sign_xrp(
         &self,
         wallet: &WalletState,
@@ -368,6 +435,8 @@ impl WalletService {
             ));
         }
         self.xrp_unchanged(wallet, session).await?;
+        let (payment, mut signers) = decoded(session)?;
+        self.xrp_payable(wallet, &payment).await?;
         let identity = self
             .resolve_send_identity(wallet.chain_id, &signer_wallet_id, password.as_deref())
             .await?;
@@ -387,7 +456,6 @@ impl WalletService {
                 [signer.name.as_str()],
             ));
         }
-        let (payment, mut signers) = decoded(session)?;
         let own = xrp::account_id(&identity.from_address)?;
         if signers.iter().any(|known| known.account == own) {
             return Err(SpectraBridgeError::invalid(
@@ -408,14 +476,16 @@ impl WalletService {
     }
 
     /// Submit the session once its signers' weights meet the quorum, its
-    /// list unchanged, its sequence unused, its ledger not passed, and no
-    /// signer's master key disabled since it signed. The transaction id.
+    /// list unchanged, its sequence unused, its ledger not passed, the
+    /// ledger now taking its payment, and no signer's master key disabled
+    /// since it signed. The transaction id.
     pub(super) async fn submit_xrp(
         &self,
         wallet: &WalletState,
         session: &XrpSession,
     ) -> Result<String, SpectraBridgeError> {
         self.xrp_unchanged(wallet, session).await?;
+        self.xrp_payable(wallet, &decoded(session)?.0).await?;
         let reviewed = review(wallet, session)?;
         if !reviewed.complete {
             return Err(SpectraBridgeError::invalid(

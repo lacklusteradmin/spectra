@@ -72,13 +72,9 @@ impl WalletService {
                     input.amount.clone(),
                     input.destination.clone(),
                     input.overrides.clone(),
+                    input.memo.clone(),
                 )
                 .await?;
-            quote.request.memo = input
-                .memo
-                .as_ref()
-                .map(|memo| memo.validated(quote.request.chain_id))
-                .transpose()?;
             if let Some(options) = input.options.as_ref().filter(|options| !options.is_empty()) {
                 options.apply(&mut quote.request)?;
             }

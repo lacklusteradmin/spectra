@@ -284,7 +284,8 @@ pub(in crate::service) struct Selection {
 /// spend takes with a change output. Change too small to stand joins the
 /// fee; a spend that pays nobody needs change that stands. `fixed_fee` is a
 /// reviewed fee the spend must pay instead, which must not be below the
-/// policy's.
+/// policy's. Either is refused above [`MAX_FEE_RATE`] over the size it is
+/// priced at, a change output's included.
 pub(in crate::service) fn select(
     forced: Vec<UtxoPreparedInput>,
     mut candidates: Vec<UtxoPreparedInput>,
@@ -327,7 +328,7 @@ pub(in crate::service) fn select(
                 .collect(),
         };
         let minimum = policy.fee(&shape)?;
-        let fee = match fixed_fee {
+        let priced = match fixed_fee {
             Some(fee) if fee < minimum => {
                 return Err(SpectraBridgeError::invalid(
                     "Network fee changed; build and review again",
@@ -337,7 +338,7 @@ pub(in crate::service) fn select(
             None => minimum,
         };
         let Some(change) = amount
-            .checked_add(fee)
+            .checked_add(priced)
             .and_then(|needed| total.checked_sub(needed))
         else {
             continue;
@@ -346,9 +347,9 @@ pub(in crate::service) fn select(
             continue;
         }
         let (fee, change) = if change < dust {
-            (fee + change, 0)
+            (priced + change, 0)
         } else {
-            (fee, change)
+            (priced, change)
         };
         let values: Vec<u64> = candidates[..count]
             .iter()
@@ -363,6 +364,13 @@ pub(in crate::service) fn select(
         if !policy.admits(&values, &outputs) {
             over_mass = true;
             continue;
+        }
+        // The ceiling every UTXO network's rate is held to, whichever of
+        // the rate, a reviewed fee or a parent's package set this one, over
+        // the size it was priced at; change too small to stand that joins
+        // it is not counted, as on Litecoin.
+        if priced > MAX_FEE_RATE.saturating_mul(policy.size(&shape)?) {
+            return Err(SpectraBridgeError::invalid("Invalid fee rate"));
         }
         candidates.truncate(count);
         return Ok(Selection {

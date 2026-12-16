@@ -25,6 +25,10 @@ struct Node {
     /// What `StateGetActor` answers for the sender: executed messages only.
     executed_nonce: AtomicU64,
     fee_cap: AtomicU64,
+    /// Gas an estimate adds for each byte of the message's value, and for
+    /// a recipient with no actor yet, which the message creates.
+    gas_per_value_byte: AtomicU64,
+    new_actor_gas: AtomicU64,
     /// Whether `StateSearchMsg` finds the pushed message mined.
     mined: std::sync::atomic::AtomicBool,
     pushed: Mutex<Vec<Value>>,
@@ -39,6 +43,8 @@ impl Node {
             next_nonce: AtomicU64::new(7),
             executed_nonce: AtomicU64::new(7),
             fee_cap: AtomicU64::new(101_213),
+            gas_per_value_byte: AtomicU64::new(0),
+            new_actor_gas: AtomicU64::new(0),
             mined: false.into(),
             pushed: Mutex::new(Vec::new()),
         })
@@ -66,14 +72,35 @@ fn pushed_cid(pushed: &Value) -> String {
     prepared.signed_cid(Chain::Filecoin, &signature).unwrap()
 }
 
+/// The gas an estimate answers for `message`: a transfer's, more for each
+/// byte its value takes on chain, and more again for creating the actor of
+/// a recipient that has none (any but the ones `StateGetActor` answers).
+fn estimated_gas(node: &Node, message: &Value) -> u64 {
+    let value: u128 = message["Value"].as_str().unwrap().parse().unwrap();
+    let value_bytes = match value {
+        0 => 0,
+        value => 1 + 16 - u64::from(value.leading_zeros() / 8),
+    };
+    let created = !matches!(
+        message["To"].as_str().unwrap(),
+        SENDER | "f01234" | "f05678"
+    );
+    GAS_LIMIT
+        + value_bytes * node.gas_per_value_byte.load(Ordering::SeqCst)
+        + if created {
+            node.new_actor_gas.load(Ordering::SeqCst)
+        } else {
+            0
+        }
+}
+
 fn answer(node: &Node, method: &str, params: &Value) -> Value {
     match method {
         "Filecoin.StateNetworkName" => json!(node.network),
         "Filecoin.ChainGetGenesis" => json!({"Cids": [{"/": node.genesis}], "Blocks": []}),
-        "Filecoin.WalletBalance" => {
-            assert_eq!(params[0], SENDER);
-            json!(node.balance.load(Ordering::SeqCst).to_string())
-        }
+        // A recipient, as the composer's check of it reads it: nothing held.
+        "Filecoin.WalletBalance" if params[0] != SENDER => json!("0"),
+        "Filecoin.WalletBalance" => json!(node.balance.load(Ordering::SeqCst).to_string()),
         "Filecoin.MpoolGetNonce" => {
             assert_eq!(params[0], SENDER);
             json!(node.next_nonce.load(Ordering::SeqCst))
@@ -88,7 +115,7 @@ fn answer(node: &Node, method: &str, params: &Value) -> Value {
         "Filecoin.GasEstimateMessageGas" => {
             assert_eq!(params[1]["MaxFee"], "70000000000000000");
             let mut message = params[0].clone();
-            message["GasLimit"] = json!(GAS_LIMIT);
+            message["GasLimit"] = json!(estimated_gas(node, &message));
             message["GasFeeCap"] = json!(node.fee_cap.load(Ordering::SeqCst).to_string());
             message["GasPremium"] = json!(PREMIUM.to_string());
             message
@@ -284,25 +311,127 @@ async fn a_quote_is_the_most_a_transfer_can_cost_and_what_is_left_after_it() {
     let units = |amount: u128| crate::amount::decimal::from_units(amount, 18);
     let balance = 5_000_000_000_000_000_000u128;
     let fee = u128::from(GAS_LIMIT) * 101_213;
+    let max_fee = crate::send::filecoin::MAX_FEE;
     let preview = wallet
         .service
-        .fetch_shared_send_preview(Chain::Filecoin, SENDER.into())
+        .preview_filecoin_send(Chain::Filecoin, SENDER, Some(RECIPIENT))
         .await
         .unwrap();
     assert_eq!(preview.estimated_network_fee, units(fee));
     assert_eq!(preview.spendable_balance, units(balance));
     assert_eq!(preview.max_sendable, units(balance - fee));
-    // With no FIL there is nothing a node can run: the quote is the most
-    // any message may pay.
-    node.balance.store(0, Ordering::SeqCst);
-    let empty = wallet
+    // With no recipient named, what one costs is not known: the quote is
+    // the most any message may pay.
+    let unnamed = wallet
         .service
         .fetch_shared_send_preview(Chain::Filecoin, SENDER.into())
         .await
         .unwrap();
-    assert_eq!(
-        empty.estimated_network_fee,
-        units(crate::send::filecoin::MAX_FEE)
-    );
+    assert_eq!(unnamed.estimated_network_fee, units(max_fee));
+    assert_eq!(unnamed.max_sendable, units(balance - max_fee));
+    // With no FIL there is nothing a node can run.
+    node.balance.store(0, Ordering::SeqCst);
+    let empty = wallet
+        .service
+        .preview_filecoin_send(Chain::Filecoin, SENDER, Some(RECIPIENT))
+        .await
+        .unwrap();
+    assert_eq!(empty.estimated_network_fee, units(max_fee));
     assert_eq!(empty.max_sendable, units(0));
+}
+
+/// The maximum a quote offers builds: to the recipient named, with nothing
+/// left over, and with none named to any recipient. A message's gas grows
+/// with its value's bytes and with creating its recipient's actor, so a
+/// maximum priced on a transfer of 1 to the sender itself was refused as
+/// insufficient.
+#[tokio::test]
+async fn the_quoted_maximum_builds() {
+    let node = Node::new();
+    node.gas_per_value_byte.store(1_300, Ordering::SeqCst);
+    node.new_actor_gas.store(2_000_000, Ordering::SeqCst);
+    let (wallet, _server) = wallet(node.clone()).await;
+    let balance = 5_000_000_000_000_000_000u128;
+    let unnamed = wallet
+        .service
+        .fetch_shared_send_preview(Chain::Filecoin, SENDER.into())
+        .await
+        .unwrap();
+    // A key's account and an Ethereum-style one with no actor yet, and
+    // actors that exist.
+    for to in [RECIPIENT, ETHEREUM, "f01234", "f05678"] {
+        let named = wallet
+            .service
+            .preview_filecoin_send(Chain::Filecoin, SENDER, Some(to))
+            .await
+            .unwrap();
+        for (quote, exact) in [(&named, true), (&unnamed, false)] {
+            let built = wallet
+                .build(wallet.request(to, &quote.max_sendable))
+                .await
+                .unwrap_or_else(|error| panic!("{to} {exact}: {error}"));
+            let cost = prepared(&wallet, &built).await.maximum_cost().unwrap();
+            assert!(cost <= balance, "{to} {exact}");
+            if exact {
+                assert_eq!(cost, balance, "{to}");
+            }
+        }
+    }
+}
+
+/// The composer's quote prices the transfer to the recipient named, as the
+/// build does, rather than the most any message may pay; none named, or one
+/// the quote cannot price (an ID address with no actor, which the build
+/// refuses), leaves that most standing rather than failing the quote, and
+/// the quote says which of the two it is (one entered was said to be none).
+#[tokio::test]
+async fn the_composers_quote_prices_the_recipient_named() {
+    let node = Node::new();
+    let (wallet, _server) = wallet(node.clone()).await;
+    let mut state = wallet.service.stored_wallet(&wallet.id).await.unwrap();
+    let mut coin = Chain::Filecoin.native_holding_template();
+    coin.amount = "5".into();
+    let holding = coin.deployment_id();
+    state.holdings = vec![coin];
+    wallet.service.upsert_wallet(state).await.unwrap();
+    let fee = |destination: &str| {
+        let service = wallet.service.clone();
+        let (id, holding) = (wallet.id.clone(), holding.clone());
+        let destination = destination.to_string();
+        async move {
+            let preview = service
+                .preview_owned_send(id, holding, "1".into(), destination, None, None, None)
+                .await
+                .unwrap()
+                .unwrap()
+                .preview;
+            (
+                preview.estimated_network_fee,
+                preview.fee_basis.unwrap().template,
+            )
+        }
+    };
+    let units = |amount: u128| crate::amount::decimal::from_units(amount, 18);
+    let most = units(crate::send::filecoin::MAX_FEE);
+    assert_eq!(
+        fee(RECIPIENT).await,
+        (
+            units(u128::from(GAS_LIMIT) * 101_213),
+            "Gas limit at the fee cap: the most a transfer can cost".into()
+        )
+    );
+    assert_eq!(
+        fee("").await,
+        (
+            most.clone(),
+            "No recipient yet: the most any message may pay".into()
+        )
+    );
+    assert_eq!(
+        fee("f09999").await,
+        (
+            most,
+            "This recipient could not be priced: the most any message may pay".into()
+        )
+    );
 }

@@ -146,6 +146,8 @@ pub struct PreviewArgs {
     amount: String,
     #[arg(long, default_value = "")]
     to: String,
+    #[command(flatten)]
+    memo: MemoArgs,
 }
 
 #[derive(Args)]
@@ -263,6 +265,7 @@ pub fn preview(ctx: &Ctx, out: Out, args: PreviewArgs) -> CliResult<()> {
         args.to,
         None,
         None,
+        args.memo.memo(),
     ))?;
     out.report(&PreviewReport { preview })
 }

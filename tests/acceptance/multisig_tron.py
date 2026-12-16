@@ -36,10 +36,16 @@ class Node(Handler):
             if body['address'] == ACCOUNT:
                 return self.reply(FIXTURE['getaccount'])
             return self.reply({'address': body['address'], 'balance': 10_000_000})
+        if path == '/wallet/getaccountresource':
+            return self.reply({'freeNetLimit': 600})
         if path == '/wallet/getchainparameters':
             return self.reply({'chainParameter': [{'key': 'getMultiSignFee', 'value': 1_000_000},
                                                   {'key': 'getTransactionFee', 'value': 1000},
-                                                  {'key': 'getEnergyFee', 'value': 210}]})
+                                                  {'key': 'getEnergyFee', 'value': 210},
+                                                  {'key': 'getCreateAccountFee', 'value': 100_000},
+                                                  {'key': 'getCreateNewAccountBandwidthRate', 'value': 1},
+                                                  {'key': 'getCreateNewAccountFeeInSystemContract',
+                                                   'value': 1_000_000}]})
         if path == '/wallet/broadcasthex':
             raw, signatures = tron_signed(body)
             txid = hashlib.sha256(raw).hexdigest()

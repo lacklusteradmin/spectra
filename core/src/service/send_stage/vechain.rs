@@ -277,6 +277,13 @@ impl WalletService {
     /// VTHO or the token `token` names (its contract and stored decimals).
     /// A transfer the sender's balance cannot run is priced at its intrinsic
     /// gas, and a token's at a typical transfer's besides.
+    ///
+    /// VTHO pays its own fee, so its maximum is the balance less the most a
+    /// transfer of up to all of it costs: its data's intrinsic gas with
+    /// every byte of an amount as wide as the balance non-zero. A
+    /// `destination` that is empty or `address` itself names no recipient,
+    /// and VTHO is then priced to an account that does not exist yet, whose
+    /// creation the transfer pays for, at an address with no zero byte.
     pub(in crate::service) async fn preview_vechain_send(
         &self,
         chain: Chain,
@@ -310,24 +317,46 @@ impl WalletService {
                 (Some(contract), held)
             }
         };
-        let unpriced = crate::send::vechain::prepare_transfer(
-            chain,
-            VechainTransferTerms {
-                sender: address,
-                recipient: destination,
-                token: contract,
-                amount: amount.max(1),
-                block_ref: block.id[..8].try_into().expect("8 bytes"),
-                expiration: crate::registry::THOR_EXPIRATION_BLOCKS,
-                max_priority_fee_per_gas: 0,
-                max_fee_per_gas: 0,
-                gas: crate::send::vechain::MAX_TX_GAS,
-                nonce: [0; 8],
-            },
-        )?;
-        let clause = unpriced.clause()?;
-        let intrinsic = crate::send::vechain::intrinsic_gas(&clause.2);
-        let used = match client.simulate(address, call_of(&clause)).await {
+        let pays_own_fee = chain.pays_own_fee(contract);
+        let unnamed;
+        let recipient = if pays_own_fee && (destination.trim().is_empty() || destination == address)
+        {
+            unnamed = format!(
+                "0x{}",
+                hex::encode(rand::random::<[u8; 20]>().map(|byte| byte.max(1)))
+            );
+            &unnamed
+        } else {
+            destination
+        };
+        let clause_of = |amount: u128| {
+            crate::send::vechain::prepare_transfer(
+                chain,
+                VechainTransferTerms {
+                    sender: address,
+                    recipient,
+                    token: contract,
+                    amount,
+                    block_ref: block.id[..8].try_into().expect("8 bytes"),
+                    expiration: crate::registry::THOR_EXPIRATION_BLOCKS,
+                    max_priority_fee_per_gas: 0,
+                    max_fee_per_gas: 0,
+                    gas: crate::send::vechain::MAX_TX_GAS,
+                    nonce: [0; 8],
+                },
+            )?
+            .clause()
+        };
+        let clause = clause_of(amount.max(1))?;
+        // VTHO's transfer uses the same gas for any amount above zero (thor's
+        // `native_sub` and `native_add`), so the balance itself is simulated:
+        // a transfer of it runs wherever any does.
+        let simulated = if pays_own_fee {
+            clause_of(held.max(1))?
+        } else {
+            clause.clone()
+        };
+        let used = match client.simulate(address, call_of(&simulated)).await {
             Ok(used) => used,
             Err(crate::api::error::ApiError::Rejected(_)) if contract.is_some() => {
                 UNSIMULATED_TOKEN_TRANSFER_GAS
@@ -335,13 +364,23 @@ impl WalletService {
             Err(crate::api::error::ApiError::Rejected(_)) => 0,
             Err(error) => return Err(error.into()),
         };
-        let gas = gas_limit(intrinsic, used)
-            .ok_or_else(|| SpectraBridgeError::failure("Gas overflow"))?;
-        let fee = fee_of(gas, fee_per_gas(&block, tip)?)?;
+        let per_gas = fee_per_gas(&block, tip)?;
+        let fee_with = |data: &[u8]| {
+            let gas = gas_limit(crate::send::vechain::intrinsic_gas(data), used)
+                .ok_or_else(|| SpectraBridgeError::failure("Gas overflow"))?;
+            fee_of(gas, per_gas)
+        };
+        let fee = fee_with(&clause.2)?;
         let decimals = token.map_or(u32::from(chain.native_decimals()), |(_, d)| u32::from(d));
         let units = |amount: u128| crate::amount::decimal::from_units(amount, decimals);
-        let max_sendable = if chain.pays_own_fee(contract) {
-            held.saturating_sub(fee)
+        let max_sendable = if pays_own_fee {
+            // An amount no wider than the balance with no zero byte: no
+            // transfer of up to all of it carries more non-zero data.
+            let widest = match (128 - held.leading_zeros()).div_ceil(8) {
+                0 => 1,
+                bytes => u128::MAX >> (128 - 8 * bytes),
+            };
+            held.saturating_sub(fee_with(&clause_of(widest)?.2)?)
         } else {
             held
         };

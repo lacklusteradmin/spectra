@@ -184,25 +184,8 @@ impl WalletService {
                     let resources = TronHttpClient::new(endpoints)
                         .fetch_account_resources(&address)
                         .await?;
-                    let bandwidth = |transfer| -> Result<u64, SpectraBridgeError> {
-                        // Any block measures the same: a block id leads
-                        // with its number, as Tron requires.
-                        let mut id = [0; 32];
-                        id[..8].copy_from_slice(&1u64.to_be_bytes());
-                        let reference = crate::api::tron_http::BlockReference {
-                            number: 1,
-                            id,
-                            timestamp_ms: 1,
-                        };
-                        Ok(
-                            crate::send::tron::prepare_transfer(&address, transfer, reference)?
-                                .bandwidth_bytes()?,
-                        )
-                    };
-                    let transfer_bytes = bandwidth(crate::send::tron::Transfer::Native {
-                        to: &address,
-                        amount: 1,
-                    })?;
+                    let transfer_bytes =
+                        tron_transfer_bytes(&address, (crate::store::now_unix() * 1000.0) as u64)?;
                     let free = resources
                         .free_bandwidth_limit
                         .saturating_sub(resources.free_bandwidth_used);
@@ -317,6 +300,21 @@ impl WalletService {
         })
         .await
     }
+}
+
+/// The bandwidth a TRX transfer from `address` takes when it is built at
+/// `now_ms` under the owner's permission. A transaction's timestamp and
+/// expiration are varints, so one sized at another time is another size.
+fn tron_transfer_bytes(address: &str, now_ms: u64) -> Result<u64, SpectraBridgeError> {
+    Ok(crate::send::tron::measure(
+        address,
+        crate::send::tron::Transfer::Native {
+            to: address,
+            amount: 1,
+        },
+        0,
+        now_ms,
+    )?)
 }
 
 /// An XRP or Stellar account's reserve: the base every account holds, and

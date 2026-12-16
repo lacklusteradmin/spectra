@@ -29,6 +29,15 @@ struct Node {
     validation: Option<(String, String)>,
     epoch: (u64, u64, u64),
     simulation_error: Option<Value>,
+    /// The sender's lamports.
+    sol: u64,
+}
+
+/// The loopback node's rent exemption for an account of `len` bytes, at the
+/// rate mainnet charged until its rent was lowered: 890 880 lamports for an
+/// empty account.
+fn rent(len: u64) -> u64 {
+    (len + 128) * 6_960
 }
 
 impl Node {
@@ -47,6 +56,7 @@ impl Node {
             validation: None,
             epoch: (700, 1_000, 432_000),
             simulation_error: None,
+            sol: 1_000_000_000,
         }
     }
 
@@ -132,9 +142,10 @@ async fn serve(fixture: &Value, node: Node) -> (MockServer, Arc<Mutex<Vec<Value>
                 "getLatestBlockhash" => json!({"value": {"blockhash": bs58::encode([5u8; 32]).into_string(),
                                                          "lastValidBlockHeight": 100}}),
                 "simulateTransaction" => json!({"value": {"err": node.simulation_error, "logs": []}}),
-                "getMinimumBalanceForRentExemption" => {
-                    assert_eq!(params[0], 0);
-                    json!(890_880)
+                "getMinimumBalanceForRentExemption" => json!(rent(params[0].as_u64().unwrap())),
+                "getBalance" => {
+                    assert_eq!(params[0], fixture["owner"]);
+                    json!({"context": {"slot": 1}, "value": node.sol})
                 }
                 other => panic!("unexpected request {other}"),
             };
@@ -609,9 +620,11 @@ async fn sol_is_paid_to_a_wallet_alone() {
     );
     assert!(pay(None, &wallet, 890_880).await.is_ok());
     let error = pay(None, &wallet, 890_879).await.unwrap_err();
-    assert!(
-        error.contains("below what the network keeps an account open with"),
-        "{error}"
+    assert_eq!(
+        error,
+        format!(
+            "{wallet} is not on the network yet: a payment of at least 0.00089088 SOL creates it."
+        )
     );
     for (program, words) in [
         (
@@ -635,6 +648,102 @@ async fn sol_is_paid_to_a_wallet_alone() {
         .await
         .unwrap_err();
     assert!(error.contains("no key and no account"), "{error}");
+}
+
+/// A SOL transfer of `lamports` from the fixture's owner, holding `sol`, to
+/// its recipient: a funded wallet, or with `new` nothing yet.
+async fn pay_sol(fixture: &Value, sol: u64, lamports: u64, new: bool) -> Result<(), String> {
+    let node = Node {
+        recipient: (!new).then_some("11111111111111111111111111111111"),
+        sol,
+        ..Node::new(fixture)
+    };
+    let (server, _) = serve(fixture, node).await;
+    crate::send::solana::prepare_transfer(
+        &SolanaClient::new(Arc::new(vec![server.uri()])),
+        &text(&fixture["owner"]),
+        &text(&fixture["recipient"]),
+        lamports,
+        None,
+    )
+    .await
+    .map(|_| ())
+    .map_err(|error| error.to_string())
+}
+
+/// A SOL transfer's fee and amount come out of the sender's SOL, and the
+/// network checks the account once the fee is taken and again after the
+/// transfer: each time it holds nothing or at least an empty account's rent
+/// exemption. Short of either, the transfer is refused before it is built.
+#[tokio::test]
+async fn a_sol_transfer_leaves_the_sender_nothing_or_the_rent_exemption() {
+    let fixture = fixture();
+    let (fee, kept) = (5_000, rent(0));
+    let amount = 2 * kept;
+    let cases = [
+        (
+            fee + amount - 1,
+            amount,
+            Some("for the amount plus the network fee (requires 0.00178676 SOL)"),
+        ),
+        // All of it, emptying the account.
+        (fee + amount, amount, None),
+        (fee + amount + 1, amount, Some("must keep after this send")),
+        (
+            fee + amount + kept - 1,
+            amount,
+            Some("must keep after this send (requires 0.00267764 SOL)"),
+        ),
+        (fee + amount + kept, amount, None),
+        // All of a balance the fee leaves below the minimum: the fee is
+        // taken, and the account checked, before the transfer runs.
+        (fee + kept - 1, kept - 1, Some("must keep after this send")),
+        (fee + kept, kept, None),
+        // An account already below the minimum cannot stay below it, and
+        // cannot even empty itself: the fee alone leaves it below.
+        (kept - 1, 1, Some("must keep after this send")),
+        (kept - 1, kept - 1 - fee, Some("must keep after this send")),
+    ];
+    for (sol, lamports, refusal) in cases {
+        match (pay_sol(&fixture, sol, lamports, false).await, refusal) {
+            (Ok(()), None) => {}
+            (Err(error), Some(words)) => assert!(error.contains(words), "{sol}: {error}"),
+            (outcome, expected) => panic!("{sol}, {lamports}: {outcome:?}, expected {expected:?}"),
+        }
+    }
+}
+
+/// The most a quote offers is what a transfer sends: all of the balance
+/// after the fee when the fee leaves at least an empty account's rent
+/// exemption, which also opens a new recipient's account, and otherwise
+/// nothing, since no amount then leaves the account as the network allows.
+#[tokio::test]
+async fn the_sol_maximum_is_what_a_transfer_sends() {
+    let fixture = fixture();
+    let (fee, kept) = (5_000, rent(0));
+    for (balance, expected) in [
+        (fee, 0),
+        (fee + kept - 1, 0),
+        (fee + kept, kept),
+        (fee + kept + 1, kept + 1),
+        (1_000_000_000, 1_000_000_000 - fee),
+    ] {
+        let maximum = crate::send::solana::native_maximum(balance, fee, kept);
+        assert_eq!(maximum, expected, "{balance}");
+        if maximum > 0 {
+            for new in [false, true] {
+                assert_eq!(pay_sol(&fixture, balance, maximum, new).await, Ok(()));
+            }
+            let error = pay_sol(&fixture, balance, maximum + 1, false)
+                .await
+                .unwrap_err();
+            assert!(error.contains("amount plus the network fee"), "{error}");
+        } else {
+            for lamports in [1, (balance - fee).max(1)] {
+                assert!(pay_sol(&fixture, balance, lamports, false).await.is_err());
+            }
+        }
+    }
 }
 
 /// A hook that would sign, has no validation account, keeps it under another
@@ -678,4 +787,108 @@ async fn hooks_that_cannot_run_as_reviewed_are_refused() {
         let error = prepare(&fixture, node).await.unwrap_err().to_string();
         assert!(error.contains(words), "{words}: {error}");
     }
+}
+
+/// A first payment opens the recipient's associated account, sized by the
+/// mint's extensions, and carries that account's rent, read from the
+/// network, which the recipient keeps. A recipient with an account is sent
+/// the token alone.
+#[tokio::test]
+async fn a_first_payment_carries_the_rent_of_the_account_it_opens() {
+    let fixture = fixture();
+    let fee = |node: Node| node.with_fee((0, 50, u64::MAX), (0, 50, u64::MAX));
+    for (node, len) in [
+        (Node::new(&fixture), 170),
+        (fee(Node::new(&fixture)), 182),
+        (Node::new(&fixture).with_hook(&fixture), 175),
+        (fee(Node::new(&fixture)).with_hook(&fixture), 187),
+    ] {
+        let token = prepare(&fixture, node).await.unwrap().token.unwrap();
+        assert_eq!(token.account_rent, Some(rent(len)), "{len}");
+        let terms = token.terms().unwrap();
+        assert_eq!(terms.carried_native, Some(sol(rent(len).into())), "{len}");
+        assert_eq!(terms.debited, "1", "{len}");
+    }
+    let held = Node {
+        destination: Some(token_account(
+            &fixture,
+            "recipient",
+            0,
+            json!([]),
+            "initialized",
+        )),
+        ..Node::new(&fixture)
+    };
+    let token = prepare(&fixture, held).await.unwrap().token.unwrap();
+    assert_eq!(token.account_rent, None);
+    assert!(token.terms().is_none());
+}
+
+/// The sender's SOL pays the fee and the rent of an account the payment
+/// opens, and what the fee leaves, and what is left after the transfer, is
+/// each nothing or at least an empty account's rent exemption, as the
+/// network requires of every account since SIMD-0392. Short of either, the
+/// transfer is refused before it is built.
+#[tokio::test]
+async fn a_sender_short_of_the_fee_and_rent_is_refused() {
+    let fixture = fixture();
+    let held = || {
+        Some(token_account(
+            &fixture,
+            "recipient",
+            0,
+            json!([]),
+            "initialized",
+        ))
+    };
+    let (fee, kept) = (5_000, rent(0));
+    let opening = fee + rent(170);
+    let cases = [
+        (
+            None,
+            opening - 1,
+            Some("network fee and the 0.00207408 SOL"),
+        ),
+        (None, opening, None),
+        (None, opening + 1, Some("must keep after this send")),
+        (None, opening + kept - 1, Some("must keep after this send")),
+        (None, opening + kept, None),
+        (
+            held(),
+            fee - 1,
+            Some("Insufficient SOL for the network fee"),
+        ),
+        (held(), fee, None),
+        (held(), fee + kept - 1, Some("must keep after this send")),
+        (held(), fee + kept, None),
+        // Already below it, an account pays a fee only by emptying itself:
+        // it counts as exempt, and may not be left below the minimum.
+        (held(), kept - 1, Some("must keep after this send")),
+    ];
+    for (destination, sol, refusal) in cases {
+        let node = Node {
+            destination,
+            sol,
+            ..Node::new(&fixture)
+        };
+        match (prepare(&fixture, node).await, refusal) {
+            (Ok(_), None) => {}
+            (Err(error @ SendError::InsufficientFunds(_)), Some(words)) => {
+                let error = error.to_string();
+                assert!(error.contains(words), "{sol}: {error}");
+            }
+            (outcome, expected) => panic!("{sol}: {outcome:?}, expected {expected:?}"),
+        }
+    }
+    let error = prepare(
+        &fixture,
+        Node {
+            sol: opening - 1,
+            ..Node::new(&fixture)
+        },
+    )
+    .await
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("(requires 0.00207908 SOL)"), "{error}");
 }

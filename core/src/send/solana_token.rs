@@ -2,14 +2,15 @@
 //! `TransferChecked` from the owner's associated account, stating the
 //! transfer fee the program withholds and carrying the extra accounts a
 //! transfer hook's validation account lists. Every account the transfer
-//! touches is checked before anything is signed.
+//! touches is checked before anything is signed, and the sender's SOL
+//! against the fee and the rent of a recipient account the transfer opens.
 
 use crate::api::solana_json_rpc::{SolanaClient, TransferTokenAccount};
 use crate::derivation::solana::decode_b58_32;
 use crate::send::error::SendError;
 use crate::send::solana::{
-    ASSOCIATED_TOKEN_PROGRAM_ID, compile_message, derive_associated_token_account,
-    find_program_address, token_transfer_data,
+    ASSOCIATED_TOKEN_PROGRAM_ID, SolDebit, compile_message, derive_associated_token_account,
+    find_program_address, sender_pays, sol, token_transfer_data,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +32,10 @@ pub(crate) struct PreparedSolanaTokenTransfer {
     /// transfer states and the program checks again when it executes.
     pub fee: Option<u64>,
     pub hook: Option<PreparedTransferHook>,
+    /// The lamports the sender deposits to open the recipient's associated
+    /// account, which the recipient keeps: that account's rent-exempt
+    /// minimum, read from the network. `None` when the account exists.
+    pub account_rent: Option<u64>,
 }
 
 /// A Token-2022 transfer hook: the program the token program calls, the
@@ -54,7 +59,9 @@ fn b58(key: &[u8; 32]) -> String {
 
 impl PreparedSolanaTokenTransfer {
     /// Read the mint and every account the transfer touches, and refuse what
-    /// the network would refuse or what would not arrive as reviewed.
+    /// the network would refuse or what would not arrive as reviewed: the
+    /// sender's SOL is read too, and must pay the fee and the rent of the
+    /// recipient's account when the transfer opens it.
     pub(crate) async fn plan(
         client: &SolanaClient,
         owner: &[u8; 32],
@@ -96,7 +103,7 @@ impl PreparedSolanaTokenTransfer {
                 ));
             }
         }
-        match client
+        let opens_account = match client
             .fetch_transfer_token_account(&b58(&destination))
             .await?
         {
@@ -120,14 +127,27 @@ impl PreparedSolanaTokenTransfer {
                     "The recipient's token account accepts only confidential transfers",
                 ));
             }
-            Some(_) => {}
+            Some(_) => false,
             None if transfer_mint.default_frozen => {
                 return Err(SendError::invalid(
                     "The recipient has no account for this token, and the account a transfer creates starts frozen",
                 ));
             }
-            None => {}
-        }
+            None => true,
+        };
+        // The Associated Token Account program funds the account it creates
+        // with its rent-exempt minimum, and at least one lamport.
+        let account_rent = if opens_account {
+            Some(
+                client
+                    .fetch_rent_exemption(transfer_mint.account_len)
+                    .await?
+                    .max(1),
+            )
+        } else {
+            None
+        };
+        sender_pays(client, owner, SolDebit::TokenAccountRent(account_rent)).await?;
         let fee = match transfer_mint.transfer_fee {
             None => None,
             Some(config) => {
@@ -162,6 +182,7 @@ impl PreparedSolanaTokenTransfer {
             amount,
             fee,
             hook,
+            account_rent,
         })
     }
 
@@ -219,10 +240,11 @@ impl PreparedSolanaTokenTransfer {
     }
 
     /// What the token's rules do to this transfer, when they do anything: a
-    /// fee withheld on the way, or a program run that can refuse it.
+    /// fee withheld on the way, a program run that can refuse it, or the SOL
+    /// that opens the recipient's account and stays with it.
     pub(crate) fn terms(&self) -> Option<crate::send::stages::AssetTransferTerms> {
         let fee = self.fee.unwrap_or(0);
-        if fee == 0 && self.hook.is_none() {
+        if fee == 0 && self.hook.is_none() && self.account_rent.is_none() {
             return None;
         }
         let units = |amount: u64| {
@@ -233,7 +255,7 @@ impl PreparedSolanaTokenTransfer {
             received: units(self.amount.saturating_sub(fee)),
             fee: units(fee),
             hook_program: self.hook.as_ref().map(|hook| hook.program.clone()),
-            carried_native: None,
+            carried_native: self.account_rent.map(|rent| sol(u128::from(rent))),
             recipient_registration: None,
         })
     }

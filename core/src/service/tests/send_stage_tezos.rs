@@ -277,6 +277,73 @@ async fn what_the_network_would_refuse_is_refused_before_signing() {
     assert!(wallet.sign(&built).await.is_ok());
 }
 
+/// The maximum a quote offers builds, to the recipient named or, with none
+/// named, to any tz address, an empty one included. An amount's Zarith
+/// encoding grows with it, and the fee with its bytes, so a maximum priced
+/// on an amount of 1 or on a transfer to the sender itself was refused as
+/// insufficient.
+#[tokio::test]
+async fn the_quoted_maximum_builds() {
+    for revealed in [true, false] {
+        let node = Node::new(revealed);
+        let (wallet, _server) = wallet(&node).await;
+        for (named, to) in [
+            (Some(RECIPIENT), RECIPIENT),
+            (Some(EMPTY), EMPTY),
+            (None, EMPTY),
+            (None, RECIPIENT),
+        ] {
+            let quote = wallet
+                .service
+                .preview_tezos_send(Chain::Tezos, SENDER, named)
+                .await
+                .unwrap();
+            let built = wallet
+                .build(wallet.request(to, &quote.max_sendable))
+                .await
+                .unwrap_or_else(|error| panic!("{revealed} {named:?} {to}: {error}"));
+            let (prepared, _) = prepared(&wallet, &built.id).await;
+            let debited = prepared.most_debited(Chain::Tezos).unwrap();
+            assert!(debited <= 5_000_000, "{revealed} {named:?} {to}");
+            // To the recipient named, nothing is left over.
+            if named == Some(to) {
+                assert_eq!(debited, 5_000_000, "{revealed} {to}");
+            }
+        }
+    }
+}
+
+/// A quote says what it priced: the transfer to the recipient named, a
+/// contract included, or with none named one to a tz address, which a
+/// transfer to a contract can exceed.
+#[tokio::test]
+async fn a_quote_says_whether_it_priced_the_recipient() {
+    let node = Node::new(true);
+    let (wallet, _server) = wallet(&node).await;
+    let basis = |named: Option<&'static str>| {
+        let service = wallet.service.clone();
+        async move {
+            service
+                .preview_tezos_send(Chain::Tezos, SENDER, named)
+                .await
+                .unwrap()
+                .fee_basis
+                .unwrap()
+                .template
+        }
+    };
+    for named in [RECIPIENT, CONTRACT] {
+        assert_eq!(
+            basis(Some(named)).await,
+            "Gas and storage burn of this transfer at the network's minimal fee"
+        );
+    }
+    assert_eq!(
+        basis(None).await,
+        "Gas at the network's minimal fee, and the storage burn of creating an empty tz recipient; a contract is priced once entered"
+    );
+}
+
 #[tokio::test]
 async fn an_unrevealed_account_cannot_first_pay_a_contract() {
     let node = Node::new(false);

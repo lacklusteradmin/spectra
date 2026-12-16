@@ -198,6 +198,89 @@ pub(crate) struct TronAccountResources {
     pub energy_price_sun: u64,
 }
 
+/// What a TRX or TRC-20 transfer costs, read from one node: the sender's
+/// balance, permissions and resources, whether the recipient is on the
+/// network, what the network burns TRX for, and for a token what its
+/// transfer call does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TronTransferCosts {
+    pub balance_sun: u64,
+    pub permissions: TronPermissions,
+    pub resources: TronAccountResources,
+    /// Whether the recipient is on the network; `None` when none was named.
+    pub recipient_activated: Option<bool>,
+    /// `getCreateAccountFee`: burned in place of the bandwidth of a
+    /// transfer that creates an account, unless staked bandwidth pays.
+    pub create_account_fee_sun: u64,
+    /// `getCreateNewAccountBandwidthRate`: the staked bandwidth points such
+    /// a transfer takes per byte instead.
+    pub create_account_bandwidth_rate: u64,
+    /// `getCreateNewAccountFeeInSystemContract`: what creating the account
+    /// costs on top of the amount.
+    pub activation_fee_sun: u64,
+    /// The token transfer's call, when one was asked about.
+    pub token_call: Option<TokenCall>,
+}
+
+/// What a node's constant call of a token transfer found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TokenCall {
+    /// It completes, using this much energy, the dynamic energy model's
+    /// penalty included.
+    Uses(u64),
+    /// It reverts or fails: sent, it would fail and still burn its fee.
+    Fails,
+}
+
+/// A `triggerconstantcontract` answer about a token transfer. A failed call
+/// is java-tron's `FAILED` result, with the VM's reason as its message; an
+/// answer that is not a completed call, or names no energy, is refused.
+fn token_call(answer: &Value) -> Result<TokenCall, ApiError> {
+    if answer.pointer("/result/result").and_then(Value::as_bool) != Some(true) {
+        return Err(ApiError::rejected(format!(
+            "Tron constant call: {}",
+            answer.get("result").unwrap_or(&Value::Null)
+        )));
+    }
+    if answer
+        .pointer("/transaction/ret/0/ret")
+        .and_then(Value::as_str)
+        == Some("FAILED")
+        || answer.pointer("/result/message").is_some()
+    {
+        return Ok(TokenCall::Fails);
+    }
+    // Protobuf omits a zero, and no contract call uses none.
+    answer
+        .get("energy_used")
+        .and_then(Value::as_u64)
+        .filter(|energy| (1..=i64::MAX as u64).contains(energy))
+        .map(TokenCall::Uses)
+        .or_decode("Tron energy estimate missing")
+}
+
+/// An account's resources, from its `getaccountresource` answer, and the
+/// network's prices, from `getchainparameters`.
+fn account_resources(
+    activated: bool,
+    resources: &Value,
+    parameters: &Value,
+) -> Result<TronAccountResources, ApiError> {
+    // Protobuf omits a zero.
+    let count = |name: &str| resources.get(name).and_then(Value::as_u64).unwrap_or(0);
+    Ok(TronAccountResources {
+        activated,
+        free_bandwidth_limit: count("freeNetLimit"),
+        free_bandwidth_used: count("freeNetUsed"),
+        staked_bandwidth_limit: count("NetLimit"),
+        staked_bandwidth_used: count("NetUsed"),
+        energy_limit: count("EnergyLimit"),
+        energy_used: count("EnergyUsed"),
+        bandwidth_price_sun: chain_parameter(parameters, "getTransactionFee")?,
+        energy_price_sun: chain_parameter(parameters, "getEnergyFee")?,
+    })
+}
+
 /// One `getchainparameters` value by name, refused when absent or repeated.
 fn chain_parameter(parameters: &Value, name: &str) -> Result<u64, ApiError> {
     let rows = parameters
@@ -692,23 +775,102 @@ impl TronHttpClient {
                 node.post("/wallet/getaccountresource", &resource_query),
                 node.post("/wallet/getchainparameters", &empty)
             )?;
-            // Protobuf omits a zero.
-            let count = |name: &str| resources.get(name).and_then(Value::as_u64).unwrap_or(0);
-            Ok(TronAccountResources {
-                activated: account
+            account_resources(
+                account
                     .as_object()
                     .is_some_and(|account| !account.is_empty()),
-                free_bandwidth_limit: count("freeNetLimit"),
-                free_bandwidth_used: count("freeNetUsed"),
-                staked_bandwidth_limit: count("NetLimit"),
-                staked_bandwidth_used: count("NetUsed"),
-                energy_limit: count("EnergyLimit"),
-                energy_used: count("EnergyUsed"),
-                bandwidth_price_sun: chain_parameter(&parameters, "getTransactionFee")?,
-                energy_price_sun: chain_parameter(&parameters, "getEnergyFee")?,
+                &resources,
+                &parameters,
+            )
+        })
+        .await
+    }
+
+    /// What a transfer from `owner` costs, read from one verified node: to
+    /// `recipient` when one is named, and for a token what its call does,
+    /// `token` naming the contract, the address it pays and the amount in
+    /// base units.
+    pub(crate) async fn fetch_transfer_costs(
+        &self,
+        owner: &str,
+        recipient: Option<&str>,
+        token: Option<(&str, &str, u128)>,
+    ) -> Result<TronTransferCosts, ApiError> {
+        race(&self.endpoints, |endpoint| async move {
+            let node = Self::new(std::sync::Arc::new(vec![endpoint]));
+            let resource_query = json!({"address": owner, "visible": true});
+            let empty = json!({});
+            let (account, resources, parameters, recipient_account, token_call) = tokio::try_join!(
+                node.account_at(owner),
+                node.post("/wallet/getaccountresource", &resource_query),
+                node.post("/wallet/getchainparameters", &empty),
+                async {
+                    match recipient {
+                        Some(recipient) => node.account_at(recipient).await.map(Some),
+                        None => Ok(None),
+                    }
+                },
+                async {
+                    match token {
+                        Some((contract, to, amount)) => node
+                            .trc20_transfer_call(contract, owner, to, amount)
+                            .await
+                            .map(Some),
+                        None => Ok(None),
+                    }
+                },
+            )?;
+            let recipient_activated = match (recipient, recipient_account) {
+                (Some(recipient), Some(answer)) => {
+                    account_balance(&answer, recipient)?;
+                    Some(answer.as_object().is_some_and(|answer| !answer.is_empty()))
+                }
+                _ => None,
+            };
+            let parameter = |name: &str| chain_parameter(&parameters, name);
+            Ok(TronTransferCosts {
+                balance_sun: account_balance(&account, owner)?,
+                permissions: account_permissions(&account, owner)?,
+                resources: account_resources(
+                    account
+                        .as_object()
+                        .is_some_and(|account| !account.is_empty()),
+                    &resources,
+                    &parameters,
+                )?,
+                recipient_activated,
+                create_account_fee_sun: parameter("getCreateAccountFee")?,
+                create_account_bandwidth_rate: parameter("getCreateNewAccountBandwidthRate")?,
+                activation_fee_sun: parameter("getCreateNewAccountFeeInSystemContract")?,
+                token_call,
             })
         })
         .await
+    }
+
+    /// A node's constant call of `contract`'s `transfer(to, amount)` from
+    /// `owner`, against the chain as it stands.
+    async fn trc20_transfer_call(
+        &self,
+        contract: &str,
+        owner: &str,
+        to: &str,
+        amount: u128,
+    ) -> Result<TokenCall, ApiError> {
+        let to = tron_base58_to_evm_hex(to).map_err(ApiError::invalid)?;
+        let answer = self
+            .post(
+                "/wallet/triggerconstantcontract",
+                &json!({
+                    "owner_address": owner,
+                    "contract_address": contract,
+                    "function_selector": "transfer(address,uint256)",
+                    "parameter": format!("{to:0>64}{amount:064x}"),
+                    "visible": true
+                }),
+            )
+            .await?;
+        token_call(&answer)
     }
 
     /// An account's owner and active permissions and its balance, read
@@ -1242,6 +1404,155 @@ mod trc10_tests {
                 "{answer}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod transfer_cost_tests {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
+
+    const OWNER: &str = "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8";
+    const RECIPIENT: &str = "TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7";
+    const CONTRACT: &str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+
+    /// A token transfer's constant call is its energy when it completes and
+    /// a failure when java-tron reports it failed, its reason in either
+    /// spelling; an answer that is no completed call, or names no energy, is
+    /// refused. The shapes are mainnet's.
+    #[test]
+    fn a_token_transfer_call_is_read_as_its_energy_or_its_failure() {
+        let completed = json!({"constant_result": ["00"], "result": {"result": true},
+            "energy_used": 130_285, "energy_penalty": 100_635,
+            "transaction": {"ret": [{}]}});
+        assert_eq!(token_call(&completed).unwrap(), TokenCall::Uses(130_285));
+        for failed in [
+            json!({"constant_result": [""], "energy_used": 8_624,
+                "result": {"result": true, "message": "REVERT opcode executed"},
+                "transaction": {"ret": [{"ret": "FAILED"}]}}),
+            json!({"constant_result": [""], "energy_used": 8_624,
+                "result": {"result": true, "message": hex::encode("REVERT opcode executed")}}),
+            json!({"energy_used": 8_624, "result": {"result": true},
+                "transaction": {"ret": [{"ret": "FAILED"}]}}),
+        ] {
+            assert_eq!(token_call(&failed).unwrap(), TokenCall::Fails, "{failed}");
+        }
+        for refused in [
+            json!({"result": {"code": "OTHER_ERROR", "message": "invalid address"}}),
+            json!({"result": {"code": "CONTRACT_VALIDATE_ERROR",
+                "message": "this node does not support estimate energy"}}),
+            json!({"constant_result": ["00"], "result": {"result": true}}),
+            json!({"result": {"result": true}, "energy_used": "130285"}),
+            json!({}),
+        ] {
+            assert!(token_call(&refused).is_err(), "{refused}");
+        }
+    }
+
+    /// A node answering for `recipient`'s account with `answer`, and for the
+    /// owner's, its resources, the network's prices and the token call.
+    async fn node(recipient: Value) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(move |request: &Request| {
+                let body: Value = serde_json::from_slice(&request.body).unwrap();
+                ResponseTemplate::new(200).set_body_json(match request.url.path() {
+                    "/wallet/getaccount" if body["address"] == OWNER => {
+                        json!({"address": OWNER, "balance": 5_000_000})
+                    }
+                    "/wallet/getaccount" => recipient.clone(),
+                    "/wallet/getaccountresource" => json!({"freeNetLimit": 600,
+                        "freeNetUsed": 100, "NetLimit": 40, "EnergyLimit": 9_000,
+                        "EnergyUsed": 1_000}),
+                    "/wallet/getchainparameters" => json!({"chainParameter": [
+                        {"key": "getTransactionFee", "value": 1_000},
+                        {"key": "getEnergyFee", "value": 100},
+                        {"key": "getCreateAccountFee", "value": 100_000},
+                        {"key": "getCreateNewAccountBandwidthRate", "value": 1},
+                        {"key": "getCreateNewAccountFeeInSystemContract", "value": 1_000_000}]}),
+                    "/wallet/triggerconstantcontract" => {
+                        // `transfer(RECIPIENT, 7)` from the owner, nothing else.
+                        assert_eq!(body["owner_address"], OWNER);
+                        assert_eq!(body["contract_address"], CONTRACT);
+                        assert_eq!(body["function_selector"], "transfer(address,uint256)");
+                        assert_eq!(
+                            body["parameter"],
+                            format!(
+                                "{:0>64}{:064x}",
+                                tron_base58_to_evm_hex(RECIPIENT).unwrap(),
+                                7
+                            )
+                        );
+                        json!({"result": {"result": true}, "energy_used": 64_285,
+                            "transaction": {"ret": [{}]}})
+                    }
+                    other => panic!("unexpected Tron request {other}"),
+                })
+            })
+            .mount(&server)
+            .await;
+        server
+    }
+
+    /// The owner's balance, resources and the network's prices, whether the
+    /// recipient is on the network, and the token call, read from one node;
+    /// a recipient answer that is an error or names another account is
+    /// refused rather than read as an account to create.
+    #[tokio::test]
+    async fn a_transfers_costs_are_read_with_its_recipient_and_token_call() {
+        for (answer, activated) in [
+            (json!({"address": RECIPIENT, "balance": 1}), Some(true)),
+            (json!({}), Some(false)),
+            (json!({"Error": "refused"}), None),
+            (json!({"address": OWNER}), None),
+        ] {
+            let server = node(answer.clone()).await;
+            let client = TronHttpClient::new(Arc::new(vec![server.uri()]));
+            let costs = client
+                .fetch_transfer_costs(OWNER, Some(RECIPIENT), Some((CONTRACT, RECIPIENT, 7)))
+                .await;
+            let Some(activated) = activated else {
+                assert!(costs.is_err(), "{answer}");
+                continue;
+            };
+            let costs = costs.unwrap();
+            assert_eq!(costs.recipient_activated, Some(activated), "{answer}");
+            assert_eq!(costs.balance_sun, 5_000_000);
+            assert_eq!(costs.token_call, Some(TokenCall::Uses(64_285)));
+            assert_eq!(
+                (
+                    costs.resources.free_bandwidth_used,
+                    costs.resources.staked_bandwidth_limit,
+                    costs.resources.energy_limit - costs.resources.energy_used,
+                    costs.resources.bandwidth_price_sun,
+                    costs.resources.energy_price_sun,
+                ),
+                (100, 40, 8_000, 1_000, 100)
+            );
+            assert_eq!(
+                (
+                    costs.create_account_fee_sun,
+                    costs.create_account_bandwidth_rate,
+                    costs.activation_fee_sun
+                ),
+                (100_000, 1, 1_000_000)
+            );
+        }
+        let server = node(json!({})).await;
+        let costs = TronHttpClient::new(Arc::new(vec![server.uri()]))
+            .fetch_transfer_costs(OWNER, None, None)
+            .await
+            .unwrap();
+        assert_eq!((costs.recipient_activated, costs.token_call), (None, None));
+        assert!(
+            server
+                .received_requests()
+                .await
+                .unwrap()
+                .iter()
+                .all(|request| request.url.path() != "/wallet/triggerconstantcontract")
+        );
     }
 }
 

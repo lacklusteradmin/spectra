@@ -304,7 +304,7 @@ pub(crate) async fn prepare_transfer(
         None => None,
     };
     if token.is_none() {
-        native_recipient_can_be_paid(client, &recipient, amount).await?;
+        native_transfer_can_land(client, &payer, &recipient, amount).await?;
     }
     let blockhash = client.fetch_recent_blockhash().await?;
     let message = match &token {
@@ -373,22 +373,251 @@ pub(crate) async fn recipient_is_a_wallet(
     }
 }
 
+/// Refuse a SOL transfer of `amount` lamports from `payer` to `recipient`
+/// that the network would refuse, read before it is built and again before
+/// it is signed: a recipient that is not a wallet or that the amount does
+/// not open, and a sender whose SOL does not pay it.
+pub(crate) async fn native_transfer_can_land(
+    client: &SolanaClient,
+    payer: &[u8; 32],
+    recipient: &[u8; 32],
+    amount: u64,
+) -> Result<(), SendError> {
+    native_recipient_can_be_paid(client, recipient, amount).await?;
+    sender_pays(client, payer, SolDebit::Payment(amount)).await
+}
+
 /// A SOL transfer's recipient: a wallet, and when nothing is at its address
-/// yet, an amount that opens the account. The network refuses a transfer
-/// that would leave an account below the rent exemption of an empty one.
-pub(crate) async fn native_recipient_can_be_paid(
+/// yet, an amount that opens the account. An account the transfer creates
+/// must end it holding at least an empty account's rent-exempt minimum
+/// (agave's rent-state check: no account goes from nothing to below it). An
+/// account already there takes any amount: one holding less than the
+/// minimum counts as exempt and may be credited (SIMD-0392).
+async fn native_recipient_can_be_paid(
     client: &SolanaClient,
     recipient: &[u8; 32],
     amount: u64,
 ) -> Result<(), SendError> {
-    if !recipient_is_a_wallet(client, recipient).await?
-        && amount < client.fetch_rent_exemption(0).await?
-    {
-        return Err(SendError::invalid(
-            "The recipient address is new, and this amount is below what the network keeps an account open with",
+    if recipient_is_a_wallet(client, recipient).await? {
+        return Ok(());
+    }
+    let minimum = client.fetch_rent_exemption(0).await?;
+    if amount < minimum {
+        return Err(SendError::refused(
+            "%@ is not on the network yet: a payment of at least %@ %@ creates it.",
+            [
+                bs58::encode(recipient).into_string(),
+                sol(u128::from(minimum)),
+                crate::registry::Chain::Solana.coin_symbol().to_string(),
+            ],
         ));
     }
     Ok(())
+}
+
+/// What a transaction takes from the sender's SOL besides its fee.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SolDebit {
+    /// SOL paid to the recipient.
+    Payment(u64),
+    /// A token payment, depositing the rent of the recipient's token account
+    /// when it opens one.
+    TokenAccountRent(Option<u64>),
+}
+
+/// `lamports` as an exact decimal of SOL.
+pub(crate) fn sol(lamports: u128) -> String {
+    crate::amount::decimal::from_units(
+        lamports,
+        u32::from(crate::registry::Chain::Solana.native_decimals()),
+    )
+}
+
+/// Whether the network lets an account of no data hold `lamports` after a
+/// debit, where `kept` is an empty account's rent-exempt minimum: nothing,
+/// or at least that. Since SIMD-0392 an account below the minimum counts as
+/// exempt before a transaction, so a debit may not leave it below the
+/// minimum either, short of emptying it.
+fn may_hold(lamports: u128, kept: u128) -> bool {
+    lamports == 0 || lamports >= kept
+}
+
+/// The most SOL an account holding `balance` lamports can send, paying a
+/// `fee`: all of it after the fee, which empties the account, when what the
+/// fee leaves may be held, and otherwise none. The fee is taken before the
+/// transaction runs and that balance is checked then, so an account the fee
+/// would leave below `kept` sends nothing. A maximum above zero is at least
+/// `kept`, which opens a recipient's account too.
+pub(crate) fn native_maximum(balance: u64, fee: u64, kept: u64) -> u64 {
+    let after_fee = balance.saturating_sub(fee);
+    if may_hold(u128::from(after_fee), u128::from(kept)) {
+        after_fee
+    } else {
+        0
+    }
+}
+
+/// Refuse a sender whose SOL does not pay a one-signature transaction's fee
+/// (it sets no compute-unit price) and `debit`, or that the network would
+/// refuse for what it leaves. The runtime takes the fee before the
+/// transaction runs and checks the account then, and checks it again after:
+/// each time it may hold only what [`may_hold`] allows.
+pub(crate) async fn sender_pays(
+    client: &SolanaClient,
+    owner: &[u8; 32],
+    debit: SolDebit,
+) -> Result<(), SendError> {
+    let symbol = crate::registry::Chain::Solana.coin_symbol();
+    let fee = u128::from(lamports_per_signature()?);
+    let cost = fee
+        + u128::from(match debit {
+            SolDebit::Payment(amount) => amount,
+            SolDebit::TokenAccountRent(rent) => rent.unwrap_or(0),
+        });
+    let balance = u128::from(
+        client
+            .fetch_balance(&bs58::encode(owner).into_string())
+            .await?
+            .lamports,
+    );
+    let Some(left) = balance.checked_sub(cost) else {
+        return Err(SendError::InsufficientFunds(match debit {
+            SolDebit::Payment(_) => crate::error::LocalizableMessage::new(
+                "Insufficient %@ for the amount plus the network fee (requires %@ %@).",
+                [symbol, sol(cost).as_str(), symbol],
+            ),
+            SolDebit::TokenAccountRent(None) => "Insufficient SOL for the network fee".into(),
+            SolDebit::TokenAccountRent(Some(rent)) => crate::error::LocalizableMessage::new(
+                "Insufficient %@ for the network fee and the %@ %@ that opens the recipient's token account (requires %@ %@).",
+                [
+                    symbol,
+                    sol(u128::from(rent)).as_str(),
+                    symbol,
+                    sol(cost).as_str(),
+                    symbol,
+                ],
+            ),
+        }));
+    };
+    let after_fee = balance - fee;
+    if after_fee > 0 {
+        let kept = u128::from(client.fetch_rent_exemption(0).await?);
+        if !may_hold(after_fee, kept) || !may_hold(left, kept) {
+            return Err(SendError::InsufficientFunds(
+                crate::error::LocalizableMessage::new(
+                    "Insufficient %@ to leave the %@ %@ the account must keep after this send (requires %@ %@).",
+                    [
+                        symbol,
+                        sol(kept).as_str(),
+                        symbol,
+                        sol(cost + kept).as_str(),
+                        symbol,
+                    ],
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What one signature costs, in lamports: the registry's fee for a
+/// transaction that signs once and sets no compute-unit price.
+fn lamports_per_signature() -> Result<u64, SendError> {
+    crate::registry::Chain::Solana
+        .static_fee_units()
+        .and_then(|fee| u64::try_from(fee).ok())
+        .ok_or_else(|| SendError::Internal("Solana transaction fee unavailable".into()))
+}
+
+/// The most compute units a transaction can be charged for, ComputeBudget's
+/// `MAX_COMPUTE_UNIT_LIMIT`: a larger limit is cut to it.
+const MAX_COMPUTE_UNIT_LIMIT: u64 = 1_400_000;
+
+/// The most a legacy message pays in fees, in lamports, as the runtime
+/// charges it (agave's `calculate_fee_details`): each signature it requires
+/// at [`lamports_per_signature`], and a ComputeBudget unit price in
+/// micro-lamports times the unit limit, rounded up to a lamport. A limit
+/// the message does not set is counted at [`MAX_COMPUTE_UNIT_LIMIT`], so a
+/// price without one is priced high, never low. `None` for what this cannot
+/// price: a versioned or malformed message, a ComputeBudget instruction
+/// repeated or not read here, or a precompile instruction, whose signatures
+/// are charged too.
+pub(crate) fn message_fee_at_most(message: &[u8]) -> Option<u64> {
+    struct Reader<'a>(&'a [u8]);
+    impl<'a> Reader<'a> {
+        fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+            let (taken, rest) = self.0.split_at_checked(count)?;
+            self.0 = rest;
+            Some(taken)
+        }
+        fn byte(&mut self) -> Option<u8> {
+            self.take(1).map(|taken| taken[0])
+        }
+        fn compact_u16(&mut self) -> Option<usize> {
+            let mut value = 0;
+            for shift in [0, 7, 14] {
+                let byte = self.byte()?;
+                value |= usize::from(byte & 0x7f) << shift;
+                if byte & 0x80 == 0 {
+                    return Some(value);
+                }
+            }
+            None
+        }
+    }
+    let program = |id: &str| decode_b58_32(id).ok();
+    let compute_budget = program("ComputeBudget111111111111111111111111111111")?;
+    let precompiles = [
+        program("Ed25519SigVerify111111111111111111111111111")?,
+        program("KeccakSecp256k11111111111111111111111111111")?,
+        program("Secp256r1SigVerify1111111111111111111111111")?,
+    ];
+    let mut message = Reader(message);
+    let signatures = message.byte()?;
+    // A versioned message's first byte is its version, with the top bit set.
+    if signatures & 0x80 != 0 {
+        return None;
+    }
+    message.take(2)?;
+    let keys = message.compact_u16()?;
+    let keys = message.take(keys.checked_mul(32)?)?;
+    message.take(32)?;
+    let (mut limit, mut price) = (None, None);
+    for _ in 0..message.compact_u16()? {
+        let index = usize::from(message.byte()?);
+        let id = keys.get(index * 32..index * 32 + 32)?;
+        let accounts = message.compact_u16()?;
+        message.take(accounts)?;
+        let length = message.compact_u16()?;
+        let data = message.take(length)?;
+        if precompiles.iter().any(|precompile| precompile == id) {
+            return None;
+        }
+        if id != compute_budget {
+            continue;
+        }
+        match data {
+            [2, units @ ..] if limit.is_none() => {
+                limit = Some(u64::from(u32::from_le_bytes(units.try_into().ok()?)));
+            }
+            [3, micro_lamports @ ..] if price.is_none() => {
+                price = Some(u64::from_le_bytes(micro_lamports.try_into().ok()?));
+            }
+            // A heap frame or a loaded-data limit, which cost nothing.
+            [1 | 4, _, _, _, _] => {}
+            _ => return None,
+        }
+    }
+    if !message.0.is_empty() {
+        return None;
+    }
+    let units = limit
+        .unwrap_or(MAX_COMPUTE_UNIT_LIMIT)
+        .min(MAX_COMPUTE_UNIT_LIMIT);
+    let priority = (u128::from(price.unwrap_or(0)) * u128::from(units)).div_ceil(1_000_000);
+    u64::from(signatures)
+        .checked_mul(lamports_per_signature().ok()?)?
+        .checked_add(u64::try_from(priority).ok()?)
 }
 
 /// `TransferChecked`, or on a mint with a transfer-fee extension
@@ -614,6 +843,107 @@ mod token_transfer_data_tests {
         with_fee.push(6);
         with_fee.extend([0x39, 0x30, 0, 0, 0, 0, 0, 0]);
         assert_eq!(token_transfer_data(amount, 6, Some(12345)), with_fee);
+    }
+}
+
+#[cfg(test)]
+mod fee_tests {
+    use super::*;
+
+    /// A transfer of one lamport from a payer to another account, with
+    /// these ComputeBudget instructions first, and `signers` signatures.
+    fn transfer_with(signers: u8, budget: &[Vec<u8>]) -> Vec<u8> {
+        let (payer, other) = ([7; 32], [9; 32]);
+        let compute_budget = decode_b58_32("ComputeBudget111111111111111111111111111111").unwrap();
+        let mut transfer = 2u32.to_le_bytes().to_vec();
+        transfer.extend(1u64.to_le_bytes());
+        let mut instructions: Vec<_> = budget
+            .iter()
+            .map(|data| (3, vec![], data.clone()))
+            .collect();
+        instructions.push((2, vec![0, 1], transfer));
+        let mut message = compile_message(
+            &payer,
+            &[
+                (payer, true),
+                (other, true),
+                ([0; 32], false),
+                (compute_budget, false),
+            ],
+            &instructions,
+            &bs58::encode([3; 32]).into_string(),
+        )
+        .unwrap();
+        message[0] = signers;
+        message
+    }
+
+    fn limit(units: u32) -> Vec<u8> {
+        [&[2][..], &units.to_le_bytes()].concat()
+    }
+
+    fn price(micro_lamports: u64) -> Vec<u8> {
+        [&[3][..], &micro_lamports.to_le_bytes()].concat()
+    }
+
+    /// The fee each message is charged, as mainnet's `getFeeForMessage`
+    /// answered for the same instructions: 5,000 lamports a signature, and
+    /// the unit price times the unit limit in micro-lamports, rounded up and
+    /// the limit cut to 1,400,000. A price with no limit is priced at that
+    /// most; the network charged 11,000 for it.
+    #[test]
+    fn a_message_pays_its_signatures_and_compute_price() {
+        for (message, fee) in [
+            (transfer_with(1, &[]), Some(5_000)),
+            (transfer_with(2, &[]), Some(10_000)),
+            (
+                transfer_with(1, &[limit(200_000), price(10_000)]),
+                Some(7_000),
+            ),
+            (transfer_with(1, &[limit(1), price(999_999)]), Some(5_001)),
+            (
+                transfer_with(1, &[limit(2_000_000), price(1_000_000)]),
+                Some(1_405_000),
+            ),
+            (transfer_with(1, &[price(1_000_000)]), Some(1_405_000)),
+            (transfer_with(1, &[limit(200_000)]), Some(5_000)),
+            // A heap frame and a loaded-data limit cost nothing.
+            (
+                transfer_with(1, &[[&[1][..], &(64u32 * 1024).to_le_bytes()].concat()]),
+                Some(5_000),
+            ),
+            // Refused rather than priced: a price set twice, an instruction
+            // not read here.
+            (transfer_with(1, &[price(1), price(1)]), None),
+            (transfer_with(1, &[vec![5]]), None),
+        ] {
+            assert_eq!(
+                message_fee_at_most(&message),
+                fee,
+                "{}",
+                hex::encode(&message)
+            );
+        }
+        let mut versioned = transfer_with(1, &[]);
+        versioned.insert(0, 0x80);
+        let mut trailing = transfer_with(1, &[]);
+        trailing.push(0);
+        let precompile = compile_message(
+            &[7; 32],
+            &[
+                ([7; 32], true),
+                (
+                    decode_b58_32("Ed25519SigVerify111111111111111111111111111").unwrap(),
+                    false,
+                ),
+            ],
+            &[(1, vec![], vec![1, 0])],
+            &bs58::encode([3; 32]).into_string(),
+        )
+        .unwrap();
+        for message in [versioned, trailing, precompile, Vec::new()] {
+            assert_eq!(message_fee_at_most(&message), None);
+        }
     }
 }
 

@@ -1702,7 +1702,8 @@ mod transfer_binding_tests {
     }
 
     /// A Solana transfer's payload is the message it signs, compiled again
-    /// from the view and compared.
+    /// from the view and compared, and the fee that message pays, read from
+    /// it, is no more than the review states.
     #[test]
     fn a_solana_transfer_pays_what_its_view_shows() {
         let payer = [1; 32];
@@ -1725,7 +1726,7 @@ mod transfer_binding_tests {
                 "1.5",
             ),
             None,
-            None,
+            Some((5_000, FeeBound::Estimate)),
             PreparedPayload::Solana(crate::send::solana::PreparedSolanaTransaction {
                 payer,
                 blockhash,
@@ -1752,6 +1753,13 @@ mod transfer_binding_tests {
                     solana(s, &|p| *p.message.last_mut().unwrap() ^= 1)
                 }),
                 ("another payer", &|s| solana(s, &|p| p.payer = [4; 32])),
+                ("a review stating less than the fee", &|s| {
+                    s.view.review.network_fee = Some(NetworkFee::of_units(
+                        Chain::Solana,
+                        4_999,
+                        FeeBound::Estimate,
+                    ));
+                }),
             ],
         );
     }

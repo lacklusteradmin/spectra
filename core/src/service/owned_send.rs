@@ -231,7 +231,10 @@ impl WalletService {
     /// Quote a send and, alongside it, check whether the destination has been
     /// used. A recipient read that fails leaves the quote standing. An empty
     /// `amount` is quoted provisionally, for a share of the holding; the
-    /// quote's `amount` says what it was made for.
+    /// quote's `amount` says what it was made for. `memo` is the destination
+    /// tag or memo entered, `None` for none: a fee that grows with it (a
+    /// Cosmos SDK transfer's gas) is priced for it, and for the longest the
+    /// network takes when the build would refuse it.
     pub async fn preview_owned_send(
         &self,
         wallet_id: String,
@@ -240,6 +243,7 @@ impl WalletService {
         destination: String,
         explicit_nonce: Option<i64>,
         custom_fees: Option<crate::send::ethereum::EvmCustomFeeConfiguration>,
+        memo: Option<crate::send::payment_memo::PaymentMemo>,
     ) -> Result<Option<OwnedSendPreview>, SpectraBridgeError> {
         let this = self.clone();
         crate::service::worker::run(async move {
@@ -294,6 +298,7 @@ impl WalletService {
                 destination.clone(),
                 explicit_nonce,
                 custom_fees,
+                memo,
             );
             let (quote, recipient) = tokio::join!(quote, recipient);
             Ok(quote?.map(|preview| OwnedSendPreview {
@@ -314,6 +319,7 @@ impl WalletService {
         destination: String,
         explicit_nonce: Option<i64>,
         custom_fees: Option<crate::send::ethereum::EvmCustomFeeConfiguration>,
+        memo: Option<crate::send::payment_memo::PaymentMemo>,
     ) -> Result<Option<OwnedSendPreview>, SpectraBridgeError> {
         let state = self.app_state().await;
         let wallet = state
@@ -518,6 +524,28 @@ impl WalletService {
                         "Network estimate and 0.1 TON attached to the jetton wallet",
                     ));
                 }
+                // A payment to a recipient with no account for the token
+                // opens one, whose rent goes with the token. One the quote
+                // cannot read is left to the build.
+                Chain::Solana if !destination.is_empty() => {
+                    if let Ok(Some(rent)) = self
+                        .solana_account_rent(chain, &destination, &token.contract)
+                        .await
+                    {
+                        let rent = crate::amount::decimal::from_units(
+                            u128::from(rent),
+                            u32::from(chain.native_decimals()),
+                        );
+                        preview.estimated_network_fee =
+                            crate::amount::decimal::add(&preview.estimated_network_fee, &rent)
+                                .ok_or_else(|| {
+                                    SpectraBridgeError::failure("Invalid fee estimate")
+                                })?;
+                        preview.fee_basis = Some(crate::error::LocalizableMessage::sentence(
+                            "Network fee and the rent that opens the recipient's token account",
+                        ));
+                    }
+                }
                 // A rune's output carries the network's least output, which
                 // leaves the sender with it.
                 _ if chain.carries_ordinals() => {
@@ -573,18 +601,58 @@ impl WalletService {
                     .await?
             }
             Chain::Tron => {
-                self.fetch_tron_send_preview(
-                    chain,
-                    address,
-                    holding.symbol.clone(),
-                    token.map(|t| t.contract).unwrap_or_default(),
-                )
+                let contract = token.map(|t| t.contract).unwrap_or_default();
+                let sent = crate::amount::input::parse_raw_amount(&amount, decimals)?;
+                priced_for(&destination, |named| {
+                    self.fetch_tron_send_preview(
+                        chain,
+                        address.clone(),
+                        holding.symbol.clone(),
+                        contract.clone(),
+                        named.map(|to| (to, sent)),
+                    )
+                })
+                .await?
+            }
+            // A recipient the quote cannot price is quoted at the most any
+            // message may pay, saying so.
+            Chain::Filecoin => {
+                self.preview_filecoin_send(chain, &address, Some(&destination))
+                    .await?
+            }
+            // The memo entered, none being the empty text; one the build
+            // refuses is priced as the longest.
+            _ if chain.is_cosmos() => {
+                let memo = crate::send::payment_memo::PaymentMemo::text(memo.as_ref(), chain).ok();
+                priced_for(&destination, |named| {
+                    self.preview_cosmos_send(chain, &address, named, memo)
+                })
                 .await?
             }
             _ => self.fetch_shared_send_preview(chain, address).await?,
         };
         wrap(preview).map(Some)
     }
+}
+
+/// A quote priced for `destination`, the resolved address the person
+/// entered, where it can be, and otherwise as with no recipient named: an
+/// empty destination names none, and one the quote cannot price for (one
+/// the build refuses, or a read about it that fails) leaves the costlier
+/// quote standing, the build pricing or refusing the recipient itself.
+async fn priced_for<'a, Quote>(
+    destination: &'a str,
+    quote: impl Fn(Option<&'a str>) -> Quote,
+) -> Result<SendPreview, SpectraBridgeError>
+where
+    Quote: std::future::Future<Output = Result<SendPreview, SpectraBridgeError>>,
+{
+    if !destination.is_empty()
+        && let Ok(preview) = quote(Some(destination)).await
+    {
+        return Ok(preview);
+    }
+    quote(None).await
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -595,6 +663,8 @@ pub struct OwnedSendQuote {
 
 impl WalletService {
     /// Resolve fees, token identity and affordability using owned state. No signing.
+    /// The memo is checked against the network and priced with the
+    /// transfer: the fee the request carries is the one for the memo sent.
     pub async fn quote_owned_send(
         &self,
         wallet_id: String,
@@ -602,6 +672,7 @@ impl WalletService {
         amount: String,
         destination: String,
         overrides: Option<crate::send::ethereum::EvmSendOverridesInput>,
+        memo: Option<crate::send::payment_memo::PaymentMemo>,
     ) -> Result<OwnedSendQuote, SpectraBridgeError> {
         let preflight = self
             .send_submit_preflight(
@@ -627,6 +698,10 @@ impl WalletService {
         if let Some(input) = &overrides {
             input.resolve(chain)?;
         }
+        let memo = memo
+            .as_ref()
+            .map(|memo| memo.validated(chain))
+            .transpose()?;
         let destination = self
             .resolve_send_destination(chain, destination)
             .await?
@@ -639,6 +714,7 @@ impl WalletService {
                 destination.clone(),
                 overrides.as_ref().and_then(|o| o.nonce),
                 overrides.as_ref().and_then(|o| o.custom_fees.clone()),
+                memo.clone(),
             )
             .await?
             .map(|quote| quote.preview);
@@ -722,7 +798,7 @@ impl WalletService {
                 gas_budget: (shape.fee_field == SendFeeField::GasBudget).then(|| fee.clone()),
                 fee_amount: (shape.fee_field == SendFeeField::FeeAmount).then(|| fee.clone()),
                 evm_overrides: overrides,
-                memo: None,
+                memo,
                 coins: Vec::new(),
                 additional_payments: Vec::new(),
                 fee_priority: None,

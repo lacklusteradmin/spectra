@@ -37,11 +37,7 @@ marks one the second pass could not settle from the code alone.
   Flare, XDC, Avalanche, peaq and Kaia the highest tip sampled was one
   transaction's, and Ethereum's rests on a day of history
   (`audits/networks/evm-tips.json` holds each network's 99.9th
-  percentile). A UTXO send's fixed fee (`fee_sat`) is taken above the
-  policy minimum without being held to the fee-rate ceiling × size
-  (`select` in `core/src/service/send_stage/utxo.rs`). An XRP signer-list
-  payment's fee, the open-ledger fee for each signer and one more, can pass
-  the single payment's ceiling (`core/src/service/multisig/xrp.rs`). A
+  percentile). A
   Babylon registration simulated above about 7.1 million gas is given a
   limit above the 10 million a node's mempool admits
   (`core/src/service/staking_babylon.rs`).
@@ -53,27 +49,31 @@ marks one the second pass could not settle from the code alone.
   refuses above the quote, shown in both apps. The executing transaction is
   not stored as a pending send of the executor either, so nothing tracks its
   nonce or polls its status.
-- [ ] **State what a first Solana token payment costs.** A token transfer to
-  a wallet with no token account creates one, and the sender pays its rent,
-  about 0.002 SOL; the review shows the static 0.000005 SOL
-  (`core/src/send/solana_token.rs`, `core/src/registry/send.rs`), and a
-  sender short of it fails at broadcast.
-- [ ] **Check funds and energy before a Tron send.** Only a TRC-10 transfer
-  validates funds (`core/src/service/send_stage/tron.rs`); TRX and TRC-20
-  quotes are static (`core/src/service/send_preview.rs`). A TRC-20 transfer
-  short of energy fails on chain with its TRX burned, and the maximum to an
-  unactivated address is rejected.
-- [ ] **Quote a maximum that can be sent.** The maximum is priced on a
-  transfer of another shape than the one built: Tezos on an amount of 1
-  (`core/src/service/send_stage/tezos.rs`), Filecoin on a transfer to the
-  sender itself (`send_stage/filecoin.rs`), a Cosmos SDK network on one unit
-  with no memo (`send_stage/cosmos.rs`), VeChainThor's VTHO likewise.
-- [ ] **Check a Stellar multisig session's funds again before it is
-  signed.** A session is held to the available balance when it is built
-  and not at a signature or the submission
-  (`core/src/service/multisig/stellar.rs`), and an XRP signer-list session
-  compares a balance from one read with a reserve from another
-  (`core/src/service/multisig/xrp.rs`). The Account page shows no line for
+- [ ] **Read Tron's shared free-bandwidth pool.** A send priced at no burn
+  burns its bandwidth when the network's shared pool of free bandwidth is
+  spent (`publicNetLimit`, `publicNetUsage`), which core does not read
+  (`bandwidth_burn` in `core/src/send/tron.rs`). A contract deployer's
+  share of the energy is not counted, so a TRC-20 burn is stated high and
+  a call the deployer would have covered past the `fee_limit` is refused.
+  Whether a node's `energy_used` can fall short of the least `fee_limit`
+  that succeeds was not established; it matters only near 100 TRX. The
+  Account page states a TRC-20 burn from a fixed figure whatever the
+  energy price (`core/src/service/wallet_network_account.rs`).
+- [ ] **Count a Bitcoin memo's output in the quoted maximum.** A quote does
+  not count the `OP_RETURN` output a memo adds
+  (`preview_account_send` in `core/src/service/send_stage/utxo.rs`), so a
+  maximum sent with a memo can be refused as insufficient.
+- [ ] **Hold Solana staking and token-account closure to the rent rule.** A
+  stake is checked for balance covering amount, rent and fee, and a
+  closure for the fee, not for what the fee or the whole transaction
+  leaves the payer: nothing or an empty account's rent-exempt minimum
+  (`core/src/service/staking_protocols.rs`,
+  `core/src/service/wallet_token_accounts.rs`). A stake's simulation
+  refuses it with a sentence that does not say why, and signing has no
+  check. Sui's quote states its gas budget as the fee
+  (`Chain::static_fee_units` in `core/src/registry/send.rs`).
+- [ ] **Show what open offers sell on the Account page.** The Account page
+  shows no line for
   what open offers sell, so its spendable figure can be less than balance
   less reserve with no reason on screen; the line is an FFI field and a
   row in both apps. Under the XRP Ledger's Sponsor amendment, not enabled,
@@ -95,11 +95,15 @@ marks one the second pass could not settle from the code alone.
   zero, so entries slashed to nothing cannot be cleared to make room. The
   most that can be unbonded is not shown: it is a `StakingPosition` field
   and a row in both apps.
-- [ ] **Count a replaced transaction's descendants in a fee bump.** A
-  replacement's minimum fee ignores the fees of the replaced transaction's
-  unconfirmed children, BIP-125's rule 3
-  (`core/src/service/send_stage/fee_bump.rs`), so nodes reject a speed-up of
-  a send that has a child.
+- [ ] **Read a fee bump's evicted set from more than the indexer's word.**
+  The fee and weight of each transaction spending the replaced send are
+  Esplora's (`fetch_descendants` in `core/src/api/utxo.rs`), and with only
+  a BlockCypher endpoint the bump is refused. A replaced send that left the
+  mempools without being replaced fails a bump with the indexer's raw 404
+  and stays pending. Where the replaced send's inputs became unconfirmed
+  in a reorganization, the minimum holds only if the node orders that
+  cluster optimally (`replacement_minimum_fee` in
+  `core/src/service/send_stage/fee_bump.rs`).
 - [ ] **Prove Kaspa's mass against an SDK.** The size and mass a fee is
   counted over follow rusty-kaspa's source
   (`core/src/service/send_stage/utxo.rs`); `kaspa-wasm` 0.13.0 in
@@ -400,6 +404,9 @@ marks one the second pass could not settle from the code alone.
 
 ### What a wallet shows
 
+- [ ] **Print a failed send's reason in `txs show`.** The CLI prints an
+  empty `failure` field for every reason: it takes the serde name of an
+  internally tagged enum (`cli/src/cmd/txs.rs`).
 - [ ] **Show a Solana token balance that can be sent.** The balance sums
   every token account of a mint (`core/src/api/solana_json_rpc.rs`); a send
   spends the associated one alone, so tokens in another or a frozen account

@@ -41,14 +41,98 @@ impl WalletService {
                 }
             }
             // The account's permissions again: a key taken out of them since
-            // the review would be refused only at broadcast.
+            // the review would be refused only at broadcast. Then what the
+            // transfer burns, which is no more than the review states.
             PreparedPayload::Tron(prepared) => {
                 self.validate_tron_permission(chain, prepared, &stored.view.sender)
                     .await?;
+                let burn = self
+                    .require_tron_funds(chain, prepared, &stored.view.sender)
+                    .await?;
+                let reviewed = stored.request.fee_amount.as_deref().and_then(|fee| {
+                    crate::amount::decimal::to_units(fee, u32::from(chain.native_decimals()))
+                });
+                if reviewed.is_none_or(|reviewed| reviewed < u128::from(burn)) {
+                    return Err(SpectraBridgeError::failure(
+                        "Network fee changed; build and review again",
+                    ));
+                }
             }
             _ => {}
         }
         Ok(())
+    }
+
+    /// What `prepared`, a TRX or TRC-20 transfer from `sender`, burns, read
+    /// from a verified node. Refused where the network would fail it: a TRX
+    /// balance short of the amount and the burn, or of a token transfer's
+    /// burn, a token call that fails, or one needing more energy than its
+    /// `fee_limit` pays for.
+    async fn require_tron_funds(
+        &self,
+        chain: Chain,
+        prepared: &crate::send::tron::PreparedTronTransfer,
+        sender: &str,
+    ) -> Result<u64, SpectraBridgeError> {
+        use crate::send::tron_multisig::{TronPayment, base58, decode};
+        let bytes = prepared.bandwidth_bytes()?;
+        let client = TronHttpClient::new(
+            self.endpoints_for(
+                chain,
+                &[EndpointCapability::Verification, EndpointCapability::Fee],
+            )
+            .await?,
+        );
+        let symbol = chain.coin_symbol();
+        let coin = |sun: u64| {
+            crate::amount::decimal::from_units(u128::from(sun), u32::from(chain.native_decimals()))
+        };
+        match decode(&prepared.raw)?.payment {
+            TronPayment::Trx { to, amount } => {
+                let costs = client
+                    .fetch_transfer_costs(sender, Some(&base58(&to)), None)
+                    .await?;
+                let burn = crate::send::tron::native_burn(&costs, bytes)?;
+                let required = amount
+                    .checked_add(burn)
+                    .ok_or_else(|| SpectraBridgeError::failure("Amount overflow"))?;
+                if costs.balance_sun < required {
+                    return Err(SpectraBridgeError::failed(
+                        "Insufficient %@ for the amount plus the network fee (requires %@ %@).",
+                        [symbol, coin(required).as_str(), symbol],
+                    ));
+                }
+                Ok(burn)
+            }
+            TronPayment::Trc20 {
+                contract,
+                to,
+                amount,
+                fee_limit,
+            } => {
+                let to = base58(&to);
+                let costs = client
+                    .fetch_transfer_costs(sender, None, Some((&base58(&contract), &to, amount)))
+                    .await?;
+                let energy = crate::send::tron::token_energy(chain, &costs, fee_limit)?;
+                let burn = crate::send::tron::token_burn(&costs, bytes, energy)?;
+                if costs.balance_sun < burn {
+                    return Err(SpectraBridgeError::failed(
+                        "Insufficient %@ for the %@ network fee (%@ %@).",
+                        [
+                            symbol,
+                            chain.chain_display_name(),
+                            coin(burn).as_str(),
+                            symbol,
+                        ],
+                    ));
+                }
+                Ok(burn)
+            }
+            TronPayment::Trc10 { .. } => Err(SpectraBridgeError::invalid(
+                "Transaction identity was altered",
+            )),
+        }
     }
 
     pub(super) async fn prepare_tron(
@@ -105,15 +189,17 @@ impl WalletService {
                     .await?;
                 let prepared =
                     prepare_transfer_under(sender, transfer, reference, permission, 60_000)?;
-                if trc10 {
-                    let fee = self
-                        .validate_trc10_funds(chain, &prepared, request, sender)
-                        .await?;
-                    request.fee_amount = Some(crate::amount::decimal::from_units(
-                        u128::from(fee),
-                        u32::from(chain.native_decimals()),
-                    ));
-                }
+                // What the transfer burns is the fee its review states.
+                let fee = if trc10 {
+                    self.validate_trc10_funds(chain, &prepared, request, sender)
+                        .await?
+                } else {
+                    self.require_tron_funds(chain, &prepared, sender).await?
+                };
+                request.fee_amount = Some(crate::amount::decimal::from_units(
+                    u128::from(fee),
+                    u32::from(chain.native_decimals()),
+                ));
                 PreparedPayload::Tron(prepared)
             }
             _ => {

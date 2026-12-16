@@ -1,5 +1,162 @@
 # Changelog
 
+## Beta Commit 295
+
+- **A TRX or TRC-20 transfer is priced from the sender's resources and
+  refused when the network would fail it** (`send/tron.rs`,
+  `service/send_stage/tron.rs`, `api/tron_http.rs`, `service/send_preview.rs`,
+  `registry/send.rs`)
+  - A TRX transfer is refused unless the balance pays the amount and what
+    the transfer burns: bandwidth no source covers whole, or the activation
+    fees of a recipient not yet on the network (before: no check).
+  - A TRC-20 transfer is refused when a node's constant call of it fails,
+    when its energy is worth more than the 100 TRX `fee_limit`, or when the
+    TRX does not pay the energy and bandwidth the account lacks (before:
+    signed unchecked).
+  - The review's fee is that burn (before: a fixed 1 TRX or 15 TRX), and a
+    send whose burn grew or funds dropped is refused before signing and
+    before broadcast. A stored unsigned TRX or TRC-20 send carries no burn
+    and is refused at signing.
+  - A TRX maximum fits the balance with its burn exactly, to an account not
+    yet on the network too (before: balance less 1 TRX, which that account
+    rejected).
+- **A Tron multisig session is priced and held to the account's TRX**
+  (`service/multisig/tron.rs`, `send/tron_multisig.rs`,
+  `service/wallet_network_account.rs`)
+  - A session is refused when built, read in, before each signature and
+    before broadcast unless the TRX pays what it burns: its bandwidth with
+    its signatures, the multi-sign fee for more than one, a new recipient's
+    activation, a TRC-20 call's energy (before: amount and multi-sign fee
+    when built, nothing for one read in).
+  - The review states the most it can cost at the network's prices, with
+    bandwidth at full price, and a session costing more is neither signed
+    nor broadcast (before: multi-sign fee plus `fee_limit`).
+  - A stored Tron session no longer loads: `multi_sign_fee_sun` became
+    `fee_sun`.
+  - The Account page sizes a TRX transfer as one built now (before: eight
+    bytes short).
+- **A first Solana token payment states the rent it deposits, and a sender
+  short of it is refused** (`send/solana_token.rs`,
+  `service/send_stage/solana.rs`, `api/solana_json_rpc.rs`)
+  - The rent of the recipient's token account the transfer opens is read
+    from the network for the account's size under the mint's extensions,
+    and the review states it as SOL that goes with the token (before:
+    unstated).
+  - Every token payment reads the sender's SOL: one that does not pay the
+    fee and rent, or would leave the account between nothing and its rent
+    exemption, is refused (before: failed at broadcast).
+  - Signing is refused when the account was opened or closed, or its rent
+    changed, since review.
+- **A SOL transfer is held to the sender's balance and the rent rule**
+  (`send/solana.rs`, `service/send_stage/solana.rs`,
+  `service/send_preview.rs`, `send/stages.rs`)
+  - Building and signing read the sender's SOL: it must pay the amount and
+    fee, and what the fee and the transfer each leave is nothing or an
+    empty account's rent-exempt minimum (before: not read).
+  - The maximum is the balance less the fee, or nothing when the fee alone
+    strands the account (before: balance less fee always).
+  - A stored Solana send signs only while its message's fee is within the
+    review's (before: unchecked).
+  - A payment too small to open its recipient's account is refused with the
+    minimum stated.
+- **A quoted maximum builds on Tezos, Filecoin, Cosmos SDK networks and
+  VeChainThor's VTHO** (`service/send_stage/tezos.rs`, `filecoin.rs`,
+  `cosmos.rs`, `vechain.rs`)
+  - Tezos prices the balance less a one-mutez transfer's fee, and with no
+    recipient reserves an empty account's storage burn (before: an amount
+    of 1, so a maximum of 128 mutez or more failed).
+  - Filecoin estimates the whole balance to the recipient at the next
+    nonce, and reserves 0.07 FIL with none (before: a transfer of 1 to the
+    sender).
+  - A Cosmos SDK network simulates the whole spendable balance with the
+    memo entered, to the recipient or to a 32-byte account the transfer
+    creates (before: one unit, no memo).
+  - VTHO's maximum leaves the fee of an amount as wide as the balance with
+    no zero byte, to a new account when no recipient is given (before: the
+    amount entered).
+- **A quote prices the recipient and memo entered**
+  (`preview_owned_send`, `service/owned_send.rs`, `service/send_preview.rs`,
+  `cli/src/cmd/send/owned.rs`)
+  - `preview_owned_send` takes the payment memo, and the CLI's
+    `send preview` its memo options; a Cosmos SDK quote is priced with it,
+    and a review's fee is that memo's.
+  - Tron (TRX, TRC-20 and TRC-10), Filecoin and Cosmos SDK quotes price the
+    recipient entered, and a Solana token quote adds the rent of an account
+    the payment opens; with none entered, or one the quote cannot price, it
+    is the costliest transfer (before: these quotes took no recipient).
+  - Tezos and Filecoin fee notes say whether the recipient was priced.
+- **A fee bump pays for the transactions spending the one it replaces**
+  (`service/send_stage/fee_bump.rs`, `api/utxo.rs`, `api/esplora.rs`)
+  - The minimum fee counts every unconfirmed descendant an Esplora indexer
+    lists and the wallet's own pending sends that spend the replaced one,
+    and pays per weight unit the rate of the best-paying set among them, as
+    Bitcoin Core 31's feerate diagram asks (before: the replaced
+    transaction alone).
+  - What it evicts is read again before signing and before the first
+    broadcast.
+  - A replacement that would evict more than 100 transactions or a
+    confirmed one is refused, as is a bump where no Esplora endpoint lists
+    spenders.
+  - The higher-rate term is counted in whole sat per 1,000 vB (before: one
+    sat short at some sizes under Bitcoin Core 29).
+  - A pending send of the wallet's that spends the replaced one is recorded
+    as failed, evicted by the replacement
+    (`TransactionFailure::AncestorReplaced`, new; before: left pending).
+- **Every UTXO fee is held to the rate ceiling**
+  (`service/send_stage/utxo.rs`): a reviewed fixed fee or a child's package
+  fee above 10,000 per virtual byte of the size it is priced at is refused
+  (before: only a rate, and Litecoin's final fee).
+- **An XRP signer-list or Stellar multisig session is checked again
+  whenever it is imported, signed or submitted** (`service/multisig/xrp.rs`,
+  `multisig/stellar.rs`)
+  - An XRP session's whole fee is refused above 2,000,000 drops, the single
+    payment's ceiling (before: that much for each signature), and a Stellar
+    session's above 1 XLM (before: an imported envelope's was unbounded).
+  - Funds, the destination and a required tag or memo are read again on
+    import, before each signature and before submission (before: when
+    built only).
+  - An XRP session's balance and reserve come from one read of the
+    validated ledger.
+- **The fund-safety read's findings stand at 67 fixed, 36 fixed in part,
+  176 open and 6 not a defect of 285** (`audits/security/`,
+  [README](../audits/security/README.md)): thirteen changed state or what
+  remains of them, and four are new.
+- Measured: 2026-12-15, read-only, each network's reference implementation
+  and its public endpoints: the rules behind each check
+  ([audits/security](../audits/security/notes.md)).
+- Tests: 59 new
+  - Tron sends and quotes 15: bandwidth or activation priced from the wrong
+    source, a maximum that does not fit its burn, a failing or over-limit
+    token call built, a send signed after its burn or funds changed, a
+    quote that ignores the recipient.
+  - Tron multisig 9: a session the TRX does not cover built, read in,
+    signed or broadcast; one costing more than its review; one voided by
+    spent free bandwidth; a transfer sized at a fixed time.
+  - Solana 11: a created account sized or priced wrong, a sender short of
+    fee, rent or the rent rule on a SOL or token payment, a maximum that
+    does not land, a stored send above its reviewed fee, a signature after
+    the account or balance changed.
+  - Quotes 8: a maximum that does not build on Tezos, Filecoin, a Cosmos
+    SDK network or VTHO; a quote that ignores the recipient or the memo.
+  - UTXO 10: a replacement under-paying or over-evicting what it evicts, at
+    build, signing or first broadcast; a child left pending or recorded as
+    replaced; a fixed or package fee above the ceiling; a descendant walk
+    misread.
+  - XRP and Stellar multisig 6: a session over its fee ceiling or short of
+    funds built, imported, signed or submitted; an XRP balance and reserve
+    from two reads.
+- Docs: `docs/CHAIN-SUPPORT.md` (Send review; Bitcoin: Fees and dust, Fee
+  bumps; Solana: Transfers, Tokens; XRP Ledger and Stellar: Accounts,
+  Multisig; Tron: Transfers, Multisig; Cosmos SDK networks, Tezos,
+  VeChainThor and Filecoin: Transfers); `docs/OPEN-ITEMS.md` (Fees: five
+  items done or rewritten to what remains, four new; What a wallet shows:
+  one new); `audits/security/` (README, `notes.md`, `findings.json`).
+- Total: 49 .rs files changed (2 new), +5941 −446 lines; data and config
+  files: the three string tables (18 sentences new, 4 removed),
+  `audits/security/findings.json`, `tests/acceptance/send_bitcoin.py`,
+  `tests/acceptance/multisig_tron.py`; dependencies unchanged;
+  `cargo test` 2017 → 2076 passing.
+
 ## Beta Commit 294
 
 - **An XRP or XLM payment the ledger would fail is refused, and the reserve

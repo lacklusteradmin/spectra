@@ -780,10 +780,11 @@ mod a_preview_quotes_the_asset_it_moves {
 
     /// TRC-20 decimals are the contract's. The fixed `1e6` that stood here is
     /// TRX's own scale, so an 18-decimal token was quoted at 10^12 times the
-    /// holding it is — and "Max" offered it.
+    /// holding it is — and "Max" offered it. Its fee is the energy and
+    /// bandwidth a transfer burns, in TRX.
     #[tokio::test]
     async fn a_trc20_preview_scales_by_the_contract_and_not_by_trx() {
-        use wiremock::matchers::body_partial_json;
+        use wiremock::matchers::{body_partial_json, path};
 
         let server = MockServer::start().await;
         // 4.2 of an 18-decimal token.
@@ -800,6 +801,33 @@ mod a_preview_quotes_the_asset_it_moves {
                 .mount(&server)
                 .await;
         }
+        // An account with its free bandwidth and no energy, at mainnet's
+        // prices, whose transfer uses 130,285 energy: 13.0285 TRX burned.
+        for (at, answer) in [
+            (
+                "/wallet/triggerconstantcontract",
+                json!({"result": {"result": true}, "energy_used": 130_285}),
+            ),
+            (
+                "/wallet/getaccount",
+                json!({"address": "TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7", "balance": 20_000_000}),
+            ),
+            ("/wallet/getaccountresource", json!({"freeNetLimit": 600})),
+            (
+                "/wallet/getchainparameters",
+                json!({"chainParameter": [
+                    {"key": "getTransactionFee", "value": 1_000},
+                    {"key": "getEnergyFee", "value": 100},
+                    {"key": "getCreateAccountFee", "value": 100_000},
+                    {"key": "getCreateNewAccountBandwidthRate", "value": 1},
+                    {"key": "getCreateNewAccountFeeInSystemContract", "value": 1_000_000}]}),
+            ),
+        ] {
+            Mock::given(path(at))
+                .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+                .mount(&server)
+                .await;
+        }
         let service = WalletService::serving(vec![ChainEndpoints {
             capabilities: EndpointCapability::ALL.to_vec(),
             chain_id: crate::registry::Chain::Tron,
@@ -812,12 +840,14 @@ mod a_preview_quotes_the_asset_it_moves {
                 "TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7".into(),
                 "TEST".into(),
                 trc20_contract_fixture(),
+                None,
             )
             .await
             .expect("preview");
 
         assert_eq!(value.spendable_balance, "4.2");
         assert_eq!(value.max_sendable, "4.2");
+        assert_eq!(value.estimated_network_fee, "13.0285");
     }
 
     /// A token balance nobody could read is not a zero holding — the send
@@ -841,6 +871,7 @@ mod a_preview_quotes_the_asset_it_moves {
                 "TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7".into(),
                 "TEST".into(),
                 trc20_contract_fixture(),
+                None,
             )
             .await;
         assert!(
@@ -1249,19 +1280,30 @@ mod shared_preview {
         .unwrap()
     }
 
+    /// A node holding `lamports` for the sender, at mainnet's rent exemption
+    /// of an empty account before its rent was lowered.
+    async fn solana_node(server: &MockServer, lamports: u64) {
+        server.reset().await;
+        for (method_name, result) in [
+            ("getBalance", json!({"value": lamports})),
+            ("getMinimumBalanceForRentExemption", json!(890_880)),
+        ] {
+            Mock::given(method("POST"))
+                .and(body_partial_json(json!({"method": method_name})))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_json(json!({"jsonrpc":"2.0","id":1,"result":result})),
+                )
+                .mount(server)
+                .await;
+        }
+    }
+
     #[tokio::test]
     async fn simple_preview_subtracts_native_fee_and_propagates_unread_balance() {
         let server = MockServer::start().await;
         let svc = service(crate::registry::Chain::Solana, &server);
-        Mock::given(method("POST"))
-            .and(body_partial_json(json!({"method":"getBalance"})))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(
-                    json!({"jsonrpc":"2.0","id":1,"result":{"value":2_000_000_000u64}}),
-                ),
-            )
-            .mount(&server)
-            .await;
+        solana_node(&server, 2_000_000_000).await;
         let preview = svc
             .fetch_shared_send_preview(crate::registry::Chain::Solana, "sender".into())
             .await
@@ -1285,5 +1327,29 @@ mod shared_preview {
                 .await
                 .is_err()
         );
+    }
+
+    /// The SOL maximum is one a transfer sends: the balance less the fee,
+    /// which empties the account, only while the fee leaves at least an
+    /// empty account's rent exemption; below that, nothing can be sent.
+    #[tokio::test]
+    async fn the_sol_maximum_is_what_a_transfer_can_send() {
+        let server = MockServer::start().await;
+        let svc = service(crate::registry::Chain::Solana, &server);
+        for (lamports, maximum) in [
+            (0, "0"),
+            (5_000, "0"),
+            (895_879, "0"),
+            (895_880, "0.00089088"),
+            (895_881, "0.000890881"),
+        ] {
+            solana_node(&server, lamports).await;
+            let preview = svc
+                .fetch_shared_send_preview(crate::registry::Chain::Solana, "sender".into())
+                .await
+                .unwrap();
+            assert_eq!(preview.max_sendable, maximum, "{lamports}");
+            assert_eq!(preview.estimated_network_fee, "0.000005");
+        }
     }
 }

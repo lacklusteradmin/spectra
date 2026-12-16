@@ -54,6 +54,25 @@ pub struct EsploraTxVin {
     pub prevout: Option<EsploraTxVout>,
 }
 
+/// One output's entry in `GET /tx/{txid}/outspends`: whether it is spent,
+/// and by which transaction.
+#[derive(Debug, Deserialize)]
+struct EsploraOutspend {
+    spent: bool,
+    txid: Option<String>,
+}
+
+/// The parts of `GET /tx/{txid}` a replacement weighs: its fee and weight,
+/// its outputs' count and whether it is confirmed.
+#[derive(Debug, Deserialize)]
+pub(crate) struct EsploraTxFee {
+    pub txid: String,
+    pub weight: u64,
+    pub fee: u64,
+    pub vout: Vec<serde::de::IgnoredAny>,
+    pub status: EsploraTxStatus,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct EsploraFeeEstimates {
     // Keys are confirmation-target strings ("1", "6", "144", etc.)
@@ -300,6 +319,54 @@ impl EsploraClient {
                     .get_bytes(&format!("{base}/tx/{txid}/hex"), RAW_TRANSACTION_HEX_LIMIT)
                     .await?;
                 Ok(hex::decode(text.trim_ascii())?)
+            }
+        })
+        .await
+    }
+
+    /// The transaction spending each output of `txid`, in output order:
+    /// `GET /tx/{txid}/outspends`, one entry per output.
+    pub(crate) async fn fetch_spenders(&self, txid: Txid) -> Result<Vec<Option<Txid>>, ApiError> {
+        let http = self.http.clone();
+        race(&self.endpoints, |base| {
+            let http = http.clone();
+            async move {
+                let outspends: Vec<EsploraOutspend> = http
+                    .get_json(
+                        &format!("{base}/tx/{txid}/outspends"),
+                        RetryProfile::ChainRead,
+                    )
+                    .await?;
+                outspends
+                    .into_iter()
+                    .map(|outspend| match (outspend.spent, outspend.txid) {
+                        (false, _) => Ok(None),
+                        (true, Some(spender)) => spender
+                            .parse()
+                            .map(Some)
+                            .map_err(|_| ApiError::decode("an invalid spending txid")),
+                        (true, None) => Err(ApiError::decode("a spent output without its spender")),
+                    })
+                    .collect()
+            }
+        })
+        .await
+    }
+
+    /// A transaction's fee, weight, output count and status:
+    /// `GET /tx/{txid}`, refused unless it names the transaction asked for.
+    pub(crate) async fn fetch_fee(&self, txid: Txid) -> Result<EsploraTxFee, ApiError> {
+        let http = self.http.clone();
+        race(&self.endpoints, |base| {
+            let http = http.clone();
+            async move {
+                let tx: EsploraTxFee = http
+                    .get_json(&format!("{base}/tx/{txid}"), RetryProfile::ChainRead)
+                    .await?;
+                if tx.txid.parse::<Txid>().ok() != Some(txid) {
+                    return Err(ApiError::decode("Esplora answered another transaction"));
+                }
+                Ok(tx)
             }
         })
         .await

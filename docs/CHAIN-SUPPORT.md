@@ -104,18 +104,21 @@ payee credits the payment by.
 
 ### Send review
 
-Every recipient of a send, the first and each further one, passes its
-network's address rule before anything is built. Where a network's send
-prices its own transaction, the review of the built send states that fee, not
-the earlier quote's, and that review's digest is what a signature approves. A
-signed transaction that expired without being sent gives back the sequence,
-nonce or inputs it held when the next send needs them; one that carries no
-expiry holds them. A
-send to an address none of the user's wallets has paid warns of a new address:
-only a stored send of a non-zero amount of the network's coin or of a listed
-token counts as having paid one, not a payment received from the address, a
-transfer of nothing to it, nor a transfer an unlisted token's contract
-records.
+Every recipient of a send, the first and each further one, passes its network's
+address rule before anything is built. Where a network's send prices its own
+transaction, the review of the built send states that fee, not the earlier
+quote's, and that review's digest is what a signature approves. A signed
+transaction that expired without being sent gives back the sequence, nonce or
+inputs it held when the next send needs them; one that carries no expiry holds
+them. A quote for a recipient the person entered prices the transfer to it
+where the recipient changes the cost (Tron, Filecoin, a Cosmos SDK network,
+Tezos, VeChainThor's VTHO and a Solana token payment), and a Cosmos SDK quote
+the memo entered; with none entered, or one it cannot price, the quote is the
+costliest transfer, and the build prices or refuses the recipient. A send to an
+address none of the user's wallets has paid warns of a new address: only a
+stored send of a non-zero amount of the network's coin or of a listed token
+counts as having paid one, not a payment received from the address, a transfer
+of nothing to it, nor a transfer an unlisted token's contract records.
 
 A stored transfer is read back only as it was reviewed. Each time one is
 read, to show, list, sign or broadcast it, core derives from its prepared
@@ -308,14 +311,15 @@ submission goes only through a built-in one.
 
 **Fees and dust.** Each network prices a send by its own rule for the
 transaction's size, never below its static fee. Bitcoin reads its indexer's
-6-block estimate (the next target above when it has none for six blocks, and
-10 sat/vB when an Esplora lists no target; a failed read fails the send) and
+6-block estimate (the next target above when it has none for six blocks, and 10
+sat/vB when an Esplora lists no target; a failed read fails the send) and
 Litecoin its 3-block one (1 sat/vB when the read fails), each rounded up to a
 whole sat/vB; a reviewed rate can be given instead. A rate above 10,000 per
 virtual byte, the ceiling Bitcoin Core itself sends under, is refused from
-either source, as is a Litecoin fee that comes to more. A
-recipient amount below the network's dust threshold is refused, and change
-below it joins the fee.
+either source, as is any fee that comes to more over the size it was priced at,
+whether set by a rate, a reviewed fee or a child's package; change below the
+dust threshold that joins the fee is not counted. A recipient amount below the
+network's dust threshold is refused, and change below it joins the fee.
 
 | Network | Built-in indexers | Account keys | Fee | Dust |
 |---|---|---|---|---|
@@ -391,13 +395,23 @@ sat/vB; the review shows the exact fee and what leaves the wallet.
 
 **Fee bumps.** A pending send Spectra signed can be sped up or cancelled by a
 replacement (BIP-125) that spends all its inputs again, adding confirmed coins
-when its change cannot pay, and pays at least the replaced fee, 1 sat/vB of its
-own size more and a higher rate. A speed-up pays the same recipients; a cancel
-returns everything to the wallet and can only be cancelled again. The replaced
-send is recorded as failed, replaced by the new one. An unconfirmed output
-paying the wallet can be spent by a child (CPFP) whose fee lifts the parent and
-child together to the rate given. An inscription's or a rune's send is not
-replaced.
+when its change cannot pay, and evicts the replaced send and every unconfirmed
+transaction spending it, which an Esplora indexer lists (with only a
+BlockCypher endpoint the bump is refused) together with the wallet's own
+pending sends that spend it. It pays at least all their fees and 1 sat/vB of
+its own size more, a higher rate than the replaced send's own, and, per weight
+unit, the rate of the evicted set that pays the most among those holding every
+evicted transaction their members spend, which Bitcoin Core 31's feerate
+diagram asks of a replacement heavier than that set. What it evicts is read
+again before it is signed and before its first broadcast, and it is refused
+when its fee no longer pays for that, when it would evict more than 100
+transactions or when one of them is confirmed. A speed-up pays the same
+recipients; a cancel returns everything to the wallet and can only be cancelled
+again. The replaced send is recorded as failed, replaced by the new one, and
+each pending send of the wallet's that spends it, directly or through another,
+as failed, evicted by the new one. An unconfirmed output paying the wallet can
+be spent by a child (CPFP) whose fee lifts the parent and child together to the
+rate given. An inscription's or a rune's send is not replaced.
 
 **Silent payments.** A send pays an `sp1…` address (BIP-352), `tsp1…` on the
 test networks: the output's key is derived at signing from every input and the
@@ -1218,9 +1232,19 @@ keypair.
 **History.** Solana's JSON-RPC, native and token transfers together.
 
 **Transfers.** SOL is paid to a wallet's address alone, read by the rule a
-token's recipient is read by, before building and again before signing. A
-transfer that would open an account at an address with nothing at it is
-refused below an empty account's rent exemption, read from the network.
+token's recipient is read by. A payment that would open an account at an
+address with nothing at it is refused below an empty account's rent-exempt
+minimum, read from the network; an existing account takes any amount. The
+sender's SOL must pay the amount and the network fee (one signature, 0.000005
+SOL), and what the fee leaves and what the transfer leaves must each be nothing
+or at least an empty account's rent-exempt minimum: an account already below it
+can only be emptied. The recipient and the sender's SOL are read before
+building and again before signing. The maximum is the balance less the fee,
+which empties the account, or nothing when the fee alone would leave the
+account below that minimum. A stored transfer, SOL or token, signs only while
+the fee its message pays (its signatures, and any compute-unit price times
+limit) is within the fee its review states; the rent a token payment carries is
+not counted as fee.
 
 **Payment codes.** A scanned Solana Pay code gives its recipient, `amount`
 and `spl-token`. One that asks for a `reference` or a `memo` on the payment
@@ -1229,14 +1253,23 @@ by them.
 
 **Tokens.** SPL and Token-2022. A token transfer is one `TransferChecked` from
 the owner's associated account, after an idempotent create of the recipient's.
-The recipient is a wallet's address, read from the network before building
-and again before signing: an account the System program owns, or an address
-on the curve with nothing at it yet. A token account or a mint, an account
-another program owns and an address off the curve with nothing at it are
-refused, since the associated account derived from one may be out of
-anyone's reach; a token account is not paid directly.
-Token-2022 rules are read from the mint before building and again before
-signing. A transfer fee is computed for the current epoch as the program
+When the recipient has no account for the token, the transfer opens it with its
+rent-exempt minimum, read from the network for its size (165 bytes under the
+Token program; under Token-2022, 170, plus 12 for a transfer fee, 5 for a
+transfer hook and 4 for a pause), and the review states that SOL as going with
+the token, which the recipient keeps; a quote for that recipient adds it to the
+network fee. The sender's SOL is read before building and again before signing:
+it must pay the network fee (one signature, 0.000005 SOL) and that rent, and
+what the fee leaves and what the payment leaves must each be nothing or at
+least an empty account's rent-exempt minimum; an account opened or closed since
+review, or a changed rent, refuses signing. The recipient is a wallet's
+address, read from the network before building and again before signing: an
+account the System program owns, or an address on the curve with nothing at it
+yet. A token account or a mint, an account another program owns and an address
+off the curve with nothing at it are refused, since the associated account
+derived from one may be out of anyone's reach; a token account is not paid
+directly. Token-2022 rules are read from the mint before building and again
+before signing. A transfer fee is computed for the current epoch as the program
 computes it (basis points of the amount, rounded up and capped) and stated with
 `TransferCheckedWithFee`, so a fee changed after review fails the transfer
 rather than withholding more; the review shows the fee and what the recipient
@@ -1250,12 +1283,14 @@ signature, a missing or foreign validation account, a simulation the hook
 fails, a paused or non-transferable mint, a frozen sending or receiving
 account, a recipient account that requires a memo or accepts only confidential
 transfers, a recipient without an account when new accounts start frozen, an
-insufficient associated-account balance, interest-bearing and scaled-amount
-mints (their displayed amount is not the amount moved), and any mint extension
-but metadata and group pointers and records, a mint close authority, a
-permanent delegate, confidential transfer, fee and mint-and-burn configs, a
-permissioned burn, a transfer fee, a transfer hook, a default account state
-and a pause that is not on.
+insufficient associated-account balance, SOL short of the fee and rent, or that
+the fee or the payment would leave above nothing and below an empty account's
+rent-exempt minimum, interest-bearing and scaled-amount mints (their displayed
+amount is not the amount moved), and any mint extension but metadata and group
+pointers and records, a mint close authority, a permanent delegate,
+confidential transfer, fee and mint-and-burn configs, a permissioned burn, a
+transfer fee, a transfer hook, a default account state and a pause that is not
+on.
 
 **Token accounts.** An empty token account can be closed for its rent, up to
 twenty a transaction; one that holds tokens, has another owner or close
@@ -1276,11 +1311,25 @@ transaction is refused.
 **Keys.** `m/44'/195'/{account}'/0/0`.
 
 **Transfers.** An ordinary send signs under the owner permission, or else an
-active permission covering its contract. A TRC-20 transfer is signed with a 100
-TRX `fee_limit`. A TRC-10 transfer's fee budget includes activating a new
-recipient's account, and one to a contract is refused where the network
-forbids it. A wallet's network account shows its bandwidth and energy with
-their burn prices.
+active permission covering its contract. A TRX or TRC-20 transfer is priced
+from the sender's resources and the network's parameters when it is built, and
+again before signing and before broadcast. Bandwidth that staked or free
+bandwidth does not pay whole is burned at `getTransactionFee` a point. A TRX
+transfer to an account not yet on the network burns
+`getCreateNewAccountFeeInSystemContract` and, unless staked bandwidth pays for
+the creation, `getCreateAccountFee`. A TRC-20 transfer's energy is a node's
+constant call of that transfer to that recipient; energy that staked energy
+does not cover is burned at `getEnergyFee`. A TRC-20 transfer is signed with a
+100 TRX `fee_limit` and is refused when its call fails or needs energy worth
+more than that. A transfer whose TRX does not pay its amount and burn is
+refused, and its review states the burn. A quote prices the recipient entered;
+with none, the costlier one: a TRX maximum that an account not yet on the
+network can receive, a TRC-20 transfer to an address holding none of the token,
+and a TRC-10 transfer that activates its recipient. A TRC-10 transfer's fee
+budget is its bandwidth burned at `getTransactionFee`, or both activation fees
+for a recipient not yet on the network, and one to a contract is refused where
+the network forbids it. A wallet's network account shows its bandwidth and
+energy with their burn prices.
 
 **Tokens.** TRC-10 asset IDs and TRC-20 contracts. A TRC-10 token is a
 canonical numeric asset ID, whose on-chain precision and balance are validated
@@ -1295,11 +1344,22 @@ keys, are read from the network; wallets holding the keys sign, and the
 transaction names its permission (`Permission_id`). A session built here pays
 TRX; one read from another signer's TronWeb transaction may pay a TRC-10 or
 TRC-20 token. A TRC-20 transfer read so is refused when its `fee_limit` is
-above the 100 TRX an ordinary token transfer is signed with, and its
-review's fee is the multi-signature fee plus the whole `fee_limit`, the most
-it can burn besides bandwidth. An ordinary send is refused before signing when no permission the
-wallet's key meets alone covers the contract. `AccountPermissionUpdate` is not
-offered.
+above the 100 TRX an ordinary token transfer is signed with. A session is
+priced when it is built or read in and before every signature with a signature
+from each key of its permission, and before broadcast with the signatures it
+carries: the signed transaction's bandwidth, each signature adding 67 points;
+`getMultiSignFee` once it carries more than one signature; a new TRX
+recipient's activation fees; a TRC-20 transfer's constant call, refused when it
+fails or needs energy worth more than its `fee_limit`; a TRC-10 transfer's
+token balance and fee budget. One whose burn now the account's TRX does not
+cover is refused. The review states the most it can cost while the network's
+prices hold: its bandwidth at full price whatever staked or free bandwidth pays
+now, a new recipient's creation and activation fees, and for a TRC-20 transfer
+its whole `fee_limit` in place of the energy. A session that would cost more
+than that, which only a raised network price or fee makes it, is neither signed
+nor broadcast. An ordinary send is refused before signing when no permission
+the wallet's key meets alone covers the contract. `AccountPermissionUpdate` is
+not offered.
 
 **History.** TronGrid: TRX, TRC-10 and TRC-20 transfers.
 
@@ -1367,9 +1427,17 @@ the issuer back takes none. A wallet that is an asset's issuer does not send
 it.
 
 **Multisig.** A signer list (signers, weights, quorum) is read from the
-network; signer accounts' master keys sign, and the payment is multi-signed at
-N+1 base fees with a `LastLedgerSequence`. An ordinary send is refused before
-signing when the master key is disabled. `SignerListSet` is not offered.
+network; signer accounts' master keys sign, and the payment is multi-signed
+with a `LastLedgerSequence`. Its fee is the open ledger fee once for the
+transaction and once for each entry on the list, since every listed signer may
+sign and the fee is fixed before the first signature; a total above 2 XRP, a
+single payment's ceiling, is refused. A session, and a blob imported from
+another signer, is refused when it is built or imported and again before each
+signature and the submission when its fee passes that ceiling, its payment
+would not create its destination or lacks a tag the destination requires, or
+the account's balance above its reserve, from one read of the validated ledger,
+does not cover the amount and fee. An ordinary send is refused before signing
+when the master key is disabled. `SignerListSet` is not offered.
 
 ## Stellar
 
@@ -1377,16 +1445,17 @@ signing when the master key is disabled. `SignerListSet` is not offered.
 stand in for `ed25519 seed`. A private key is also read as an `S…` secret
 seed.
 
-**Accounts.** An account exists only once it holds the network's reserve,
-which the receive screen reads from the network while a wallet is empty.
-Destinations are `G…` accounts; muxed `M…` accounts, which carry the memo in
-the address, are not accepted. An account keeps its minimum balance, and what
-its open offers sell is not available: the send screen's spendable balance and
-maximum and the Account page's spendable figure leave both out, and an XLM
-payment whose amount and fee reach into them is refused before building and
-again before signing, a multisig payment when its session is built. A payment
-does not create an account (`CREATE_ACCOUNT` is not built), so one to an
-account that does not exist is refused.
+**Accounts.** An account exists only once it holds the network's reserve, which
+the receive screen reads from the network while a wallet is empty. Destinations
+are `G…` accounts; muxed `M…` accounts, which carry the memo in the address,
+are not accepted. An account keeps its minimum balance, and what its open
+offers sell is not available: the send screen's spendable balance and maximum
+and the Account page's spendable figure leave both out, and an XLM payment
+whose amount and fee reach into them is refused before building and again
+before signing, a multisig payment when its session is built or imported and
+again before each signature and the submission. A payment does not create an
+account (`CREATE_ACCOUNT` is not built), so one to an account that does not
+exist is refused.
 
 **Fees.** A transaction bids, per operation, the fee Horizon reports most
 recent transactions were charged. A read that states none, or more than
@@ -1427,10 +1496,12 @@ and merges are not listed.
 **Multisig.** An account's signers, their weights and its low, medium and high
 thresholds are read from the network; signer keys' wallets sign, and the
 envelope carries every signature and time bounds. An ordinary send is refused
-before signing when the wallet's key weight is below the operation's
-threshold. `SetOptions` is not offered. A session whose amount and fee the
-account's available balance does not cover is refused when it is built; funds
-are not checked again before a signature or the submission.
+before signing when the wallet's key weight is below the operation's threshold.
+`SetOptions` is not offered. A session, and an envelope imported from another
+signer, is refused when it is built or imported and again before each signature
+and the submission when its fee is above 1 XLM (the most a send bids for its
+one operation), its destination does not exist or requires a memo the payment
+lacks, or the account's available balance does not cover the amount and fee.
 
 **Messages.** SEP-53.
 
@@ -1999,13 +2070,18 @@ price, or a fee market's live price and a fifth more where that is higher
 (Skip's `x/feemarket` on Cosmos Hub and Allora, the `txfees` base fee on
 Osmosis and Injective). A Cosmos SDK network charges the whole fee, used or
 not, so a price more than 100 times the network's own, a simulation of more
-than 500,000 gas for a transfer, and a fee above both together are refused.
-A transaction is valid for about ten minutes of blocks
-(its `timeout_height`), from an account the network has, at its next sequence,
-with the amount and fee in its spendable balance (vesting coins excluded);
-each is read again before signing. The sign document binds the chain id a
-verified node's newest block names. The public key in its `AuthInfo` is the
-signing key's, written at signing: a wallet stores none.
+than 500,000 gas for a transfer, and a fee above both together are refused. A
+transaction is valid for about ten minutes of blocks (its `timeout_height`),
+from an account the network has, at its next sequence, with the amount and fee
+in its spendable balance (vesting coins excluded); each is read again before
+signing. The sign document binds the chain id a verified node's newest block
+names. The public key in its `AuthInfo` is the signing key's, written at
+signing: a wallet stores none. A quote prices, by the same simulation, the
+transfer of the whole spendable balance with the memo entered (none when none
+is), or the longest the network takes where no memo is known or the one entered
+would be refused, to the recipient entered or, with none, to a 32-byte account
+the transfer creates; its maximum is the spendable balance less that fee, which
+a send from the quote with that memo then pays.
 
 **Memos.** A text memo of up to the network's `max_memo_characters` bytes (512
 on Cosmos Hub and its test network, Terra, Kava and BandChain, 256 elsewhere).
@@ -2092,8 +2168,11 @@ what a node's simulation at the next block uses, a fifth more (at least
 15,000) when code runs; the max fee is twice the base fee plus the node's
 priority fee; a base fee above 10^15 wei a gas (a hundred times the network's
 floor) or a priority fee above the base fee is refused, and the VTHO balance
-must cover the gas at the base fee and that tip, as nodes require. A transfer
-whose simulation reverts is refused. A transaction refers to the best block
+must cover the gas at the base fee and that tip, as nodes require. VTHO's
+quoted maximum is its balance less the fee of a transfer whose amount is as
+wide as the balance with no zero byte; with no recipient entered, or the sender
+itself, VTHO is priced to an account that does not exist yet. A transfer whose
+simulation reverts is refused. A transaction refers to the best block
 and expires 60 blocks later. A mixed-case address needs its EIP-55 checksum.
 
 **History.** The node's transfer logs for VET and `Transfer` events for VTHO and
@@ -2117,10 +2196,14 @@ under `t`. The other network's prefix, `0x…`, mixed case or a non-canonical
 address is refused.
 
 **Transfers.** The message is DAG-CBOR, signed with recoverable secp256k1 over
-BLAKE2b-256 of its CID. Gas is the node's estimate, its gas limit times fee
-cap the reviewed fee, at most 0.07 FIL; the nonce is the node's next, read again
-before signing and broadcasting. The node must name the wallet's network and
-its genesis before a build, a signature, a status read or a broadcast.
+BLAKE2b-256 of its CID. Gas is the node's estimate, its gas limit times fee cap
+the reviewed fee, at most 0.07 FIL; the nonce is the node's next, read again
+before signing and broadcasting. A quote for a recipient entered estimates the
+transfer of the whole balance to it at the next nonce; with none entered, one
+it cannot price or no FIL, it reserves 0.07 FIL, the most any message may pay,
+and its fee basis says which of the three it is. The node must name the
+wallet's network and its genesis before a build, a signature, a status read or
+a broadcast.
 
 **History.** Filfox's transfer list, fees aside; no failed transfer is listed.
 
@@ -2134,19 +2217,22 @@ key: the seed, or the 64-byte key whose public half is checked.
 
 **Transfers.** One transaction operation, with a reveal before it while the
 account's key is unrevealed, forged here for the current protocol (026
-Ushuaia2, `PtUSHuai…`; a network running another is refused) and
-signed over BLAKE2b-256 of its watermarked bytes; the operation hash computed
-here must be the node's. It pays `tz1` to `tz4` and `KT1` addresses (`tz5` is
-refused); an unrevealed account's first transfer must go to a `tz` address.
-Gas and storage come from simulating the operation (for an unrevealed account,
-the protocol's fixed reveal and transfer gas and 257 bytes of storage to an
-empty account, until signing simulates the batch), its fee from the protocol's
-minimal-fee rule and 100 mutez more; the reviewed fee includes the
-most its storage can burn (0.06425 XTZ to an empty account). Before signing,
-the chain id, protocol, branch, counter and reveal state are read again and
-the exact batch is simulated with the signing key; a protocol switch at the
-next block refuses it. The balance is the spendable one: staked tez are not
-counted.
+Ushuaia2, `PtUSHuai…`; a network running another is refused) and signed over
+BLAKE2b-256 of its watermarked bytes; the operation hash computed here must be
+the node's. It pays `tz1` to `tz4` and `KT1` addresses (`tz5` is refused); an
+unrevealed account's first transfer must go to a `tz` address. Gas and storage
+come from simulating the operation (for an unrevealed account, the protocol's
+fixed reveal and transfer gas and 257 bytes of storage to an empty account,
+until signing simulates the batch), its fee from the protocol's minimal-fee
+rule and 100 mutez more; the reviewed fee includes the most its storage can
+burn (0.06425 XTZ to an empty account). A quote prices the transfer to the
+recipient entered of the balance less the fee of a one-mutez transfer, so the
+maximum's amount encodes no longer than the one priced; with no recipient
+entered it prices one to an empty `tz` address, which a transfer to a contract
+can exceed, and its fee basis says so. Before signing, the chain id, protocol,
+branch, counter and reveal state are read again and the exact batch is
+simulated with the signing key; a protocol switch at the next block refuses it.
+The balance is the spendable one: staked tez are not counted.
 
 **History.** TzKT's transactions, one row per operation group, fees aside; a
 failed send is listed at the amount it asked for.

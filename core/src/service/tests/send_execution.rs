@@ -366,6 +366,7 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
                 },
                 "isBlockhashValid" => json!({"value":true}),
                 "getMinimumBalanceForRentExemption" => json!(890_880),
+                "getBalance" => json!({"value":10_000_000_000u64}),
                 "getLatestBlockhash" => json!({"value":{"blockhash":v["solana"]["blockhash"]}}),
                 "sendTransaction" => {
                     let tx=STANDARD.decode(body["params"][0].as_str().unwrap()).unwrap();
@@ -394,6 +395,14 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
                 "/wallet/getnowblock" => json!({"blockID":format!("0000000000000007{}","33".repeat(24)),"block_header":{"raw_data":{"number":7}}}),
                 // An account that never set its permissions: its own key.
                 "/wallet/getaccount" => json!({"address":body["address"],"balance":10_000_000_000u64}),
+                // Free bandwidth and no energy, at mainnet's prices.
+                "/wallet/getaccountresource" => json!({"freeNetLimit":600}),
+                "/wallet/getchainparameters" => json!({"chainParameter":[
+                    {"key":"getTransactionFee","value":1000},
+                    {"key":"getEnergyFee","value":100},
+                    {"key":"getCreateAccountFee","value":100_000},
+                    {"key":"getCreateNewAccountBandwidthRate","value":1},
+                    {"key":"getCreateNewAccountFeeInSystemContract","value":1_000_000}]}),
                 "/wallet/getblockbynum" => {
                     assert_eq!(body,json!({"num":0}));
                     json!({"blockID":Chain::Tron.tron_genesis_block_id().unwrap()})
@@ -404,6 +413,9 @@ async fn stored_wallets_reach_solana_sui_aptos_and_tron_submission() {
                     let decoded = crate::send::tron_multisig::decode(&raw).unwrap();
                     assert_eq!(decoded.owner_address(), v["tron"]["from"].as_str().unwrap());
                     json!({"result":true})
+                },
+                "/wallet/triggerconstantcontract" if body["function_selector"]=="transfer(address,uint256)" => {
+                    json!({"result":{"result":true},"constant_result":[format!("{:064x}",1)],"energy_used":64_285,"transaction":{"ret":[{}]}})
                 },
                 "/wallet/triggerconstantcontract" => {
                     let result=if body["function_selector"]=="decimals()" {format!("{:064x}",6)} else {format!("{:064x}{:064x}{:0<64}",32,4,hex::encode("TEST"))};
@@ -654,6 +666,7 @@ async fn aptos_build_and_sign_bind_the_reviewed_total_gas_budget() {
                 format!("{}:native", chain.str_id()),
                 "0.99".into(),
                 destination.clone(),
+                None,
                 None,
             )
             .await
@@ -1325,7 +1338,13 @@ async fn trc10_preview_and_metadata_use_real_token_precision_and_native_fee_budg
         2
     );
     let preview = service
-        .fetch_tron_send_preview(Chain::Tron, owner.into(), "T10".into(), "1002000".into())
+        .fetch_tron_send_preview(
+            Chain::Tron,
+            owner.into(),
+            "T10".into(),
+            "1002000".into(),
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(preview.max_sendable, "23.45");

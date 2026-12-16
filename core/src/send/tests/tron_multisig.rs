@@ -159,6 +159,42 @@ fn signatures_count_only_the_permissions_keys() {
     assert_eq!(weight, 1);
 }
 
+/// A transaction's bandwidth counts every signature it carries: with
+/// TronWeb's three it is the signed transaction's length plus java-tron's
+/// 64 for the result, with one what an ordinary send is sized at, and each
+/// more adds 67 bytes.
+#[test]
+fn bandwidth_counts_every_signature_carried() {
+    let fixture = fixture();
+    let vector = &fixture["transactions"][0];
+    let raw = hex::decode(vector["raw_data_hex"].as_str().unwrap()).unwrap();
+    let signatures: Vec<[u8; 65]> = vector["signatures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|signed| {
+            hex::decode(signed["signature"].as_str().unwrap())
+                .unwrap()
+                .try_into()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(signatures.len(), 3);
+    let signed = crate::send::tron::signed_transaction(&raw, &signatures);
+    assert_eq!(bandwidth_bytes(&raw, 3).unwrap(), signed.len() as u64 + 64);
+    let one = decode(&raw).unwrap().prepared().unwrap().0;
+    assert_eq!(
+        bandwidth_bytes(&raw, 1).unwrap(),
+        one.bandwidth_bytes().unwrap()
+    );
+    for count in 1..5 {
+        assert_eq!(
+            bandwidth_bytes(&raw, count + 1).unwrap() - bandwidth_bytes(&raw, count).unwrap(),
+            67
+        );
+    }
+}
+
 /// Bytes that do not encode back the same are refused: an extra field, a
 /// field moved, a contract type no review reads.
 #[test]

@@ -31,10 +31,11 @@ fn recipient() -> String {
         .to_string()
 }
 
-/// What the loopback Horizon holds: the account as the fixture has it, and
-/// every request made, as `METHOD path`.
+/// What the loopback Horizon holds: the account as the fixture has it,
+/// whether the recipient is gone, and every request made, as `METHOD path`.
 struct Horizon {
     account: Value,
+    recipient_absent: bool,
     requests: Vec<String>,
 }
 
@@ -51,6 +52,7 @@ async fn horizon() -> (MockServer, Arc<Mutex<Horizon>>) {
     let account = key("p0", "address");
     let live = Arc::new(Mutex::new(Horizon {
         account: fixture()["horizon"]["account_response"].clone(),
+        recipient_absent: false,
         requests: Vec::new(),
     }));
     let state = live.clone();
@@ -67,6 +69,9 @@ async fn horizon() -> (MockServer, Arc<Mutex<Horizon>>) {
                     json!({"_embedded": {"records": [{"base_reserve_in_stroops": 5_000_000}]}})
                 }
                 path if path == format!("/accounts/{account}") => live.account.clone(),
+                path if live.recipient_absent && path == format!("/accounts/{}", recipient()) => {
+                    return ResponseTemplate::new(404).set_body_json(json!({"status": 404}));
+                }
                 path if path.starts_with("/accounts/") => other_account(&path[10..]),
                 _ => return ResponseTemplate::new(404).set_body_json(json!({"status": 404})),
             };
@@ -370,4 +375,111 @@ async fn a_session_is_refused_once_its_signers_sequence_or_deadline_moved_on() {
     assert!(refusal.contains("deadline has passed"), "{refusal}");
     let stored = service.multisig_session(created.id).await.unwrap();
     assert_eq!(stored.signed_weight, 0);
+}
+
+/// The account's available balance and the destination are read again
+/// before each signature and the submission, as an ordinary send's are
+/// before it is signed (before, only when the session was built).
+#[tokio::test]
+async fn funds_and_the_destination_are_read_again_before_each_signature_and_the_submission() {
+    let (service, _server, live, _database) = wallets().await;
+    let created = service.create_multisig("p0".into(), spend()).await.unwrap();
+    // 100 XLM less its 2 XLM minimum balance and what its offers sell; the
+    // payment is 10 XLM and its fee 100 stroops.
+    let selling = |amount: &str| {
+        live.lock().unwrap().account["balances"][0]["selling_liabilities"] = json!(amount);
+    };
+    selling("88.0000000");
+    let refusal = sign(&service, &created, "p1")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    selling("87.9999900");
+    let by_p1 = sign(&service, &created, "p1").await.unwrap();
+    let complete = sign(&service, &by_p1, "p2").await.unwrap();
+    assert!(complete.complete);
+    selling("88.0000000");
+    let refusal = service
+        .submit_multisig(created.id.clone(), None, None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    // The destination, merged away since the session was built.
+    selling("0.0000000");
+    live.lock().unwrap().recipient_absent = true;
+    let refusal = service
+        .submit_multisig(created.id.clone(), None, None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("is not on the network"), "{refusal}");
+    assert!(
+        !live
+            .lock()
+            .unwrap()
+            .requests
+            .iter()
+            .any(|request| request.starts_with("POST"))
+    );
+    let stored = service.multisig_session(created.id).await.unwrap();
+    assert_eq!(stored.submitted_txid, None);
+}
+
+/// An envelope another signer wrote is held to what a session built here
+/// is: its fee to the most a payment built here bids and its payment to the
+/// available balance now, before it is stored, signed or submitted (before,
+/// neither was checked).
+#[tokio::test]
+async fn an_imported_payment_is_held_to_the_fee_ceiling_and_the_funds() {
+    let (service, _server, live, _database) = wallets().await;
+    let created = service.create_multisig("p0".into(), spend()).await.unwrap();
+    let mut stored = service.multisig_load(&created.id).await.unwrap();
+    let SessionBody::Stellar(session) = &mut stored.body else {
+        panic!("not a Stellar session");
+    };
+    let (mut payment, _) = decoded(session).unwrap();
+    payment.fee = 10_000_001;
+    let inflated = STANDARD.encode(payment.envelope(&[]).unwrap());
+    let refusal = service
+        .import_multisig("p0".into(), inflated.clone())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refusal.contains("10000001 stroops, above the 10000000 stroops"),
+        "{refusal}"
+    );
+    // Stored as it is, it is neither signed nor submitted.
+    session.envelope = inflated;
+    service.multisig_save(&stored).await.unwrap();
+    let inflated = service.multisig_session(created.id.clone()).await.unwrap();
+    let refusal = sign(&service, &inflated, "p1")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("above the 10000000 stroops"), "{refusal}");
+    let refusal = service
+        .submit_multisig(created.id.clone(), None, None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("above the 10000000 stroops"), "{refusal}");
+    // A payment the available balance no longer covers is not imported.
+    service.discard_multisig(created.id).await.unwrap();
+    live.lock().unwrap().account["balances"][0]["selling_liabilities"] = json!("88.0000000");
+    let refusal = service
+        .import_multisig("p0".into(), created.data)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    assert!(
+        service
+            .multisig_sessions("p0".into())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

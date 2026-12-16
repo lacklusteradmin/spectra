@@ -13,8 +13,15 @@
 //! data, checked against the permission, and the summed weights checked
 //! before broadcast. The permission is read again before every signature
 //! and the broadcast, and a session whose permission changed is refused.
-//! A token transfer's `fee_limit` is at most an ordinary token transfer's,
-//! and its review's fee counts all of it.
+//! A token transfer's `fee_limit` is at most an ordinary token transfer's.
+//!
+//! What the transaction costs is read from the network when the session is
+//! built or read in, before every signature and before the broadcast
+//! ([`WalletService::tron_fee`]): refused where the account's TRX does not
+//! cover what it burns now, where a token transfer's call fails or needs
+//! more energy than its `fee_limit` pays for, and where the most it can
+//! cost, its bandwidth at full price, is now more than the review states,
+//! which only a raised network price or fee makes it.
 //! Changing permissions (`AccountPermissionUpdate`) is not done here.
 use super::*;
 use super::{
@@ -30,13 +37,18 @@ use crate::store::state::WalletState;
 const DEFAULT_LIFETIME_SECS: u64 = 60 * 60;
 
 /// A session's content: the permission its transaction names as the
-/// account held it, the network's multi-signature fee then, and the
-/// transaction's `raw_data` with the signatures gathered.
+/// account held it, the fee its review states, and the transaction's
+/// `raw_data` with the signatures gathered.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TronSession {
     pub permission: TronPermission,
-    pub multi_sign_fee_sun: u64,
+    /// The most the transaction costs besides its amount, in sun, as
+    /// [`WalletService::tron_fee`] found it when the session was built or
+    /// read in, carrying a signature from every key of its permission, its
+    /// bandwidth at full price. Only the network raising a price or fee
+    /// makes it cost more, and then it is not signed or broadcast.
+    pub fee_sun: u64,
     pub raw: String,
     pub signatures: Vec<String>,
 }
@@ -172,9 +184,7 @@ pub(super) fn review(
             asset,
             memo: None,
         }],
-        // The multi-signature fee and all the energy a contract call's
-        // `fee_limit` lets it burn; bandwidth is not counted.
-        fee: (u128::from(session.multi_sign_fee_sun) + u128::from(fee_limit)).to_string(),
+        fee: session.fee_sun.to_string(),
         sequence: None,
         expires_at: Some(decoded.reference.expiration / 1000),
         expires_at_height: None,
@@ -185,6 +195,17 @@ pub(super) fn review(
 
 fn now_ms() -> u64 {
     (crate::store::now_unix() * 1000.0) as u64
+}
+
+/// Refuse a session whose transaction would now cost `fee`, more than its
+/// review states.
+fn within_review(fee: u64, session: &TronSession) -> Result<(), SpectraBridgeError> {
+    if fee > session.fee_sun {
+        return Err(SpectraBridgeError::failure(
+            "Network fee changed; build and review again",
+        ));
+    }
+    Ok(())
 }
 
 impl WalletService {
@@ -200,6 +221,175 @@ impl WalletService {
         Ok(TronHttpClient::new(endpoints)
             .fetch_permissions(address, multi_sign)
             .await?)
+    }
+
+    /// The most the transaction `raw` costs besides its amount when it
+    /// carries `signatures` signatures, while the network's prices hold,
+    /// read from a verified node now; refused where what it would burn now
+    /// is more than the account's TRX covers, or where the network would
+    /// fail it and keep the fee.
+    ///
+    /// java-tron takes a transaction's bandwidth first, then
+    /// `multi_sign_fee_sun` from one carrying more than one signature, and
+    /// runs its contract on what is left (`Manager.processTransaction`). The
+    /// fee returned counts bandwidth at full price, whatever staked or free
+    /// bandwidth would pay now: that can be spent while signatures are
+    /// gathered, and the fee is what the session's review states and is
+    /// held to.
+    ///
+    /// A TRX payment is refused unless the balance covers the amount, the
+    /// multi-signature fee and what it burns now: its bandwidth, or a new
+    /// recipient's activation fees ([`crate::send::tron::native_burn`]); its
+    /// fee is the multi-signature fee and
+    /// [`crate::send::tron::native_burn_at_full_price`]. A TRC-20 transfer
+    /// is refused when its call fails or needs energy worth more than its
+    /// `fee_limit` ([`crate::send::tron::token_energy`]), or when the
+    /// balance does not cover the multi-signature fee and the bandwidth and
+    /// energy it burns now; its fee is the multi-signature fee, its
+    /// bandwidth at full price and the whole `fee_limit` for energy. A TRC-10
+    /// transfer is refused when the account holds less of the token than it
+    /// sends, the recipient's balance would pass int64, or the balance does
+    /// not cover the multi-signature fee and its fee budget, its bandwidth at
+    /// full price or a new recipient's activation fees; its fee is those two.
+    async fn tron_fee(
+        &self,
+        wallet: &WalletState,
+        raw: &[u8],
+        multi_sign_fee_sun: u64,
+        signatures: usize,
+    ) -> Result<u64, SpectraBridgeError> {
+        use crate::send::tron::{
+            bandwidth_at_full_price, native_burn, native_burn_at_full_price, token_burn,
+            token_energy,
+        };
+        let chain = wallet.chain_id;
+        let decoded = tron::decode(raw)?;
+        let owner = decoded.owner_address();
+        let bytes = tron::bandwidth_bytes(raw, signatures)?;
+        let multi_sign = if signatures > 1 {
+            multi_sign_fee_sun
+        } else {
+            0
+        };
+        let overflow = || SpectraBridgeError::failure("Amount overflow");
+        let symbol = chain.coin_symbol();
+        let coin = |sun: u64| {
+            crate::amount::decimal::from_units(u128::from(sun), u32::from(chain.native_decimals()))
+        };
+        let short = |fee: u64| {
+            SpectraBridgeError::failed(
+                "Insufficient %@ for the %@ network fee (%@ %@).",
+                [
+                    symbol,
+                    chain.chain_display_name(),
+                    coin(fee).as_str(),
+                    symbol,
+                ],
+            )
+        };
+        match decoded.payment {
+            TronPayment::Trx { to, amount } => {
+                let costs = self
+                    .tron_cost_client(chain, false)
+                    .await?
+                    .fetch_transfer_costs(&owner, Some(&tron::base58(&to)), None)
+                    .await?;
+                let required = native_burn(&costs, bytes)?
+                    .checked_add(multi_sign)
+                    .and_then(|burn| burn.checked_add(amount))
+                    .ok_or_else(overflow)?;
+                if costs.balance_sun < required {
+                    return Err(SpectraBridgeError::failed(
+                        "Insufficient %@ for the amount plus the network fee (requires %@ %@).",
+                        [symbol, coin(required).as_str(), symbol],
+                    ));
+                }
+                native_burn_at_full_price(&costs, bytes)?
+                    .checked_add(multi_sign)
+                    .ok_or_else(overflow)
+            }
+            TronPayment::Trc20 {
+                contract,
+                to,
+                amount,
+                fee_limit,
+            } => {
+                let costs = self
+                    .tron_cost_client(chain, false)
+                    .await?
+                    .fetch_transfer_costs(
+                        &owner,
+                        None,
+                        Some((&tron::base58(&contract), &tron::base58(&to), amount)),
+                    )
+                    .await?;
+                let energy = token_energy(chain, &costs, fee_limit)?;
+                let burn = token_burn(&costs, bytes, energy)?
+                    .checked_add(multi_sign)
+                    .ok_or_else(overflow)?;
+                if costs.balance_sun < burn {
+                    return Err(short(burn));
+                }
+                bandwidth_at_full_price(&costs, bytes)?
+                    .checked_add(multi_sign)
+                    .and_then(|fee| fee.checked_add(fee_limit))
+                    .ok_or_else(overflow)
+            }
+            TronPayment::Trc10 {
+                asset_id,
+                to,
+                amount,
+            } => {
+                let state = self
+                    .tron_cost_client(chain, true)
+                    .await?
+                    .fetch_trc10_transfer_state(&asset_id, &owner, Some(&tron::base58(&to)), bytes)
+                    .await?;
+                if state.token.balance_raw < amount {
+                    return Err(SpectraBridgeError::failure(
+                        "Insufficient TRC-10 token balance",
+                    ));
+                }
+                if state
+                    .recipient_balance
+                    .checked_add(amount)
+                    .is_none_or(|sum| sum > i64::MAX as u64)
+                {
+                    return Err(SpectraBridgeError::failure(
+                        "TRC-10 recipient balance would exceed the protocol range",
+                    ));
+                }
+                let fee = state
+                    .fee_budget_sun
+                    .checked_add(multi_sign)
+                    .ok_or_else(overflow)?;
+                if state.native_balance < fee {
+                    return Err(short(fee));
+                }
+                Ok(fee)
+            }
+        }
+    }
+
+    /// A client of the verified nodes that price a transfer, and for a
+    /// TRC-10 one also read token balances.
+    async fn tron_cost_client(
+        &self,
+        chain: Chain,
+        token_balance: bool,
+    ) -> Result<TronHttpClient, SpectraBridgeError> {
+        let capabilities: &[EndpointCapability] = if token_balance {
+            &[
+                EndpointCapability::Verification,
+                EndpointCapability::TokenBalance,
+                EndpointCapability::Fee,
+            ]
+        } else {
+            &[EndpointCapability::Verification, EndpointCapability::Fee]
+        };
+        Ok(TronHttpClient::new(
+            self.endpoints_for(chain, capabilities).await?,
+        ))
     }
 
     /// The permission `sender`'s key signs a contract of `contract_type`
@@ -290,7 +480,9 @@ impl WalletService {
     }
 
     /// A TRX payment under the permission that covers it, expiring
-    /// `spend.expires_in_secs` (at most a day) from now.
+    /// `spend.expires_in_secs` (at most a day) from now, refused unless the
+    /// account's TRX covers it with a signature from every key of that
+    /// permission ([`Self::tron_fee`]).
     pub(super) async fn create_tron(
         &self,
         wallet: &WalletState,
@@ -320,9 +512,6 @@ impl WalletService {
         .ok_or_else(|| SpectraBridgeError::invalid("Invalid amount"))?;
         let policy = self.tron_policy(chain, &address, true).await?;
         let permission = policy.permissions.for_contract(TRANSFER_CONTRACT).clone();
-        if policy.balance_sun < amount.saturating_add(policy.multi_sign_fee_sun) {
-            return Err(crate::send::error::SendError::insufficient_funds().into());
-        }
         let endpoints = self
             .endpoints_for(chain, &[EndpointCapability::Verification])
             .await?;
@@ -336,9 +525,17 @@ impl WalletService {
             permission.id,
             lifetime_secs * 1000,
         )?;
+        let fee_sun = self
+            .tron_fee(
+                wallet,
+                &prepared.raw,
+                policy.multi_sign_fee_sun,
+                permission.keys.len(),
+            )
+            .await?;
         Ok(SessionBody::Tron(TronSession {
             permission,
-            multi_sign_fee_sun: policy.multi_sign_fee_sun,
+            fee_sun,
             raw: hex::encode(&prepared.raw),
             signatures: Vec::new(),
         }))
@@ -346,8 +543,10 @@ impl WalletService {
 
     /// A transaction another signer wrote, as TronWeb holds one: refused
     /// unless it spends this account under one of its permissions as they
-    /// are now, each signature that permission's. A copy of a transaction
-    /// an open session holds joins it.
+    /// are now, each signature that permission's, and the account pays for
+    /// it now ([`Self::tron_fee`]). A copy of a transaction an open session
+    /// holds joins it, unless it now costs more than that session's review
+    /// states.
     pub(super) async fn import_tron(
         &self,
         wallet: &WalletState,
@@ -389,13 +588,21 @@ impl WalletService {
                 SpectraBridgeError::invalid("The account has no permission the transaction names.")
             })?
             .clone();
-        let incoming = TronSession {
+        let mut incoming = TronSession {
             permission,
-            multi_sign_fee_sun: policy.multi_sign_fee_sun,
+            fee_sun: 0,
             raw: hex::encode(&raw),
             signatures,
         };
         review(wallet, &incoming)?;
+        incoming.fee_sun = self
+            .tron_fee(
+                wallet,
+                &raw,
+                policy.multi_sign_fee_sun,
+                incoming.permission.keys.len(),
+            )
+            .await?;
         for mut stored in open {
             let SessionBody::Tron(held) = &stored.body else {
                 continue;
@@ -403,6 +610,7 @@ impl WalletService {
             if held.raw != incoming.raw {
                 continue;
             }
+            within_review(incoming.fee_sun, held)?;
             let mut merged = held.clone();
             for signature in incoming.signatures {
                 if !merged.signatures.contains(&signature) {
@@ -416,8 +624,9 @@ impl WalletService {
         Ok(StoredSession::new(wallet, SessionBody::Tron(incoming)))
     }
 
-    /// The account's policy now, refused unless the session's permission is
-    /// still exactly what it was and the transaction has not expired.
+    /// The account's policy now, with the network's multi-signature fee,
+    /// refused unless the session's permission is still exactly what it was
+    /// and the transaction has not expired.
     async fn tron_unchanged(
         &self,
         wallet: &WalletState,
@@ -430,7 +639,7 @@ impl WalletService {
             ));
         }
         let policy = self
-            .tron_policy(wallet.chain_id, &account_address(wallet)?, false)
+            .tron_policy(wallet.chain_id, &account_address(wallet)?, true)
             .await?;
         if policy.permissions.by_id(session.permission.id) != Some(&session.permission) {
             return Err(SpectraBridgeError::invalid(
@@ -441,7 +650,9 @@ impl WalletService {
     }
 
     /// Sign the session as `signer_wallet_id`, one of its permission's keys,
-    /// before its deadline and with its permission unchanged.
+    /// before its deadline, with its permission unchanged, and with the
+    /// account paying for it now as it would with every key's signature, at
+    /// no more than its review states.
     pub(super) async fn sign_tron(
         &self,
         wallet: &WalletState,
@@ -461,7 +672,17 @@ impl WalletService {
                 [signer.name.as_str(), wallet.chain_id.chain_display_name()],
             ));
         }
-        self.tron_unchanged(wallet, session).await?;
+        let policy = self.tron_unchanged(wallet, session).await?;
+        let raw = hex::decode(&session.raw)?;
+        let fee = self
+            .tron_fee(
+                wallet,
+                &raw,
+                policy.multi_sign_fee_sun,
+                session.permission.keys.len(),
+            )
+            .await?;
+        within_review(fee, session)?;
         let identity = self
             .resolve_send_identity(wallet.chain_id, &signer_wallet_id, password.as_deref())
             .await?;
@@ -471,7 +692,6 @@ impl WalletService {
                 [signer.name.as_str()],
             ));
         }
-        let raw = hex::decode(&session.raw)?;
         let (signed, _) =
             tron::signed_weight(&raw, &session.permission, &signature_bytes(session)?)?;
         if signed.contains(&identity.from_address) {
@@ -491,20 +711,30 @@ impl WalletService {
     }
 
     /// Broadcast the session's transaction once its signers' weights meet
-    /// the permission's threshold, its deadline not passed and its
-    /// permission unchanged. The transaction id.
+    /// the permission's threshold, its deadline not passed, its permission
+    /// unchanged, and the account paying for it now with the signatures it
+    /// carries, at no more than its review states. The transaction id.
     pub(super) async fn broadcast_tron(
         &self,
         wallet: &WalletState,
         session: &TronSession,
     ) -> Result<String, SpectraBridgeError> {
-        self.tron_unchanged(wallet, session).await?;
+        let policy = self.tron_unchanged(wallet, session).await?;
         let reviewed = review(wallet, session)?;
         if !reviewed.complete {
             return Err(SpectraBridgeError::invalid(
                 "The signers' weights do not yet meet the permission's threshold.",
             ));
         }
+        let fee = self
+            .tron_fee(
+                wallet,
+                &hex::decode(&session.raw)?,
+                policy.multi_sign_fee_sun,
+                session.signatures.len(),
+            )
+            .await?;
+        within_review(fee, session)?;
         let signatures = session
             .signatures
             .iter()

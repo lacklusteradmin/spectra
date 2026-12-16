@@ -320,8 +320,9 @@ impl Chain {
                 .fee_for(super::cosmos::TRANSFER_GAS_ESTIMATE);
         }
         match self.mainnet_counterpart() {
+            // One signature's 5,000 lamports: a transfer signs once and sets
+            // no compute-unit price, so this is its whole fee.
             Chain::Solana => Some(5_000),
-            Chain::Tron => Some(1_000_000),
             Chain::Cardano => Some(170_000),
             Chain::Sui => Some(u128::from(SUI_TRANSFER_GAS_BUDGET)),
             Chain::Ton => Some(7_000_000),

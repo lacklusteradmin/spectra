@@ -74,68 +74,88 @@ async fn plan_transfer(
     let protocol = current_protocol(client, network).await?;
     let branch = client.fetch_block(network.branch_depth).await?;
     let account = client.fetch_account(sender).await?;
-    let counter = account
-        .counter
-        .checked_add(1)
-        .ok_or_else(|| SpectraBridgeError::failure("Tezos counter overflows"))?;
-    let headroom = |gas: u64| {
-        gas.checked_add(network.gas_headroom)
-            .ok_or_else(|| SpectraBridgeError::failure("Tezos gas overflows"))
-    };
-    if account.revealed {
-        if account.balance < u128::from(amount) {
-            return Err(SpectraBridgeError::failed(
-                "Insufficient %@ for the amount plus the network fee.",
-                [chain.coin_symbol()],
-            ));
-        }
-        let simulated = client
-            .simulate(
-                network.chain_id,
-                &branch.hash,
-                &[TezosContent::Transaction {
-                    source: sender.to_string(),
-                    fee: 0,
-                    counter,
-                    gas_limit: protocol.hard_gas_limit_per_operation,
-                    storage_limit: protocol.hard_storage_limit_per_operation,
-                    amount,
-                    destination: destination.to_string(),
-                }],
-            )
-            .await?;
-        let used = simulated
-            .first()
-            .ok_or_else(|| SpectraBridgeError::failure("Tezos simulation answered nothing"))?;
-        return Ok(TezosPlan {
-            protocol,
-            reveal_gas_limit: None,
-            gas_limit: headroom(used.gas())?,
-            storage_limit: storage_needed(network, protocol, used)
-                .ok_or_else(|| SpectraBridgeError::failure("Tezos storage overflows"))?,
-            branch,
-            account,
-        });
-    }
-    // The reveal names the key, which only signing has: no node can
-    // simulate the batch yet. A transfer to an implicit account costs the
-    // protocol's fixed gas and, when that account is empty, its creation; a
-    // contract's code could cost anything.
-    if !decode_address(destination)?.is_implicit() {
-        return Err(SpectraBridgeError::refused(
-            "%@ has not revealed its key yet, which its first transfer does. Send that one to a tz address; a contract can be paid after.",
-            [sender],
-        ));
-    }
-    let empty = client.fetch_account(destination).await?.balance == 0;
-    Ok(TezosPlan {
+    let mut plan = TezosPlan {
         protocol,
-        reveal_gas_limit: Some(headroom(protocol.reveal_gas)?),
-        gas_limit: headroom(protocol.implicit_transfer_gas)?,
-        storage_limit: if empty { protocol.origination_size } else { 0 },
         branch,
         account,
-    })
+        reveal_gas_limit: None,
+        gas_limit: 0,
+        storage_limit: 0,
+    };
+    plan.limit(client, chain, sender, destination, amount)
+        .await?;
+    Ok(plan)
+}
+
+impl TezosPlan {
+    /// Set the limits a transfer of `amount` mutez from `sender` to
+    /// `destination` takes from this plan's branch and account.
+    async fn limit(
+        &mut self,
+        client: &TezosClient,
+        chain: Chain,
+        sender: &str,
+        destination: &str,
+        amount: u64,
+    ) -> Result<(), SpectraBridgeError> {
+        let network = chain.tezos_network()?;
+        let protocol = self.protocol;
+        let counter = self
+            .account
+            .counter
+            .checked_add(1)
+            .ok_or_else(|| SpectraBridgeError::failure("Tezos counter overflows"))?;
+        let headroom = |gas: u64| {
+            gas.checked_add(network.gas_headroom)
+                .ok_or_else(|| SpectraBridgeError::failure("Tezos gas overflows"))
+        };
+        if self.account.revealed {
+            if self.account.balance < u128::from(amount) {
+                return Err(SpectraBridgeError::failed(
+                    "Insufficient %@ for the amount plus the network fee.",
+                    [chain.coin_symbol()],
+                ));
+            }
+            let simulated = client
+                .simulate(
+                    network.chain_id,
+                    &self.branch.hash,
+                    &[TezosContent::Transaction {
+                        source: sender.to_string(),
+                        fee: 0,
+                        counter,
+                        gas_limit: protocol.hard_gas_limit_per_operation,
+                        storage_limit: protocol.hard_storage_limit_per_operation,
+                        amount,
+                        destination: destination.to_string(),
+                    }],
+                )
+                .await?;
+            let used = simulated
+                .first()
+                .ok_or_else(|| SpectraBridgeError::failure("Tezos simulation answered nothing"))?;
+            self.reveal_gas_limit = None;
+            self.gas_limit = headroom(used.gas())?;
+            self.storage_limit = storage_needed(network, protocol, used)
+                .ok_or_else(|| SpectraBridgeError::failure("Tezos storage overflows"))?;
+            return Ok(());
+        }
+        // The reveal names the key, which only signing has: no node can
+        // simulate the batch yet. A transfer to an implicit account costs the
+        // protocol's fixed gas and, when that account is empty, its creation;
+        // a contract's code could cost anything.
+        if !decode_address(destination)?.is_implicit() {
+            return Err(SpectraBridgeError::refused(
+                "%@ has not revealed its key yet, which its first transfer does. Send that one to a tz address; a contract can be paid after.",
+                [sender],
+            ));
+        }
+        let empty = client.fetch_account(destination).await?.balance == 0;
+        self.reveal_gas_limit = Some(headroom(protocol.reveal_gas)?);
+        self.gas_limit = headroom(protocol.implicit_transfer_gas)?;
+        self.storage_limit = if empty { protocol.origination_size } else { 0 };
+        Ok(())
+    }
 }
 
 /// The transfer `plan` describes.
@@ -339,10 +359,15 @@ impl WalletService {
         Ok(client.fetch_head_level().await? >= prepared.expires_at_level)
     }
 
-    /// A Tezos send's quote: what a transfer from `address` to `destination`
-    /// (or to itself, when none is named yet) costs beyond its amount — its
-    /// fees and the most it burns, which includes creating an empty
-    /// recipient — and what its tez can pay.
+    /// A Tezos send's quote: what the transfer of the most `address` can
+    /// send to `destination` costs beyond its amount — its fees and the most
+    /// it burns — and what is left to send after it. The amount's Zarith
+    /// encoding, and with it the fee and the simulated gas, grows with the
+    /// amount, so the transfer priced is the one of what is left after the
+    /// cheapest. With no recipient named, the transfer to `address` itself
+    /// prices the gas and creating an empty recipient the storage: the most
+    /// a transfer to a tz address costs, which one to a contract can exceed.
+    /// A contract is priced once named, and the fee basis says which.
     pub(in crate::service) async fn preview_tezos_send(
         &self,
         chain: Chain,
@@ -359,22 +384,48 @@ impl WalletService {
                 ],
             )
             .await?;
-        let destination = destination
-            .filter(|d| !d.trim().is_empty())
-            .unwrap_or(address);
-        let plan = plan_transfer(&client, chain, address, destination, 1).await?;
-        let prepared = prepared_from(chain, &plan, address, destination, 1)?;
-        let cost = network_cost(chain, &prepared)?;
+        let named = destination.filter(|d| !d.trim().is_empty());
+        let destination = named.unwrap_or(address);
+        let cost_of = |plan: &mut TezosPlan, amount: u128| {
+            if named.is_none() {
+                plan.storage_limit = plan.storage_limit.max(plan.protocol.origination_size);
+            }
+            network_cost(
+                chain,
+                &prepared_from(chain, plan, address, destination, amount)?,
+            )
+        };
+        let mut plan = plan_transfer(&client, chain, address, destination, 1).await?;
+        let balance = plan.account.balance;
+        let least = cost_of(&mut plan, 1)?;
+        let cost = match balance.saturating_sub(least) {
+            0 => least,
+            most => {
+                plan.limit(&client, chain, address, destination, protocol_u64(most)?)
+                    .await?;
+                // At least the cheapest transfer's cost, so the maximum is
+                // never more than the amount just priced.
+                cost_of(&mut plan, most)?.max(least)
+            }
+        };
         let units = |amount: u128| {
             crate::amount::decimal::from_units(amount, u32::from(chain.native_decimals()))
         };
         Ok(SendPreview {
             estimated_network_fee: units(cost),
-            spendable_balance: units(plan.account.balance),
-            max_sendable: units(plan.account.balance.saturating_sub(cost)),
-            fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                "Simulated gas at the network's minimal fee, and the storage burn of creating an empty recipient",
-            )),
+            spendable_balance: units(balance),
+            max_sendable: units(balance.saturating_sub(cost)),
+            // A contract's code could cost anything, so the quote with none
+            // named holds for a tz address only, and the build prices the
+            // recipient itself.
+            fee_basis: Some(match named {
+                Some(_) => crate::error::LocalizableMessage::sentence(
+                    "Gas and storage burn of this transfer at the network's minimal fee",
+                ),
+                None => crate::error::LocalizableMessage::sentence(
+                    "Gas at the network's minimal fee, and the storage burn of creating an empty tz recipient; a contract is priced once entered",
+                ),
+            }),
             ..Default::default()
         })
     }

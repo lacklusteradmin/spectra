@@ -280,13 +280,20 @@ impl WalletService {
         Ok(client.fetch_latest_height().await? >= prepared.timeout_height)
     }
 
-    /// A Cosmos send's quote: the fee a node's simulation of a transfer from
-    /// `address` prices, and what its coin can pay. An address the chain
-    /// has no account for yet holds nothing to send.
+    /// A Cosmos send's quote: the fee a node's simulation prices for the
+    /// transfer of all `address` can spend to `destination` with `memo` (the
+    /// empty text for none), and what is left to send after it. A
+    /// transaction's gas grows with its bytes, so with no memo known the
+    /// transfer priced carries the longest the network takes and, with no
+    /// recipient named, pays an account that does not exist yet, which it
+    /// creates, at a 32-byte address. An address the chain has no account
+    /// for yet holds nothing to send.
     pub(in crate::service) async fn preview_cosmos_send(
         &self,
         chain: Chain,
         address: &str,
+        destination: Option<&str>,
+        memo: Option<&str>,
     ) -> Result<SendPreview, SpectraBridgeError> {
         let client = self
             .cosmos_client(
@@ -303,13 +310,29 @@ impl WalletService {
         let (fee, spendable) = match client.fetch_account(address).await? {
             Some(account) => {
                 let height = client.fetch_latest_height().await?;
+                let spendable = client.fetch_spendable(chain, address).await?;
+                let recipient = match destination.map(str::trim).filter(|d| !d.is_empty()) {
+                    Some(destination) => destination.to_string(),
+                    None => crate::derivation::cosmos::encode_address(
+                        chain,
+                        &rand::random::<[u8; 32]>(),
+                    )?,
+                };
+                let longest;
+                let memo = match memo {
+                    Some(memo) => memo,
+                    None => {
+                        longest = "x".repeat(chain.memo_text_limit().unwrap_or(0));
+                        &longest
+                    }
+                };
                 let unpriced = crate::send::cosmos::prepare_transfer(
                     chain,
                     CosmosTransferTerms {
                         sender: address,
-                        recipient: address,
-                        amount: 1,
-                        memo: "",
+                        recipient: &recipient,
+                        amount: spendable.max(1),
+                        memo,
                         account_number: account.account_number,
                         sequence: account.sequence,
                         gas_limit: UNSIMULATED_TRANSFER_GAS,
@@ -320,7 +343,7 @@ impl WalletService {
                     },
                 )?;
                 let (_, fee) = price_transfer(&client, chain, &unpriced).await?;
-                (fee, client.fetch_spendable(chain, address).await?)
+                (fee, spendable)
             }
             None => (
                 gas_price(&client, chain)
@@ -334,9 +357,14 @@ impl WalletService {
             estimated_network_fee: units(fee),
             spendable_balance: units(spendable),
             max_sendable: units(spendable.saturating_sub(fee)),
-            fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                "Simulated gas at the network's gas price; vesting coins excluded",
-            )),
+            fee_basis: Some(match memo {
+                Some(_) => crate::error::LocalizableMessage::sentence(
+                    "Simulated gas at the network's gas price; vesting coins excluded",
+                ),
+                None => crate::error::LocalizableMessage::sentence(
+                    "Simulated gas with the longest memo at the network's gas price; vesting coins excluded",
+                ),
+            }),
             ..Default::default()
         })
     }

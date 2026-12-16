@@ -251,13 +251,22 @@ impl WalletService {
         )?)
     }
 
+    /// A Tron send's quote. `recipient` names the address paid and the
+    /// amount sent, in the asset's base units, when they are known: a TRX or
+    /// TRC-10 transfer is then priced for whether that account is on the
+    /// network, and a TRC-20 transfer for that call. Without one, or with an
+    /// address that does not decode, the costlier recipient is priced.
     pub(crate) async fn fetch_tron_send_preview(
         &self,
         chain: Chain,
         address: String,
         symbol: String,
         contract_address: String,
+        recipient: Option<(&str, u128)>,
     ) -> Result<SendPreview, SpectraBridgeError> {
+        let recipient = recipient
+            .map(|(to, amount)| (to.trim(), amount))
+            .filter(|(to, _)| crate::derivation::tron::tron_base58_to_evm_hex(to).is_ok());
         let trx =
             |sun: u128| crate::amount::decimal::from_units(sun, u32::from(chain.native_decimals()));
         if !contract_address.is_empty() {
@@ -291,10 +300,13 @@ impl WalletService {
             && chain.token_standard_for_identifier(&contract_address)
                 == Some(crate::registry::TokenStandard::Trc10)
         {
-            // The preview has no recipient. Reserve both activation fees and
-            // all paid bandwidth; actual execution may use free or issuer bandwidth.
+            // All bandwidth is priced as paid; the transfer may use free or
+            // the issuer's. A recipient named is priced as the build prices
+            // it: its bandwidth, or both activation fees where it is not yet
+            // on the network. With none named, both activation fees.
+            let to = recipient.map(|(to, _)| to);
             let state = client
-                .fetch_trc10_transfer_state(&contract_address, &address, None, 512)
+                .fetch_trc10_transfer_state(&contract_address, &address, to, 512)
                 .await?;
             if state.native_balance < state.fee_budget_sun {
                 return Err(SpectraBridgeError::failure(
@@ -305,12 +317,24 @@ impl WalletService {
                 estimated_network_fee: trx(u128::from(state.fee_budget_sun)),
                 max_sendable: state.token.balance_display.clone(),
                 spendable_balance: state.token.balance_display,
-                fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                    "TRC-10 paid bandwidth and account activation upper bound",
-                )),
+                fee_basis: Some(match to {
+                    Some(_) => crate::error::LocalizableMessage::sentence(
+                        "TRC-10 paid bandwidth, or activating a recipient not yet on the network",
+                    ),
+                    None => crate::error::LocalizableMessage::sentence(
+                        "TRC-10 paid bandwidth and account activation upper bound",
+                    ),
+                }),
                 ..Default::default()
             });
         }
+
+        use crate::send::tron::{NEW_TOKEN_HOLDER, Transfer, measure};
+        use crate::send::tron_multisig::{TRANSFER_CONTRACT, TRIGGER_SMART_CONTRACT};
+        // A transfer is sized at the time it would be built, under the
+        // permission the build signs it with. A key that meets none alone
+        // is refused at build; it is sized here as the owner's.
+        let now_ms = (crate::store::now_unix() * 1000.0) as u64;
 
         // The native asset, by the catalog's gas token rather than the string
         // "TRX" — the same fact the rest of the send path routes on.
@@ -319,20 +343,36 @@ impl WalletService {
                 return Err(SpectraBridgeError::failure("token identifier required"));
             }
             // TRX is the fee asset as well as the amount, so the fee comes out
-            // of what is spendable. Only this branch needs the TRX balance.
-            let balance_sun = client
-                .fetch_balance(&address)
-                .await
-                .map(|b| b.sun)
-                .map_err(SpectraBridgeError::from)?;
-            let fee_sun = super::send_stage::utxo::fee_or_static(Chain::Tron, None)?;
-            let spendable = trx(u128::from(balance_sun.saturating_sub(fee_sun)));
+            // of what is spendable. With no recipient named, the quote is for
+            // the costlier one: an account the transfer would create when
+            // that burns more than the bandwidth. The maximum then fits any
+            // recipient, and the build prices the one named.
+            let to = recipient.map(|(to, _)| to);
+            let costs = client.fetch_transfer_costs(&address, to, None).await?;
+            let permission = costs
+                .permissions
+                .alone(&address, TRANSFER_CONTRACT)
+                .unwrap_or(0);
+            let size = |amount| {
+                measure(
+                    &address,
+                    Transfer::Native {
+                        to: to.unwrap_or(&address),
+                        amount,
+                    },
+                    permission,
+                    now_ms,
+                )
+            };
+            let maximum = crate::send::tron::native_maximum(&costs, size)?;
+            let fee = crate::send::tron::native_burn(&costs, size(maximum.max(1))?)?;
+            let spendable = trx(u128::from(maximum));
             return Ok(SendPreview {
-                estimated_network_fee: trx(u128::from(fee_sun)),
+                estimated_network_fee: trx(u128::from(fee)),
                 max_sendable: spendable.clone(),
                 spendable_balance: spendable,
                 fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                    "Static bandwidth estimate",
+                    "Bandwidth the account lacks, or activating a recipient not yet on the network",
                 )),
                 ..Default::default()
             });
@@ -353,14 +393,48 @@ impl WalletService {
             .map_err(|_| SpectraBridgeError::failure("invalid TRC-20 balance"))?;
         let token_balance = crate::amount::decimal::from_units(raw, u32::from(token.decimals));
 
-        // The estimate is what a transfer usually burns; the signed
-        // transaction's fee limit is the most it lets it burn.
+        // The call priced is the transfer to the recipient named, of the
+        // amount entered up to the balance (more would revert, and is the
+        // quote's to refuse). With no recipient named, it is the costlier
+        // one: a transfer of one base unit (none from an empty balance) to
+        // an address holding none of the token, whose balance the call
+        // creates. A call that fails, or needs more energy than the
+        // transfer's fee limit pays for, is refused as the build refuses it.
+        let fee_limit = crate::send::tron::TRC20_FEE_LIMIT_SUN;
+        let (to, amount) = match recipient {
+            Some((to, amount)) => (to, amount.min(raw)),
+            None => (NEW_TOKEN_HOLDER, raw.min(1)),
+        };
+        let costs = client
+            .fetch_transfer_costs(&address, None, Some((&contract_address, to, amount)))
+            .await?;
+        let energy = crate::send::tron::token_energy(chain, &costs, fee_limit)?;
+        let permission = costs
+            .permissions
+            .alone(&address, TRIGGER_SMART_CONTRACT)
+            .unwrap_or(0);
+        let bytes = measure(
+            &address,
+            Transfer::Token {
+                contract: &contract_address,
+                to,
+                amount,
+                fee_limit,
+            },
+            permission,
+            now_ms,
+        )?;
+        let fee = crate::send::tron::token_burn(&costs, bytes, energy)?;
         Ok(SendPreview {
-            estimated_network_fee: trx(u128::from(crate::send::tron::TRC20_TYPICAL_FEE_SUN)),
+            estimated_network_fee: trx(u128::from(fee)),
             max_sendable: token_balance.clone(),
             spendable_balance: token_balance,
             fee_basis: Some(crate::error::LocalizableMessage::sentence(
-                "Static energy estimate",
+                if recipient.is_some() {
+                    "Energy and bandwidth the account lacks for this transfer"
+                } else {
+                    "Energy and bandwidth the account lacks, for a recipient new to the token"
+                },
             )),
             ..Default::default()
         })
@@ -429,8 +503,10 @@ impl WalletService {
         }
         let decimals = u32::from(chain.native_decimals());
         let units = |amount: u128| crate::amount::decimal::from_units(amount, decimals);
+        // No recipient or memo is named here: Cosmos SDK networks and
+        // Filecoin quote the costliest transfer.
         if chain.is_cosmos() {
-            return self.preview_cosmos_send(chain, &address).await;
+            return self.preview_cosmos_send(chain, &address, None, None).await;
         }
         match chain.mainnet_counterpart() {
             Chain::Near => return self.preview_near_send(chain, &address, "", 0, None).await,
@@ -438,7 +514,7 @@ impl WalletService {
             // The account's reserve stays: only what is above it is spendable.
             Chain::Xrp => return self.preview_xrp_send(chain, &address).await,
             Chain::Stellar => return self.preview_stellar_send(chain, &address).await,
-            Chain::Filecoin => return self.preview_filecoin_send(chain, &address).await,
+            Chain::Filecoin => return self.preview_filecoin_send(chain, &address, None).await,
             // A smallest unit of VET to the address itself prices the clause.
             Chain::Vechain => {
                 return self
@@ -448,6 +524,7 @@ impl WalletService {
             Chain::Tezos => return self.preview_tezos_send(chain, &address, None).await,
             Chain::Starknet => return self.preview_starknet_send(chain, &address).await,
             Chain::Hedera => return self.preview_hedera_send(chain, &address).await,
+            Chain::Solana => return self.preview_solana_send(chain, &address).await,
             _ if chain.is_substrate() => {
                 let endpoints = self
                     .endpoints_for(
@@ -542,6 +619,44 @@ pub(crate) struct NativeFeeEstimate {
 #[cfg(test)]
 #[path = "tests/send_preview.rs"]
 mod tests;
+
+impl WalletService {
+    /// A SOL transfer's quote: one signature's fee, and as the maximum what
+    /// a transfer can send, which empties the account
+    /// ([`crate::send::solana::native_maximum`]): the balance less the fee,
+    /// or none when the fee would leave the account below an empty
+    /// account's rent-exempt minimum, read from the network.
+    async fn preview_solana_send(
+        &self,
+        chain: Chain,
+        address: &str,
+    ) -> Result<SendPreview, SpectraBridgeError> {
+        let units = |lamports: u64| {
+            crate::amount::decimal::from_units(
+                u128::from(lamports),
+                u32::from(chain.native_decimals()),
+            )
+        };
+        let fee = u64::try_from(self.native_fee_estimate(chain).await?.units)
+            .map_err(|_| SpectraBridgeError::failure("Invalid Solana fee"))?;
+        let client = SolanaClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Balance])
+                .await?,
+        );
+        let balance = client.fetch_balance(address).await?.lamports;
+        let maximum = if balance > fee {
+            crate::send::solana::native_maximum(balance, fee, client.fetch_rent_exemption(0).await?)
+        } else {
+            0
+        };
+        Ok(SendPreview {
+            estimated_network_fee: units(fee),
+            spendable_balance: units(balance),
+            max_sendable: units(maximum),
+            ..Default::default()
+        })
+    }
+}
 
 impl WalletService {
     pub(super) async fn preview_litecoin_owned_send(

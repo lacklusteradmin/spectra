@@ -313,6 +313,17 @@ pub(crate) fn transaction_id(raw: &[u8]) -> [u8; 32] {
     Sha256::digest(raw).into()
 }
 
+/// The bandwidth points the transaction `raw` takes carrying `signatures`
+/// signatures. java-tron sizes the signed `Transaction` without its `ret`,
+/// each 65-byte signature included, and adds `MAX_RESULT_SIZE_IN_TX`, 64,
+/// for its one contract (`BandwidthProcessor.consume`): every signature
+/// gathered makes it 67 bytes larger.
+pub(crate) fn bandwidth_bytes(raw: &[u8], signatures: usize) -> Result<u64, SendError> {
+    let signed = crate::send::tron::signed_transaction(raw, &vec![[0; 65]; signatures]);
+    u64::try_from(signed.len() + 64)
+        .map_err(|_| SendError::invalid("Tron transaction size overflow"))
+}
+
 /// A key's signature of `raw`, as TronWeb writes one: `r ‖ s ‖ v`, `v` 27
 /// or 28.
 pub(crate) fn sign(raw: &[u8], key: &[u8]) -> Result<[u8; 65], SendError> {

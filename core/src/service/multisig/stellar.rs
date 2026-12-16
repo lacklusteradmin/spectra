@@ -11,13 +11,16 @@
 //! summed weights against the medium threshold before submission. The
 //! signers are read again before every signature and the submission; a
 //! session built under other signers, past its deadline or whose sequence
-//! was used is refused. Adding or removing signers (`SetOptions`) is not
-//! done here.
+//! was used is refused, and so is one whose fee passes the ceiling or
+//! whose payment the ledger, read again, would reject or fail (when built,
+//! imported, signed and submitted). Adding or removing signers
+//! (`SetOptions`) is not done here.
 use super::*;
 use super::{
     MultisigAccount, MultisigOutput, MultisigPermission, MultisigScheme, MultisigSigner,
     MultisigSpend, SessionBody, SessionReview, StoredSession,
 };
+use crate::api::horizon::MAX_BASE_FEE_STROOPS;
 use crate::api::horizon::StellarAccountSigners;
 use crate::api::horizon::StellarPaymentState;
 use crate::api::horizon::StellarSigners;
@@ -77,6 +80,20 @@ pub(in crate::service) fn require_funds(
     };
     if i128::from(amount_stroops) + i128::from(fee_stroops) > i128::from(spendable) {
         return Err(crate::send::error::SendError::insufficient_funds().into());
+    }
+    Ok(())
+}
+
+/// A session's fee, refused above what a payment built here bids:
+/// [`MAX_BASE_FEE_STROOPS`] for its one operation. The fee is the most
+/// stellar-core charges (its base fee times the operations), whatever the
+/// signatures; an envelope another signer wrote states its own.
+fn require_fee(fee: u32) -> Result<(), SpectraBridgeError> {
+    if u64::from(fee) > MAX_BASE_FEE_STROOPS {
+        return Err(SpectraBridgeError::refused(
+            "The payment's fee is %@ stroops, above the %@ stroops Spectra bids at most.",
+            [u64::from(fee), MAX_BASE_FEE_STROOPS],
+        ));
     }
     Ok(())
 }
@@ -161,6 +178,33 @@ impl WalletService {
         Ok(HorizonClient::new(endpoints)
             .fetch_account_signers(address)
             .await?)
+    }
+
+    /// Refuse a session's payment as the ledger holds the account now: its
+    /// fee above the ceiling, its destination not on the network or asking
+    /// for a memo the payment lacks, or the account's available balance
+    /// short of the amount and the fee ([`require_funds`]). A session built
+    /// under one balance can be signed and submitted under another, and an
+    /// envelope another signer wrote was checked by nobody here.
+    async fn stellar_payable(
+        &self,
+        wallet: &WalletState,
+        payment: &StellarPayment,
+    ) -> Result<(), SpectraBridgeError> {
+        require_fee(payment.fee)?;
+        let chain = wallet.chain_id;
+        let to = stellar::address_of(&payment.destination);
+        if payment.memo.is_none() {
+            self.require_payment_memo(chain, &to, None).await?;
+        }
+        let state = HorizonClient::new(
+            self.endpoints_for(chain, &[EndpointCapability::Verification])
+                .await?,
+        )
+        .fetch_payment_state(&account_address(wallet)?, Some(&to))
+        .await?;
+        require_destination(&to, state.destination_exists.unwrap_or(false))?;
+        require_funds(&state, payment.stroops, u64::from(payment.fee))
     }
 
     /// Before an ordinary send builds or signs: the account's master key,
@@ -305,8 +349,9 @@ impl WalletService {
     }
 
     /// An envelope another signer wrote: refused unless it pays from this
-    /// account, each signature one of its signers' as they are now. A copy
-    /// of a payment an open session holds joins it.
+    /// account, each signature one of its signers' as they are now, and the
+    /// ledger now would take its payment ([`Self::stellar_payable`]). A
+    /// copy of a payment an open session holds joins it.
     pub(super) async fn import_stellar(
         &self,
         wallet: &WalletState,
@@ -325,6 +370,7 @@ impl WalletService {
         };
         review(wallet, &incoming)?;
         let (payment, read) = decoded(&incoming)?;
+        self.stellar_payable(wallet, &payment).await?;
         let passphrase = wallet.chain_id.stellar_network_passphrase()?;
         for mut stored in open {
             let SessionBody::Stellar(held) = &stored.body else {
@@ -391,7 +437,8 @@ impl WalletService {
         Ok(())
     }
 
-    /// Sign the session as `signer_wallet_id`, one of the account's keys.
+    /// Sign the session as `signer_wallet_id`, one of the account's keys,
+    /// once the ledger now would take its payment.
     pub(super) async fn sign_stellar(
         &self,
         wallet: &WalletState,
@@ -412,6 +459,8 @@ impl WalletService {
             ));
         }
         self.stellar_unchanged(wallet, session).await?;
+        let (payment, mut signatures) = decoded(session)?;
+        self.stellar_payable(wallet, &payment).await?;
         let identity = self
             .resolve_send_identity(wallet.chain_id, &signer_wallet_id, password.as_deref())
             .await?;
@@ -422,7 +471,6 @@ impl WalletService {
             ));
         }
         let passphrase = wallet.chain_id.stellar_network_passphrase()?;
-        let (payment, mut signatures) = decoded(session)?;
         let (signed, _) =
             stellar::signed_weight(&payment, passphrase, &session.signers, &signatures)?;
         if signed.contains(&identity.from_address) {
@@ -450,14 +498,16 @@ impl WalletService {
     }
 
     /// Submit the session once its signers' weights meet the medium
-    /// threshold, its signers unchanged, its sequence unused and its
-    /// deadline not passed. The transaction hash.
+    /// threshold, its signers unchanged, its sequence unused, its deadline
+    /// not passed and the ledger now taking its payment. The transaction
+    /// hash.
     pub(super) async fn submit_stellar(
         &self,
         wallet: &WalletState,
         session: &StellarSession,
     ) -> Result<String, SpectraBridgeError> {
         self.stellar_unchanged(wallet, session).await?;
+        self.stellar_payable(wallet, &decoded(session)?.0).await?;
         let reviewed = review(wallet, session)?;
         if !reviewed.complete {
             return Err(SpectraBridgeError::invalid(

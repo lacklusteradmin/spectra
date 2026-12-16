@@ -188,6 +188,22 @@ pub(crate) struct VerifiedOutput {
     pub mature: bool,
 }
 
+/// A transaction spending an output of another, or of one of its spenders,
+/// as an indexer reports it: what a replacement of the first evicts with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Descendant {
+    pub txid: Txid,
+    /// The fee it pays, in the network's smallest unit.
+    pub fee: u64,
+    /// Its weight, in weight units.
+    pub weight: u64,
+    /// The transactions of the walk, the first one included, whose outputs
+    /// it spends.
+    pub spends: std::collections::BTreeSet<Txid>,
+    /// Whether it is in a block, which puts the first one there too.
+    pub confirmed: bool,
+}
+
 /// A transaction's confirmation status.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UtxoTxStatus {
@@ -489,6 +505,22 @@ impl UtxoClient {
         .await
     }
 
+    /// Every transaction spending an output of `txid`, which has `outputs`
+    /// outputs, and every one spending theirs in turn, each with its fee,
+    /// its weight and which of them it spends. The walk stops at a confirmed
+    /// spender, which it answers last, and once it has found more than
+    /// `limit`. One endpoint answers the whole walk; only Esplora lists what
+    /// spends an output.
+    pub(crate) async fn fetch_descendants(
+        &self,
+        txid: Txid,
+        outputs: usize,
+        limit: usize,
+    ) -> Result<Vec<Descendant>, ApiError> {
+        self.race(|adapter| async move { adapter.descendants(txid, outputs, limit).await })
+            .await
+    }
+
     /// Submit a signed transaction to every endpoint and answer with the
     /// txid the first one accepted. Every submission runs to its end: one
     /// endpoint's acceptance does not cut another's short.
@@ -557,6 +589,60 @@ impl Adapter {
                 ApiError::invalid("This indexer does not serve raw transactions"),
             ),
         }
+    }
+
+    /// [`UtxoClient::fetch_descendants`] from this endpoint alone, breadth
+    /// first. Each transaction's spenders are one per output, so a list of
+    /// another length is refused rather than read as unspent. Every found
+    /// transaction's spenders are listed, so each one's `spends` holds all
+    /// of the walk it spends.
+    async fn descendants(
+        &self,
+        txid: Txid,
+        outputs: usize,
+        limit: usize,
+    ) -> Result<Vec<Descendant>, ApiError> {
+        let Adapter::Esplora(client) = self else {
+            return Err(ApiError::invalid(
+                "This indexer does not list the transactions spending an output",
+            ));
+        };
+        let mut found: Vec<Descendant> = Vec::new();
+        let mut at: std::collections::BTreeMap<Txid, usize> = std::collections::BTreeMap::new();
+        let mut queue = std::collections::VecDeque::from([(txid, outputs)]);
+        while let Some((parent, outputs)) = queue.pop_front() {
+            let spenders = client.fetch_spenders(parent).await?;
+            if spenders.len() != outputs {
+                return Err(ApiError::decode(
+                    "a list of spenders of another length than the transaction's outputs",
+                ));
+            }
+            for spender in spenders.into_iter().flatten() {
+                if spender == txid {
+                    return Err(ApiError::decode(
+                        "a transaction spending its own descendant",
+                    ));
+                }
+                if let Some(&index) = at.get(&spender) {
+                    found[index].spends.insert(parent);
+                    continue;
+                }
+                let tx = client.fetch_fee(spender).await?;
+                at.insert(spender, found.len());
+                found.push(Descendant {
+                    txid: spender,
+                    fee: tx.fee,
+                    weight: tx.weight,
+                    spends: std::collections::BTreeSet::from([parent]),
+                    confirmed: tx.status.confirmed,
+                });
+                if tx.status.confirmed || found.len() > limit {
+                    return Ok(found);
+                }
+                queue.push_back((spender, tx.vout.len()));
+            }
+        }
+        Ok(found)
     }
 
     /// [`UtxoClient::fetch_verified_outputs`] from this endpoint alone.

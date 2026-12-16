@@ -2,6 +2,89 @@
 
 What each read of the code for fund safety covered, found correct and found wrong, newest first. The per-area table is in [README.md](README.md); the rows as data are in [findings.json](findings.json).
 
+## Fee quotes, funds checks and fee bumps, 2026-12-15
+
+Checked: 2026-12-15: the changes below were read against each network's
+reference implementation or documentation and, read-only, its public
+endpoints; `make lint`, `make test` and `make test-cli` then ran.
+
+**Found correct.**
+
+- A TRX or TRC-20 transfer is priced as java-tron charges it
+  (`BandwidthProcessor`, `TransferActuator`, `VMActuator`): one bandwidth
+  source pays a transaction whole, free bandwidth does not pay for creating
+  an account, and `fee_limit` bounds staked energy too
+  (`core/src/send/tron.rs`, `core/src/service/send_stage/tron.rs`). A
+  mainnet node's constant call gave 64,285 energy for a USDT transfer to a
+  holder and 130,285 to an address holding none; `estimateenergy` is not
+  served by the built-in endpoint.
+- The Associated Token Account program sizes the account it creates by the
+  mint's extensions and funds it with that size's rent-exempt minimum
+  (`TransferMint.account_len` in `core/src/api/solana_json_rpc.rs`); a
+  mainnet Token-2022 account with a transfer fee and a hook is 187 bytes.
+  A fee payer may end at nothing or at an empty account's rent-exempt
+  minimum, not between (agave's `rent_calculator.rs`). The network's rent
+  for 165 bytes read 754,475 lamports, so no figure is written into core.
+- rippled charges a multi-signed transaction one base fee and one for each
+  signature it carries, and refuses none beyond the quorum
+  (`Transactor::calculateBaseFee`, `checkMultiSign`), so a session whose
+  every listed signer may sign pays for the whole list
+  (`core/src/service/multisig/xrp.rs`).
+- Bitcoin Core relays a replacement that pays every evicted fee and its own
+  size at the incremental rate, evicts at most 100 and, through version 30,
+  pays a higher rate than each direct conflict (`policy/rbf.cpp`);
+  version 29 compares rates in whole sat per 1,000 vB
+  (`replacement_minimum_fee` in `core/src/service/send_stage/fee_bump.rs`).
+  Esplora's `/tx/:txid/outspends` lists one entry per output.
+- Lotus estimates gas by running the message at the next nonce, and a
+  Cosmos SDK simulation charges each transaction byte and the creation of
+  the recipient's account; every built-in Cosmos SDK mainnet endpoint
+  answered a balance read for a 32-byte address
+  (`core/src/service/send_stage/filecoin.rs`, `cosmos.rs`).
+
+- Bitcoin Core 31 accepts a replacement whose feerate diagram is strictly
+  better than that of the clusters it conflicts with
+  (`ImprovesFeerateDiagram`, `GetMainStagingDiagrams`), counted in
+  sigop-adjusted weight; a one-transaction replacement that pays, per
+  weight unit, the rate of the best-paying evicted set closed under what
+  its members spend meets it (`Evicted::best_chunk`). The incremental
+  relay fee's default fell to 0.1 sat/vB in 29.1, so the 1 sat/vB core
+  pays relays under every version.
+- A Solana fee payer, and every account a transaction debits, ends at
+  nothing, at the rent-exempt minimum or more, or at no less than it began
+  (agave's `rent_calculator.rs`, `transaction_account_state_info.rs`), and
+  the fee alone is held to the same rule (`validate_fee_payer`); the
+  feature that relaxed the older rule is active on mainnet, so an account
+  already below the minimum can only be emptied (`sender_pays` in
+  `core/src/send/solana.rs`). A message's fee is its signatures at 5,000
+  lamports and any compute-unit price times limit (`message_fee_at_most`).
+- java-tron charges `getMultiSignFee` only for more than one signature,
+  measures bandwidth over the signed transaction plus 64 a contract, and
+  uses staked energy before burning (`Manager.consumeMultiSignFee`,
+  `BandwidthProcessor.consume`, `ReceiptCapsule.payEnergyBill`); a node's
+  `energy_used` includes the dynamic-energy penalty
+  (`core/src/service/multisig/tron.rs`, `core/src/send/tron.rs`).
+- The facts earlier taken from memory were read at their sources: Thor's
+  intrinsic gas, ref-fvm's per-byte and actor-creation gas and Lotus's
+  estimate, the Cosmos SDK's per-byte gas and account creation, Tezos's
+  257-byte origination at 250 mutez a byte (also the live constants), the
+  XRP Ledger's `tec` codes that charge the fee, Stellar's failures that
+  charge it and its insufficient balance that does not, and Bitcoin Core's
+  10,000 sat/vB default ceiling. Core is stricter than the ledger in three
+  places, each refusing what would have succeeded: an XRP payment's fee is
+  kept out of the reserve, a Tron contract deployer's energy is not
+  counted, and a Tezos recipient with a zero balance is priced as new.
+
+**Findings.** Thirteen rows of the entries below changed state or what
+remains of them (CORE-7, CORE-36, BTC-4, ACCT-5, ACCT-TD2, MISC-12,
+MISC-TD4, MISC-19, MISC-20, MISC-21, SUBCOS-TD2, TVF-F4, TVF-TD3), and
+four are new (MISC-22, ACCT-11, BTC-8, CORE-37).
+
+**Not covered.** Tron's shared free-bandwidth pool, and whether a node's
+`energy_used` can fall short of the least `fee_limit` that succeeds; a
+replaced send whose inputs became unconfirmed in a reorganization; each
+Cosmos SDK network's own address rule for a 32-byte address.
+
 ## The fixes read against the code again, 2026-12-12
 
 Checked: 2026-12-12: every finding of the entries below was compared with
@@ -149,7 +232,7 @@ dependencies in `Cargo.lock`.
 | CORE-4 | `Cargo.lock` holds `webpki-roots` 1.0.7, `rustls-webpki` 0.103.11 and `rustls` 0.23.38, versions with published advisories (RUSTSEC-2026-0381 accepts paths through distrusted intermediates), so a network attacker holding such a key could answer for any endpoint; no audit gate is among the checks. (`Cargo.lock`; `core/Cargo.toml`) | Open: "Dependencies with advisories" |
 | CORE-5 | `discard_state` deletes the seeds of every wallet a store names, refusing only the bound store's path and never checking that the store cannot be read, and core exports no list of an unreadable store's wallets, so a phrase cannot be revealed before it is deleted. (`core/src/service/state.rs` `discard_state`; `core/src/wallet_db/connection.rs` `stored_wallet_ids`) | Open: "A store that cannot be read" |
 | CORE-6 | `next_send_nonce` counts past every signed EVM artifact whatever its attempts or age, so one that never lands leaves a nonce gap and every later send waits behind it. (`core/src/service/send_records.rs` `next_send_nonce`) | Open: "Release what a signed send that will not be sent reserves" |
-| CORE-7 | A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee ("Refuse a built fee above the reviewed one outside EVM"); Algorand, VeChainThor, Hedera, Cardano and a Babylon registration's gas now have ceilings too; a suggested EVM tip or gas price now has a per-network ceiling (`core/src/service/send_stage/xrp.rs`; `core/src/api/xrpl_json_rpc.rs`; `core/src/send/stellar.rs`; `core/src/service/send_stage/utxo.rs` `MAX_FEE_RATE`; `core/src/api/evm_json_rpc.rs`). | Fixed in part; open: "Bound the fees a ceiling still misses" |
+| CORE-7 | A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee ("Refuse a built fee above the reviewed one outside EVM"); Algorand, VeChainThor, Hedera, Cardano and a Babylon registration's gas now have ceilings too; a suggested EVM tip or gas price now has a per-network ceiling; a UTXO fee from any source and an XRP signer-list session's whole fee are now held to their ceilings (`core/src/service/send_stage/xrp.rs`; `core/src/api/xrpl_json_rpc.rs`; `core/src/send/stellar.rs`; `core/src/service/send_stage/utxo.rs` `MAX_FEE_RATE`; `core/src/api/evm_json_rpc.rs`). | Fixed in part; open: "Bound the fees a ceiling still misses" |
 | CORE-8 | One endpoint's answer is final for a send's status, so a false failure leads to a second payment, and ten read APIs (Whatsonchain, BCH REST, Insight, Kaspa REST, Blockscout, TronGrid, Nearblocks, FastNEAR, Filfox, the ICP replica) are never asked which network they serve. (`core/src/service/pending_status.rs`; `core/src/api/http.rs` `race`; `core/src/api/network.rs` `asks_network`) | Open: "Do not close a send's status on one endpoint's word" |
 | CORE-9 | An XRP Ledger, Stellar, Decred or Kaspa send is tracked under whatever id the broadcasting node names, so a node can point the record at another transaction; the single-key XRP Ledger and Stellar transactions also carried no expiry, which they now do. (`core/src/service/send_stage/mod.rs`; `core/src/service/send_stage/xrp.rs`; `core/src/service/send_stage/stellar.rs`; `core/src/send/account_utxo.rs`) | Fixed in part; open: "Compute a transaction's id locally on every network" |
 | CORE-10 | Monero's built-in mainnet daemon was a plain `http://` row, open to anyone on the path to read and rewrite fee estimates, decoys and the broadcast result; it is `https://` now, while Stagenet's rows are still `http://` ("Read Monero Stagenet over HTTPS") and nothing refuses plain HTTP to a remote host. (`core/data/endpoints.toml`; `core/src/api/http.rs`; `core/src/api/grpc.rs`) | Fixed in part; open: "Refuse plain HTTP to a remote host" |
@@ -178,7 +261,8 @@ dependencies in `Cargo.lock`.
 | CORE-33 | Send pipeline: a replaced Bitcoin send is marked failed when a node accepts the replacement; the review digest is unkeyed and a plain transfer's view is not derived from its prepared payload ("Bind a stored send's review to its payload"); the comments on `prepared_fields` and `fee_amount` state what the code does not do ("Comments the code does not keep"). (`core/src/service/send_stage/fee_bump.rs`; `core/src/send/stages.rs`; `core/src/send/mod.rs`) | Open: "Do not mark a replaced send failed on a node's acceptance" |
 | CORE-34 | Two models of a valid address: the Bitcoin parser used for validation accepts `bcrt` and any witness version, which the build refuses later; an address is folded in case before it is validated, with Unicode-aware lowercasing; and no burn address or token contract was refused as a recipient, which an EVM send now refuses and other networks do not. (`core/src/derivation/bitcoin.rs`; `core/src/derivation/utxo_address.rs`; `core/src/send/flow.rs`) | Fixed in part; open: "One address model" |
 | CORE-35 | A wallet without a password reveals its phrase and exports its key on the app's word alone, the secret crosses the FFI as a plain `String`, and `read_scanned_payment` and `payment_request_uri` take from the app facts core owns. (`core/src/service/wallet_import.rs` `reveal_seed_phrase`; `core/src/service/wallet_keys.rs` `export_wallet_key`; `core/src/send/scanned_payment.rs`) | Open: "Decide what core checks at the FFI for secrets" |
-| CORE-36 | A UTXO send's fixed fee (`fee_sat`) is taken above the policy minimum without being held to the fee-rate ceiling × size (`core/src/service/send_stage/utxo.rs`). | Open: "Bound the fees a ceiling still misses" |
+| CORE-36 | A UTXO send's fixed fee; every priced fee is now refused above the ceiling over the size it was priced at (`fee_sat`) is taken above the policy minimum without being held to the fee-rate ceiling × size (`core/src/service/send_stage/utxo.rs`). | Fixed |
+| CORE-37 | The CLI's `txs show` prints an empty `failure` field for every reason a send failed (`cli/src/cmd/txs.rs`). | Open: "Print a failed send's reason in `txs show`" |
 | CORE-TD1 | Whether a wallet is password protected is known from two sources: a flag in the wallet row and the salt's presence in the secret store. (`core/src/store/wallet_domain.rs`; `core/src/secrets/wallet.rs`) | Open: "The send pipeline" |
 | CORE-TD2 | Two validators read a Bitcoin address. (`core/src/derivation/bitcoin.rs`; `core/src/derivation/utxo_address.rs`) | Open: "Bitcoin scripts, addresses and fees" |
 | CORE-TD3 | An address has two canonical forms: `validate_address`'s normalized value and `normalize_address`'s. (`core/src/validation/address.rs`; `core/src/send/flow.rs`) | Open: "One address model" |
@@ -692,10 +776,11 @@ and Babylon staking (`core/src/staking/babylon/`,
 | BTC-1 | No ceiling held a fee rate on the UTXO path, whether one indexer's first answer or a typed rate, so an inflated estimate became the fee of a send, a multisig spend or a Babylon stake or withdrawal; a rate is now refused above 10,000 per virtual byte (`account_fee_policy` and `MAX_FEE_RATE` in `core/src/service/send_stage/utxo.rs`, `core/src/service/send_stage/litecoin.rs`, `core/src/service/multisig/psbt.rs`), and nothing yet weighs the fee against the amount. | Fixed in part; open: "Warn of a fee out of proportion to the amount" |
 | BTC-2 | Babylon's covenant keys, quorum, slashing script and rate, the finality provider's status and the delegation's status are the first REST node's answer, and any status but pending starts the Bitcoin broadcast, so a dishonest node can have a stake locked under its own committee and take the slashed share (`core/src/api/cosmos_rest/babylon.rs`, `core/src/service/staking_babylon.rs`). | Open: "Pin Babylon's staking parameters and statuses" |
 | BTC-3 | A multisig PSBT's output at the account's own script was reviewed as change at any derivation index, so a cosigner could send change to an index the wallet never reads; change is now counted only below the indexes address discovery reads, for P2WSH and P2SH (`change_within` and `tracked_places` in `core/src/service/multisig/psbt.rs`). | Fixed |
-| BTC-4 | A replacement's minimum fee is computed from the replaced transaction alone, without its unconfirmed children's fees (BIP-125 rule 3), so nodes reject a speed-up of a send that has a child; no funds move (`replacement_minimum_fee` in `core/src/service/send_stage/fee_bump.rs`). | Open: "Count a replaced transaction's descendants in a fee bump" |
+| BTC-4 | A replacement's minimum fee is computed from the replaced transaction alone, without its unconfirmed children's fees (BIP-125 rule 3), so nodes reject a speed-up of a send that has a child; no funds move; the minimum now counts every unconfirmed transaction spending the replaced one, and a replacement that would evict more than 100 or a confirmed one is refused; the minimum now pays the rate of the best-paying evicted set, and what is evicted is read again before signing and before the first broadcast (`replacement_minimum_fee` in `core/src/service/send_stage/fee_bump.rs`). | Fixed in part; open: "Read a fee bump's evicted set from more than the indexer's word" |
 | BTC-5 | An inscription send carried its postage with no dust check, so one below the recipient script's threshold was signed and then rejected at broadcast; it is now refused at build (`postage_dust` in `core/src/service/send_stage/inscription.rs`). | Fixed |
 | BTC-6 | `docs/CHAIN-SUPPORT.md` gave Bitcoin a 1 sat/vB fallback the code does not have, and now states the rule the code follows; the comment on `fetch_fee_rate` in `core/src/api/esplora.rs` still says 10 sat/vB is used when the estimate is unavailable, where an unavailable endpoint is an error. | Fixed in part; open: "Comments the code does not keep" |
 | BTC-7 | A Babylon registration simulated above about 7.1 million gas is given a limit above the 10 million a node's mempool admits, so it is refused at submission with no fee charged (`core/src/service/staking_babylon.rs`). | Open: "Bound the fees a ceiling still misses" |
+| BTC-8 | A Bitcoin quote does not count the `OP_RETURN` output a memo adds, so a maximum sent with a memo is refused as insufficient (`core/src/service/send_stage/utxo.rs`). | Open: "Count a Bitcoin memo's output in the quoted maximum" |
 | BTC-TD1, BTC-TD2, BTC-TD3, BTC-TD4, BTC-TD5 | One fact in several places: a multisig spend priced in `f64` beside the exact `fee_for_vsize` (`core/src/service/multisig/psbt.rs`, `core/src/service/send_stage/litecoin.rs`) and its coin selection beside `select`; three script builders (`core/src/send/bitcoin_wire.rs`, `core/src/send/bitcoin.rs`, `core/src/derivation/utxo_address.rs`); two Bitcoin address parsers (`core/src/derivation/bitcoin.rs`, `utxo_address.rs`); the Taproot tweak by hand and by rust-bitcoin. | Open: "Bitcoin scripts, addresses and fees" |
 | BTC-TD6 | `estimate_vsize` (`core/src/send/psbt.rs`) and `estimate_size` (`core/src/send/p2sh_multisig.rs`) assume one-byte pushes for the key count and threshold, one or two bytes short above 16 keys. | Open: "Bitcoin scripts, addresses and fees" |
 | BTC-TD7 | The registry states a flat 546 dust for every Bitcoin script (`core/src/registry/utxo.rs`) beside the per-script rule Litecoin and an inscription's postage use. | Open: "Bitcoin scripts, addresses and fees" |
@@ -1257,14 +1342,15 @@ their modules in `core/src/derivation/`, `core/src/send/`,
 | ACCT-2 | Every Sui send on the owned-send path carried a gas budget of 1,000 MIST, below the network's minimum, so the review showed a fee of 0.000001 SUI and the network refused the signed transaction (`static_fee_units` in `core/src/registry/send.rs`, `core/src/service/send_stage/sui.rs`). | Fixed |
 | ACCT-3 | A Sui or Aptos recipient shorter than 64 hex digits was accepted and padded with zeros, so an address with a digit lost paid an account nobody holds (`validate_sui_address` and `validate_aptos_address` in `core/src/validation/address.rs`). | Fixed |
 | ACCT-4 | An imported Aptos MultiKey session's chain id was not checked, so a member could be led to sign a transfer for another Aptos network than the wallet's (`read` in `core/src/service/multisig/aptos.rs`). | Fixed |
-| ACCT-5 | A Solana token send to a recipient with no token account charges the sender that account's rent, about 0.002 SOL, while the review shows 0.000005 SOL, and a sender short of it fails at broadcast (`terms` in `core/src/send/solana_token.rs`, `core/src/registry/send.rs`). | Open: "State what a first Solana token payment costs" |
+| ACCT-5 | A Solana token send to a recipient with no token account charges the sender that account's rent, about 0.002 SOL, while the review shows 0.000005 SOL, and a sender short of it fails at broadcast; the review and the quote now state the rent, read from the network for the account's size, and a sender short of it is refused before signing (`terms` in `core/src/send/solana_token.rs`, `core/src/registry/send.rs`). | Fixed |
 | ACCT-6 | The Solana token balance sums every token account of a mint while a send spends the associated one alone, so tokens in another or a frozen account look spendable and the send is refused (`sum_token_accounts` in `core/src/api/solana_json_rpc.rs`). | Open: "Show a Solana token balance that can be sent" |
 | ACCT-7 | A native SOL send ran no rent check, so a transfer that opens an account below its rent failed only after it was signed; it is now refused at build (`native_recipient_can_be_paid` in `core/src/send/solana.rs`). One the sender's balance cannot pay is still rejected by the node at broadcast, where nothing is spent. | Fixed |
 | ACCT-8 | An Aptos partial unlock or withdrawal is refused unless the simulated event's amount equals the reviewed one, which share rounding usually prevents, and the message names no amount that works (`core/src/api/aptos_rest.rs`). | Open: "Say which Aptos amount can be unlocked" |
 | ACCT-9 | A NEAR access-key deletion's build-time checks are not repeated before signing (`validate_near_state` in `core/src/service/send_stage/near.rs`). | Open: "Account networks" |
 | ACCT-10 | The Solana stake and `CloseAccount` vectors build their instructions by hand under an SDK's name, so they prove message compilation and signing and not the instruction layouts (`tests/vectors/generate-account-staking-vectors.cjs`, `tests/vectors/generate-solana-close-accounts-vector.cjs`). | Open: "Vectors that pin a layout independently" |
 | ACCT-TD1 | A Sui transfer's gas budget was written separately for the preview, a send's default and a multisig transfer, at two values; the staking budget and a coin merge's simulated budget, which price other transactions, remain their own (`core/src/registry/send.rs`, `core/src/service/send_stage/sui.rs`, `core/src/service/multisig/sui.rs`). | Fixed |
-| ACCT-TD2 | `Chain::static_fee_units` serves as the fee estimate where the figure is a budget or depends on live state: Sui's budget, and Solana's fee without a new token account's rent (`core/src/registry/send.rs`, `core/src/service/send_preview.rs`). | Open: "State what a first Solana token payment costs" |
+| ACCT-TD2 | `Chain::static_fee_units` serves as the fee estimate where the figure is a budget or depends on live state: Sui's budget, and Solana's fee without a new token account's rent; a Solana token payment now reads its rent and the sender's SOL; a SOL transfer now reads the sender's SOL too (`core/src/registry/send.rs`, `core/src/service/send_preview.rs`). | Fixed in part; open: "Hold Solana staking and token-account closure to the rent rule" |
+| ACCT-11 | A Solana stake or token-account closure is checked for the payer's balance covering what it pays, not for what the fee or the transaction leaves the payer, which the network refuses between nothing and an empty account's rent-exempt minimum (`core/src/service/staking_protocols.rs`, `core/src/service/wallet_token_accounts.rs`). | Open: "Hold Solana staking and token-account closure to the rent rule" |
 | ACCT-TD3, ACCT-TD4, ACCT-TD6 | Sui and Aptos addresses are parsed in three places with different leniency (`core/src/validation/address.rs`, `core/src/send/bcs.rs`, `core/src/catalog/tokens.rs`); `validate_near_state` ends in `_ => {}` (`core/src/service/send_stage/near.rs`); `decode` finds fields by an offset summed by hand (`core/src/send/aptos_multikey.rs`). | Open: "Account networks" |
 | ACCT-TD5 | A NEAR transfer stores no signing payload and builds its bytes at signing, while a NEAR function call and key deletion store their message, so one network's payloads have two shapes (`PreparedPayload::Near` in `core/src/send/stages.rs`, `core/src/service/send_stage/mod.rs`). | Open: "Account networks" |
 | ACCT-TD7 | Aptos delegation events are matched by the suffix of their type and not by the whole `0x1::delegation_pool::…` name (`core/src/api/aptos_rest.rs`). | Open: "Say which Aptos amount can be unlocked" |
@@ -1416,18 +1502,19 @@ recipient's normalization (`core/src/send/flow.rs`) and Algorand's fee
 | MISC-8 | Native XLM to an account that does not exist, and XRP below the base reserve to a new account, are built and signed; the transaction is included, fails and pays its fee, and a new Stellar account cannot be funded at all; both are now refused before building and again before signing, from a signer-list account too (`prepare_stellar` in `core/src/service/send_stage/stellar.rs`, `prepare_xrp` in `core/src/service/send_stage/xrp.rs`). | Fixed |
 | MISC-9 | The XRP Ledger's and Stellar's maximum and affordability check ignore the account's reserve, so the spendable figure is overstated and a maximum send is rejected by the ledger with its fee kept; the spendable balance and the maximum now leave the reserve out, and Stellar's what open offers sell (`core/src/service/send_preview.rs`, `core/src/api/xrpl_json_rpc.rs`, `core/src/api/horizon.rs`). | Fixed |
 | MISC-10 | A Tron multisig session read from another signer may carry any `fee_limit` on a contract call while the review shows the multi-signature fee alone, so signers could approve a burn of thousands of TRX shown as about one; a `fee_limit` above an ordinary token transfer's 100 TRX is now refused and the review's fee counts all of it (`decode` in `core/src/send/tron_multisig.rs`, `core/src/service/multisig/tron.rs`). | Fixed |
-| MISC-12 | TRX and TRC-20 sends run no funds or energy check and quote static fees, so the maximum to an unactivated address is rejected and a TRC-20 transfer short of energy fails on chain with its TRX burned (`prepare_tron` in `core/src/service/send_stage/tron.rs`, `core/src/service/send_preview.rs`). | Open: "Check funds and energy before a Tron send" |
+| MISC-12 | TRX and TRC-20 sends run no funds or energy check and quote static fees, so the maximum to an unactivated address is rejected and a TRC-20 transfer short of energy fails on chain with its TRX burned; both are now priced from the sender's resources and the network's parameters at build, before signing and before broadcast, and refused when the TRX does not pay the amount and burn, the token call fails or its energy is worth more than the fee limit (`prepare_tron` in `core/src/service/send_stage/tron.rs`, `core/src/service/send_preview.rs`). | Fixed |
 | MISC-17 | `fetch_trc20_balance_of` does not read `result.result`, so a reverted call's answer goes to the balance parser, which accepts one 32-byte word alone (`core/src/api/tron_http.rs`). | Open: "Account networks" |
 | MISC-18 | A Tron multisig `TriggerSmartContract` session read from another signer may name any contract; its review shows the address as the asset and the raw amount, unchecked against the token list, so a contract that is no token reads as a token transfer (`core/src/send/tron_multisig.rs`, `core/src/service/multisig/tron.rs`). | Open: "Check a Tron multisig token transfer's contract" |
 | MISC-TD1 | Two lists decide address normalization (`normalize_address` in `core/src/send/flow.rs`, `address_normalization` in `core/src/registry/address.rs`). | Open: "One address model" |
 | MISC-TD2 | The check that a built fee has not passed the reviewed one is written per family, for EVM and Substrate alone (`core/src/service/send_stage/mod.rs`). | Open: "Refuse a built fee above the reviewed one outside EVM" |
 | MISC-TD3 | The XRP Ledger and Stellar each have two models of a payment, the ordinary one and the multisig one (`core/src/send/xrp.rs`, `core/src/send/xrp_multisig.rs`, `core/src/send/stellar.rs`, `core/src/send/stellar_multisig.rs`). | Open: "Account networks" |
-| MISC-TD4 | A Tron preview prices static figures and not the transaction the build signs (`core/src/service/send_preview.rs`). | Open: "Check funds and energy before a Tron send" |
+| MISC-TD4 | A Tron preview prices static figures and not the transaction the build signs; the preview now prices the transfer to the recipient entered, or the costlier recipient with none (`core/src/service/send_preview.rs`). | Fixed |
 | MISC-TD6 | Horizon's adapter turned a malformed answer into a value: a fee of 100 stroops, now refused, and an empty transaction hash, which it still stores (`core/src/api/horizon.rs`). | Fixed in part; open: "Compute a transaction's id locally on every network" |
 | MISC-TD10 | Reserve and destination state are read for wallet pages and multisig sessions and not for an ordinary XRP Ledger or Stellar send; an ordinary send now reads both before building and before signing (`core/src/service/send_stage/xrp.rs`, `core/src/service/send_stage/stellar.rs`). | Fixed |
-| MISC-19 | A Stellar multisig session checks funds against the minimum balance without what the account's open offers sell, and the account page's spendable figure leaves it out too; the XRP Ledger's Sponsor amendment, not enabled, would change the reserve core counts; both now use the available balance, and an account root with sponsorship fields is refused (`core/src/service/multisig/stellar.rs`, `core/src/service/wallet_network_account.rs`). | Fixed in part; open: "Check a Stellar multisig session's funds again before it is signed" |
-| MISC-20 | An XRP signer-list payment's fee is the open-ledger fee for each signer and one more, which can pass the single payment's ceiling (`core/src/service/multisig/xrp.rs`). | Open: "Bound the fees a ceiling still misses" |
-| MISC-21 | A Stellar multisig session's funds are checked when it is built and not at a signature or the submission, and the Account page shows no line for what open offers sell (`core/src/service/multisig/stellar.rs`, `core/src/service/wallet_network_account.rs`). | Open: "Check a Stellar multisig session's funds again before it is signed" |
+| MISC-19 | A Stellar multisig session checks funds against the minimum balance without what the account's open offers sell, and the account page's spendable figure leaves it out too; the XRP Ledger's Sponsor amendment, not enabled, would change the reserve core counts; both now use the available balance, and an account root with sponsorship fields is refused (`core/src/service/multisig/stellar.rs`, `core/src/service/wallet_network_account.rs`). | Fixed in part; open: "Show what open offers sell on the Account page" |
+| MISC-20 | An XRP signer-list payment's fee is the open-ledger fee for each signer and one more, which can pass the single payment's ceiling; a session's whole fee is now refused above the single payment's ceiling when built, imported, signed and submitted (`core/src/service/multisig/xrp.rs`). | Fixed |
+| MISC-21 | A Stellar multisig session's funds are checked when it is built and not at a signature or the submission, and the Account page shows no line for what open offers sell; funds, the fee and the destination are now read again when a session is imported, before each signature and before the submission (`core/src/service/multisig/stellar.rs`, `core/src/service/wallet_network_account.rs`). | Fixed in part; open: "Show what open offers sell on the Account page" |
+| MISC-22 | A Tron multisig session is held to the amount and the multi-sign fee when built, not to its bandwidth burn or a new recipient's activation fee, and nothing is read again at submission; an imported TRC-20 session gets no energy estimate, no check that its call succeeds and no TRX check; a session is now priced and held to the account's TRX when built, read in, before each signature and before broadcast (`core/src/service/multisig/tron.rs`). | Fixed in part; open: "Read Tron's shared free-bandwidth pool" |
 
 **Not covered.**
 
@@ -1699,7 +1786,7 @@ addresses, transfers, fees and the Babylon registration message
 | SUBCOS-12 | A nomination-pool unbond past the member's `MaxUnbonding` eras is signed and fails on chain, and Unstake is offered to a depositor that can unbond nothing; both are now refused or not offered (`core/src/service/staking_substrate.rs`). | Fixed in part; open: "Refuse the pool unbonds that still fail" |
 | SUBCOS-13 | A nomination-pool unbond that fails with `InsufficientBond` or on its reward payout is still signed, and entries slashed to nothing cannot be withdrawn to make room (`core/src/service/staking_substrate.rs`). | Open: "Refuse the pool unbonds that still fail" |
 | SUBCOS-TD1 | A fee that rises between review and build is refused on EVM and Substrate and taken as `fee.max(reviewed)` on Cosmos SDK networks (`prepare_cosmos` in `core/src/service/send_stage/cosmos.rs`). | Open: "Refuse a built fee above the reviewed one outside EVM" |
-| SUBCOS-TD2 | The Cosmos SDK maximum is the spendable balance less a fee priced on one unit with no memo, so a maximum send with a memo fails as insufficient (`preview_cosmos_send` in `core/src/service/send_stage/cosmos.rs`). | Open: "Quote a maximum that can be sent" |
+| SUBCOS-TD2 | The Cosmos SDK maximum is the spendable balance less a fee priced on one unit with no memo, so a maximum send with a memo fails as insufficient; the quote now simulates the whole spendable balance with the longest memo, so its maximum builds, and a send from it pays that fee; the quote now takes the memo entered (`preview_cosmos_send` in `core/src/service/send_stage/cosmos.rs`). | Fixed |
 | SUBCOS-TD3 | Runtime metadata is fetched and decoded several times in one operation (`pinned_runtime` in `core/src/api/substrate_json_rpc/mod.rs`, `pool_call_metadata` in `substrate_json_rpc/pools.rs`, `multisig_snapshot` in `substrate_json_rpc/multisig.rs`, the asset reads). | Open: "Substrate" |
 | SUBCOS-TD4, SUBCOS-TD8 | Three SCALE type walkers (`skip` in `core/src/api/substrate_json_rpc/metadata/mod.rs`, `value` in `metadata/pools.rs`, `Builder` in `core/src/send/polkadot_pools.rs`), and `action_amount` writes 10 decimals in (`core/src/service/staking_substrate.rs`). | Open: "Account networks" |
 | SUBCOS-TD5 | `System.Account` is decoded at fixed offsets while other storage is decoded by the runtime's types (`decode_account_info` in `core/src/api/substrate_json_rpc/mod.rs`); a record of another length is refused. | Open: "Substrate" |
@@ -1828,13 +1915,13 @@ with the recipient path in `core/src/send/flow.rs`.
 | TVF-F1 | A VeChainThor recipient on the owned send path was folded to lower case before its EIP-55 checksum was read, so an address with one letter corrupted was accepted and paid (`normalize_address` in `core/src/send/flow.rs`). | Fixed |
 | TVF-F2 | The fee a Tezos, VeChainThor or Filecoin transaction is built with was not compared with the reviewed fee and the review kept the quote's figure, so a node could raise a VeChainThor tip to the whole VTHO balance unseen; the review now states the built fee, a built fee above the quote is still not refused, and VeChainThor's tip is under "Bound the fees that have no ceiling" (`prepare_vechain`, `prepare_tezos`, `prepare_filecoin` in `core/src/service/send_stage/`). | Fixed in part; open: "Refuse a built fee above the reviewed one outside EVM" |
 | TVF-F3 | The registry knew protocol 025 alone while mainnet and Shadownet run 026, so every Tezos send and quote was refused (`core/src/registry/tezos.rs`; `current_protocol` in `core/src/service/send_stage/tezos.rs`). | Fixed |
-| TVF-F4 | The quoted maximum is priced on another transfer than the one built (Tezos on an amount of 1, Filecoin on a transfer to the sender itself, VeChainThor's VTHO on an amount of 1), so a build at the maximum fails as insufficient, on Tezos for any maximum of 128 mutez or more (`preview_tezos_send`, `preview_filecoin_send`, `preview_vechain_send`). | Open: "Quote a maximum that can be sent" |
+| TVF-F4 | The quoted maximum is priced on another transfer than the one built (Tezos on an amount of 1, Filecoin on a transfer to the sender itself, VeChainThor's VTHO on an amount of 1), so a build at the maximum fails as insufficient, on Tezos for any maximum of 128 mutez or more; each now prices the transfer of the balance to the recipient entered, or the costliest recipient with none (`preview_tezos_send`, `preview_filecoin_send`, `preview_vechain_send`). | Fixed |
 | TVF-F5 | A Filecoin `f0` recipient is accepted when an actor exists at the chain head, where a reorganization can reassign the id to another actor that the message then pays (`recipient_method` in `core/src/service/send_stage/filecoin.rs`). | Open: "Tighten Filecoin recipients" |
 | TVF-F6 | Whether a Filecoin `f0` or `f2` recipient is an EVM actor is one node's `DelegatedAddress` field, so a node that omits it makes a send to a contract a bare method-0 credit (`actor_from` in `core/src/api/lotus_json_rpc.rs`). | Open: "Tighten Filecoin recipients" |
 | TVF-F7 | A Filecoin message binds no network, so a raw key used on both Calibration and mainnet signs messages that can be replayed on the other at the same nonce (`core/src/send/filecoin.rs`). | Open: "Tighten Filecoin recipients" |
 | TVF-TD1 | Two lists decide which address families carry a checksum that case holds (`normalize_address` in `core/src/send/flow.rs`, `address_normalization` in `core/src/registry/address.rs`), which is how TVF-F1 arose. | Open: "One address model" |
 | TVF-TD2 | Tezos's constants sit behind one protocol hash in the registry, so each protocol change disables every Tezos send until a release (`core/src/registry/tezos.rs`). | Open: "Survive a Tezos protocol change" |
-| TVF-TD3 | Each network's preview prices another message than the build does (`preview_tezos_send`, `preview_filecoin_send`, `core/src/service/send_preview.rs`). | Open: "Quote a maximum that can be sent" |
+| TVF-TD3 | Each network's preview prices another message than the build does; the previews now price the transfer the build makes at the maximum (`preview_tezos_send`, `preview_filecoin_send`, `core/src/service/send_preview.rs`). | Fixed |
 | TVF-TD4, TVF-TD5 | `is_actor_not_found` matches a substring of a node's error message (`core/src/api/lotus_json_rpc.rs`), and one token `Transfer` amount past 128 bits fails a whole history page (`abi_word` in `core/src/api/thor_rest.rs`). | Open: "Account networks" |
 
 **Not covered.**

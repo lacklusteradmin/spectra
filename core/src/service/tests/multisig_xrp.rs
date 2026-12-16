@@ -29,12 +29,16 @@ fn recipient() -> String {
 }
 
 /// What the loopback node holds: the account's flags, sequence and list
-/// quorum, the open ledger, each signer's own flags, and every method asked.
+/// quorum, its balance in the validated ledger (the open ledger's stays the
+/// fixture's), the open ledger and its fee, each signer's own flags, and
+/// every method asked.
 struct Ledger {
     v2: bool,
     flags: u64,
     sequence: u64,
+    balance: u64,
     ledger: u64,
+    fee: u64,
     quorum: u64,
     signer_flags: HashMap<String, u64>,
     recipient_absent: bool,
@@ -43,7 +47,7 @@ struct Ledger {
 
 /// The fixture's `account_info` answer for the account, as the ledger now
 /// holds it, its list where `v2` puts it.
-fn account_info(live: &Ledger) -> Value {
+fn account_info(live: &Ledger, validated: bool) -> Value {
     let version = if live.v2 {
         "account_info_v2"
     } else {
@@ -53,6 +57,9 @@ fn account_info(live: &Ledger) -> Value {
     result["ledger_index"] = json!(live.ledger);
     result["account_data"]["Flags"] = json!(live.flags);
     result["account_data"]["Sequence"] = json!(live.sequence);
+    if validated {
+        result["account_data"]["Balance"] = json!(live.balance.to_string());
+    }
     let list = if live.v2 {
         &mut result["signer_lists"][0]
     } else {
@@ -68,7 +75,9 @@ async fn node(v2: bool) -> (MockServer, Arc<Mutex<Ledger>>) {
         v2,
         flags: DISABLE_MASTER,
         sequence: 9,
+        balance: 25_000_000,
         ledger: 94_999_990,
+        fee: 10,
         quorum: 2,
         signer_flags: HashMap::new(),
         recipient_absent: false,
@@ -85,10 +94,12 @@ async fn node(v2: bool) -> (MockServer, Arc<Mutex<Ledger>>) {
             let params = &body["params"][0];
             let result = match method.as_str() {
                 "server_info" => json!({"info": {"network_id": 0}}),
-                "fee" => json!({"drops": {"open_ledger_fee": "10"}}),
+                "fee" => json!({"drops": {"open_ledger_fee": live.fee.to_string()}}),
                 "server_state" => json!({"state": {"validated_ledger": {
                     "seq": live.ledger - 1, "reserve_base": 1_000_000, "reserve_inc": 200_000}}}),
-                "account_info" if params["account"] == account.as_str() => account_info(&live),
+                "account_info" if params["account"] == account.as_str() => {
+                    account_info(&live, params["ledger_index"] == "validated")
+                }
                 "account_info"
                     if live.recipient_absent && params["account"] == recipient().as_str() =>
                 {
@@ -417,4 +428,166 @@ async fn a_session_is_refused_once_its_list_sequence_or_last_ledger_moved_on() {
     assert!(signed(&stored).is_empty());
     // Restored, the same session signs.
     sign(&service, &stored, "p1").await.unwrap();
+}
+
+/// rippled charges a multi-signed transaction the open ledger's fee once
+/// and once more for each signature it carries; a session pays for its
+/// whole list, and that total is held to the ceiling a single payment's fee
+/// is (before, a per-signature fee under the ceiling was multiplied past it
+/// unchecked).
+#[tokio::test]
+async fn a_session_whose_whole_fee_passes_the_ceiling_is_not_built() {
+    let (service, _server, live, _database) = wallets(false).await;
+    // The transaction and the list's three signers: four fees, each one
+    // under the ceiling.
+    live.lock().unwrap().fee = 500_001;
+    let refusal = service
+        .create_multisig("p0".into(), spend())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refusal.contains("2000004 drops, above the 2000000 drops"),
+        "{refusal}"
+    );
+    assert!(
+        service
+            .multisig_sessions("p0".into())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    live.lock().unwrap().fee = 500_000;
+    let created = service.create_multisig("p0".into(), spend()).await.unwrap();
+    assert_eq!(created.fee, "2000000");
+}
+
+/// A session pays from the balance and the reserve of one read of the
+/// validated ledger (before, the balance came from the open-ledger read of
+/// the account's policy, so a balance the validated ledger did not hold
+/// could fund it).
+#[tokio::test]
+async fn a_session_is_funded_from_one_read_of_the_validated_ledger() {
+    let (service, _server, live, _database) = wallets(false).await;
+    // 1 XRP and its 40-drop fee above the 1.2 XRP reserve (the base and
+    // one owned object) is enough; a drop less is not, though the open
+    // ledger shows 25 XRP.
+    live.lock().unwrap().balance = 2_200_039;
+    let refusal = service
+        .create_multisig("p0".into(), spend())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    assert!(
+        service
+            .multisig_sessions("p0".into())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    live.lock().unwrap().balance = 2_200_040;
+    service.create_multisig("p0".into(), spend()).await.unwrap();
+}
+
+/// The account's funds and the destination are read again before each
+/// signature and the submission, as an ordinary send's are before it is
+/// signed (before, only when the session was built): a payment the ledger
+/// would fail while charging its fee is neither signed nor submitted.
+#[tokio::test]
+async fn funds_and_the_destination_are_read_again_before_each_signature_and_the_submission() {
+    let (service, _server, live, _database) = wallets(false).await;
+    let created = service.create_multisig("p0".into(), spend()).await.unwrap();
+    live.lock().unwrap().balance = 2_200_039;
+    let refusal = sign(&service, &created, "p1")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    live.lock().unwrap().balance = 2_200_040;
+    let by_p1 = sign(&service, &created, "p1").await.unwrap();
+    let complete = sign(&service, &by_p1, "p2").await.unwrap();
+    assert!(complete.complete);
+    live.lock().unwrap().balance = 2_200_039;
+    let refusal = service
+        .submit_multisig(created.id.clone(), None, None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    assert!(!live.lock().unwrap().methods.iter().any(|m| m == "submit"));
+    // A payment below the base reserve, whose destination was deleted
+    // since the session was built, would not create it.
+    live.lock().unwrap().balance = 25_000_000;
+    let small = service
+        .create_multisig(
+            "p0".into(),
+            MultisigSpend {
+                amount: "0.5".into(),
+                ..spend()
+            },
+        )
+        .await
+        .unwrap();
+    live.lock().unwrap().recipient_absent = true;
+    let refusal = sign(&service, &small, "p1").await.unwrap_err().to_string();
+    assert!(refusal.contains("is not on the network yet"), "{refusal}");
+    assert!(signed(&service.multisig_session(small.id).await.unwrap()).is_empty());
+}
+
+/// A blob another signer wrote is held to what a session built here is:
+/// its fee to the ceiling and its payment to the funds the ledger holds
+/// now, before it is stored, signed or submitted (before, neither was
+/// checked).
+#[tokio::test]
+async fn an_imported_payment_is_held_to_the_fee_ceiling_and_the_funds() {
+    let (service, _server, live, _database) = wallets(false).await;
+    let created = service.create_multisig("p0".into(), spend()).await.unwrap();
+    let (mut payment, _) = xrp::decode(&hex::decode(&created.data).unwrap()).unwrap();
+    payment.fee_drops = MAX_FEE_DROPS + 1;
+    let inflated = hex::encode_upper(payment.blob(&[]).unwrap());
+    let refusal = service
+        .import_multisig("p0".into(), inflated.clone())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refusal.contains("2000001 drops, above the 2000000 drops"),
+        "{refusal}"
+    );
+    // Stored as it is, it is neither signed nor submitted.
+    let mut stored = service.multisig_load(&created.id).await.unwrap();
+    let SessionBody::Xrp(session) = &mut stored.body else {
+        panic!("not an XRP session");
+    };
+    session.blob = inflated;
+    service.multisig_save(&stored).await.unwrap();
+    let inflated = service.multisig_session(created.id.clone()).await.unwrap();
+    let refusal = sign(&service, &inflated, "p1")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("above the 2000000 drops"), "{refusal}");
+    let refusal = service
+        .submit_multisig(created.id.clone(), None, None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("above the 2000000 drops"), "{refusal}");
+    // A payment the balance no longer covers is not imported.
+    service.discard_multisig(created.id).await.unwrap();
+    live.lock().unwrap().balance = 2_200_039;
+    let refusal = service
+        .import_multisig("p0".into(), created.data)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("Insufficient funds"), "{refusal}");
+    assert!(
+        service
+            .multisig_sessions("p0".into())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

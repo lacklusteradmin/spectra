@@ -65,6 +65,7 @@ impl WalletService {
             PreparedPayload::Near { .. }
             | PreparedPayload::NearFunctionCall(_)
             | PreparedPayload::NearDeleteKey(_) => self.validate_near_state(stored).await?,
+            PreparedPayload::AccountTransfer(_) => self.validate_replacement_state(stored).await?,
             _ => {}
         }
         Ok(())

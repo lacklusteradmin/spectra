@@ -93,7 +93,7 @@
   {
    "id": "CORE-7",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee (\"Refuse a built fee above the reviewed one outside EVM\"); Algorand, VeChainThor, Hedera, Cardano and a Babylon registration's gas now have ceilings too; a suggested EVM tip or gas price now has a per-network ceiling.",
+   "finding": "A fee a server stated had no ceiling: the XRP Ledger's was a fresh read at build bounded only by the supply while the review kept the quote's, Stellar's was truncated to 32 bits, and UTXO fee rates had no upper bound; those now have ceilings and state the built fee, an EVM fee still has none, and only an EVM build is refused above its reviewed fee (\"Refuse a built fee above the reviewed one outside EVM\"); Algorand, VeChainThor, Hedera, Cardano and a Babylon registration's gas now have ceilings too; a suggested EVM tip or gas price now has a per-network ceiling; a UTXO fee from any source and an XRP signer-list session's whole fee are now held to their ceilings.",
    "where": [
     "core/src/service/send_stage/xrp.rs",
     "core/src/api/xrpl_json_rpc.rs",
@@ -106,7 +106,7 @@
    "severity": "funds",
    "state": "fixed-in-part",
    "open_item": "Bound the fees a ceiling still misses",
-   "checked": "2026-12-12"
+   "checked": "2026-12-15"
   },
   {
    "id": "CORE-8",
@@ -491,13 +491,25 @@
   {
    "id": "CORE-36",
    "area": "Secrets, derivation, amounts and the send flow",
-   "finding": "A UTXO send's fixed fee (`fee_sat`) is taken above the policy minimum without being held to the fee-rate ceiling × size.",
+   "finding": "A UTXO send's fixed fee (`fee_sat`) is taken above the policy minimum without being held to the fee-rate ceiling × size; every priced fee is now refused above the ceiling over the size it was priced at.",
    "where": [
     "core/src/service/send_stage/utxo.rs"
    ],
    "severity": "funds",
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "CORE-37",
+   "area": "Secrets, derivation, amounts and the send flow",
+   "finding": "The CLI's `txs show` prints an empty `failure` field for every reason a send failed.",
+   "where": [
+    "cli/src/cmd/txs.rs"
+   ],
+   "severity": "information",
    "state": "open",
-   "open_item": "Bound the fees a ceiling still misses",
+   "open_item": "Print a failed send's reason in `txs show`",
    "checked": "2026-12-15"
   },
   {
@@ -1408,14 +1420,14 @@
   {
    "id": "BTC-4",
    "area": "Bitcoin send path and Babylon staking",
-   "finding": "A replacement's minimum fee is computed from the replaced transaction alone, without its unconfirmed children's fees (BIP-125 rule 3), so nodes reject a speed-up of a send that has a child; no funds move.",
+   "finding": "A replacement's minimum fee is computed from the replaced transaction alone, without its unconfirmed children's fees (BIP-125 rule 3), so nodes reject a speed-up of a send that has a child; no funds move; the minimum now counts every unconfirmed transaction spending the replaced one, and a replacement that would evict more than 100 or a confirmed one is refused; the minimum now pays the rate of the best-paying evicted set, and what is evicted is read again before signing and before the first broadcast.",
    "where": [
     "core/src/service/send_stage/fee_bump.rs"
    ],
    "severity": "availability",
-   "state": "open",
-   "open_item": "Count a replaced transaction's descendants in a fee bump",
-   "checked": "2026-12-12"
+   "state": "fixed-in-part",
+   "open_item": "Read a fee bump's evicted set from more than the indexer's word",
+   "checked": "2026-12-15"
   },
   {
    "id": "BTC-5",
@@ -1452,6 +1464,18 @@
    "severity": "availability",
    "state": "open",
    "open_item": "Bound the fees a ceiling still misses",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "BTC-8",
+   "area": "Bitcoin send path and Babylon staking",
+   "finding": "A Bitcoin quote does not count the `OP_RETURN` output a memo adds, so a maximum sent with a memo is refused as insufficient.",
+   "where": [
+    "core/src/service/send_stage/utxo.rs"
+   ],
+   "severity": "availability",
+   "state": "open",
+   "open_item": "Count a Bitcoin memo's output in the quoted maximum",
    "checked": "2026-12-15"
   },
   {
@@ -2111,15 +2135,15 @@
   {
    "id": "ACCT-5",
    "area": "Solana, Sui, Aptos and NEAR",
-   "finding": "A Solana token send to a recipient with no token account charges the sender that account's rent, about 0.002 SOL, while the review shows 0.000005 SOL, and a sender short of it fails at broadcast.",
+   "finding": "A Solana token send to a recipient with no token account charges the sender that account's rent, about 0.002 SOL, while the review shows 0.000005 SOL, and a sender short of it fails at broadcast; the review and the quote now state the rent, read from the network for the account's size, and a sender short of it is refused before signing.",
    "where": [
     "core/src/send/solana_token.rs",
     "core/src/registry/send.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "State what a first Solana token payment costs",
-   "checked": "2026-12-12"
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
   },
   {
    "id": "ACCT-6",
@@ -2203,15 +2227,28 @@
   {
    "id": "ACCT-TD2",
    "area": "Solana, Sui, Aptos and NEAR",
-   "finding": "Chain::static_fee_units serves as the fee estimate where the figure is a budget or depends on live state: Sui's budget, and Solana's fee without a new token account's rent.",
+   "finding": "Chain::static_fee_units serves as the fee estimate where the figure is a budget or depends on live state: Sui's budget, and Solana's fee without a new token account's rent; a Solana token payment now reads its rent and the sender's SOL; a SOL transfer now reads the sender's SOL too.",
    "where": [
     "core/src/registry/send.rs",
     "core/src/service/send_preview.rs"
    ],
    "severity": "debt",
+   "state": "fixed-in-part",
+   "open_item": "Hold Solana staking and token-account closure to the rent rule",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ACCT-11",
+   "area": "Solana, Sui, Aptos and NEAR",
+   "finding": "A Solana stake or token-account closure is checked for the payer's balance covering what it pays, not for what the fee or the transaction leaves the payer, which the network refuses between nothing and an empty account's rent-exempt minimum.",
+   "where": [
+    "core/src/service/staking_protocols.rs",
+    "core/src/service/wallet_token_accounts.rs"
+   ],
+   "severity": "availability",
    "state": "open",
-   "open_item": "State what a first Solana token payment costs",
-   "checked": "2026-12-12"
+   "open_item": "Hold Solana staking and token-account closure to the rent rule",
+   "checked": "2026-12-15"
   },
   {
    "id": "ACCT-TD3, ACCT-TD4, ACCT-TD6",
@@ -2402,16 +2439,16 @@
   {
    "id": "MISC-12",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "TRX and TRC-20 sends run no funds or energy check and quote static fees, so the maximum to an unactivated address is rejected and a TRC-20 transfer short of energy fails on chain with its TRX burned.",
+   "finding": "TRX and TRC-20 sends run no funds or energy check and quote static fees, so the maximum to an unactivated address is rejected and a TRC-20 transfer short of energy fails on chain with its TRX burned; both are now priced from the sender's resources and the network's parameters at build, before signing and before broadcast, and refused when the TRX does not pay the amount and burn, the token call fails or its energy is worth more than the fee limit.",
    "where": [
     "core/src/service/send_stage/tron.rs",
     "core/src/service/send_preview.rs",
     "core/src/registry/send.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Check funds and energy before a Tron send",
-   "checked": "2026-12-12"
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
   },
   {
    "id": "MISC-17",
@@ -2481,14 +2518,14 @@
   {
    "id": "MISC-TD4",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "A Tron preview prices static figures and not the transaction the build signs.",
+   "finding": "A Tron preview prices static figures and not the transaction the build signs; the preview now prices the transfer to the recipient entered, or the costlier recipient with none.",
    "where": [
     "core/src/service/send_preview.rs"
    ],
    "severity": "debt",
-   "state": "open",
-   "open_item": "Check funds and energy before a Tron send",
-   "checked": "2026-12-12"
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
   },
   {
    "id": "MISC-TD6",
@@ -2525,32 +2562,44 @@
    ],
    "severity": "information",
    "state": "fixed-in-part",
-   "open_item": "Check a Stellar multisig session's funds again before it is signed",
+   "open_item": "Show what open offers sell on the Account page",
    "checked": "2026-12-15"
   },
   {
    "id": "MISC-20",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "An XRP signer-list payment's fee is the open-ledger fee for each signer and one more, which can pass the single payment's ceiling.",
+   "finding": "An XRP signer-list payment's fee is the open-ledger fee for each signer and one more, which can pass the single payment's ceiling; a session's whole fee is now refused above the single payment's ceiling when built, imported, signed and submitted.",
    "where": [
     "core/src/service/multisig/xrp.rs"
    ],
    "severity": "funds",
-   "state": "open",
-   "open_item": "Bound the fees a ceiling still misses",
+   "state": "fixed",
+   "open_item": null,
    "checked": "2026-12-15"
   },
   {
    "id": "MISC-21",
    "area": "Tron, XRP Ledger and Stellar",
-   "finding": "A Stellar multisig session's funds are checked when it is built and not at a signature or the submission, and the Account page shows no line for what open offers sell.",
+   "finding": "A Stellar multisig session's funds are checked when it is built and not at a signature or the submission, and the Account page shows no line for what open offers sell; funds, the fee and the destination are now read again when a session is imported, before each signature and before the submission.",
    "where": [
     "core/src/service/multisig/stellar.rs",
     "core/src/service/wallet_network_account.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "Check a Stellar multisig session's funds again before it is signed",
+   "state": "fixed-in-part",
+   "open_item": "Show what open offers sell on the Account page",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "MISC-22",
+   "area": "Tron, XRP Ledger and Stellar",
+   "finding": "A Tron multisig session is held to the amount and the multi-sign fee when built, not to its bandwidth burn or a new recipient's activation fee, and nothing is read again at submission; an imported TRC-20 session gets no energy estimate, no check that its call succeeds and no TRX check; a session is now priced and held to the account's TRX when built, read in, before each signature and before broadcast.",
+   "where": [
+    "core/src/service/multisig/tron.rs"
+   ],
+   "severity": "funds",
+   "state": "fixed-in-part",
+   "open_item": "Read Tron's shared free-bandwidth pool",
    "checked": "2026-12-15"
   },
   {
@@ -2957,14 +3006,14 @@
   {
    "id": "SUBCOS-TD2",
    "area": "Substrate and Cosmos SDK networks",
-   "finding": "The Cosmos SDK maximum is the spendable balance less a fee priced on one unit with no memo, so a maximum send with a memo fails as insufficient (`preview_cosmos_send` in `core/src/service/send_stage/cosmos.rs`).",
+   "finding": "The Cosmos SDK maximum is the spendable balance less a fee priced on one unit with no memo, so a maximum send with a memo fails as insufficient (`preview_cosmos_send` in `core/src/service/send_stage/cosmos.rs`); the quote now simulates the whole spendable balance with the longest memo, so its maximum builds, and a send from it pays that fee; the quote now takes the memo entered.",
    "where": [
     "core/src/service/send_stage/cosmos.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "Quote a maximum that can be sent",
-   "checked": "2026-12-12"
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
   },
   {
    "id": "SUBCOS-TD3",
@@ -3098,16 +3147,16 @@
   {
    "id": "TVF-F4",
    "area": "Tezos, VeChainThor and Filecoin",
-   "finding": "The quoted maximum is priced on another transfer than the one built (Tezos on an amount of 1, Filecoin on a transfer to the sender itself, VeChainThor's VTHO on an amount of 1), so a build at the maximum fails as insufficient, on Tezos for any maximum of 128 mutez or more (`preview_tezos_send`, `preview_filecoin_send`, `preview_vechain_send`).",
+   "finding": "The quoted maximum is priced on another transfer than the one built (Tezos on an amount of 1, Filecoin on a transfer to the sender itself, VeChainThor's VTHO on an amount of 1), so a build at the maximum fails as insufficient, on Tezos for any maximum of 128 mutez or more (`preview_tezos_send`, `preview_filecoin_send`, `preview_vechain_send`); each now prices the transfer of the balance to the recipient entered, or the costliest recipient with none.",
    "where": [
     "core/src/service/send_stage/tezos.rs",
     "core/src/service/send_stage/filecoin.rs",
     "core/src/service/send_stage/vechain.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "Quote a maximum that can be sent",
-   "checked": "2026-12-12"
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
   },
   {
    "id": "TVF-F5",
@@ -3173,16 +3222,16 @@
   {
    "id": "TVF-TD3",
    "area": "Tezos, VeChainThor and Filecoin",
-   "finding": "Each network's preview prices another message than the build does (`preview_tezos_send`, `preview_filecoin_send`, `core/src/service/send_preview.rs`).",
+   "finding": "Each network's preview prices another message than the build does (`preview_tezos_send`, `preview_filecoin_send`, `core/src/service/send_preview.rs`); the previews now price the transfer the build makes at the maximum.",
    "where": [
     "core/src/service/send_stage/tezos.rs",
     "core/src/service/send_stage/filecoin.rs",
     "core/src/service/send_preview.rs"
    ],
    "severity": "information",
-   "state": "open",
-   "open_item": "Quote a maximum that can be sent",
-   "checked": "2026-12-12"
+   "state": "fixed",
+   "open_item": null,
+   "checked": "2026-12-15"
   },
   {
    "id": "TVF-TD4, TVF-TD5",

@@ -39,6 +39,14 @@ impl WalletService {
                         token.amount,
                     )
                     .await?;
+                    // The review states the rent of the recipient's account
+                    // the transfer opens; opened or closed since, or at
+                    // another rent, it would state what is not paid.
+                    if fresh.account_rent != token.account_rent {
+                        return Err(SpectraBridgeError::failure(
+                            "The recipient's token account or its rent changed; build and review again",
+                        ));
+                    }
                     if !fresh.same_transfer(token)
                         || token.message(&owner, &recipient, &prepared.blockhash)?
                             != prepared.message
@@ -48,15 +56,23 @@ impl WalletService {
                         ));
                     }
                 } else if prepared.account_seed.is_none() && prepared.stake_rent.is_none() {
-                    // A SOL transfer: what its recipient is may have changed
-                    // since review.
+                    // A SOL transfer: what its recipient is, and the
+                    // sender's SOL, may have changed since review.
                     let client = SolanaClient::new(
                         self.endpoints_for(chain, &[EndpointCapability::Verification])
                             .await?,
                     );
-                    let recipient =
-                        crate::derivation::solana::decode_b58_32(&stored.view.recipient)?;
-                    crate::send::solana::recipient_is_a_wallet(&client, &recipient).await?;
+                    let amount = protocol_u64(crate::amount::input::parse_raw_amount(
+                        &stored.view.amount,
+                        u32::from(chain.native_decimals()),
+                    )?)?;
+                    crate::send::solana::native_transfer_can_land(
+                        &client,
+                        &crate::derivation::solana::decode_b58_32(&stored.view.sender)?,
+                        &crate::derivation::solana::decode_b58_32(&stored.view.recipient)?,
+                        amount,
+                    )
+                    .await?;
                 }
             }
             _ => {}
@@ -137,6 +153,47 @@ impl WalletService {
         ))
     }
 
+    /// The lamports a payment of `mint` to `recipient` deposits to open the
+    /// recipient's associated token account, read as the build reads it:
+    /// the rent-exempt minimum of the account the mint's program creates,
+    /// and at least one lamport. `None` when that account exists.
+    pub(in crate::service) async fn solana_account_rent(
+        &self,
+        chain: Chain,
+        recipient: &str,
+        mint: &str,
+    ) -> Result<Option<u64>, SpectraBridgeError> {
+        let client = SolanaClient::new(
+            self.endpoints_for(
+                chain,
+                &[
+                    EndpointCapability::Verification,
+                    EndpointCapability::TokenBalance,
+                ],
+            )
+            .await?,
+        );
+        let transfer_mint = client.fetch_transfer_mint(mint).await?;
+        let account = crate::send::solana::derive_associated_token_account(
+            &crate::derivation::solana::decode_b58_32(recipient)?,
+            &crate::derivation::solana::decode_b58_32(mint)?,
+            &transfer_mint.program,
+        )?;
+        if client
+            .fetch_transfer_token_account(&bs58::encode(account).into_string())
+            .await?
+            .is_some()
+        {
+            return Ok(None);
+        }
+        Ok(Some(
+            client
+                .fetch_rent_exemption(transfer_mint.account_len)
+                .await?
+                .max(1),
+        ))
+    }
+
     /// Whether a signed Solana transaction can no longer land.
     pub(super) async fn solana_signature_expired(
         &self,
@@ -154,6 +211,10 @@ impl WalletService {
         .await?)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/send_stage_solana.rs"]
+mod tests;
 
 /// The transaction a Solana payload signs: a transfer's own, or the one that
 /// closes token accounts.

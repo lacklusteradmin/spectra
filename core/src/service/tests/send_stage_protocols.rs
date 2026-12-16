@@ -344,6 +344,7 @@ async fn a_jetton_send_moves_from_the_senders_own_jetton_wallet() {
             String::new(),
             None,
             None,
+            None,
         )
         .await
         .unwrap()
@@ -442,29 +443,63 @@ async fn an_evm_send_to_the_zero_address_or_the_tokens_contract_is_refused() {
     assert!(wallet.built_nothing().await);
 }
 
-/// A Token-2022 mint's transfer fee is part of the reviewed transfer: raised
-/// before signing, what the recipient receives is no longer what was
-/// reviewed.
-#[tokio::test]
-async fn a_token_2022_fee_raised_after_review_refuses_signing() {
-    let t22: Value = serde_json::from_str(include_str!(
+/// What the Solana node holds for a Token-2022 payment: the mint's transfer
+/// fee, whether the recipient has its token account, the network's rent per
+/// byte and the sender's lamports.
+struct Token2022 {
+    basis_points: u64,
+    recipient_account: bool,
+    rent_per_byte: u64,
+    sol: u64,
+}
+
+impl Default for Token2022 {
+    fn default() -> Self {
+        Self {
+            basis_points: 50,
+            recipient_account: false,
+            rent_per_byte: 6_960,
+            sol: 1_000_000_000,
+        }
+    }
+}
+
+fn token_2022_fixture() -> Value {
+    serde_json::from_str(include_str!(
         "../../../tests/fixtures/solana-token-2022.json"
     ))
-    .unwrap();
+    .unwrap()
+}
+
+/// The fixture's owner, holding its Token-2022 mint with a transfer fee, on
+/// a node that answers as `live` says; and that owner's one-token payment
+/// to the fixture's recipient.
+async fn token_2022_payment(
+    live: Arc<Mutex<Token2022>>,
+) -> (
+    Wallet,
+    wiremock::MockServer,
+    crate::send::SendExecutionRequest,
+) {
+    let t22 = token_2022_fixture();
     let program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-    let basis_points = Arc::new(Mutex::new(50u64));
-    let fee = basis_points.clone();
     let fixture = t22.clone();
     let server = node(move |_, body| {
+        let live = live.lock().unwrap();
         let params = &body["params"];
         let text = |key: &str| fixture[key].as_str().unwrap().to_string();
+        let account = |holder: &str, amount: &str| {
+            json!({"owner": program, "data": {"parsed": {"type": "account", "info": {
+                "mint": fixture["mint"], "owner": fixture[holder], "state": "initialized",
+                "extensions": [], "tokenAmount": {"amount": amount, "decimals": 6}}}}})
+        };
         let result = match body["method"].as_str().unwrap() {
             "getGenesisHash" => json!(Chain::Solana.solana_genesis_hash().unwrap()),
             "getAccountInfo" => {
                 let address = params[0].as_str().unwrap();
                 let raw = params[1]["encoding"] == "base64";
-                let bps = *fee.lock().unwrap();
-                let rate = json!({"epoch": 0, "transferFeeBasisPoints": bps, "maximumFee": 1_000_000_000_000u64});
+                let rate = json!({"epoch": 0, "transferFeeBasisPoints": live.basis_points,
+                    "maximumFee": 1_000_000_000_000u64});
                 let value = if address == text("mint") && !raw {
                     json!({"owner": program, "data": {"parsed": {"type": "mint", "info": {
                         "isInitialized": true, "decimals": 6, "extensions": [{
@@ -473,18 +508,38 @@ async fn a_token_2022_fee_raised_after_review_refuses_signing() {
                 } else if address == text("source") && raw {
                     json!({"owner": program, "data": [fixture["source_data"], "base64"]})
                 } else if address == text("source") {
-                    json!({"owner": program, "data": {"parsed": {"type": "account", "info": {
-                        "mint": fixture["mint"], "owner": fixture["owner"], "state": "initialized",
-                        "extensions": [], "tokenAmount": {"amount": "5000000", "decimals": 6}}}}})
+                    account("owner", "5000000")
+                } else if address == text("destination") && !raw && live.recipient_account {
+                    account("recipient", "0")
                 } else {
                     Value::Null
                 };
                 json!({"context": {"slot": 1}, "value": value})
             }
+            // The owner's account of the token, under its program, which a
+            // quote reads the balance from; a recipient holds none.
+            "getTokenAccountsByOwner" => {
+                let filter = &params[1];
+                let value = if params[0] == fixture["owner"]
+                    && (filter["mint"] == fixture["mint"] || filter["programId"] == program)
+                {
+                    json!([{"pubkey": fixture["source"], "account": account("owner", "5000000")}])
+                } else {
+                    json!([])
+                };
+                json!({"context": {"slot": 1}, "value": value})
+            }
+            "getSignaturesForAddress" => json!([]),
+            "getBalance" => json!({"context": {"slot": 1}, "value": live.sol}),
+            "getMinimumBalanceForRentExemption" => {
+                json!((params[0].as_u64().unwrap() + 128) * live.rent_per_byte)
+            }
             "getEpochInfo" => json!({"epoch": 700, "slotIndex": 1_000, "slotsInEpoch": 432_000,
                 "absoluteSlot": 1}),
-            "getLatestBlockhash" => json!({"value": {"blockhash": bs58::encode([5u8; 32]).into_string(),
-                "lastValidBlockHeight": 100}}),
+            "getLatestBlockhash" => {
+                json!({"value": {"blockhash": bs58::encode([5u8; 32]).into_string(),
+                "lastValidBlockHeight": 100}})
+            }
             "simulateTransaction" => json!({"value": {"err": null, "logs": []}}),
             "isBlockhashValid" => json!({"value": true}),
             other => panic!("unexpected Solana request {other}"),
@@ -494,15 +549,23 @@ async fn a_token_2022_fee_raised_after_review_refuses_signing() {
     .await;
     let wallet = Wallet::import(Chain::Solana, &server.uri(), Secret::Key(KEY)).await;
     assert_eq!(wallet.address, t22["owner"].as_str().unwrap());
-    let built = wallet
-        .build(wallet.token_request(
-            t22["recipient"].as_str().unwrap(),
-            "1",
-            t22["mint"].as_str().unwrap(),
-            6,
-        ))
-        .await
-        .unwrap();
+    let request = wallet.token_request(
+        t22["recipient"].as_str().unwrap(),
+        "1",
+        t22["mint"].as_str().unwrap(),
+        6,
+    );
+    (wallet, server, request)
+}
+
+/// A Token-2022 mint's transfer fee is part of the reviewed transfer: raised
+/// before signing, what the recipient receives is no longer what was
+/// reviewed.
+#[tokio::test]
+async fn a_token_2022_fee_raised_after_review_refuses_signing() {
+    let live = Arc::new(Mutex::new(Token2022::default()));
+    let (wallet, _server, request) = token_2022_payment(live.clone()).await;
+    let built = wallet.build(request).await.unwrap();
     let terms = built.review.transfer_terms.clone().unwrap();
     assert_eq!(
         (
@@ -512,15 +575,117 @@ async fn a_token_2022_fee_raised_after_review_refuses_signing() {
         ),
         ("1", "0.995", "0.005")
     );
-    *basis_points.lock().unwrap() = 100;
+    live.lock().unwrap().basis_points = 100;
     let error = refusal(wallet.sign(&built).await);
     assert!(
         error.contains("transfer fee or hook accounts changed"),
         "{error}"
     );
     assert_eq!(wallet.stored(&built).await.stage, SendStage::Prepared);
-    *basis_points.lock().unwrap() = 50;
+    live.lock().unwrap().basis_points = 50;
     assert_eq!(wallet.sign(&built).await.unwrap().stage, SendStage::Signed);
+}
+
+/// A first payment opens the recipient's token account, 182 bytes for a
+/// mint with a transfer fee: the review says the SOL that goes with the
+/// token, a sender without the fee and that SOL is refused, and the review
+/// is signed only while the recipient still has no account and the rent is
+/// still what it said.
+#[tokio::test]
+async fn a_first_token_2022_payment_states_the_rent_it_deposits() {
+    let live = Arc::new(Mutex::new(Token2022::default()));
+    let (wallet, _server, request) = token_2022_payment(live.clone()).await;
+    let rent = (182 + 128) * 6_960;
+    live.lock().unwrap().sol = 5_000 + rent - 1;
+    let error = refusal(wallet.build(request.clone()).await);
+    assert!(
+        error.contains("network fee and the 0.0021576 SOL"),
+        "{error}"
+    );
+    assert!(wallet.built_nothing().await);
+    *live.lock().unwrap() = Token2022::default();
+    let built = wallet.build(request).await.unwrap();
+    let carried = built
+        .review
+        .transfer_terms
+        .as_ref()
+        .unwrap()
+        .carried_native
+        .clone();
+    assert_eq!(carried.as_deref(), Some("0.0021576"));
+    assert!(
+        built
+            .review
+            .warnings
+            .contains(&crate::send::stages::ReviewWarning::CarriesNative {
+                amount: "0.0021576".into()
+            })
+    );
+    let changes: [(fn(&mut Token2022), &str); 3] = [
+        (
+            |live| live.recipient_account = true,
+            "token account or its rent changed",
+        ),
+        (
+            |live| live.rent_per_byte = 2_575,
+            "token account or its rent changed",
+        ),
+        (
+            |live| live.sol = 5_000 + (182 + 128) * 6_960 - 1,
+            "opens the recipient's token account",
+        ),
+    ];
+    for (change, words) in changes {
+        *live.lock().unwrap() = Token2022::default();
+        change(&mut live.lock().unwrap());
+        let error = refusal(wallet.sign(&built).await);
+        assert!(error.contains(words), "{words}: {error}");
+        assert_eq!(wallet.stored(&built).await.stage, SendStage::Prepared);
+    }
+    *live.lock().unwrap() = Token2022::default();
+    assert_eq!(wallet.sign(&built).await.unwrap().stage, SendStage::Signed);
+}
+
+/// The composer's quote of a payment to a recipient with no account for the
+/// token states the rent that opens one with the fee, so the SOL it checks
+/// covers both; to one with an account, or with none named, the fee alone.
+#[tokio::test]
+async fn a_quote_to_a_recipient_without_a_token_account_states_its_rent() {
+    let live = Arc::new(Mutex::new(Token2022::default()));
+    let (wallet, _server, request) = token_2022_payment(live.clone()).await;
+    let mint = request.contract_address.clone().unwrap();
+    let holding = wallet.hold_token("SPL", &mint, 6, "5").await;
+    let quote = |destination: &str| {
+        let service = wallet.service.clone();
+        let (id, holding) = (wallet.id.clone(), holding.clone());
+        let destination = destination.to_string();
+        async move {
+            let preview = service
+                .preview_owned_send(id, holding, "1".into(), destination, None, None, None)
+                .await
+                .unwrap()
+                .unwrap()
+                .preview;
+            (
+                preview.estimated_network_fee,
+                preview.fee_basis.map(|basis| basis.template),
+            )
+        }
+    };
+    // 5,000 lamports and the rent of 182 bytes, (182 + 128) × 6,960.
+    assert_eq!(
+        quote(&request.to_address).await,
+        (
+            "0.0021626".to_string(),
+            Some("Network fee and the rent that opens the recipient's token account".into())
+        )
+    );
+    assert_eq!(quote("").await, ("0.000005".to_string(), None));
+    live.lock().unwrap().recipient_account = true;
+    assert_eq!(
+        quote(&request.to_address).await,
+        ("0.000005".to_string(), None)
+    );
 }
 
 /// A TRC-20 amount is a 256-bit word on the wire, not one `u64`: 100 of a
@@ -539,6 +704,20 @@ async fn a_trc20_amount_past_u64_builds_whole() {
                 "block_header": {"raw_data": {"number": 7}}}),
             "/wallet/getaccount" => {
                 json!({"address": body["address"], "balance": 10_000_000_000u64})
+            }
+            // Free bandwidth and no energy, at mainnet's prices.
+            "/wallet/getaccountresource" => json!({"freeNetLimit": 600}),
+            "/wallet/getchainparameters" => json!({"chainParameter": [
+                {"key": "getTransactionFee", "value": 1_000},
+                {"key": "getEnergyFee", "value": 100},
+                {"key": "getCreateAccountFee", "value": 100_000},
+                {"key": "getCreateNewAccountBandwidthRate", "value": 1},
+                {"key": "getCreateNewAccountFeeInSystemContract", "value": 1_000_000}]}),
+            "/wallet/triggerconstantcontract"
+                if body["function_selector"] == "transfer(address,uint256)" =>
+            {
+                json!({"result": {"result": true}, "constant_result": [format!("{:064x}", 1)],
+                    "energy_used": 64_285, "transaction": {"ret": [{}]}})
             }
             "/wallet/triggerconstantcontract" => {
                 let result = if body["function_selector"] == "decimals()" {

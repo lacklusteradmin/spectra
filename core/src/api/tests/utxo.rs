@@ -119,6 +119,98 @@ async fn a_broadcast_is_submitted_everywhere() {
     assert_eq!(client.broadcast("00").await.unwrap(), txid);
 }
 
+/// What spends a transaction's outputs, and theirs in turn, as Esplora
+/// lists them: each spender once, with its fee, its weight and every
+/// transaction of the walk it spends. A list of spenders of another length
+/// than the outputs is refused rather than read as unspent, as is a
+/// transaction listed spending its own descendant; the walk ends at a
+/// confirmed spender and past its limit; an indexer that lists no spenders
+/// is passed over, and alone refuses.
+#[tokio::test]
+async fn esplora_lists_what_spends_a_transaction() {
+    let id = |byte: u8| hex::encode([byte; 32]);
+    let txid = |byte: u8| -> Txid { id(byte).parse().unwrap() };
+    let server = MockServer::start().await;
+    let answer = |at: String, body: serde_json::Value| {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+    };
+    let spent = |by: u8, confirmed: bool| serde_json::json!({"spent": true, "txid": id(by), "vin": 0, "status": {"confirmed": confirmed}});
+    let unspent = serde_json::json!({"spent": false});
+    let tx = |byte: u8, fee: u64, weight: u64, outputs: usize, confirmed: bool| {
+        serde_json::json!({"txid": id(byte), "fee": fee, "weight": weight,
+            "vout": vec![serde_json::json!({"value": 1}); outputs],
+            "status": {"confirmed": confirmed}})
+    };
+    // 2 spends two of 1's outputs and 4 the third; 3 spends 2's one output
+    // and 4's.
+    for mock in [
+        answer(
+            format!("/tx/{}/outspends", id(1)),
+            serde_json::json!([spent(2, false), spent(2, false), spent(4, false)]),
+        ),
+        answer(format!("/tx/{}", id(2)), tx(2, 500, 561, 1, false)),
+        answer(format!("/tx/{}", id(4)), tx(4, 200, 440, 1, false)),
+        answer(
+            format!("/tx/{}/outspends", id(2)),
+            serde_json::json!([spent(3, false)]),
+        ),
+        answer(
+            format!("/tx/{}/outspends", id(4)),
+            serde_json::json!([spent(3, false)]),
+        ),
+        answer(format!("/tx/{}", id(3)), tx(3, 300, 400, 2, false)),
+        answer(
+            format!("/tx/{}/outspends", id(3)),
+            serde_json::json!([unspent.clone(), unspent]),
+        ),
+        // 6, confirmed, spends 5's one output; nothing is asked of 6's.
+        answer(
+            format!("/tx/{}/outspends", id(5)),
+            serde_json::json!([spent(6, true)]),
+        ),
+        answer(format!("/tx/{}", id(6)), tx(6, 100, 400, 1, true)),
+        // 7's output is listed spent by 7.
+        answer(
+            format!("/tx/{}/outspends", id(7)),
+            serde_json::json!([spent(7, false)]),
+        ),
+    ] {
+        mock.mount(&server).await;
+    }
+    let descendant = |byte: u8, fee, weight, spends: &[u8], confirmed| Descendant {
+        txid: txid(byte),
+        fee,
+        weight,
+        spends: spends.iter().map(|byte| txid(*byte)).collect(),
+        confirmed,
+    };
+    let esplora = endpoint(EndpointApi::Esplora, &server);
+    let blockcypher = endpoint(EndpointApi::Blockcypher, &server);
+    let client = UtxoClient::new(Chain::Bitcoin, vec![blockcypher.clone(), esplora]);
+    assert_eq!(
+        client.fetch_descendants(txid(1), 3, 99).await.unwrap(),
+        [
+            descendant(2, 500, 561, &[1], false),
+            descendant(4, 200, 440, &[1], false),
+            descendant(3, 300, 400, &[2, 4], false)
+        ]
+    );
+    assert_eq!(
+        client.fetch_descendants(txid(1), 3, 0).await.unwrap(),
+        [descendant(2, 500, 561, &[1], false)]
+    );
+    assert!(client.fetch_descendants(txid(1), 4, 99).await.is_err());
+    assert_eq!(
+        client.fetch_descendants(txid(5), 1, 99).await.unwrap(),
+        [descendant(6, 100, 400, &[5], true)]
+    );
+    assert!(client.fetch_descendants(txid(7), 1, 99).await.is_err());
+    let alone = UtxoClient::new(Chain::Bitcoin, vec![blockcypher]);
+    assert!(alone.fetch_descendants(txid(1), 3, 99).await.is_err());
+}
+
 // ── Outputs read from their transactions
 
 use crate::api::endpoint::EndpointApi as Api;

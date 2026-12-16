@@ -388,6 +388,7 @@ mod watch_only_preview {
                     amount.into(),
                     "".into(),
                     nonce,
+                    None,
                     None
                 )
                 .await
@@ -406,12 +407,23 @@ mod watch_only_preview {
             )
             .mount(&server)
             .await;
+        Mock::given(method("POST"))
+            .and(body_partial_json(
+                json!({"method":"getMinimumBalanceForRentExemption"}),
+            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"jsonrpc":"2.0","id":1,"result":890_880u64})),
+            )
+            .mount(&server)
+            .await;
         let result = svc
             .preview_owned_send(
                 "watch".into(),
                 "solana:native".into(),
                 "1".into(),
                 "".into(),
+                None,
                 None,
                 None,
             )
@@ -429,6 +441,7 @@ mod watch_only_preview {
                 "solana:native".into(),
                 "1".into(),
                 "".into(),
+                None,
                 None,
                 None
             )

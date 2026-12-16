@@ -52,6 +52,9 @@ class Node(Handler):
             return self.reply({'confirmed': parts[1] not in sent} | ({} if parts[1] in sent else {'block_height': 1}))
         if parts[0] == 'tx' and parts[2:] == ['hex'] and parts[1] in sent:
             return self.text(sent[parts[1]])
+        # Nothing spends what was broadcast.
+        if parts[0] == 'tx' and parts[2:] == ['outspends'] and parts[1] in sent:
+            return self.reply([{'spent': False}] * output_count(sent[parts[1]]))
         self.send_error(404, self.path)
 
     def do_POST(self):
@@ -66,6 +69,22 @@ def first_outpoint(raw):
     """The outpoint a segwit transaction's first input spends."""
     at = 4 + 2 + 1
     return bytes.fromhex(raw[2 * at:2 * (at + 32)])[::-1].hex(), int.from_bytes(bytes.fromhex(raw[2 * (at + 32):2 * (at + 36)]), 'little')
+
+
+def output_count(raw):
+    """How many outputs a segwit transaction has."""
+    tx = bytes.fromhex(raw)
+
+    def count(at):
+        first = tx[at]
+        size = {0xfd: 2, 0xfe: 4, 0xff: 8}.get(first, 0)
+        return (int.from_bytes(tx[at + 1:at + 1 + size], 'little') if size else first), at + 1 + size
+
+    inputs, at = count(6)
+    for _ in range(inputs):
+        script, at = count(at + 36)
+        at += script + 4
+    return count(at)[0]
 
 
 def output(script, value):

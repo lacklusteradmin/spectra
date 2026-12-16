@@ -24,6 +24,10 @@ pub enum TransactionFailure {
     /// The wallet replaced the transaction with another paying a higher fee,
     /// so it will not confirm.
     Replaced { transaction_hash: String },
+    /// The transaction spent an output of one the wallet replaced, directly
+    /// or through another, so the replacement, `transaction_hash`, evicted
+    /// it too and it will not confirm.
+    AncestorReplaced { transaction_hash: String },
 }
 
 impl TransactionFailure {
@@ -41,6 +45,9 @@ impl TransactionFailure {
             Self::Replaced { transaction_hash } => {
                 format!("Replaced by transaction {transaction_hash}, which pays a higher fee.")
             }
+            Self::AncestorReplaced { transaction_hash } => format!(
+                "Evicted by transaction {transaction_hash}, which replaced a transaction this one depends on."
+            ),
         }
     }
 }

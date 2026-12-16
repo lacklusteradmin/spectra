@@ -3,7 +3,7 @@
 //! Wire schema: tronprotocol/protocol core/Tron.proto and contract/*.proto.
 
 use super::leb128;
-use crate::api::tron_http::BlockReference;
+use crate::api::tron_http::{BlockReference, TokenCall, TronTransferCosts};
 use crate::derivation::tron::tron_base58_to_evm_hex;
 use crate::send::error::SendError;
 use serde_json::{Value, json};
@@ -13,8 +13,212 @@ use sha2::{Digest, Sha256};
 /// token transfer is signed with.
 pub(crate) const TRC20_FEE_LIMIT_SUN: u64 = 100_000_000;
 /// What a TRC-20 transfer usually burns when the account has no energy, in
-/// sun: the preview's static estimate, under the limit above.
+/// sun: the Account page's static figure, under the limit above.
 pub(crate) const TRC20_TYPICAL_FEE_SUN: u64 = 15_000_000;
+/// A Tron address no key is known for, twenty bytes of a SHA-256 digest:
+/// one holding none of any token, which a TRC-20 transfer is priced to
+/// where no recipient is named yet.
+pub(crate) const NEW_TOKEN_HOLDER: &str = "TXr1yKfs8KRxN8crvTWu72YdVkRohUQP76";
+
+fn fee_overflow() -> SendError {
+    SendError::invalid("Amount overflow")
+}
+
+/// What the network burns for a transaction of `bytes` bandwidth points
+/// that creates no account: nothing when the sender's staked bandwidth, or
+/// else its free bandwidth, covers all of it, and otherwise every point at
+/// the network's price. One source pays for the whole transaction
+/// (java-tron's `BandwidthProcessor.consume`). Free bandwidth counts while
+/// the network's shared pool of it lasts.
+pub(crate) fn bandwidth_burn(costs: &TronTransferCosts, bytes: u64) -> Result<u64, SendError> {
+    let resources = &costs.resources;
+    let staked = resources
+        .staked_bandwidth_limit
+        .saturating_sub(resources.staked_bandwidth_used);
+    let free = resources
+        .free_bandwidth_limit
+        .saturating_sub(resources.free_bandwidth_used);
+    if bytes <= staked || bytes <= free {
+        return Ok(0);
+    }
+    resources
+        .bandwidth_price_sun
+        .checked_mul(bytes)
+        .ok_or_else(fee_overflow)
+}
+
+/// What a TRX transfer of `bytes` burns besides its amount. To an account on
+/// the network, its bandwidth. To one that is not, the network's activation
+/// fee (`getCreateNewAccountFeeInSystemContract`), and `getCreateAccountFee`
+/// in place of the bandwidth unless staked bandwidth covers `bytes` ×
+/// `getCreateNewAccountBandwidthRate`: free bandwidth does not pay for
+/// creating an account. With no recipient named, the more of the two.
+pub(crate) fn native_burn(costs: &TronTransferCosts, bytes: u64) -> Result<u64, SendError> {
+    let existing = bandwidth_burn(costs, bytes)?;
+    let resources = &costs.resources;
+    let staked = resources
+        .staked_bandwidth_limit
+        .saturating_sub(resources.staked_bandwidth_used);
+    let creation = if bytes
+        .checked_mul(costs.create_account_bandwidth_rate)
+        .is_some_and(|points| points <= staked)
+    {
+        0
+    } else {
+        costs.create_account_fee_sun
+    };
+    let new = creation
+        .checked_add(costs.activation_fee_sun)
+        .ok_or_else(fee_overflow)?;
+    Ok(match costs.recipient_activated {
+        Some(true) => existing,
+        Some(false) => new,
+        None => existing.max(new),
+    })
+}
+
+/// What the network burns for `bytes` bandwidth points when no staked or
+/// free bandwidth pays for them: every point at `getTransactionFee`. The most
+/// [`bandwidth_burn`] can come to while the network's price holds, however
+/// the account's bandwidth is spent.
+pub(crate) fn bandwidth_at_full_price(
+    costs: &TronTransferCosts,
+    bytes: u64,
+) -> Result<u64, SendError> {
+    costs
+        .resources
+        .bandwidth_price_sun
+        .checked_mul(bytes)
+        .ok_or_else(fee_overflow)
+}
+
+/// The most [`native_burn`] can come to while the network's prices hold,
+/// however the account's bandwidth is spent: to an account on the network,
+/// its bandwidth at full price; to one that is not, or none named, the more
+/// of that and the fees for creating it with no staked bandwidth paying
+/// (`getCreateAccountFee` and `getCreateNewAccountFeeInSystemContract`), as
+/// the recipient may be created meanwhile.
+pub(crate) fn native_burn_at_full_price(
+    costs: &TronTransferCosts,
+    bytes: u64,
+) -> Result<u64, SendError> {
+    let bandwidth = bandwidth_at_full_price(costs, bytes)?;
+    if costs.recipient_activated == Some(true) {
+        return Ok(bandwidth);
+    }
+    let new = costs
+        .create_account_fee_sun
+        .checked_add(costs.activation_fee_sun)
+        .ok_or_else(fee_overflow)?;
+    Ok(bandwidth.max(new))
+}
+
+/// The most a TRX transfer can send: the largest amount that the balance
+/// covers with what its transfer burns, zero when none is. `size` measures
+/// the transfer of an amount, which grows with the amount's varint, so each
+/// varint length is priced on its own.
+pub(crate) fn native_maximum(
+    costs: &TronTransferCosts,
+    size: impl Fn(u64) -> Result<u64, SendError>,
+) -> Result<u64, SendError> {
+    let mut maximum = 0;
+    for length in 1..=9u32 {
+        let least = if length == 1 {
+            1
+        } else {
+            1u64 << (7 * (length - 1))
+        };
+        if least > costs.balance_sun {
+            break;
+        }
+        let most = ((1u64 << (7 * length)) - 1).min(i64::MAX as u64);
+        let burn = native_burn(costs, size(least)?)?;
+        if let Some(room) = costs.balance_sun.checked_sub(burn)
+            && room >= least
+        {
+            maximum = room.min(most);
+        }
+    }
+    Ok(maximum)
+}
+
+/// The energy the token call in `costs` uses, refused when the call fails
+/// or the energy is worth more than `fee_limit` lets the transfer burn: the
+/// network stops the call there and burns the fee all the same. Staked
+/// energy is held to the limit too (java-tron's
+/// `getAccountEnergyLimitWithFixRatio`).
+pub(crate) fn token_energy(
+    chain: crate::registry::Chain,
+    costs: &TronTransferCosts,
+    fee_limit: u64,
+) -> Result<u64, SendError> {
+    let energy = match costs.token_call {
+        Some(TokenCall::Uses(energy)) => energy,
+        Some(TokenCall::Fails) => {
+            return Err(SendError::refused(
+                "The token contract refuses this transfer: sent, it would fail and still burn its fee.",
+                [] as [&str; 0],
+            ));
+        }
+        None => return Err(SendError::invalid("Tron energy estimate missing")),
+    };
+    let price = costs.resources.energy_price_sun;
+    if price == 0 {
+        return Err(SendError::invalid("Invalid Tron fee parameter"));
+    }
+    let worth = u128::from(energy) * u128::from(price);
+    if worth > u128::from(fee_limit) {
+        let coin =
+            |sun: u128| crate::amount::decimal::from_units(sun, u32::from(chain.native_decimals()));
+        return Err(SendError::refused(
+            "This transfer would use energy worth %@ %@, more than the %@ %@ a token transfer may burn.",
+            [
+                coin(worth),
+                chain.coin_symbol().to_string(),
+                coin(u128::from(fee_limit)),
+                chain.coin_symbol().to_string(),
+            ],
+        ));
+    }
+    Ok(energy)
+}
+
+/// What a TRC-20 transfer of `bytes` whose call uses `energy` burns: its
+/// bandwidth, and the energy beyond what the account's staked and delegated
+/// energy covers, at the network's price. The sender is taken to pay for
+/// all of the energy, as it does unless the contract's deployer shares it.
+pub(crate) fn token_burn(
+    costs: &TronTransferCosts,
+    bytes: u64,
+    energy: u64,
+) -> Result<u64, SendError> {
+    let resources = &costs.resources;
+    let held = resources.energy_limit.saturating_sub(resources.energy_used);
+    energy
+        .saturating_sub(held)
+        .checked_mul(resources.energy_price_sun)
+        .and_then(|burn| burn.checked_add(bandwidth_burn(costs, bytes).ok()?))
+        .ok_or_else(fee_overflow)
+}
+
+/// The bandwidth `transfer` from `from` takes, signed under `permission_id`
+/// with a timestamp of `timestamp_ms`: its size before a block is read, as
+/// a block reference's own fields are of fixed size.
+pub(crate) fn measure(
+    from: &str,
+    transfer: Transfer<'_>,
+    permission_id: u8,
+    timestamp_ms: u64,
+) -> Result<u64, SendError> {
+    let mut id = [0; 32];
+    id[..8].copy_from_slice(&1u64.to_be_bytes());
+    let block = BlockReference {
+        number: 1,
+        id,
+        timestamp_ms,
+    };
+    prepare_transfer_under(from, transfer, block, permission_id, 60_000)?.bandwidth_bytes()
+}
 
 pub(crate) enum Transfer<'a> {
     Native {
@@ -136,6 +340,9 @@ fn positive_i64(value: u64) -> Result<(), SendError> {
     Ok(())
 }
 
+/// A transfer under the owner's permission, expiring a minute after its
+/// block: what a test builds as an ordinary send.
+#[cfg(test)]
 pub(crate) fn prepare_transfer(
     from: &str,
     transfer: Transfer<'_>,
@@ -312,6 +519,10 @@ pub(crate) fn encode_with_json(
         body,
     ))
 }
+
+#[cfg(test)]
+#[path = "tests/tron.rs"]
+mod tests;
 
 /// A signed transaction's `raw_data` and signatures, read back for a test.
 #[cfg(test)]

@@ -897,6 +897,35 @@ pub(crate) struct TransferMint {
     /// New token accounts start frozen, so a recipient without one cannot
     /// receive until the issuer thaws the account the transfer would create.
     pub default_frozen: bool,
+    /// The bytes of the account the Associated Token Account program
+    /// creates for a holder of this mint, whose rent-exempt minimum the
+    /// creator deposits: what the token program's `GetAccountDataSize`
+    /// answers for the mint and `ImmutableOwner`.
+    pub account_len: u64,
+}
+
+/// spl-token's `Account::LEN`: a token account without extensions.
+const TOKEN_ACCOUNT_LEN: u64 = 165;
+
+/// Token-2022's `ExtensionType::try_calculate_account_len` for the account
+/// the Associated Token Account program creates: the base account, its
+/// one-byte account type, then each extension as a two-byte type, a two-byte
+/// length and its data. The program asks for `ImmutableOwner` (no data), and
+/// of the mint extensions a transfer accepts, a transfer fee requires
+/// `TransferFeeAmount` (8 bytes), a transfer hook `TransferHookAccount` (1)
+/// and a pause `PausableAccount` (none). The legacy Token program's account
+/// is always `Account::LEN`.
+fn associated_account_len(token_2022: bool, fee: bool, hook: bool, pause: bool) -> u64 {
+    if !token_2022 {
+        return TOKEN_ACCOUNT_LEN;
+    }
+    let extension = |present: bool, data: u64| if present { 4 + data } else { 0 };
+    TOKEN_ACCOUNT_LEN
+        + 1
+        + extension(true, 0)
+        + extension(fee, 8)
+        + extension(hook, 1)
+        + extension(pause, 0)
 }
 
 /// One Token-2022 transfer fee setting: from `epoch` on, `basis_points` of
@@ -1208,7 +1237,11 @@ fn validate_transfer_mint(account: &serde_json::Value) -> Result<TransferMint, A
         transfer_fee: None,
         transfer_hook: None,
         default_frozen: false,
+        account_len: 0,
     };
+    // A hook or a pause sizes the account whether or not it names a program
+    // or is on.
+    let (mut hook, mut pause) = (false, false);
     let extensions = match info.get("extensions") {
         None => &Vec::new(),
         Some(extensions) => extensions
@@ -1233,6 +1266,7 @@ fn validate_transfer_mint(account: &serde_json::Value) -> Result<TransferMint, A
                 | "permissionedBurnConfig",
             ) => {}
             Some("transferHook") => {
+                hook = true;
                 mint.transfer_hook = match &state["programId"] {
                     Value::Null => None,
                     Value::String(program) => {
@@ -1267,7 +1301,7 @@ fn validate_transfer_mint(account: &serde_json::Value) -> Result<TransferMint, A
                 };
             }
             Some("pausableConfig") => match state["paused"].as_bool() {
-                Some(false) => {}
+                Some(false) => pause = true,
                 Some(true) => {
                     return Err(ApiError::invalid(
                         "The token's issuer has paused its transfers",
@@ -1291,6 +1325,12 @@ fn validate_transfer_mint(account: &serde_json::Value) -> Result<TransferMint, A
             None => return Err(ApiError::InvalidInput("SPL mint: unnamed extension".into())),
         }
     }
+    mint.account_len = associated_account_len(
+        owner == TOKEN_PROGRAMS[1],
+        mint.transfer_fee.is_some(),
+        hook,
+        pause,
+    );
     Ok(mint)
 }
 
@@ -1461,6 +1501,44 @@ mod mint_tests {
                 .to_string()
                 .contains("paused")
         );
+    }
+
+    /// The account a transfer creates for its recipient is sized as the
+    /// token program sizes it: PYUSD's associated accounts on mainnet hold
+    /// 187 bytes (account type, `ImmutableOwner`, `TransferFeeAmount`,
+    /// `TransferHookAccount`), its hook naming no program.
+    #[test]
+    fn the_recipient_account_is_sized_by_the_mints_extensions() {
+        let len = |mint: &Value| validate_transfer_mint(mint).unwrap().account_len;
+        let account = |owner: &str| json!({"owner":owner,"data":{"parsed":{"type":"mint","info":{"isInitialized":true,"decimals":6,"extensions":[]}}}});
+        assert_eq!(
+            len(&account("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")),
+            165
+        );
+        let plain = account("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+        assert_eq!(len(&plain), 170);
+        assert_eq!(len(&pyusd_mint()), 187);
+        let running = json!({"authority": "x", "paused": false});
+        assert_eq!(
+            len(&with_extension(
+                pyusd_mint(),
+                "pausableConfig",
+                running.clone()
+            )),
+            191
+        );
+        assert_eq!(
+            len(&with_extension(plain.clone(), "pausableConfig", running)),
+            174
+        );
+        let hook = json!({"programId": "HooK111111111111111111111111111111111111111"});
+        assert_eq!(
+            len(&with_extension(plain.clone(), "transferHook", hook)),
+            175
+        );
+        // Extensions that only describe the mint add nothing.
+        let described = with_extension(plain, "metadataPointer", json!({"authority": "x"}));
+        assert_eq!(len(&described), 170);
     }
 
     /// Extensions that change what a transfer means, and ones nobody listed,

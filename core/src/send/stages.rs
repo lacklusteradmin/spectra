@@ -1167,11 +1167,16 @@ impl StoredSend {
                     && prepared.memo == text_memo()?
                     && self.fee_within(prepared.max_fee)
             }
+            // The fee is what the message pays the network, read from its
+            // bytes; the rent a token payment carries to its recipient's new
+            // account is the recipient's, stated with the transfer's terms.
             PreparedPayload::Solana(prepared) => {
                 plain
                     && prepared.account_seed.is_none()
                     && prepared.stake_rent.is_none()
                     && self.pays_solana_as_viewed(prepared, contract, decimals, amount_u64)?
+                    && super::solana::message_fee_at_most(&prepared.message)
+                        .is_some_and(|fee| self.fee_within(u128::from(fee)))
             }
             PreparedPayload::Cardano(prepared) => {
                 let sent = |output: &crate::send::cardano::CardanoOutput| match contract {

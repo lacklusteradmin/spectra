@@ -135,6 +135,35 @@ fn a_missing_account_reports_its_base_reserve() {
     }
 }
 
+/// Tron: the transfer whose burn the page states is sized as one built now,
+/// under a block of today's height and time, not at a fixed early time
+/// whose varints are shorter.
+#[test]
+fn a_tron_transfer_is_sized_as_one_built_now() {
+    const ADDRESS: &str = "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8";
+    let now = (crate::store::now_unix() * 1000.0) as u64;
+    let number = 66_000_000u64;
+    let mut id = [0x7c; 32];
+    id[..8].copy_from_slice(&number.to_be_bytes());
+    let built = crate::send::tron::prepare_transfer(
+        ADDRESS,
+        crate::send::tron::Transfer::Native {
+            to: ADDRESS,
+            amount: 1,
+        },
+        crate::api::tron_http::BlockReference {
+            number,
+            id,
+            timestamp_ms: now,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        tron_transfer_bytes(ADDRESS, now).unwrap(),
+        built.bandwidth_bytes().unwrap()
+    );
+}
+
 #[test]
 fn ton_states_and_contracts_take_their_wallet_names() {
     assert_eq!(ton_account_state("active"), Some(TonAccountState::Active));

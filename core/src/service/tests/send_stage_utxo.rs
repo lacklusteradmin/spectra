@@ -138,6 +138,58 @@ fn selection_spends_the_largest_outputs_it_needs() {
     );
 }
 
+/// Whatever sets a spend's fee, a rate, a reviewed fee or a parent's
+/// package, it is refused above 10,000 a virtual byte over the size it was
+/// priced at; change too small to stand that joins it is not counted.
+#[test]
+fn no_fee_passes_the_ceiling_rate() {
+    let candidates = vec![input(1, 10_000_000, &P2PKH)];
+    let pick = |policy: &FeePolicy, amount: u64, fee: Option<u64>| {
+        select(
+            Vec::new(),
+            candidates.clone(),
+            &[(P2PKH.to_vec(), amount)],
+            policy,
+            &P2PKH,
+            546,
+            fee,
+        )
+    };
+    // One input, a payment and change: 10 + 148 + 68 bytes.
+    let legacy = FeePolicy::PerKilobyte(1_000);
+    assert_eq!(
+        pick(&legacy, 1_000_000, Some(2_260_000)).unwrap().fee,
+        2_260_000
+    );
+    let refused = pick(&legacy, 1_000_000, Some(2_260_001)).err().unwrap();
+    assert!(
+        refused.to_string().contains("Invalid fee rate"),
+        "{refused}"
+    );
+    // A child whose package rate of 100 sat/vB puts 13,000 on its own.
+    let package = FeePolicy::Package {
+        rate: "100".into(),
+        parent_vsize: 30_000,
+        parent_fee: 0,
+        floor: 1,
+    };
+    let refused = pick(&package, 1_000_000, None).err().unwrap();
+    assert!(
+        refused.to_string().contains("Invalid fee rate"),
+        "{refused}"
+    );
+    // At the ceiling rate, 500 of change joins the fee.
+    let rate = FeePolicy::Rate(MAX_FEE_RATE.to_string());
+    let size = rate
+        .size(&Shape {
+            inputs: vec![P2PKH.as_slice()],
+            outputs: vec![25, 25],
+        })
+        .unwrap();
+    let folded = pick(&rate, 10_000_000 - size * MAX_FEE_RATE - 500, None).unwrap();
+    assert_eq!((folded.fee, folded.change), (size * MAX_FEE_RATE + 500, 0));
+}
+
 /// Each network's fee follows its size: Bitcoin's rate times the virtual
 /// size, the legacy networks' fee per started kilobyte, ZIP-317's logical
 /// actions, Decred's ten atoms a byte and Kaspa's mass, each at least the
@@ -280,6 +332,13 @@ struct Ledger {
     /// The BRC-20 balances it lists for an address: ticker and overall,
     /// in units of 18 places.
     brc20: Vec<(String, String, u128)>,
+    /// Transactions of one output each that Esplora lists spending another
+    /// output: txid, the outpoint spent, fee, weight and whether confirmed.
+    spenders: Vec<(String, (String, u32), u64, u64, bool)>,
+    /// Transactions Esplora no longer knows, as once a replacement evicted
+    /// them: it answers each read of one "Transaction not found", but its
+    /// status, which it answers unconfirmed.
+    gone: HashSet<String>,
 }
 
 impl Ledger {
@@ -312,6 +371,14 @@ fn indexer_response(chain: Chain, ledger: &mut Ledger, request: &Request) -> Res
         && let Some(body) = ordinals_answer(chain, ledger, rest)
     {
         return ResponseTemplate::new(200).set_body_json(body);
+    }
+    if let ["tx", txid, rest @ ..] = parts.as_slice()
+        && ledger.gone.contains(*txid)
+    {
+        return match rest {
+            ["status"] => ResponseTemplate::new(200).set_body_json(json!({"confirmed": false})),
+            _ => ResponseTemplate::new(404).set_body_string("Transaction not found"),
+        };
     }
     match (chain.default_api().unwrap(), parts.as_slice()) {
         (EndpointApi::Esplora, ["block-height", height]) => {
@@ -362,9 +429,10 @@ fn indexer_response(chain: Chain, ledger: &mut Ledger, request: &Request) -> Res
             let (hex, _) = &ledger.transactions[*txid];
             ResponseTemplate::new(200).set_body_json(json!({"txid": txid, "hex": hex}))
         }
-        (EndpointApi::Esplora, ["tx", txid, "hex"]) => {
-            ResponseTemplate::new(200).set_body_string(ledger.transactions[*txid].0.clone())
-        }
+        (EndpointApi::Esplora, ["tx", txid, "hex"]) => match ledger.transactions.get(*txid) {
+            Some((hex, _)) => ResponseTemplate::new(200).set_body_string(hex.clone()),
+            None => ResponseTemplate::new(404).set_body_string("Transaction not found"),
+        },
         (EndpointApi::Blockcypher, ["txs", txid]) if *txid != "push" => {
             let (hex, _) = &ledger.transactions[*txid];
             ResponseTemplate::new(200).set_body_json(json!({"hash": txid, "hex": hex}))
@@ -584,6 +652,42 @@ fn indexer_answer(chain: Chain, ledger: &mut Ledger, request: &Request) -> Value
             } else {
                 json!({"confirmed": false})
             }
+        }
+        (EndpointApi::Esplora, ["tx", txid, "outspends"]) => {
+            let outputs = match ledger.transactions.get(*txid) {
+                Some((raw, _)) => {
+                    bitcoin::consensus::encode::deserialize_hex::<bitcoin::Transaction>(raw)
+                        .unwrap()
+                        .output
+                        .len()
+                }
+                None => 1,
+            };
+            json!(
+                (0..outputs)
+                    .map(|vout| {
+                        ledger
+                            .spenders
+                            .iter()
+                            .find(|(_, spent, ..)| {
+                                (spent.0.as_str(), spent.1 as usize) == (*txid, vout)
+                            })
+                            .map_or(json!({"spent": false}), |(spender, .., confirmed)| {
+                                json!({"spent": true, "txid": spender, "vin": 0,
+                                    "status": {"confirmed": confirmed}})
+                            })
+                    })
+                    .collect::<Vec<_>>()
+            )
+        }
+        (EndpointApi::Esplora, ["tx", txid]) => {
+            let (spender, _, fee, weight, confirmed) = ledger
+                .spenders
+                .iter()
+                .find(|(spender, ..)| spender == txid)
+                .unwrap_or_else(|| panic!("no spender {txid}"));
+            json!({"txid": spender, "fee": fee, "weight": weight, "vout": [{"value": 1}],
+                "status": {"confirmed": confirmed}})
         }
         (EndpointApi::Whatsonchain, ["address", address, "unspent"]) => json!(
             ledger
@@ -1884,15 +1988,502 @@ async fn sign_and_broadcast(
     sent
 }
 
-/// BIP-125's floor: the replaced fee and 1 sat/vB of the replacement's own
-/// size, and a higher rate than the replaced one's.
+/// The account transfer the stored send `id` prepared.
+async fn prepared_transfer(account: &Account, id: &str) -> PreparedAccountTransfer {
+    let PreparedPayload::AccountTransfer(prepared) = account
+        .service
+        .load_send_artifact(id.to_string())
+        .await
+        .unwrap()
+        .prepared
+    else {
+        panic!("not an account transfer")
+    };
+    prepared
+}
+
+/// BIP-125's floor: every evicted fee, the replaced transaction's
+/// descendants' included, and 1 sat/vB of the replacement's own size; a
+/// higher rate than the replaced one's in whole sat per 1,000 vB; and the
+/// rate of the best chunk of what it evicts, four weight units a virtual
+/// byte.
 #[test]
-fn a_replacement_pays_the_replaced_fee_its_relay_and_a_higher_rate() {
-    use super::super::fee_bump::replacement_minimum_fee;
-    assert_eq!(replacement_minimum_fee(282, 141, 141), 423);
+fn a_replacement_pays_what_it_evicts_its_relay_and_a_higher_rate() {
+    use super::super::fee_bump::{Evicted, replacement_minimum_fee};
+    let alone = Evicted::alone;
+    assert_eq!(replacement_minimum_fee(&alone(282, 564), 141), 423);
     // A much larger replacement still pays a higher rate: 10 sat/vB over
     // 100 vB is 1,000, so 500 vB pays more than 5,000.
-    assert_eq!(replacement_minimum_fee(1_000, 100, 500), 5_001);
+    assert_eq!(replacement_minimum_fee(&alone(1_000, 400), 500), 5_001);
+    // 20,001 over 2,000 vB is 10,000.5 sat per 1,000 vB, which Bitcoin
+    // Core 29 rounds down to the replaced rate and refuses.
+    assert_eq!(replacement_minimum_fee(&alone(1_000, 400), 2_000), 20_002);
+    // A child's 2,200 sat is paid too.
+    let with_child = alone(282, 564).with(2_200, 440, &[0]);
+    assert_eq!(replacement_minimum_fee(&with_child, 141), 282 + 2_200 + 141);
+    // A replacement larger than a parent and its child together pays their
+    // rate together, 20 sat/vB, over all of its size.
+    let paid_for = alone(1_000, 400).with(3_000, 400, &[0]);
+    assert_eq!(replacement_minimum_fee(&paid_for, 500), 10_000);
+}
+
+/// The chunk whose rate a replacement pays is the evicted set paying the
+/// most per weight unit among those holding every evicted transaction
+/// their members spend: two children that pay more than their parent go
+/// together and a grandchild paying less stays out; a grandchild comes
+/// with both its parents, in whatever order they are listed.
+#[test]
+fn a_replacement_pays_the_rate_of_the_best_chunk_it_evicts() {
+    use super::super::fee_bump::{Evicted, replacement_minimum_fee};
+    // The replaced transaction pays nothing over 400 units, each child
+    // 4,000 over 400 and a grandchild nothing over 4,000: the best is the
+    // first three, 8,000 over 1,200 units, so 1,000 vB pays 26,667.
+    let children = Evicted::alone(0, 400)
+        .with(4_000, 400, &[0])
+        .with(4_000, 400, &[0])
+        .with(0, 4_000, &[1]);
+    assert_eq!(replacement_minimum_fee(&children, 1_000), 26_667);
+    // A grandchild of 10,000 spends both children of 100 each, so all four
+    // are the chunk: 10,300 over 1,600 units.
+    let both = Evicted::alone(100, 400)
+        .with(100, 400, &[0])
+        .with(100, 400, &[0])
+        .with(10_000, 400, &[1, 2]);
+    assert_eq!(replacement_minimum_fee(&both, 1_000), 25_750);
+    let listed_first = Evicted::alone(100, 400)
+        .with(10_000, 400, &[2, 3])
+        .with(100, 400, &[0])
+        .with(100, 400, &[0]);
+    assert_eq!(replacement_minimum_fee(&listed_first, 1_000), 25_750);
+}
+
+/// The wallet's own sends a replacement evicts: those spending an output
+/// of the replaced transaction, and those spending theirs in turn, in any
+/// order; not one spending something else.
+#[test]
+fn a_replacement_evicts_the_sends_spending_what_it_replaces() {
+    use super::super::fee_bump::spending;
+    let txid = |byte: u8| -> Txid { hex::encode([byte; 32]).parse().unwrap() };
+    let spends = |parents: &[u8]| parents.iter().map(|byte| txid(*byte)).collect();
+    // 4 spends 3, which spends 1, which spends the replaced 9; 2 spends
+    // an unrelated 8; 5 spends 8 and 4.
+    let sends = vec![
+        (txid(4), spends(&[3])),
+        (txid(2), spends(&[8])),
+        (txid(3), spends(&[1])),
+        (txid(1), spends(&[9, 7])),
+        (txid(5), spends(&[8, 4])),
+    ];
+    let mut found = spending(&sends, BTreeSet::from([txid(9)]));
+    found.sort();
+    assert_eq!(found, [0, 2, 3, 4]);
+    assert!(spending(&sends, BTreeSet::from([txid(6)])).is_empty());
+}
+
+/// A transaction the replaced one's outputs fund, and so on, as Esplora
+/// lists them: each one's fee is paid again and its size counted, the
+/// rate asked refused below that, a transaction a confirmed one spends is
+/// not replaced, and nor is one evicting more than 100 with it.
+#[tokio::test]
+async fn a_replacement_pays_for_the_transactions_spending_the_replaced_one() {
+    use crate::send::stages::WalletOperation;
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 100_000);
+    let mut request = account.request(chain, 60_000);
+    request.fee_rate_svb = Some("2".into());
+    let original =
+        sign_and_broadcast(&account, account.service.build_send(request).await.unwrap()).await;
+    let hash = original.transaction_hash.clone().unwrap();
+    let replaced = prepared_transfer(&account, &original.id).await;
+    let vsize = crate::send::bitcoin::estimate_vsize(
+        replaced
+            .inputs
+            .iter()
+            .map(|input| input.utxo.script_pubkey.as_slice()),
+        replaced.outputs.iter().map(|(script, _)| script.len()),
+    )
+    .unwrap();
+    // The recipient spends its output at 40 sat/vB, and another spends
+    // that: 5,640 and 4,000 sat more to pay, 141 and 100 vB more evicted.
+    let spender = |serial: u8| hex::encode([serial; 32]);
+    account.ledger.lock().unwrap().spenders = vec![
+        (spender(1), (hash.clone(), 0), 5_640, 564, false),
+        (spender(2), (spender(1), 0), 4_000, 400, false),
+    ];
+    let build = |rate: &str| {
+        account
+            .service
+            .build_bitcoin_replacement(original.id.clone(), rate.into(), false)
+    };
+    // 20 sat/vB pays ten times the replaced rate, short of the children.
+    let minimum = replaced.fee + 5_640 + 4_000 + vsize;
+    let refused = build("20").await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains(&format!("at least {} sat/vB", minimum.div_ceil(vsize))),
+        "{refused}"
+    );
+    let built = build(&minimum.div_ceil(vsize).to_string()).await.unwrap();
+    let stored = account.service.load_send_artifact(built.id).await.unwrap();
+    let PreparedPayload::AccountTransfer(prepared) = &stored.prepared else {
+        panic!("not an account transfer")
+    };
+    assert!(prepared.fee >= minimum);
+    assert!(matches!(
+        stored.view.operation,
+        Some(WalletOperation::ReplaceTransaction { cancel: false, .. })
+    ));
+
+    // A confirmed spender confirms what it spends.
+    account.ledger.lock().unwrap().spenders[1].4 = true;
+    let refused = build("200").await.unwrap_err();
+    assert!(refused.to_string().contains("confirmed"), "{refused}");
+
+    // 99 descendants are evicted with it, the most nodes relay; a 100th
+    // is one too many.
+    let chain_of = |count: u8| {
+        (1..=count)
+            .map(|serial| {
+                let spent = if serial == 1 {
+                    hash.clone()
+                } else {
+                    spender(serial - 1)
+                };
+                (spender(serial), (spent, 0), 100, 400, false)
+            })
+            .collect::<Vec<_>>()
+    };
+    account.ledger.lock().unwrap().spenders = chain_of(99);
+    build("200").await.unwrap();
+    account.ledger.lock().unwrap().spenders = chain_of(100);
+    let refused = build("200").await.unwrap_err();
+    assert!(refused.to_string().contains("more than 100"), "{refused}");
+}
+
+/// A replacement larger than the replaced send and its child together
+/// pays their rate together over all of its size, though a large
+/// grandchild paying little brings the rate of everything evicted down and
+/// the evicted fees with the relay fee come to less: Bitcoin Core 31
+/// refuses a replacement below it, whose feerate diagram would be lower
+/// where the send and its child first pay.
+#[tokio::test]
+async fn a_replacement_pays_the_rate_of_the_best_chunk_of_what_it_evicts() {
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    let own = crate::send::account_utxo::source_script(chain, &account.root).unwrap();
+    let coins = [100_000, 10_000, 10_000, 10_000]
+        .into_iter()
+        .zip(1..)
+        .map(|(value, serial)| {
+            account.transaction(serial, (P2PKH.to_vec(), 1), (own.clone(), value), 6)
+        })
+        .collect();
+    account
+        .ledger
+        .lock()
+        .unwrap()
+        .outputs
+        .insert(account.root.clone(), coins);
+    let mut request = account.request(chain, 95_000);
+    request.fee_rate_svb = Some("2".into());
+    let original =
+        sign_and_broadcast(&account, account.service.build_send(request).await.unwrap()).await;
+    let hash = original.transaction_hash.clone().unwrap();
+    let replaced = prepared_transfer(&account, &original.id).await;
+    assert_eq!(replaced.inputs.len(), 1);
+    let weight = {
+        let ledger = account.ledger.lock().unwrap();
+        bitcoin::consensus::encode::deserialize_hex::<bitcoin::Transaction>(
+            &ledger.transactions[&hash].0,
+        )
+        .unwrap()
+        .weight()
+        .to_wu()
+    };
+    // The recipient's child pays 20,000 over 440 units; its own child
+    // 1,000 over 40,000.
+    let spender = |serial: u8| hex::encode([serial; 32]);
+    account.ledger.lock().unwrap().spenders = vec![
+        (spender(1), (hash.clone(), 0), 20_000, 440, false),
+        (spender(2), (spender(1), 0), 1_000, 40_000, false),
+    ];
+    // The replaced coin and two more pay the recipient and change.
+    let vsize = crate::send::bitcoin::estimate_vsize(
+        [own.as_slice(); 3],
+        replaced.outputs.iter().map(|(script, _)| script.len()),
+    )
+    .unwrap();
+    let minimum = ((replaced.fee + 20_000) * 4 * vsize).div_ceil(weight + 440);
+    let evicted_and_relay = replaced.fee + 21_000 + vsize;
+    assert!(evicted_and_relay < minimum);
+    let build = |rate: u64| {
+        account
+            .service
+            .build_bitcoin_replacement(original.id.clone(), rate.to_string(), false)
+    };
+    let refused = build(evicted_and_relay.div_ceil(vsize)).await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains(&format!("at least {} sat/vB", minimum.div_ceil(vsize))),
+        "{refused}"
+    );
+    let built = build(minimum.div_ceil(vsize)).await.unwrap();
+    let prepared = prepared_transfer(&account, &built.id).await;
+    assert_eq!(prepared.inputs.len(), 3);
+    assert!(prepared.fee >= minimum);
+}
+
+/// What a replacement evicts is read again before it is signed: a
+/// transaction spending the replaced send that appeared after the
+/// replacement was built, whose fee the replacement no longer pays, is
+/// refused until it is built again, as is one now confirmed; once it is
+/// gone, the replacement signs.
+#[tokio::test]
+async fn a_replacement_reads_what_it_evicts_again_before_it_is_signed() {
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 100_000);
+    let mut request = account.request(chain, 60_000);
+    request.fee_rate_svb = Some("2".into());
+    let original =
+        sign_and_broadcast(&account, account.service.build_send(request).await.unwrap()).await;
+    let hash = original.transaction_hash.clone().unwrap();
+    let built = account
+        .service
+        .build_bitcoin_replacement(original.id.clone(), "10".into(), false)
+        .await
+        .unwrap();
+    let sign = || {
+        account
+            .service
+            .sign_send(built.id.clone(), built.review_digest.clone(), None, None)
+    };
+    // The recipient spends its output at 40 sat/vB.
+    account.ledger.lock().unwrap().spenders =
+        vec![(hex::encode([1; 32]), (hash, 0), 5_640, 564, false)];
+    let refused = sign().await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("Network fee changed; build and review again"),
+        "{refused}"
+    );
+    account.ledger.lock().unwrap().spenders[0].4 = true;
+    let refused = sign().await.unwrap_err();
+    assert!(refused.to_string().contains("confirmed"), "{refused}");
+    account.ledger.lock().unwrap().spenders.clear();
+    sign().await.unwrap();
+}
+
+/// What a signed replacement evicts is read again before its first
+/// broadcast: a transaction spending the replaced send that appeared after
+/// the replacement was signed, whose fee it no longer pays, keeps it from
+/// every node, as do one now confirmed and more than nodes evict; once they
+/// are gone, the replacement is sent.
+#[tokio::test]
+async fn a_replacement_reads_what_it_evicts_again_before_it_is_broadcast() {
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 100_000);
+    let mut request = account.request(chain, 60_000);
+    request.fee_rate_svb = Some("2".into());
+    let original =
+        sign_and_broadcast(&account, account.service.build_send(request).await.unwrap()).await;
+    let hash = original.transaction_hash.clone().unwrap();
+    let built = account
+        .service
+        .build_bitcoin_replacement(original.id.clone(), "10".into(), false)
+        .await
+        .unwrap();
+    let signed = account
+        .service
+        .sign_send(built.id, built.review_digest, None, None)
+        .await
+        .unwrap();
+    let broadcast = || {
+        account
+            .service
+            .broadcast_send(signed.id.clone(), vec![account.server.uri()])
+    };
+    let submitted = account.ledger.lock().unwrap().submitted.len();
+    // The recipient spends its output at 40 sat/vB.
+    account.ledger.lock().unwrap().spenders =
+        vec![(hex::encode([1; 32]), (hash.clone(), 0), 5_640, 564, false)];
+    let refused = broadcast().await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("Network fee changed; build and review again"),
+        "{refused}"
+    );
+    account.ledger.lock().unwrap().spenders[0].4 = true;
+    let refused = broadcast().await.unwrap_err();
+    assert!(refused.to_string().contains("confirmed"), "{refused}");
+    // A chain of 100 spenders is more than nodes evict for one replacement.
+    account.ledger.lock().unwrap().spenders = (1..=100u8)
+        .map(|serial| {
+            let spent = if serial == 1 {
+                hash.clone()
+            } else {
+                hex::encode([serial - 1; 32])
+            };
+            (hex::encode([serial; 32]), (spent, 0), 100, 400, false)
+        })
+        .collect();
+    let refused = broadcast().await.unwrap_err();
+    assert!(refused.to_string().contains("more than 100"), "{refused}");
+    assert_eq!(account.ledger.lock().unwrap().submitted.len(), submitted);
+    account.ledger.lock().unwrap().spenders.clear();
+    account.ledger.lock().unwrap().accepted_hash = signed.transaction_hash.clone().unwrap();
+    let sent = broadcast().await.unwrap();
+    assert_eq!(
+        sent.attempts.last().unwrap().outcome,
+        SubmissionOutcome::Accepted
+    );
+}
+
+/// A replacement a node took before its first recorded broadcast is no
+/// longer read against the replaced send, which the indexer then no longer
+/// knows: served by the indexer, it is sent. Served by neither, it is
+/// refused.
+#[tokio::test]
+async fn a_replacement_the_indexer_serves_is_sent_though_the_replaced_send_is_gone() {
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    account.fund(&account.root, 1, 100_000);
+    let mut request = account.request(chain, 60_000);
+    request.fee_rate_svb = Some("2".into());
+    let original =
+        sign_and_broadcast(&account, account.service.build_send(request).await.unwrap()).await;
+    let built = account
+        .service
+        .build_bitcoin_replacement(original.id.clone(), "10".into(), false)
+        .await
+        .unwrap();
+    let signed = account
+        .service
+        .sign_send(built.id, built.review_digest, None, None)
+        .await
+        .unwrap();
+    let broadcast = || {
+        account
+            .service
+            .broadcast_send(signed.id.clone(), vec![account.server.uri()])
+    };
+    let hash = signed.transaction_hash.clone().unwrap();
+    account
+        .ledger
+        .lock()
+        .unwrap()
+        .gone
+        .insert(original.transaction_hash.clone().unwrap());
+    assert!(broadcast().await.is_err());
+    {
+        let mut ledger = account.ledger.lock().unwrap();
+        ledger.accepted_hash = hash.clone();
+        ledger
+            .transactions
+            .insert(hash, (signed.signed_payload.clone().unwrap(), 0));
+    }
+    let sent = broadcast().await.unwrap();
+    assert_eq!(
+        sent.attempts.last().unwrap().outcome,
+        SubmissionOutcome::Accepted
+    );
+}
+
+/// A child the wallet built to speed up its own pending send, spending
+/// that send's change, is evicted by a replacement of the send: its fee is
+/// paid again though the indexer does not list it yet, and once the
+/// replacement is accepted the send's record is marked replaced and the
+/// child's failed for its parent's replacement, each naming the
+/// replacement.
+#[tokio::test]
+async fn a_replacement_pays_for_and_marks_the_wallets_own_child() {
+    use crate::store::persistence_models::TransactionFailure;
+    use crate::store::wallet_domain::TransactionStatus;
+    let chain = Chain::BitcoinTestnet;
+    let account = Account::new(chain).await;
+    let own = crate::send::account_utxo::source_script(chain, &account.root).unwrap();
+    let coin = account.transaction(1, (P2PKH.to_vec(), 1), (own.clone(), 100_000), 6);
+    account
+        .ledger
+        .lock()
+        .unwrap()
+        .outputs
+        .insert(account.root.clone(), vec![coin]);
+    let mut request = account.request(chain, 60_000);
+    request.fee_rate_svb = Some("2".into());
+    let original =
+        sign_and_broadcast(&account, account.service.build_send(request).await.unwrap()).await;
+    let hash = original.transaction_hash.clone().unwrap();
+    let replaced = prepared_transfer(&account, &original.id).await;
+    let change = replaced.outputs[1].1;
+    account
+        .ledger
+        .lock()
+        .unwrap()
+        .outputs
+        .insert(account.root.clone(), vec![(hash.clone(), 1, change)]);
+    let child = account
+        .service
+        .build_bitcoin_child_pays_for_parent("w".into(), hash.clone(), 1, "20".into())
+        .await
+        .unwrap();
+    let child = sign_and_broadcast(&account, child).await;
+    let child_fee = prepared_transfer(&account, &child.id).await.fee;
+
+    let vsize = crate::send::bitcoin::estimate_vsize(
+        [own.as_slice()],
+        replaced.outputs.iter().map(|(script, _)| script.len()),
+    )
+    .unwrap();
+    let minimum = replaced.fee + child_fee + vsize;
+    let refused = account
+        .service
+        .build_bitcoin_replacement(original.id.clone(), "10".into(), false)
+        .await
+        .unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains(&format!("at least {} sat/vB", minimum.div_ceil(vsize))),
+        "{refused}"
+    );
+    let built = account
+        .service
+        .build_bitcoin_replacement(original.id.clone(), "60".into(), false)
+        .await
+        .unwrap();
+    let replacement = sign_and_broadcast(&account, built).await;
+    let transaction_hash = replacement.transaction_hash.clone().unwrap();
+    for (id, failure) in [
+        (
+            &original.id,
+            TransactionFailure::Replaced {
+                transaction_hash: transaction_hash.clone(),
+            },
+        ),
+        (
+            &child.id,
+            TransactionFailure::AncestorReplaced { transaction_hash },
+        ),
+    ] {
+        let record = account.service.history_record(id).await.unwrap().unwrap();
+        assert_eq!(record.status, TransactionStatus::Failed, "{id}");
+        assert_eq!(record.failure_reason, Some(failure), "{id}");
+    }
+    assert!(
+        account
+            .service
+            .history_record(&replacement.id)
+            .await
+            .unwrap()
+            .is_some_and(|record| record.status == TransactionStatus::Pending)
+    );
 }
 
 /// The wallet's own pending Bitcoin send is replaced from what Spectra
